@@ -127,7 +127,7 @@ export function build(scene,low){
       }
     }
   }
-  const wind={value:0}
+  const wind={value:0},patches=[]
   for(const [g,rows] of batches){
     const mat=g===stone?rock:new T.MeshStandardMaterial({side:T.DoubleSide,flatShading:true})
     if(g===frond||g===blade)mat.onBeforeCompile=s=>{
@@ -135,12 +135,29 @@ export function build(scene,low){
       s.vertexShader='uniform float windTime;\n'+s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
       transformed.z+=.17*sin(windTime*1.8+instanceMatrix[3].x+position.x)*${g===frond?'position.x*.42':'position.y'};`)
     }
-    const o=new T.InstancedMesh(g,mat,rows.length)
-    rows.forEach(([matrix,color],i)=>{o.setMatrixAt(i,matrix);o.setColorAt(i,color)})
-    o.castShadow=g!==blade;o.receiveShadow=true;scene.add(o)
+    const groups=new Map()
+    for(const row of rows){
+      const e=row[0].elements
+      const key=g===blade?Math.floor(e[12]/16)+','+Math.floor(e[14]/16):'world'
+      if(!groups.has(key))groups.set(key,[])
+      groups.get(key).push(row)
+    }
+    for(const batch of groups.values()){
+      const o=new T.InstancedMesh(g,mat,batch.length)
+      batch.forEach(([matrix,color],i)=>{o.setMatrixAt(i,matrix);o.setColorAt(i,color)})
+      o.castShadow=g!==blade;o.receiveShadow=true;scene.add(o)
+      if(g===blade){o.computeBoundingSphere();patches.push([o,batch.length])}
+    }
   }
   const sea=ocean(scene,low)
-  return {blocks,sea,animate(t,dt){wind.value=t;sea.update(t,dt)}}
+  return {blocks,sea,animate(t,dt,eye){
+    wind.value=t
+    for(const [patch,count] of patches){
+      const distance=eye.distanceTo(patch.boundingSphere.center)
+      patch.count=Math.round(count*clamp((52-distance)/30))
+    }
+    sea.update(t,dt)
+  }}
 }
 
 function ocean(scene,low){
@@ -163,17 +180,42 @@ function ocean(scene,low){
       vec3 N=normalize(vec3(h-wave(p+vec2(.15,0)),.18,h-wave(p+vec2(0,.15))));
       vec3 eye=normalize(cameraPosition-wp);
       float d=length(p)-45.-.85*sin(p.x*.36)-.7*cos(p.y*.46);
-      float edge=1.-smoothstep(.08,1.5,abs(d-.55+3.*h));
+      float edge=1.-smoothstep(.08,1.75,abs(d-.55+3.*h));
       float spec=pow(max(0.,dot(reflect(-eye,N),normalize(vec3(-.55,.36,-.74)))),90.);
       vec3 col=mix(vec3(.025,.56,.48),vec3(.005,.092,.18),smoothstep(0.,18.,d));
       col=mix(col,vec3(.68,.87,1.),pow(1.-max(0.,dot(N,eye)),3.));
-      col+=vec3(1.,.86,.61)*spec*3.+edge*smoothstep(-.09,.1,h)*.9;
+      float froth=sin(p.x*34.+sin(p.y*17.+t)*4.)*cos(p.y*32.-t*3.+h*32.);
+      col+=vec3(1.,.86,.61)*spec*3.+edge*(.55+.48*froth+.28*sin(h*38.));
       gl_FragColor=vec4(mix(col,vec3(.65,.8,.87),smoothstep(70.,220.,distance(cameraPosition,wp))),1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }`
   })
   scene.add(new T.Mesh(surface,mat))
+  // Project soft foam particles along the same contour used by the beach.
+  const foam=new T.BufferGeometry(),points=[]
+  for(let i=0;i<(low?4500:14000);i++){
+    const a=Math.random()*tau
+    let r=45
+    for(let j=0;j<4;j++)r+=height(sin(a)*r,cos(a)*r)/.23
+    r+=Math.random()**2*1.65
+    points.push(sin(a)*r,Math.random()*.09,cos(a)*r)
+  }
+  foam.setAttribute('position',new T.Float32BufferAttribute(points,3))
+  scene.add(new T.Points(foam,new T.ShaderMaterial({
+    transparent:true,depthWrite:false,uniforms:mat.uniforms,
+    vertexShader:`uniform float t;varying float foam;
+      void main(){
+        vec3 p=position;
+        foam=.5+.5*sin(dot(p.xz,vec2(1.7,2.1))+t*2.1);
+        p.xz+=normalize(p.xz)*(.4*foam-.12);
+        p.y+=foam*foam*.09;
+        vec4 eye=modelViewMatrix*vec4(p,1.);
+        gl_Position=projectionMatrix*eye;gl_PointSize=clamp(92./-eye.z,1.,50.);
+      }`,
+    fragmentShader:`varying float foam;
+      void main(){vec2 d=gl_PointCoord-.5;gl_FragColor=vec4(.93,1.,1.,(.24+.6*foam)*exp(-13.*dot(d,d)));}`
+  })))
   let next=0
   return {fluid,update(t,dt){
     mat.uniforms.t.value=t

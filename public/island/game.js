@@ -19,7 +19,18 @@ const world=build(scene,low),portal=makePortal(scene,renderer,low)
 const roster=Array.from({length:8},(_,id)=>fighter(scene,id)),me=roster[0]
 const ctx=$('map').getContext('2d'),input=new Set(),stick=new V()
 let state='menu',time=0,elapsed=0,radius=50,yaw=0,pitch=.27,ttl=0,cool=0,notice=0,ko=0
-let sound,muted=false,shake=0,alive=[],lastStep=0
+let sound,seaLevel,muted=false,shake=0,alive=[],lastStep=0
+function surf(){
+  if(!sound||seaLevel)return
+  const noise=sound.createBuffer(1,3*sound.sampleRate,sound.sampleRate)
+  const values=noise.getChannelData(0)
+  for(let i=0;i<values.length;i++)values[i]=Math.random()*2-1
+  const waves=sound.createBufferSource(),filter=sound.createBiquadFilter()
+  waves.buffer=noise;waves.loop=true
+  filter.type='lowpass';filter.frequency.value=650
+  seaLevel=sound.createGain();seaLevel.gain.value=0
+  waves.connect(filter);filter.connect(seaLevel);seaLevel.connect(sound.destination);waves.start()
+}
 const facing=()=>new V(sin(yaw),0,-cos(yaw))
 function note(freq,len=.12,amp=.08,end=50){
   if(!sound||muted)return
@@ -91,6 +102,7 @@ function pause(){
 $('go').onclick=()=>{
   if(!sound&&window.AudioContext)sound=new AudioContext()
   sound?.resume()
+  surf()
   if(state!=='paused'){reset();message('Q · Open a portal, then walk through');note(740,.75,.14,550)}
   state='fight';$('hud').hidden=false;$('cover').hidden=true
 }
@@ -234,7 +246,7 @@ function update(dt){
       let push=f.p.dot(n)-radius+.38
       if(push>0){f.p.addScaledVector(n,-push);f.hp-=dt*15}
     }
-    if(elapsed>135)f.hp-=dt*(f===me?4:5)
+    if(elapsed>135)f.hp-=dt*5
     f.p.y=height(f.p.x,f.p.z)
     f.clock+=dt*10*walk.length()
     f.pose(elapsed,walk.length(),cam)
@@ -281,6 +293,10 @@ $('go').disabled=false;$('go').textContent='DROP IN  ↗'
 let last=performance.now()
 function render(now){
   const dt=Math.min(.08,(now-last)*.001);last=now
+  if(seaLevel){
+    const coast=clamp((Math.hypot(me.p.x,me.p.z)-24)/18)
+    seaLevel.gain.setTargetAtTime(!muted&&state==='fight'?coast*(.11+.05*sin(time*1.4)):0,sound.currentTime,.18)
+  }
   if(state==='paused')return
   time+=dt
   if(state==='fight'){
@@ -305,7 +321,7 @@ function render(now){
     cam.lookAt(-18.3,1.32,40)
     me.pose(time,0,cam)
   }
-  world.animate(time,dt)
+  world.animate(time,dt,cam.position)
   portal.draw(cam,time)
   renderer.render(scene,cam)
 }
