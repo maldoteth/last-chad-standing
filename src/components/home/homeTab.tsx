@@ -84,7 +84,7 @@ const HomeTab = () => {
                         <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/50 to-transparent" />
                         <CardContent className="p-6 h-full flex flex-col justify-end relative z-10">
                             <div>
-                                <h2 className="text-2xl font-bold mb-2">Welcome to LCS</h2>
+                                <a href="/play" className="inline-flex items-center mb-3 rounded-full px-5 py-2 bg-lime-300 text-black font-bold hover:bg-lime-200"><Play className="w-4 h-4 mr-2" />Play solo alpha</a>
                                 <div className="flex space-x-3">
                                     <Button variant="secondary" size="default" className="bg-white/10 backdrop-blur-md border border-white/20 text-white hover:bg-white/20 hover:border-white/30 transition-all duration-300" onClick={() => navigate('/docs')}>
                                         <Info className="w-4 h-4 mr-2" />
@@ -375,7 +375,7 @@ const HomeTab = () => {
                         <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent" />
                         <CardContent className="p-8 h-full flex flex-col justify-end relative z-10">
                             <div>
-                                <h2 className="text-3xl font-bold mb-2">Welcome to LCS</h2>
+                                <a href="/play" className="inline-flex items-center mb-3 rounded-full px-5 py-2 bg-lime-300 text-black font-bold hover:bg-lime-200"><Play className="w-4 h-4 mr-2" />Play solo alpha</a>
                                 <div className="flex space-x-4">
                                     <Button variant="secondary" size="default" className="bg-white/10 backdrop-blur-md border border-white/20 text-white hover:bg-white/20 hover:border-white/30 transition-all duration-300" onClick={() => navigate('/docs')}>
                                         <Info className="w-4 h-4 mr-2" />

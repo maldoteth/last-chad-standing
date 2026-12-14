@@ -1,0 +1,43 @@
+name: Site checks
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  typescript:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check game module syntax
+        run: for file in public/island/*.js; do node --check "$file"; done
+      - run: npm install --legacy-peer-deps --ignore-scripts --no-audit --no-fund
+      - name: Check TypeScript against the existing site
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          set -eu
+          check() {
+            node_modules/.bin/tsc -p tsconfig.app.json --pretty false > "$1" || {
+              grep -q 'error TS' "$1" || exit 1
+            }
+          }
+          check "$RUNNER_TEMP/head"
+          if [ -s "$RUNNER_TEMP/head" ]; then
+            git worktree add --detach "$RUNNER_TEMP/base" "$BASE"
+            ln -s "$PWD/node_modules" "$RUNNER_TEMP/base/node_modules"
+            (cd "$RUNNER_TEMP/base" && check "$RUNNER_TEMP/before")
+            normalize() {
+              sed -E 's/\([0-9]+,[0-9]+\):/:/' "$1" | sort
+            }
+            comm -13 <(normalize "$RUNNER_TEMP/before") <(normalize "$RUNNER_TEMP/head") > "$RUNNER_TEMP/new"
+            cat "$RUNNER_TEMP/new"
+            test ! -s "$RUNNER_TEMP/new"
+          fi
