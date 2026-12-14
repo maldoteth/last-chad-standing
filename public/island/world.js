@@ -1,0 +1,228 @@
+import * as T from 'three'
+import {Sky} from 'three/addons/objects/Sky.js'
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
+import {createFluid} from './fluid/fluid.js'
+
+export const {sin,cos,hypot,PI}=Math, tau=2*PI, V=T.Vector3
+export const clamp=(n,a=0,b=1)=>Math.min(b,Math.max(a,n))
+export const zones=[['Shiredean Resort',0,0],['Witterings',-16,39],['Palmy Row',-25,27],['Lee’s Park',-33,12],['Princess Gardens',-39,-3],['Watt’s Alley',-21,-18],['Jon Loch Falls',-16,-36],['Tidy Mountain',20,-34],['Sherwood Jungle',36,-16],['Ripped Road',21,-4],['Boomsday Bunkers',34,17],['The Quay',16,36]]
+export const district=(x,z)=>zones.reduce((a,b)=>hypot(b[1]-x,b[2]-z)<hypot(a[1]-x,a[2]-z)?b:a)
+export const height=(x,z)=>{
+  const d=hypot(x,z)
+  return Math.min(1.1+clamp((d-8)/12)*(.38*sin(x*.22)*cos(z*.32)+.16*sin(z*.63)),(45-d+.85*sin(x*.36)+.7*cos(z*.46))*.23)
+}
+export function build(scene,low){
+  let seed=47
+  const random=()=> (seed=seed*16807%2147483647)/2147483647
+  const sky=new Sky(), sun=new V(-.55,.36,-.74).normalize()
+  sky.scale.setScalar(2200)
+  const u=sky.material.uniforms
+  u.sunPosition.value.copy(sun)
+  u.turbidity.value=4;u.rayleigh.value=1.9;u.mieCoefficient.value=.006
+  scene.add(sky,new T.HemisphereLight(0xe2f6ff,0xd6ad83,1.65))
+  scene.fog=new T.FogExp2(0xcadfdc,.0105)
+  const key=new T.DirectionalLight(0xffe4bc,3.1)
+  key.position.copy(sun).multiplyScalar(80)
+  key.castShadow=true
+  Object.assign(key.shadow.camera,{left:-52,right:52,top:52,bottom:-52,near:1,far:160})
+  key.shadow.mapSize.setScalar(low?1024:2048);key.shadow.normalBias=.022
+  scene.add(key)
+  const loader=new T.TextureLoader()
+  function texture(name,n,normal=false){
+    const t=loader.load('/island/'+name+'_'+(normal?'nor_gl':'Diffuse')+'.jpg')
+    t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(n,n);t.anisotropy=4
+    if(!normal)t.colorSpace=T.SRGBColorSpace
+    return t
+  }
+  function surface(name,n){
+    return new T.MeshStandardMaterial({map:texture(name,n),normalMap:texture(name,n,true),normalScale:new T.Vector2(.65,.65)})
+  }
+  const sand=surface('coast_sand_01',17),rock=surface('rock_face_03',3)
+  const grass=texture('grass_ground',1),grassNormal=texture('grass_ground',1,true)
+  sand.onBeforeCompile=s=>{
+    s.uniforms.lawn={value:grass};s.uniforms.lawnN={value:grassNormal}
+    s.fragmentShader='uniform sampler2D lawn,lawnN;\n'+s.fragmentShader.replace('#include <map_fragment>',`
+      #include <map_fragment>
+      float radius=length(vMapUv/17.-.5)*110.;
+      float inland=1.-smoothstep(29.,40.,radius+sin(vMapUv.x*3.)*2.+cos(vMapUv.y*3.));
+      diffuseColor.rgb=mix(diffuseColor.rgb,texture2D(lawn,vMapUv*.9).rgb*vec3(.75,1.12,.72),inland);
+    `).replace('#include <normal_fragment_maps>',T.ShaderChunk.normal_fragment_maps.replace('texture2D( normalMap, vNormalMapUv ).xyz','mix(texture2D(normalMap,vNormalMapUv).xyz,texture2D(lawnN,vMapUv*.9).xyz,inland)'))
+  }
+  const ground=new T.PlaneGeometry(110,110,170,170).rotateX(-PI/2)
+  const pos=ground.attributes.position
+  for(let i=0;i<pos.count;i++)pos.setY(i,height(pos.getX(i),pos.getZ(i)))
+  ground.computeVertexNormals()
+  function mesh(g,m){const o=new T.Mesh(g,m);scene.add(o);o.receiveShadow=true;return o}
+  mesh(ground,sand)
+  const batches=new Map(),blocks=[],dummy=new T.Object3D()
+  const box=new T.BoxGeometry(),stone=new T.DodecahedronGeometry(1,1),log=new T.CylinderGeometry(.65,1,1,9)
+  function add(g,c,x,y,z,w,h,d,ry=0,rz=0){
+    if(!batches.has(g))batches.set(g,[])
+    dummy.position.set(x,y,z);dummy.rotation.set(0,ry,rz);dummy.scale.set(w,h,d);dummy.updateMatrix()
+    batches.get(g).push([dummy.matrix.clone(),new T.Color(c)])
+  }
+  // A curved rib and paired, tapered leaflets form one palm frond.
+  const pieces=[]
+  for(let i=0;i<22;i++){
+    const f=i/22,x=f*3,y=2.6*f-3*f*f
+    for(const side of [-1,1]){
+      const width=.13+.6*sin(PI*f)
+      const a=new T.Vector3(x,y,0),b=new T.Vector3(x+.16,y+.12-.27*f,0)
+      const end=new T.Vector3(x+.48,y-.24,side*width)
+      pieces.push(new T.BufferGeometry().setFromPoints([a,b,end]))
+    }
+  }
+  const frond=mergeGeometries(pieces);frond.computeVertexNormals()
+  function palm(x,z,size){
+    const y=height(x,z),r=random()*tau,h=5.6*size
+    add(log,0x725442,x,y+h*.5,z,.21,h,.21,r,.11)
+    for(let i=0;i<11;i++)add(frond,[0x416829,0x538029,0x799936][i%3],x-.3*size*cos(r),y+h,z+.3*size*sin(r),size,size,size,i*2.4+r,.62-i*.095)
+  }
+  for(let i=0;i<98;i++){
+    let a=i*2.4,r=31+random()*12
+    if(i%4===0)r=14+random()*17
+    palm(sin(a)*r,cos(a)*r,.7+random()*.65)
+  }
+  for(let i=0;i<40;i++)palm(28+random()*10,-22+random()*15,.65+random()*.75)
+  const blade=new T.BufferGeometry().setFromPoints([new V(-.07,0,0),new V(.07,0,0),new V(.15,.52,0)])
+  blade.computeVertexNormals()
+  for(let i=0;i<(low?3200:10500);i++){
+    const a=random()*tau,r=10+random()*25,x=r*sin(a),z=r*cos(a)
+    if(sin(x*.5)+cos(z*.55)>-.5)add(blade,random()<.5?0x748732:0x9ca643,x,height(x,z)-.04,z,1,random()+.25,1,random()*tau)
+  }
+  for(let i=0;i<100;i++){
+    let a=i*2.4,r=47+random()*5,s=.4+random()*2
+    if(cos(a)<.35||sin(a)>.6)add(stone,0x888883,r*sin(a),-.6,r*cos(a),s,s*random(),s*1.5,a,.3)
+  }
+  for(let i=0;i<45;i++){
+    let a=i*2.4,r=80+random()*100,h=5+random()*29
+    if(cos(a)<.3)add(stone,0x819598,r*sin(a),-5,r*cos(a),28,h,28,a,.2)
+  }
+  // Open gateways and staggered ruins keep multiple lines through the island.
+  function wall(x,z,w,h,d,c){
+    add(box,c,x,height(x,z)+h/2-.18,z,w,h+.36,d)
+    blocks.push({x,z,w:w/2,d:d/2})
+  }
+  for(let i=0;i<8;i++){
+    let a=i*PI/4,x=sin(a)*10,z=cos(a)*10
+    wall(x,z,1.1,3+random()*2,1.1,0xd5bea3)
+    add(box,0x342e2a,x,2,z,1.18,.35,1.18)
+  }
+  for(const [name,x,z] of zones.slice(2)){
+    if(name==='Sherwood Jungle')continue
+    for(let i of [-1,1]){
+      const cx=x+i*3,cz=z-2
+      if(name==='Tidy Mountain'||name==='Jon Loch Falls'){
+        add(stone,0x635957,cx,1,cz,2.6,5+random()*5,2.4,i,.13)
+        blocks.push({x:cx,z:cz,w:2,d:2})
+      }else if(name==='Ripped Road'||name==='Princess Gardens'){
+        for(let j=-2;j<3;j++)add(log,0x875433,cx,1.7,cz+j,.1,1.8,.1)
+        add(box,0xeee2ba,cx,2.4,cz,.13,.12,5)
+      }else{
+        let h=2.5+random()*2
+        wall(cx,cz,3,h,2.4,i===1?0xc17c53:0x607675)
+        add(box,0x392f2d,cx,height(cx,cz)+h,cz,3.5,.24,2.9)
+        add(box,0x23303a,cx,height(cx,cz)+1.45,cz+1.22,2,.82,.1)
+        add(box,name==='Palmy Row'?0xff4075:0xffce62,cx,height(cx,cz)+2,cz+1.4,2.5,.14,.56)
+      }
+    }
+  }
+  const wind={value:0},patches=[]
+  for(const [g,rows] of batches){
+    const mat=g===stone?rock:new T.MeshStandardMaterial({side:T.DoubleSide,flatShading:true})
+    if(g===frond||g===blade)mat.onBeforeCompile=s=>{
+      s.uniforms.windTime=wind
+      s.vertexShader='uniform float windTime;\n'+s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+      transformed.z+=.17*sin(windTime*1.8+instanceMatrix[3].x+position.x)*${g===frond?'position.x*.42':'position.y'};`)
+    }
+    const groups=new Map()
+    for(const row of rows){
+      const e=row[0].elements
+      const key=g===blade?Math.floor(e[12]/16)+','+Math.floor(e[14]/16):'world'
+      if(!groups.has(key))groups.set(key,[])
+      groups.get(key).push(row)
+    }
+    for(const batch of groups.values()){
+      const o=new T.InstancedMesh(g,mat,batch.length)
+      batch.forEach(([matrix,color],i)=>{o.setMatrixAt(i,matrix);o.setColorAt(i,color)})
+      o.castShadow=g!==blade;o.receiveShadow=true;scene.add(o)
+      if(g===blade){o.computeBoundingSphere();patches.push([o,batch.length])}
+    }
+  }
+  const sea=ocean(scene,low)
+  return {blocks,sea,animate(t,dt,eye){
+    wind.value=t
+    for(const [patch,count] of patches){
+      const distance=eye.distanceTo(patch.boundingSphere.center)
+      patch.count=Math.round(count*clamp((52-distance)/30))
+    }
+    sea.update(t,dt)
+  }}
+}
+
+function ocean(scene,low){
+  const fluid=createFluid({bounds:{min:{x:-29,y:31},max:{x:-1,y:53}},bed:height,level:0,cell:low?.65:.45})
+  const surface=new T.PlaneGeometry(620,620,1,1).rotateX(-PI/2)
+  const n=64,data=new Float32Array(n*n)
+  const field=new T.DataTexture(data,n,n,T.RedFormat,T.FloatType)
+  const mat=new T.ShaderMaterial({
+    uniforms:{t:{value:0},field:{value:field}},
+    vertexShader:`varying vec3 wp;void main(){wp=position;gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);}`,
+    fragmentShader:`varying vec3 wp;uniform float t;uniform sampler2D field;
+    float wave(vec2 p){
+      vec2 uv=(p-vec2(-29.,31.))/vec2(28.,22.);
+      float h=0.;
+      if(all(greaterThan(uv,vec2(0.)))&&all(lessThan(uv,vec2(1.)))) h=texture2D(field,uv).r;
+      return h+.076*sin(p.y*2.2+t*1.8+sin(p.x*.8))+.04*sin(dot(p,vec2(2.5,2.9))-t*1.5)+.019*cos(p.y*7.+sin(4.*p.x+t)+t*3.);
+    }
+    void main(){
+      vec2 p=wp.xz;float h=wave(p);
+      vec3 N=normalize(vec3(h-wave(p+vec2(.15,0)),.18,h-wave(p+vec2(0,.15))));
+      vec3 eye=normalize(cameraPosition-wp);
+      float d=length(p)-45.-.85*sin(p.x*.36)-.7*cos(p.y*.46);
+      float edge=1.-smoothstep(.08,1.75,abs(d-.55+3.*h));
+      float spec=pow(max(0.,dot(reflect(-eye,N),normalize(vec3(-.55,.36,-.74)))),90.);
+      vec3 col=mix(vec3(.025,.56,.48),vec3(.005,.092,.18),smoothstep(0.,18.,d));
+      col=mix(col,vec3(.68,.87,1.),pow(1.-max(0.,dot(N,eye)),3.));
+      float froth=sin(p.x*34.+sin(p.y*17.+t)*4.)*cos(p.y*32.-t*3.+h*32.);
+      col+=vec3(1.,.86,.61)*spec*3.+edge*(.55+.48*froth+.28*sin(h*38.));
+      gl_FragColor=vec4(mix(col,vec3(.65,.8,.87),smoothstep(70.,220.,distance(cameraPosition,wp))),1.);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }`
+  })
+  scene.add(new T.Mesh(surface,mat))
+  // Project soft foam particles along the same contour used by the beach.
+  const foam=new T.BufferGeometry(),points=[]
+  for(let i=0;i<(low?4500:14000);i++){
+    const a=Math.random()*tau
+    let r=45
+    for(let j=0;j<4;j++)r+=height(sin(a)*r,cos(a)*r)/.23
+    r+=Math.random()**2*1.65
+    points.push(sin(a)*r,Math.random()*.09,cos(a)*r)
+  }
+  foam.setAttribute('position',new T.Float32BufferAttribute(points,3))
+  scene.add(new T.Points(foam,new T.ShaderMaterial({
+    transparent:true,depthWrite:false,uniforms:mat.uniforms,
+    vertexShader:`uniform float t;varying float foam;
+      void main(){
+        vec3 p=position;
+        foam=.5+.5*sin(dot(p.xz,vec2(1.7,2.1))+t*2.1);
+        p.xz+=normalize(p.xz)*(.4*foam-.12);
+        p.y+=foam*foam*.09;
+        vec4 eye=modelViewMatrix*vec4(p,1.);
+        gl_Position=projectionMatrix*eye;gl_PointSize=clamp(92./-eye.z,1.,50.);
+      }`,
+    fragmentShader:`varying float foam;
+      void main(){vec2 d=gl_PointCoord-.5;gl_FragColor=vec4(.93,1.,1.,(.24+.6*foam)*exp(-13.*dot(d,d)));}`
+  })))
+  let next=0
+  return {fluid,update(t,dt){
+    mat.uniforms.t.value=t
+    if(t<next||!dt)return
+    next=t+.05
+    fluid.step(.05,null,{swell:{x:.12,z:-.7,length:4}})
+    for(let i=0;i<n*n;i++)data[i]=clamp(fluid.surfaceHeight(-29+(i%n+.5)*28/n,31+(Math.floor(i/n)+.5)*22/n),-.3,.3)
+    field.needsUpdate=true
+  }}
+}

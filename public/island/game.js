@@ -1,0 +1,328 @@
+import * as T from 'three'
+import {build,V,cos,sin,PI,tau,clamp,height,district} from './world.js'
+import {fighter} from './fighters.js'
+import {makePortal} from './portal.js'
+
+const $=id=>document.getElementById(id), low=matchMedia('(pointer:coarse)').matches
+const renderer=new T.WebGLRenderer({canvas:$('world'),antialias:!low,powerPreference:'high-performance'})
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap
+renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.04
+const scene=new T.Scene(),cam=new T.PerspectiveCamera(62,1,.06,3200)
+function resize(){
+  cam.aspect=innerWidth/innerHeight
+  cam.updateProjectionMatrix()
+  renderer.setPixelRatio(Math.min(devicePixelRatio,low?1:1.5))
+  renderer.setSize(innerWidth,innerHeight)
+}
+window.onresize=resize;resize()
+const world=build(scene,low),portal=makePortal(scene,renderer,low)
+const roster=Array.from({length:8},(_,id)=>fighter(scene,id)),me=roster[0]
+const ctx=$('map').getContext('2d'),input=new Set(),stick=new V()
+let state='menu',time=0,elapsed=0,radius=50,yaw=0,pitch=.27,ttl=0,cool=0,notice=0,ko=0
+let sound,seaLevel,muted=false,shake=0,alive=[],lastStep=0
+function surf(){
+  if(!sound||seaLevel)return
+  const noise=sound.createBuffer(1,3*sound.sampleRate,sound.sampleRate)
+  const values=noise.getChannelData(0)
+  for(let i=0;i<values.length;i++)values[i]=Math.random()*2-1
+  const waves=sound.createBufferSource(),filter=sound.createBiquadFilter()
+  waves.buffer=noise;waves.loop=true
+  filter.type='lowpass';filter.frequency.value=650
+  seaLevel=sound.createGain();seaLevel.gain.value=0
+  waves.connect(filter);filter.connect(seaLevel);seaLevel.connect(sound.destination);waves.start()
+}
+const facing=()=>new V(sin(yaw),0,-cos(yaw))
+function note(freq,len=.12,amp=.08,end=50){
+  if(!sound||muted)return
+  const a=sound.createOscillator(),g=sound.createGain(),t=sound.currentTime
+  a.type='triangle';a.frequency.value=freq;a.frequency.exponentialRampToValueAtTime(end,t+len)
+  g.gain.value=amp;g.gain.exponentialRampToValueAtTime(.0001,t+len)
+  a.connect(g);g.connect(sound.destination);a.start();a.stop(t+len)
+}
+function message(text){$('notice').textContent=text;notice=1.7}
+const normals=Array.from({length:8},(_,i)=>new V(sin(i*PI/4),0,cos(i*PI/4)))
+const fence=new T.Group();scene.add(fence)
+const wire=document.createElement('canvas');wire.width=wire.height=64
+const pen=wire.getContext('2d');pen.strokeStyle='#bad8de';pen.lineWidth=3
+pen.moveTo(0,0);pen.lineTo(64,64);pen.moveTo(64,0);pen.lineTo(0,64);pen.stroke()
+const net=new T.CanvasTexture(wire);net.wrapS=net.wrapT=T.RepeatWrapping
+const steel=new T.MeshStandardMaterial({color:0x17242c}),strip=new T.MeshBasicMaterial({color:0xff4c1e})
+const fabric=new T.MeshBasicMaterial({map:net,transparent:true,opacity:.48,side:T.DoubleSide,depthWrite:false})
+for(let i=0;i<8;i++){
+  let side=new T.Group();side.rotation.y=i*PI/4;fence.add(side)
+  for(const [y,h,m] of [[1.5,5,fabric],[4,.08,strip],[.1,.1,strip],[3.85,.2,steel]]){
+    const obj=new T.Mesh(new T.PlaneGeometry(2*Math.tan(PI/8),h),m)
+    obj.position.set(0,y,1);side.add(obj)
+  }
+  const post=new T.Mesh(new T.BoxGeometry(.018,5,.018),steel)
+  post.position.set(Math.tan(PI/8),1.5,1);side.add(post)
+}
+function free(p,pad=.65){
+  return !world.blocks.some(b=>Math.abs(p.x-b.x)<b.w+pad&&Math.abs(p.z-b.z)<b.d+pad)
+}
+function place(f,x,z){
+  f.p.set(x,height(x,z),z)
+  Object.assign(f,{hp:100,en:100,cd:0,evade:0,stun:0,attack:null,block:false})
+  f.root.visible=true;f.v.setScalar(0)
+}
+function openGate(preview=false){
+  if(!preview&&(cool>0||radius<9||me.stun>0))return
+  const front=facing(),start=me.p.clone().addScaledVector(front,2.4)
+  let dest
+  for(let i=0;i<16;i++){
+    const goal=me.p.clone().multiplyScalar(-.78)
+    goal.y=0
+    if(goal.length()<10)goal.copy(front).multiplyScalar(radius*.65)
+    goal.applyAxisAngle(new V(0,1,0),i*.43).clampLength(0,Math.min(38,radius-5))
+    if(free(goal,1.4)&&goal.distanceTo(me.p)>5){dest=goal;break}
+  }
+  if(!dest||!free(start,.85)||normals.some(n=>start.dot(n)>radius-.5)){message('Turn toward open ground');return}
+  dest.y=height(dest.x,dest.z)
+  portal.destination.copy(dest)
+  portal.gate.position.set(start.x,height(start.x,start.z)+1.55,start.z)
+  portal.gate.visible=true;ttl=7;cool=16
+  if(!preview){note(180,.6,.12,900);message('Through to '+district(dest.x,dest.z)[0])}
+}
+function reset(){
+  elapsed=0;radius=50;ko=0;yaw=.36;pitch=.24;cool=ttl=0;shake=0;lastStep=0
+  place(me,-16,41.5)
+  const spawns=[[-12,32],[-32,15],[-24,-12],[12,-28],[28,-10],[24,13],[12,27]]
+  spawns.forEach(([x,z],i)=>place(roster[i+1],x,z))
+  alive=roster.slice();portal.gate.visible=false;fence.scale.set(radius,1,radius)
+  for(const f of roster){f.root.rotation.y=Math.atan2(-f.p.x,-f.p.z);f.pose(0,0,cam)}
+}
+function cover(title,body,button){
+  $('hud').hidden=true;$('cover').hidden=false;$('title').innerHTML=title;$('summary').textContent=body;$('go').textContent=button
+  input.clear();stick.setScalar(0);$('stick').firstChild.style.transform=''
+}
+function pause(){
+  if(state!=='fight')return
+  state='paused';cover('Time <b>out</b>','The match is paused. Your rivals are frozen.','RESUME')
+}
+$('go').onclick=()=>{
+  if(!sound&&window.AudioContext)sound=new AudioContext()
+  sound?.resume()
+  surf()
+  if(state!=='paused'){reset();message('Q · Open a portal, then walk through');note(740,.75,.14,550)}
+  state='fight';$('hud').hidden=false;$('cover').hidden=true
+}
+$('audio').onclick=()=>{muted=!muted;$('audio').textContent=muted?'Muted':'Sound on'}
+$('pause').onclick=pause
+window.onblur=pause
+document.onvisibilitychange=()=>{if(document.hidden)pause()}
+const moves={j:[.37,9,14,1.85],k:[.65,18,24,2.24],f:[.74,22,28,1.55]}
+function nearest(f){
+  let best=null,d=Infinity
+  for(const b of alive)if(b!==f&&b.hp>0){
+    const n=b.p.distanceToSquared(f.p)
+    if(n<d){best=b;d=n}
+  }
+  return best
+}
+function act(f,k){
+  if(f.cd>0||f.stun>0||f.hp<=0)return
+  if(k==='v'&&f.en>=22){
+    f.evade=.24;f.cd=.52;f.en-=22
+    f.v.copy(f===me?facing().negate():new V(cos(f.root.rotation.y),0,-sin(f.root.rotation.y))).multiplyScalar(12)
+  }else if(moves[k]&&f.en>=moves[k][1]){
+    const [duration,cost,damage,reach]=moves[k],target=nearest(f)
+    if(!target)return
+    f.en-=cost;f.cd=duration
+    f.attack={kind:k,age:0,duration,damage,reach,target,done:false}
+    f.root.rotation.y=Math.atan2(target.p.x-f.p.x,target.p.z-f.p.z)
+  }
+}
+function press(k){
+  if(k==='escape'){if(state==='paused')$('go').click();else pause();return}
+  if(state!=='fight')return
+  input.add(k)
+  if(k==='q')openGate()
+  else act(me,k)
+}
+window.onkeydown=e=>{if(!e.repeat)press(e.key.toLowerCase())}
+window.onkeyup=e=>input.delete(e.key.toLowerCase())
+for(const b of document.querySelectorAll('[data-key]')){
+  b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);press(b.dataset.key)}
+  b.onlostpointercapture=()=>input.delete(b.dataset.key)
+}
+$('stick').onpointerdown=e=>{e.currentTarget.setPointerCapture(e.pointerId);moveStick(e)}
+function moveStick(e){
+  if(!e.currentTarget.hasPointerCapture(e.pointerId))return
+  const r=e.currentTarget.getBoundingClientRect()
+  stick.set((e.clientX-r.x-56)/43,0,(e.clientY-r.y-56)/43).clampLength(0,1)
+  $('stick').firstChild.style.transform='translate('+stick.x*40+'px,'+stick.z*40+'px)'
+}
+$('stick').onpointermove=moveStick
+$('stick').onlostpointercapture=()=>{stick.setScalar(0);$('stick').firstChild.style.transform=''}
+let drag
+$('world').onpointerdown=e=>{
+  if(state!=='fight')return
+  e.currentTarget.setPointerCapture(e.pointerId)
+  drag={x:e.clientX,y:e.clientY,total:0}
+}
+$('world').onpointermove=e=>{
+  if(!drag||state!=='fight')return
+  const dx=e.clientX-drag.x,dy=e.clientY-drag.y
+  drag.total+=Math.abs(dx)+Math.abs(dy);drag.x=e.clientX;drag.y=e.clientY
+  yaw+=dx*.006;pitch=clamp(pitch+dy*.004,.08,.85)
+}
+$('world').onpointerup=e=>{if(drag&&drag.total<8&&state==='fight')act(me,e.button===2?'k':'j');drag=null}
+$('world').onpointercancel=()=>drag=null
+window.oncontextmenu=e=>e.preventDefault()
+function resolve(f,a){
+  const b=a.target
+  if(b.hp<=0||b.evade>0||b.p.distanceTo(f.p)>a.reach)return
+  const direction=b.p.clone().sub(f.p).normalize()
+  if(direction.dot(new V(sin(f.root.rotation.y),0,cos(f.root.rotation.y)))<.35)return
+  const guard=b.block&&a.kind!=='f'&&b.en>7
+  b.hp-=guard?3:a.damage
+  if(guard)b.en-=7
+  else{b.stun=.17;b.attack=null;b.v.addScaledVector(direction,a.kind==='f'?12:5)}
+  if(f===me||b===me){
+    shake=guard?.03:.115;note(guard?250:120,.17,.22)
+    if(b===me)$('hurt').style.boxShadow='inset 0 0 90px #fa3125ad'
+    if(b.hp<=0&&f===me){ko++;message('Knockout  +1')}
+  }
+}
+function update(dt){
+  elapsed+=dt
+  const old=radius
+  radius=50-44.5*clamp((elapsed-14)/98)
+  if(old>5.5&&radius<=5.5){message('Final octagon');note(920,1,.2,500)}
+  fence.scale.set(radius,1,radius);net.repeat.set(radius*3,14)
+  cool-=dt;ttl-=dt;notice-=dt
+  if(ttl<=0||radius<9||normals.some(n=>Math.max(portal.gate.position.dot(n),portal.destination.dot(n))>radius-.6))portal.gate.visible=false
+  if(portal.gate.visible&&Math.hypot(me.p.x-portal.gate.position.x,me.p.z-portal.gate.position.z)<1.18){
+    me.p.copy(portal.destination);yaw=Math.atan2(-me.p.x,me.p.z);portal.gate.visible=false
+    message(district(me.p.x,me.p.z)[0]);note(860,.52,.16,100)
+  }
+  for(const f of alive){
+    if(f.hp<=0)continue
+    f.cd-=dt;f.stun-=dt;f.evade-=dt
+    const walk=new V(),target=nearest(f)
+    if(!target)continue
+    const dist=f.p.distanceTo(target.p)
+    f.block=false
+    if(f===me){
+      const x=Number(input.has('d'))-Number(input.has('a'))+stick.x
+      const z=Number(input.has('w'))-Number(input.has('s'))-stick.z
+      walk.copy(facing()).multiplyScalar(z).addScaledVector(new V(cos(yaw),0,sin(yaw)),x).clampLength(0,1)
+      f.block=input.has('c')&&!f.attack&&f.en>0
+      for(const k of ['j','k','f'])if(input.has(k))act(f,k)
+      if(input.has('shift')&&f.en>2&&walk.lengthSq()>.1){walk.multiplyScalar(1.52);f.en-=dt*14}
+    }else{
+      if(f.p.length()>radius-2)walk.copy(f.p).negate()
+      else if(dist>1.28)walk.copy(target.p).sub(f.p)
+      walk.y=0;walk.normalize().multiplyScalar(.66)
+      if(dist<1.72&&Math.random()<dt*1.55)act(f,['j','j','k','f'][Math.floor(Math.random()*4)])
+      f.block=!f.attack&&dist<2&&sin(elapsed*3+f.id)> .74
+    }
+    if(f.cd<=0&&!f.block&&walk.length()<=1)f.en=Math.min(100,f.en+dt*19)
+    if(f.stun>0||f.evade>0)walk.setScalar(0)
+    if(f.attack){
+      const a=f.attack;a.age+=dt
+      if(!a.done&&a.age>a.duration*.45){a.done=true;resolve(f,a)}
+      if(a.age>=a.duration)f.attack=null
+      walk.multiplyScalar(.4)
+    }else if(walk.lengthSq()>.01)f.root.rotation.y=Math.atan2(walk.x,walk.z)
+    else if(dist<3)f.root.rotation.y=Math.atan2(target.p.x-f.p.x,target.p.z-f.p.z)
+    f.p.addScaledVector(walk,dt*(f.block?2:5)).addScaledVector(f.v,dt)
+    f.v.multiplyScalar(Math.exp(-dt*(f.evade>0?3:12)))
+    for(const b of alive)if(b!==f){
+      const diff=f.p.clone().sub(b.p);diff.y=0
+      if(diff.length()<.84)f.p.addScaledVector(diff.normalize(),(.84-f.p.distanceTo(b.p))*.5)
+    }
+    for(const b of world.blocks){
+      let x=f.p.x-b.x,z=f.p.z-b.z,dx=b.w+.4-Math.abs(x),dz=b.d+.4-Math.abs(z)
+      if(dx>0&&dz>0){
+        if(dx<dz)f.p.x+=Math.sign(x||1)*dx
+        else f.p.z+=Math.sign(z||1)*dz
+        if(f!==me){f.p.x+=Math.sign(-z||1)*dt*2;f.p.z+=Math.sign(x||1)*dt*2}
+      }
+    }
+    const r=Math.hypot(f.p.x,f.p.z)
+    if(r>46.2){f.p.x*=46.2/r;f.p.z*=46.2/r}
+    for(const n of normals){
+      let push=f.p.dot(n)-radius+.38
+      if(push>0){f.p.addScaledVector(n,-push);f.hp-=dt*15}
+    }
+    if(elapsed>135)f.hp-=dt*5
+    f.p.y=height(f.p.x,f.p.z)
+    f.clock+=dt*10*walk.length()
+    f.pose(elapsed,walk.length(),cam)
+    if(f===me&&walk.length()>.1&&elapsed>lastStep+.32){
+      lastStep=elapsed
+      if(f.p.y<.14){
+        world.sea.fluid.displace(f.p.x,f.p.z,.7,.055)
+        note(420,.22,.04,90)
+      }else note(79,.09,.035,35)
+    }
+  }
+  for(const f of alive)if(f.hp<=0)f.root.visible=false
+  alive=alive.filter(f=>f.hp>0)
+  if(me.hp<=0||alive.length===1){
+    const won=me.hp>0
+    state='over';portal.gate.visible=false
+    cover(won?'Last Chad<br><b>Standing</b>':'Knocked<br><b>out</b>',(won?'Victory':'Place #'+(alive.length+1))+'  /  '+ko+' KOs  /  '+Math.floor(elapsed)+' seconds','FIGHT AGAIN')
+    note(won?430:170,.9,.2,won?900:38)
+  }
+}
+
+function hud(){
+  $('stats').textContent=alive.length+' LEFT   /   '+ko+' KO'
+  $('status').textContent=district(me.p.x,me.p.z)[0]+' • '+(elapsed<14?'Cage in '+Math.ceil(14-elapsed)+'s':radius>5.5?Math.round(radius)+' m':elapsed<135?'Final cage':'Overtime')
+  if(notice<=0)$('notice').textContent=''
+  $('health').value=me.hp;$('energy').value=me.en
+  $('power').textContent=radius<9?'Portals sealed':portal.gate.visible?'Portal open · '+Math.ceil(ttl)+'s':cool>0?'Portal · '+Math.ceil(cool)+'s':'Q  /  Portal ready'
+  ctx.fillStyle='#072835';ctx.fillRect(0,0,300,300)
+  ctx.fillStyle='#496149';ctx.beginPath();ctx.arc(150,150,124,0,tau);ctx.fill()
+  ctx.strokeStyle='#ff9059';ctx.lineWidth=4;ctx.beginPath()
+  for(let i=0;i<=8;i++){
+    const a=(i+.5)*PI/4
+    ctx.lineTo(150+radius*2.6*sin(a)/cos(PI/8),150+radius*2.6*cos(a)/cos(PI/8))
+  }
+  ctx.stroke()
+  const dot=(p,color,r)=>{ctx.fillStyle=color;ctx.beginPath();ctx.arc(150+p.x*2.6,150+p.z*2.6,r,0,tau);ctx.fill()}
+  for(const b of world.blocks)dot(b,'#b1a68c',4)
+  for(const f of alive)dot(f.p,'#ff7061',5)
+  if(portal.gate.visible)dot(portal.destination,'#53edff',9)
+  dot(me.p,'#dcff49',8);dot(me.p.clone().addScaledVector(facing(),5),'white',4)
+}
+reset();openGate(true)
+$('go').disabled=false;$('go').textContent='DROP IN  ↗'
+let last=performance.now()
+function render(now){
+  const dt=Math.min(.08,(now-last)*.001);last=now
+  if(seaLevel){
+    const coast=clamp((Math.hypot(me.p.x,me.p.z)-24)/18)
+    seaLevel.gain.setTargetAtTime(!muted&&state==='fight'?coast*(.11+.05*sin(time*1.4)):0,sound.currentTime,.18)
+  }
+  if(state==='paused')return
+  time+=dt
+  if(state==='fight'){
+    let left=dt
+    while(left>0&&state==='fight'){const step=Math.min(left,1/60);update(step);left-=step}
+    const head=me.p.clone();head.y+=1.37
+    const back=facing().negate().multiplyScalar(Math.cos(pitch));back.y=Math.sin(pitch)
+    const distance=cam.aspect<1?5:4.1
+    cam.position.copy(head)
+    for(let s=.16;s<distance;s+=.16){
+      const test=head.clone().addScaledVector(back,s)
+      if(!free(test,.22))break
+      cam.position.copy(test)
+    }
+    cam.position.y+=shake*sin(time*134)
+    cam.lookAt(head.clone().addScaledVector(facing(),1.7))
+    shake*=Math.exp(-dt*12)
+    if(shake<.02)$('hurt').style.boxShadow=''
+    hud()
+  }else{
+    cam.position.set(-15+sin(time*.24)*1.8,1.38+sin(time*.42)*.16,46.4)
+    cam.lookAt(-18.3,1.32,40)
+    me.pose(time,0,cam)
+  }
+  world.animate(time,dt,cam.position)
+  portal.draw(cam,time)
+  renderer.render(scene,cam)
+}
+renderer.setAnimationLoop(render)
