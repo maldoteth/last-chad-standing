@@ -1,3 +1,4 @@
+import {districts} from './districts.js'
 import {woodland} from './woodland.js'
 import * as T from 'three'
 import {Sky} from 'three/addons/objects/Sky.js'
@@ -10,7 +11,14 @@ export const zones=[['Shiredean Resort',0,0],['Witterings',-16,39],['Palmy Row',
 export const district=(x,z)=>zones.reduce((a,b)=>hypot(b[1]-x,b[2]-z)<hypot(a[1]-x,a[2]-z)?b:a)
 export const height=(x,z)=>{
   const d=hypot(x,z)
-  return Math.min(1.1+clamp((d-8)/12)*(.38*sin(x*.22)*cos(z*.32)+.16*sin(z*.63)),(45-d+.85*sin(x*.36)+.7*cos(z*.46))*.23)
+  const volcano=hypot(x-20,z+34)
+  const cone=7.6*(1-T.MathUtils.smoothstep(volcano,1.7,14))
+  const peak=cone-1.4*(1-T.MathUtils.smoothstep(volcano,1.7,3.8))
+  const edge=clamp((46-d)/5)
+  const terrace=1.55*Math.exp(-((x+24)**2+(z-25)**2)/58)
+  const shore=Math.min(1.1+clamp((d-8)/12)*(.38*sin(x*.22)*cos(z*.32)+.16*sin(z*.63)),(45-d+.85*sin(x*.36)+.7*cos(z*.46))*.23)
+  if(x>=13.99&&x<=18.01&&z>38&&z<46.5)return height(16,38)+.03
+  return shore+edge*(peak+terrace)
 }
 export function build(scene,low){
   let seed=47
@@ -44,22 +52,36 @@ export function build(scene,low){
   function surface(name,n){
     return new T.MeshStandardMaterial({map:texture(name,n),normalMap:texture(name,n,true),normalScale:new T.Vector2(.65,.65)})
   }
+  const asphalt=texture('asphalt_02',1),roadN=texture('asphalt_02',1,true)
   const sand=surface('coast_sand_01',17),rock=surface('rock_face_03',3)
   const grass=texture('grass_ground',1),grassNormal=texture('grass_ground',1,true)
   const litter=texture('forest_leaves_03',1),litterN=texture('forest_leaves_03',1,true)
   sand.onBeforeCompile=s=>{
+    s.uniforms.asphalt={value:asphalt};s.uniforms.roadN={value:roadN}
+    s.uniforms.lavaRock={value:rock.map}
     s.uniforms.litter={value:litter};s.uniforms.litterN={value:litterN}
     s.uniforms.lawn={value:grass};s.uniforms.lawnN={value:grassNormal}
-    s.fragmentShader='uniform sampler2D lawn,lawnN,litter,litterN;\n'+s.fragmentShader.replace('#include <map_fragment>',`
+    s.fragmentShader='uniform sampler2D lawn,lawnN,litter,litterN,asphalt,roadN,lavaRock;\n'+s.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
       float radius=length(vMapUv/17.-.5)*110.;
       float woods=1.-smoothstep(12.,20.,length((vMapUv/17.-.5)*110.-vec2(-12.,-20.))+sin(vMapUv.x*4.));
       float inland=1.-smoothstep(29.,40.,radius+sin(vMapUv.x*3.)*2.+cos(vMapUv.y*3.));
       diffuseColor.rgb=mix(diffuseColor.rgb,texture2D(lawn,vMapUv*.9).rgb*vec3(.75,1.12,.72),inland);
       diffuseColor.rgb=mix(diffuseColor.rgb,texture2D(litter,vMapUv*2.5).rgb,woods);
-    `).replace('#include <normal_fragment_maps>',T.ShaderChunk.normal_fragment_maps.replace('texture2D( normalMap, vNormalMapUv ).xyz','mix(mix(texture2D(normalMap,vNormalMapUv).xyz,texture2D(lawnN,vMapUv*.9).xyz,inland),texture2D(litterN,vMapUv*2.5).xyz,woods)'))
+      vec2 site=(vMapUv/17.-.5)*vec2(110.,-110.);
+      float crater=length(site-vec2(20.,-34.));
+      float ash=1.-smoothstep(8.,15.,crater+sin(site.x)*cos(site.y));
+      diffuseColor.rgb=mix(diffuseColor.rgb,texture2D(lavaRock,site*.23).rgb*.32,ash);
+      float roadDist=abs(length(site)-20.-1.2*sin(atan(site.y,site.x)*4.));
+      float route=min(roadDist,min(max(abs(site.x-16.),26.-site.y),max(abs(site.y+16.),23.-site.x)));
+      float paved=(1.-smoothstep(1.22,1.57,route))*(1.-smoothstep(33.,36.,length(site)));
+      vec3 tar=texture2D(asphalt,site*.17).rgb*.56;
+      float stripe=1.-smoothstep(.025,.06,abs(route-1.06));
+      diffuseColor.rgb=mix(diffuseColor.rgb,tar+vec3(.53,.46,.32)*stripe,paved);
+
+    `).replace('#include <normal_fragment_maps>',T.ShaderChunk.normal_fragment_maps.replace('texture2D( normalMap, vNormalMapUv ).xyz','mix(mix(mix(texture2D(normalMap,vNormalMapUv).xyz,texture2D(lawnN,vMapUv*.9).xyz,inland),texture2D(litterN,vMapUv*2.5).xyz,woods),texture2D(roadN,site*.17).xyz,paved)'))
   }
-  const ground=new T.PlaneGeometry(110,110,170,170).rotateX(-PI/2)
+  const ground=new T.PlaneGeometry(110,110,240,240).rotateX(-PI/2)
   const pos=ground.attributes.position
   for(let i=0;i<pos.count;i++)pos.setY(i,height(pos.getX(i),pos.getZ(i)))
   ground.computeVertexNormals()
@@ -84,7 +106,11 @@ export function build(scene,low){
     }
   }
   const frond=mergeGeometries(pieces);frond.computeVertexNormals()
+  function absRoad(x,z){
+    return Math.min(Math.abs(hypot(x,z)-20-1.2*sin(Math.atan2(z,x)*4)),Math.max(Math.abs(x-16),26-z),Math.max(Math.abs(z+16),23-x))
+  }
   function palm(x,z,size){
+    if(absRoad(x,z)<1.55||hypot(x-20,z+34)<12||hypot(x,z)<16||hypot(x-16,z-36)<8)return
     const y=height(x,z),r=random()*tau,h=5.6*size
     add(log,0x725442,x,y+h*.5,z,.21,h,.21,r,.11)
     for(let i=0;i<11;i++)add(frond,[0x416829,0x538029,0x799936][i%3],x-.3*size*cos(r),y+h,z+.3*size*sin(r),size,size,size,i*2.4+r,.62-i*.095)
@@ -109,7 +135,7 @@ export function build(scene,low){
   blade.computeVertexNormals()
   for(let i=0;i<(low?3200:10500);i++){
     const a=random()*tau,r=10+random()*25,x=r*sin(a),z=r*cos(a)
-    if(hypot(x+12,z-20)>4&&sin(x*.5)+cos(z*.55)>-.5)add(blade,random()<.5?0x58622a:0x85833e,x,height(x,z)-.04,z,1,random()+.25,1,random()*tau)
+    if(absRoad(x,z)>1.55&&hypot(x-20,z+34)>12&&hypot(x+12,z-20)>4&&sin(x*.5)+cos(z*.55)>-.5)add(blade,random()<.5?0x58622a:0x85833e,x,height(x,z)-.04,z,1,random()+.25,1,random()*tau)
   }
   for(let i=0;i<100;i++){
     let a=i*2.4,r=47+random()*5,s=.4+random()*2
@@ -119,35 +145,7 @@ export function build(scene,low){
     let a=i*2.4,r=80+random()*100,h=5+random()*29
     if(cos(a)<.3)add(stone,0x819598,r*sin(a),-5,r*cos(a),28,h,28,a,.2)
   }
-  // Open gateways and staggered ruins keep multiple lines through the island.
-  function wall(x,z,w,h,d,c){
-    add(box,c,x,height(x,z)+h/2-.18,z,w,h+.36,d)
-    blocks.push({x,z,w:w/2,d:d/2})
-  }
-  for(let i=0;i<8;i++){
-    let a=i*PI/4,x=sin(a)*10,z=cos(a)*10
-    wall(x,z,1.1,3+random()*2,1.1,0x766956)
-    add(box,0x342e2a,x,2,z,1.18,.35,1.18)
-  }
-  for(const [name,x,z] of zones.slice(2)){
-    if(name==='Sherwood Jungle')continue
-    for(let i of [-1,1]){
-      const cx=x+i*3,cz=z-2
-      if(name==='Tidy Mountain'||name==='Jon Loch Falls'){
-        add(stone,0x635957,cx,1,cz,2.6,5+random()*5,2.4,i,.13)
-        blocks.push({x:cx,z:cz,w:2,d:2})
-      }else if(name==='Ripped Road'||name==='Princess Gardens'){
-        for(let j=-2;j<3;j++)add(log,0x875433,cx,1.7,cz+j,.1,1.8,.1)
-        add(box,0xeee2ba,cx,2.4,cz,.13,.12,5)
-      }else{
-        let h=2.5+random()*2
-        wall(cx,cz,3,h,2.4,i===1?0xc17c53:0x607675)
-        add(box,0x392f2d,cx,height(cx,cz)+h,cz,3.5,.24,2.9)
-        add(box,0x23303a,cx,height(cx,cz)+1.45,cz+1.22,2,.82,.1)
-        add(box,name==='Palmy Row'?0xff4075:0xffce62,cx,height(cx,cz)+2,cz+1.4,2.5,.14,.56)
-      }
-    }
-  }
+  const scenery=districts(scene,blocks,surface,low)
   const wind={value:0},patches=[]
   for(const [g,rows] of batches){
     const mat=g===stone||g===box?rock:new T.MeshStandardMaterial({side:T.DoubleSide,flatShading:true})
@@ -171,7 +169,8 @@ export function build(scene,low){
     }
   }
   const sea=ocean(scene,low)
-  return {blocks,sea,ready:woodland(scene,blocks,low,random),animate(t,dt,eye,menu){
+  return {blocks,sea,ready:woodland(scene,blocks,low,random),animate(t,dt,eye,menu,player){
+    scenery(t,eye,player)
     portrait.intensity=menu?7:0
     key.target.position.set(Math.round(eye.x),0,Math.round(eye.z))
     key.position.copy(key.target.position).addScaledVector(sun,80)
@@ -221,7 +220,7 @@ function ocean(scene,low){
   for(let i=0;i<(low?4500:14000);i++){
     const a=Math.random()*tau
     let r=45
-    for(let j=0;j<4;j++)r+=height(sin(a)*r,cos(a)*r)/.23
+    for(let j=0;j<4;j++)r=clamp(r+height(sin(a)*r,cos(a)*r)/.23,40,50)
     r+=Math.random()**2*1.65
     points.push(sin(a)*r,Math.random()*.09,cos(a)*r)
   }

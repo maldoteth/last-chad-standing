@@ -19,3 +19,11 @@ Motion curves for jabs, crosses, hit reactions, knockouts, jogging and sprinting
 The clearing uses [Mossy Rock](https://polyhaven.com/a/mossy_rock) colour and normal maps from Poly Haven under CC0.
 
 The third punch combines the hook and recovery curves from [Universal Animation Library 2 Standard](https://quaternius.com/packs/universalanimationlibrary2.html), by Quaternius under CC0.
+
+District architecture and roads use 1K diffuse and normal textures from Poly Haven under CC0.
+
+- [damaged plaster](https://polyhaven.com/a/damaged_plaster)
+- [cracked concrete](https://polyhaven.com/a/cracked_concrete)
+- [brown planks 03](https://polyhaven.com/a/brown_planks_03)
+- [asphalt 02](https://polyhaven.com/a/asphalt_02)
+- [clay roof tiles](https://polyhaven.com/a/clay_roof_tiles)
