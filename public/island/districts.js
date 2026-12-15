@@ -1,3 +1,4 @@
+import {shelters} from './shelters.js'
 import {landmarks} from './landmarks.js'
 import * as T from 'three'
 import {height,groundLevel,riverZ,fallsBridgeZ} from './world.js'
@@ -292,7 +293,8 @@ export function districts(scene,blocks,surface,low){
   box(iron,dark,24,7.9,38.8,2.65,1.62,1.79)
   post(iron,dark,13,6.1,38.8,.035,3.9);box(iron,gold,13,4.1,38.8,.61,.53,.49)
   // Squat concrete shelters and open-air training court.
-  for(const [x,z] of [[30,15],[37,15],[34,22]]){
+  const passageLights=shelters(scene,{box,post,part,solid,sign,cement,iron,glow,dark})
+  for(const [x,z] of [[37,15]]){
     const y=height(x,z)
     post(cement,0x8a8e7d,x,y+1.07,z,2.46,2.91)
     post(cement,0x777b6c,x,y+2.5,z,2.81,.48)
@@ -528,7 +530,8 @@ export function districts(scene,blocks,surface,low){
       scene.add(set)
     }
   }
-  return (time,eye,player)=>{
+  return (time,eye,player,radius)=>{
+    passageLights(time,eye,radius)
     clock.value=time;bounce.intensity=22+4*sin(time*6)+3*cos(time*11)
     for(const board of labels)board.visible=eye.distanceToSquared(board.position)<900
     for(const bag of bags){

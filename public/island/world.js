@@ -1,3 +1,4 @@
+import {section,passage} from './shelters.js'
 import {HDRLoader} from 'three/addons/loaders/HDRLoader.js'
 import {scenery as dress} from './scenery.js'
 import {districts} from './districts.js'
@@ -47,6 +48,13 @@ export const groundLevel=(x,z)=>{
   if(x< -15&&z>19)pad(-24,25.75,7.7,2.78,1.96)
   if(x< -26&&z>5&&z<17)pad(-33.5,10.6,5.13,2.51,1.03)
   if(x>16&&x<27&&z<1&&z> -10)pad(21,-4,3.38,3.32,1.1)
+  if(x>24&&x<36&&z>7&&z<30){
+    pad(30,18.5,3.08,7.92,1.1)
+    if(Math.abs(x-30)<2.21&&Math.abs(z-18.5)<6.4){
+      const depth=Math.max(0,6.4-Math.abs(z-18.5))
+      site=section(z)-.184*Math.min(1,depth*1.6)
+    }
+  }
   const water=T.MathUtils.smoothstep(bank(x,z),.79,2.82)
   return Math.min(site,T.MathUtils.lerp(.06-.3*T.MathUtils.smoothstep(x,36,43),site,water))
 }
@@ -59,6 +67,7 @@ export function gallery(x,z){
 }
 export const fallsBridgeZ=riverZ(-12)
 export const height=(x,z)=>{
+  if(passage(x,z))return section(z)
   const deck=gallery(x,z)
   if(deck!=null)return deck
   if(Math.abs(z-fallsBridgeZ)<1.22&&Math.abs(x+12)<4.85){
@@ -239,6 +248,7 @@ export function build(scene,low){
     const a=random()*tau,r=10+random()*25,x=r*sin(a),z=r*cos(a)
     if(gallery(x,z)!=null)continue
     if(Math.abs(x+21)<6.7&&Math.abs(z+18.75)<7.2||Math.abs(x-17)<7&&z>31)continue
+    if(Math.abs(x-30)<2.85&&Math.abs(z-18.5)<6.9)continue
     if(Math.abs(x-21)<3.25&&Math.abs(z+4)<3.1)continue
     if(bank(x,z)>1.65&&absRoad(x,z)>1.55&&hypot(x-20,z+34)>12&&hypot(x+12,z-20)>4&&sin(x*.5)+cos(z*.55)>-.5)add(blade,random()<.5?0x58622a:0x85833e,x,height(x,z)-.04,z,1,random()+.25,1,random()*tau)
   }
@@ -319,9 +329,9 @@ export function build(scene,low){
   })
   const lightRight=new V().crossVectors(new V(0,1,0),sun).normalize()
   const lightUp=new V().crossVectors(sun,lightRight).normalize()
-  return {blocks,sea,ready,animate(t,dt,eye,menu,player){
+  return {blocks,sea,ready,animate(t,dt,eye,menu,player,radius=50){
     weather(t)
-    scenery(t,eye,player)
+    scenery(t,eye,player,radius)
     portrait.intensity=menu?7:0
     const overhead=eye.y>40
     const span=overhead?54:eye.y>11?19:13
@@ -366,7 +376,9 @@ function ocean(scene,low){
       return h+.076*sin(p.y*2.2+t*1.8+sin(p.x*.8))+.04*sin(dot(p,vec2(2.5,2.9))-t*1.5)+.019*cos(p.y*7.+sin(4.*p.x+t)+t*3.);
     }
     void main(){
-      vec2 p=wp.xz;float h=wave(p);
+      vec2 p=wp.xz;
+      if(abs(p.x-30.)<2.13&&abs(p.y-18.5)<4.7)discard;
+      float h=wave(p);
       vec3 N=normalize(vec3(h-wave(p+vec2(.15,0)),.18,h-wave(p+vec2(0,.15))));
       vec3 eye=normalize(cameraPosition-wp);
       float d=length(p)-45.-.85*sin(p.x*.36)-.7*cos(p.y*.46);
