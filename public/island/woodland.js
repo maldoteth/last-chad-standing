@@ -130,6 +130,8 @@ export async function woodland(scene,blocks,low,random,loadMap){
     for(let j=0;j<len*3;j++){
       const x=cx+random()*len-len*.5
       const h=groundLevel(cz>10?cx+5*Math.round((x-cx)/5):cx,cz>10?Math.round(cz-1.86):cz>0?0:-7)+y
+      if(cz===3.52&&Math.abs(x-cx)<2.39)continue
+      if(cz>10&&Math.abs(x-cx-5*Math.round((x-cx)/5))<1.86)continue
       const drop=.19+random()**3*1.18
       for(let k=0;k<3;k++){
         const z=cz+.21*random(),py=h-drop*k*.43

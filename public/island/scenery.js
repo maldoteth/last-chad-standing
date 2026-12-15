@@ -1,0 +1,65 @@
+import * as T from 'three'
+import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
+import {groundLevel} from './world.js'
+
+const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
+const {sin,cos,PI}=Math
+export async function scenery(scene,blocks,low){
+  const tasks=[]
+  function place(name,entries,obstacle){
+    const obj=new T.Object3D()
+    const matrices=entries.map(([x,z,ry,size=1,dy=0])=>{
+      const y=groundLevel(x,z)
+      obj.position.set(x,y+dy,z)
+      obj.rotation.set(0,ry,0)
+      obj.scale.setScalar(size)
+      obj.updateMatrix()
+      return obj.matrix.clone()
+    })
+    tasks.push(loader.loadAsync('/island/scenery/'+name+'.glb').then(({scene:root})=>{
+      root.updateMatrixWorld(true)
+      root.traverse(o=>{
+        if(!o.isMesh)return
+        const batch=new T.InstancedMesh(o.geometry,o.material,entries.length)
+        for(let i=0;i<matrices.length;i++){
+          batch.setMatrixAt(i,matrices[i].clone().multiply(o.matrixWorld))
+        }
+        batch.castShadow=!!obstacle||!low
+        batch.receiveShadow=true
+        scene.add(batch)
+      })
+      if(obstacle)for(const [x,z,ry,size=1,dy=0] of entries){
+        if(dy>.16)continue
+        const [w,d]=obstacle
+        blocks.push({x,z,w:size*(Math.abs(w*cos(ry))+Math.abs(d*sin(ry))),
+          d:size*(Math.abs(w*sin(ry))+Math.abs(d*cos(ry)))})
+      }
+    }).catch(e=>console.warn('Scenery unavailable',name,e.message)))
+  }
+  place('dead_tree_trunk_02',[
+    [-15.6,16.7,.48,.79,-.09],[-8.2,22,1.26,.65,-.14],
+    [31,-18.6,.52,.81,-.09],[36.3,-12.6,1.37,.87,-.16],
+    [-12.9,-34,.7,.65,-.14],[-19.8,-32,1.32,.72,-.14]
+  ],[1.54,.27])
+  place('concrete_road_barrier_02',[
+    [-24,-12.73,.06,1.15],[-26,-12.7,-.16],[-18,-12.7,-.27],
+    [29.2,11.45,.31,1.16,-.095],[37,11.6,-.32,1.12,-.09],
+    [10.26,31.8,.08,1.1],[22.43,31.68,-.12],[25.8,-.92,1.48,1,-.13]
+  ],[.75,.2])
+  const crates=[],drums=[]
+  for(const [x,z,a] of [[13.86,33.11,1.53],[18.95,31.67,.15],[-23.1,-17.3,1.57],[-18.98,-20.37,-.1],
+    [-38.2,13.9,.16],[-29.26,13.27,-.22],[-39.6,-5.17,.15],[-32.6,-4.9,-.32]]){
+    crates.push([x,z,a,1.36],[x,z,a+.12,1.3,.45],[x+.63*sin(a),z+.63*cos(a),a-.04,1.32])
+    drums.push([x+1.07*cos(a),z-1.07*sin(a),a,1.03])
+  }
+  place('wooden_crate_01',crates,[.53,.44])
+  place('barrel_03',drums,[.29,.29])
+  const rubble=[]
+  for(const [x,z] of [[-19,40],[-12,41],[-23,36],[-30,29],[-40,6],[-38,-12],[-18,-34],[-14,-33],
+    [10,38],[24,34],[29,25],[38,18],[41,-8],[33,-23],[14,-28],[25,-28],[-6,8],[6,-8]]){
+    rubble.push([x,z,x+z,.62+.19*sin(x),-.065])
+  }
+  place('sand_rocks_small_01',low?rubble.filter((_,i)=>i%2===0):rubble)
+  await Promise.all(tasks)
+}

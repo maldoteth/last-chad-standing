@@ -10,7 +10,7 @@ export function islandMap(scene,cam,open,back,start){
   const fog=scene.fog.density
   const routes={
     0:['Gallery stairs',14.5,11.31,14.5,0],
-    6:['High bridge',-17.05,fallsBridgeZ,-6,fallsBridgeZ]
+    6:['High bridge',-16.07,fallsBridgeZ,-6,fallsBridgeZ]
   }
   const route=document.createElement('button')
   route.hidden=true
