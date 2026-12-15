@@ -1,3 +1,4 @@
+import {landmarks} from './landmarks.js'
 import * as T from 'three'
 import {height,riverZ} from './world.js'
 
@@ -6,7 +7,15 @@ const tau=PI*2
 export function districts(scene,blocks,surface,low){
   const plaster=surface('damaged_plaster',1),wood=surface('brown_planks_03',1)
   const cement=surface('cracked_concrete',1),tiles=surface('clay_roof_tiles',1)
-  const iron=new T.MeshStandardMaterial({roughness:.42,metalness:.42})
+  const iron=new T.MeshStandardMaterial({roughness:.63,metalness:.28})
+  iron.onBeforeCompile=s=>{
+    s.fragmentShader=s.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+      vec3 paintPos=(vec4(-vViewPosition,0.)*viewMatrix).xyz+cameraPosition;
+      float grime=.5+.22*sin(paintPos.y*4.+sin(paintPos.x*14.+paintPos.z*26.))+.19*cos(dot(paintPos,vec3(31.,2.,56.)));
+      float wear=smoothstep(.58,.88,grime)*(1.-smoothstep(.1,2.8,paintPos.y));
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.102,.042,.015),wear*.71);
+    `)
+  }
   const glow=new T.MeshBasicMaterial(),stone=surface('rock_face_03',1)
   const cube=new T.BoxGeometry(),tube=new T.CylinderGeometry(1,1,1,20)
   const rock=new T.IcosahedronGeometry(1,2)
@@ -146,7 +155,8 @@ export function districts(scene,blocks,surface,low){
     box(wood,0x664532,x,height(x,-1),-1,1.16,.28,5.8)
     for(let j=0;j<13;j++){
       const z=-3.8+j*.45
-      part(rock,plaster,j%2?0x498334:0x729145,x,height(x,z)+.17,z,.39,.38,.39,j)
+      post(wood,0x8c6543,x,height(x,z)+.28,z,.037,.68)
+      if(j%4===0)box(wood,0xae8055,x,height(x,z)+.5,z,1.12,.075,.08)
     }
   }
   function cargo(x,z,c,stack=0){
@@ -405,6 +415,7 @@ export function districts(scene,blocks,surface,low){
     }`,
     fragmentShader:`varying float alpha;void main(){vec2 uv=gl_PointCoord-.5;gl_FragColor=vec4(.85,.96,1.,alpha*exp(-14.*dot(uv,uv)));}`
   })))
+  landmarks(scene,{part,post,box,iron,wood,glow,solid,sign,clock})
   for(const {geo,mat,rows} of groups.values()){
     const set=new T.InstancedMesh(geo,mat,rows.length)
     rows.forEach(([matrix,tint],j)=>{set.setMatrixAt(j,matrix);set.setColorAt(j,tint)})
