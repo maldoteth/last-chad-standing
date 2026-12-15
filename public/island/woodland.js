@@ -95,6 +95,7 @@ export async function woodland(scene,blocks,low,random){
   for(const [g,{m,items}] of batches){
     const mesh=new T.InstancedMesh(g,m,items.length)
     items.forEach(([matrix,color],i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,color)})
+    if(m===leaf||m===bark)mesh.userData.canopy=true
     mesh.castShadow=m!==fern;mesh.receiveShadow=true
     scene.add(mesh)
   }

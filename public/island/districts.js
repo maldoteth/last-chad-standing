@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {height} from './world.js'
+import {height,riverZ} from './world.js'
 
 const {sin,cos,PI}=Math
 const tau=PI*2
@@ -192,15 +192,48 @@ export function districts(scene,blocks,surface,low){
       solid(x,z,2.58,.48)
     }
   }
+  // A shallow channel connects the falls to the eastern coast.
+  const water=new T.MeshStandardMaterial({color:0x238987,roughness:.28,metalness:.08})
+  water.onBeforeCompile=shader=>{
+    shader.uniforms.flow=stream.uniforms.time
+    shader.fragmentShader='uniform float flow;\n'+shader.fragmentShader.replace('#include <normal_fragment_maps>',`
+      #include <normal_fragment_maps>
+      vec3 p=(vec4(-vViewPosition,0.)*viewMatrix).xyz+cameraPosition;
+      if(length(p.xz)>43.||p.z< -38.7)discard;
+      float ripple=.045*sin(p.x*8.-flow*3.+sin(p.z*9.))+.04*cos(p.z*13.+flow*2.);
+      normal=normalize(normal+vec3(ripple,ripple*.4,-ripple));
+      diffuseColor.rgb*=.87+.23*sin(p.x*3.-p.z*4.-flow*1.3+cos(p.x*2.));
+    `)
+  }
+  const river=new T.Mesh(new T.PlaneGeometry(64,33).rotateX(-PI/2),water)
+  river.position.set(10,.39,-23.5);river.receiveShadow=true
+  const zBridge=riverZ(13)
+  for(let i=-10;i<=10;i++){
+    box(wood,0xaa8058,13,1.17,zBridge+i*.33,3.32,.15,.313)
+    if(i%5===0)for(const side of [-1,1]){
+      post(wood,dark,13+side*1.57,1.13,zBridge+i*.33,.082,2.1)
+    }
+  }
+  for(const side of [-1,1])box(wood,0x825e41,13+side*1.57,2.13,zBridge,.12,.12,6.82)
+  for(let i=0;i<80;i++){
+    const x=-16+i*.72
+    if(Math.abs(x-13)<2.2)continue
+    const z=riverZ(x)+(i%2?1:-1)*(1.46+.45*sin(i*6.1))
+    const size=.17+.14*(1+sin(i*5.3))
+    part(rock,stone,0x766e5b,x,height(x,z)-.18,z,size*1.6,size,size,i)
+  }
   // Basalt, glowing caldera fissures and the falls.
   const hot=new T.MeshBasicMaterial({color:0xff5e0c})
   for(let i=0;i<54;i++){
-    const a=i*2.4,r=2.5+(i%7)*.94,x=20+sin(a)*r,z=-34+cos(a)*r
-    const y=height(x,z),s=1.2+(i%4)*.34
+    const a=i*2.4,r=3.8+(i%7)*.94,x=20+sin(a)*r,z=-34+cos(a)*r
+    const y=height(x,z),s=.68+(i%4)*.29
     part(rock,stone,0x403733,x,y-.82,z,s,s*.77,s*1.28,a,.2)
-    if(i%4===0)box(hot,0xff8d31,x,y+.13,z,.13,.1,1.8,a,.25)
+
   }
-  post(hot,0xff9630,20,height(20,-34)+.04,-34,2.15,.12)
+  post(hot,0xff9630,20,height(20,-34)+.19,-34,2.22,.12)
+  const cinders=new T.BufferGeometry(),ember=[]
+  for(let i=0;i<(low?72:180);i++)ember.push(20+sin(i*2.4)*1.6,i*.217,-34+cos(i*2.4)*1.6)
+  cinders.setAttribute('position',new T.Float32BufferAttribute(ember,3))
   for(let j=-6;j<=6;j++){
     const x=-16+j*1.49,z=-39+.08*j*j,h=6.8-.61*Math.abs(j)
     part(rock,stone,0x75807b,x,h*.35,z,2,h*.81,1.95,j*.43,.15)
@@ -216,9 +249,34 @@ export function districts(scene,blocks,surface,low){
       gl_FragColor=vec4(mix(vec3(.27,.56,.63),vec3(.94,.99,1.),clamp(.56+p+mist,0.,1.)),smoothstep(0.,.14,min(v.x,1.-v.x))*.92);
     }`
   })
-  const falls=new T.Mesh(new T.PlaneGeometry(6,6.4),stream)
-  falls.position.set(-16,4.04,-36.82);scene.add(falls)
-  for(const [i,{geo,mat,rows}] of groups.entries()){
+  scene.add(river)
+  const sparks=new T.Points(cinders,new T.ShaderMaterial({
+    transparent:true,depthWrite:false,blending:T.AdditiveBlending,uniforms:stream.uniforms,
+    vertexShader:`uniform float time;varying float alpha;void main(){
+      float a=fract(time*.41+position.y);
+      vec3 p=vec3(position.x+a*.86,7.56+4.*a,position.z+sin(position.y*8.+time)*a);
+      vec4 eye=modelViewMatrix*vec4(p,1.);
+      alpha=1.-a;gl_PointSize=clamp(54./-eye.z,1.,14.);gl_Position=projectionMatrix*eye;
+    }`,
+    fragmentShader:`varying float alpha;void main(){vec2 uv=gl_PointCoord-.5;gl_FragColor=vec4(1.,.27,.03,alpha*exp(-11.*dot(uv,uv)));}`
+  }))
+  sparks.frustumCulled=false;scene.add(sparks)
+  const falls=new T.Mesh(new T.PlaneGeometry(6,7.22),stream)
+  falls.position.set(-16,3.95,-36.49);falls.rotation.x=-.15;scene.add(falls)
+  const spray=new T.BufferGeometry(),drops=[]
+  for(let i=0;i<(low?230:520);i++)drops.push(-16+2.52*sin(i*4.5),i*.21,-35.8+cos(i*.15)*.76)
+  spray.setAttribute('position',new T.Float32BufferAttribute(drops,3))
+  scene.add(new T.Points(spray,new T.ShaderMaterial({
+    transparent:true,depthWrite:false,uniforms:stream.uniforms,
+    vertexShader:`uniform float time;varying float alpha;void main(){
+      float a=fract(time*.68+position.y);
+      vec3 p=vec3(position.x,.38+sin(3.14159*a)*(.52+.34*cos(position.y)),position.z+a*1.2);
+      vec4 eye=modelViewMatrix*vec4(p,1.);
+      alpha=(1.-a)*.46;gl_PointSize=clamp(124./-eye.z,1.,38.);gl_Position=projectionMatrix*eye;
+    }`,
+    fragmentShader:`varying float alpha;void main(){vec2 uv=gl_PointCoord-.5;gl_FragColor=vec4(.85,.96,1.,alpha*exp(-14.*dot(uv,uv)));}`
+  })))
+  for(const {geo,mat,rows} of groups.values()){
     const set=new T.InstancedMesh(geo,mat,rows.length)
     rows.forEach(([matrix,tint],j)=>{set.setMatrixAt(j,matrix);set.setColorAt(j,tint)})
     set.castShadow=mat!==glow&&mat!==hot;set.receiveShadow=true

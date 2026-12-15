@@ -23,6 +23,22 @@ const [models]=await Promise.all([
   loadRoster((n,total)=>{$('go').textContent='LOADING FIGHTERS  '+n+' / '+total}),
   world.ready
 ])
+// Cull whole branches near a flyover camera instead of slicing leaves across the view.
+const canopy=scene.children.filter(o=>o.userData.canopy)
+for(const o of canopy){
+  const m=o.material
+  if(m.userData.flyover)continue
+  const clip={value:0},compile=m.onBeforeCompile
+  m.userData.flyover=clip
+  const key=m.customProgramCacheKey()
+  m.customProgramCacheKey=()=>key+'-canopy'
+  m.onBeforeCompile=function(shader,renderer){
+    compile.call(this,shader,renderer)
+    shader.uniforms.flyover=clip
+    shader.vertexShader='uniform float flyover;\n'+shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+      if(flyover>0.&&-(viewMatrix*instanceMatrix[3]).z<flyover)gl_Position=vec4(2.,2.,2.,1.);`)
+  }
+}
 const roster=models.map((model,id)=>fighter(scene,id,model))
 let me=roster[0],selection=0,duel=0,manualUntil=0,kickView=0
 const shot=new V()
@@ -114,7 +130,7 @@ function reset(){
   elapsed=0;radius=50;ko=0;yaw=.36;pitch=.24;cool=ttl=0;shake=0;lastStep=0
   place(me,...(drop?safePoint(...drop.spawn):[-12,20]))
   if(drop)yaw=Math.atan2(drop.zone[1]-me.p.x,me.p.z-drop.zone[2])
-  duel=0;manualUntil=0;shot.set(0,0,0)
+  duel=0;kickView=0;manualUntil=0;shot.set(0,0,0)
   const spawns=[[-10.96,17.3],[-32,15],[-24,-12],[12,-28],[28,-10],[24,13],[12,27]]
   const others=roster.filter(f=>f!==me)
   spawns.forEach(([x,z],i)=>{
@@ -126,6 +142,8 @@ function reset(){
   for(const f of roster){f.root.rotation.y=Math.atan2(-f.p.x,-f.p.z);f.pose(0,0,cam)}
 }
 function cover(title,body,button){
+  $('leave').hidden=false
+  $('leave').textContent=state==='over'?'CHANGE DROP':'LEAVE MATCH'
   $('hud').hidden=true;$('cover').hidden=false;$('title').innerHTML=title;$('summary').textContent=body;$('go').textContent=button
   input.clear();stick.setScalar(0);$('stick').firstChild.style.transform=''
 }
@@ -138,6 +156,7 @@ $('go').onclick=()=>{
   sound?.resume()
   surf()
   if(state!=='paused'){reset();note(740,.75,.14,550)}
+  $('leave').hidden=true
   $('atlas').hidden=true
   $('choose').hidden=true
   state='fight';$('hud').hidden=false;$('cover').hidden=true
@@ -299,7 +318,7 @@ function update(dt){
       walk.multiplyScalar(a.kind==='j'?.4:0)
     }else if(walk.lengthSq()>.01)f.root.rotation.y=Math.atan2(walk.x,walk.z)
     else if(!f.heldBy&&dist<3)f.root.rotation.y=Math.atan2(target.p.x-f.p.x,target.p.z-f.p.z)
-    f.p.addScaledVector(walk,dt*(f.block?2:5)).addScaledVector(f.v,dt)
+    f.p.addScaledVector(walk,dt*(f.block?2:5)*(f.p.y<.36?.72:1)).addScaledVector(f.v,dt)
     f.v.multiplyScalar(Math.exp(-dt*(f.evade>0?3:12)))
     for(const b of alive)if(b!==f){
       const diff=f.p.clone().sub(b.p);diff.y=0
@@ -362,6 +381,20 @@ function hud(){
   for(const f of alive)dot(f.p,'#ff7061',5)
   if(portal.gate.visible)dot(portal.destination,'#53edff',9)
   dot(me.p,'#dcff49',8);dot(me.p.clone().addScaledVector(facing(),5),'white',4)
+}
+const initialTitle=$('title').innerHTML,initialSummary=$('summary').textContent
+$('leave').onclick=()=>{
+  if(state!=='paused'&&state!=='over')return
+  drop=null;state='menu'
+  reset();select(0)
+  $('leave').hidden=true
+  $('title').innerHTML=initialTitle
+  $('summary').textContent=initialSummary
+  $('go').textContent='DROP IN  ↗'
+  $('choose').hidden=false;$('atlas').hidden=false
+  $('hurt').style.boxShadow=''
+  $('notice').textContent=''
+  input.clear();drag=null
 }
 const atlas=islandMap(scene,cam,()=>{
   state='map';$('cover').hidden=true;me.root.visible=false;fence.visible=false
@@ -441,6 +474,7 @@ function render(now){
     else f.pose(elapsed+f.down,0,cam)
   }
   world.animate(time,dt,cam.position,state==='menu',me)
+  for(const tree of canopy)tree.material.userData.flyover.value=state==='map'&&cam.near>1?cam.near*2:0
   portal.draw(cam,time)
   draw(scene,state==='map'?250:state==='menu'?1.65:cam.position.distanceTo(me.p),time,state==='menu')
 }

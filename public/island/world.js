@@ -9,7 +9,15 @@ export const {sin,cos,hypot,PI}=Math, tau=2*PI, V=T.Vector3
 export const clamp=(n,a=0,b=1)=>Math.min(b,Math.max(a,n))
 export const zones=[['Shiredean Resort',0,0],['Witterings',-16,39],['Palmy Row',-25,27],['Lee’s Park',-33,12],['Princess Gardens',-39,-3],['Watt’s Alley',-21,-18],['Jon Loch Falls',-16,-36],['Tidy Mountain',20,-34],['Sherwood Jungle',36,-16],['Ripped Road',21,-4],['Boomsday Bunkers',34,17],['The Quay',16,36]]
 export const district=(x,z)=>zones.reduce((a,b)=>hypot(b[1]-x,b[2]-z)<hypot(a[1]-x,a[2]-z)?b:a)
-export const height=(x,z)=>{
+export const riverZ=x=>-14-21*Math.exp(-.145*(x+16))+1.05*sin((x+16)*.31)
+export function bank(x,z){
+  if(x<-21||z<-41||z> -7)return 50
+  const pool=hypot(x+16,z+35)-1.9
+  if(x<-16)return pool
+  const slope=3.045*Math.exp(-.145*(x+16))+.3255*cos((x+16)*.31)
+  return Math.min(pool,Math.abs(z-riverZ(x))/Math.sqrt(1+slope*slope))
+}
+export const groundLevel=(x,z)=>{
   const d=hypot(x,z)
   const volcano=hypot(x-20,z+34)
   const cone=7.6*(1-T.MathUtils.smoothstep(volcano,1.7,14))
@@ -17,8 +25,14 @@ export const height=(x,z)=>{
   const edge=clamp((46-d)/5)
   const terrace=1.55*Math.exp(-((x+24)**2+(z-25)**2)/58)
   const shore=Math.min(1.1+clamp((d-8)/12)*(.38*sin(x*.22)*cos(z*.32)+.16*sin(z*.63)),(45-d+.85*sin(x*.36)+.7*cos(z*.46))*.23)
-  if(x>=13.99&&x<=18.01&&z>38&&z<46.5)return height(16,38)+.03
-  return shore+edge*(peak+terrace)
+  const site=shore+edge*(peak+terrace)
+  const water=T.MathUtils.smoothstep(bank(x,z),.79,2.82)
+  return Math.min(site,T.MathUtils.lerp(.06,site,water))
+}
+export const height=(x,z)=>{
+  if(x>=13.99&&x<=18.01&&z>38&&z<46.5)return groundLevel(16,38)+.03
+  if(Math.abs(x-13)<1.65&&Math.abs(z-riverZ(13))<3.5)return Math.max(1.24,groundLevel(x,z))
+  return groundLevel(x,z)
 }
 export function build(scene,low){
   let seed=47
@@ -72,8 +86,13 @@ export function build(scene,low){
       float crater=length(site-vec2(20.,-34.));
       float ash=1.-smoothstep(8.,15.,crater+sin(site.x)*cos(site.y));
       diffuseColor.rgb=mix(diffuseColor.rgb,texture2D(lavaRock,site*.23).rgb*.32,ash);
+      vec2 ridge=site-vec2(20.,-34.);
+      float vein=abs(sin(5.*atan(ridge.y,ridge.x)+.23*sin(4.*crater)+.17*sin(site.y*9.)));
+      float lava=(1.-smoothstep(.018,.084,vein))*(1.-smoothstep(3.,8.,crater));
+      totalEmissiveRadiance+=lava*vec3(2.8,.25,.007);
       float roadDist=abs(length(site)-20.-1.2*sin(atan(site.y,site.x)*4.));
-      float route=min(roadDist,min(max(abs(site.x-16.),26.-site.y),max(abs(site.y+16.),23.-site.x)));
+      float spur=max(abs(site.y+16.),17.-site.x);
+      float route=min(roadDist,min(max(abs(site.x-16.),15.-site.y),spur));
       float paved=(1.-smoothstep(1.22,1.57,route))*(1.-smoothstep(33.,36.,length(site)));
       vec3 tar=texture2D(asphalt,site*.17).rgb*.56;
       float stripe=1.-smoothstep(.025,.06,abs(route-1.06));
@@ -83,7 +102,7 @@ export function build(scene,low){
   }
   const ground=new T.PlaneGeometry(110,110,240,240).rotateX(-PI/2)
   const pos=ground.attributes.position
-  for(let i=0;i<pos.count;i++)pos.setY(i,height(pos.getX(i),pos.getZ(i)))
+  for(let i=0;i<pos.count;i++)pos.setY(i,groundLevel(pos.getX(i),pos.getZ(i)))
   ground.computeVertexNormals()
   function mesh(g,m){const o=new T.Mesh(g,m);scene.add(o);o.receiveShadow=true;return o}
   mesh(ground,sand)
@@ -110,7 +129,7 @@ export function build(scene,low){
     return Math.min(Math.abs(hypot(x,z)-20-1.2*sin(Math.atan2(z,x)*4)),Math.max(Math.abs(x-16),26-z),Math.max(Math.abs(z+16),23-x))
   }
   function palm(x,z,size){
-    if(absRoad(x,z)<1.55||hypot(x-20,z+34)<12||hypot(x,z)<16||hypot(x-16,z-36)<8)return
+    if(bank(x,z)<2.2||absRoad(x,z)<1.55||hypot(x-20,z+34)<12||hypot(x,z)<16||hypot(x-16,z-36)<8)return
     const y=height(x,z),r=random()*tau,h=5.6*size
     add(log,0x725442,x,y+h*.5,z,.21,h,.21,r,.11)
     for(let i=0;i<11;i++)add(frond,[0x416829,0x538029,0x799936][i%3],x-.3*size*cos(r),y+h,z+.3*size*sin(r),size,size,size,i*2.4+r,.62-i*.095)
@@ -135,15 +154,15 @@ export function build(scene,low){
   blade.computeVertexNormals()
   for(let i=0;i<(low?3200:10500);i++){
     const a=random()*tau,r=10+random()*25,x=r*sin(a),z=r*cos(a)
-    if(absRoad(x,z)>1.55&&hypot(x-20,z+34)>12&&hypot(x+12,z-20)>4&&sin(x*.5)+cos(z*.55)>-.5)add(blade,random()<.5?0x58622a:0x85833e,x,height(x,z)-.04,z,1,random()+.25,1,random()*tau)
+    if(bank(x,z)>1.65&&absRoad(x,z)>1.55&&hypot(x-20,z+34)>12&&hypot(x+12,z-20)>4&&sin(x*.5)+cos(z*.55)>-.5)add(blade,random()<.5?0x58622a:0x85833e,x,height(x,z)-.04,z,1,random()+.25,1,random()*tau)
   }
   for(let i=0;i<100;i++){
-    let a=i*2.4,r=47+random()*5,s=.4+random()*2
+    let a=Math.floor(i/10)*2.4+random()*.15,r=45+random()*3.1,s=.32+random()*1.25
     if(cos(a)<.35||sin(a)>.6)add(stone,0x888883,r*sin(a),-.6,r*cos(a),s,s*random(),s*1.5,a,.3)
   }
   for(let i=0;i<45;i++){
-    let a=i*2.4,r=80+random()*100,h=5+random()*29
-    if(cos(a)<.3)add(stone,0x819598,r*sin(a),-5,r*cos(a),28,h,28,a,.2)
+    let a=i*2.4,r=174+random()*63,h=9+random()*27
+    if(cos(a)<.3)add(stone,0x596b70,r*sin(a),-8,r*cos(a),36,h,30,a,.2)
   }
   const scenery=districts(scene,blocks,surface,low)
   const wind={value:0},patches=[]
@@ -164,6 +183,7 @@ export function build(scene,low){
     for(const batch of groups.values()){
       const o=new T.InstancedMesh(g,mat,batch.length)
       batch.forEach(([matrix,color],i)=>{o.setMatrixAt(i,matrix);o.setColorAt(i,color)})
+      if(g===frond||g===log)o.userData.canopy=true
       o.castShadow=g!==blade;o.receiveShadow=true;scene.add(o)
       if(g===blade){o.computeBoundingSphere();patches.push([o,batch.length])}
     }
@@ -172,7 +192,13 @@ export function build(scene,low){
   return {blocks,sea,ready:woodland(scene,blocks,low,random),animate(t,dt,eye,menu,player){
     scenery(t,eye,player)
     portrait.intensity=menu?7:0
-    key.target.position.set(Math.round(eye.x),0,Math.round(eye.z))
+    const overhead=eye.y>40
+    const span=overhead?54:18
+    if(key.shadow.camera.right!==span){
+      Object.assign(key.shadow.camera,{left:-span,right:span,top:span,bottom:-span})
+      key.shadow.camera.updateProjectionMatrix()
+    }
+    key.target.position.set(overhead?0:Math.round(eye.x),0,overhead?0:Math.round(eye.z))
     key.position.copy(key.target.position).addScaledVector(sun,80)
     wind.value=t
     for(const [patch,count] of patches){
@@ -205,11 +231,11 @@ function ocean(scene,low){
       float d=length(p)-45.-.85*sin(p.x*.36)-.7*cos(p.y*.46);
       float edge=1.-smoothstep(.08,1.75,abs(d-.55+3.*h));
       float spec=pow(max(0.,dot(reflect(-eye,N),normalize(vec3(-.52,.87,-.44)))),90.);
-      vec3 col=mix(vec3(.025,.56,.48),vec3(.005,.092,.18),smoothstep(0.,18.,d));
+      vec3 col=mix(vec3(.025,.49,.39),vec3(.004,.055,.115),smoothstep(0.,16.,d));
       col=mix(col,vec3(.68,.87,1.),pow(1.-max(0.,dot(N,eye)),3.));
       float froth=sin(p.x*34.+sin(p.y*17.+t)*4.)*cos(p.y*32.-t*3.+h*32.);
       col+=vec3(1.,.86,.61)*spec*3.+edge*(.55+.48*froth+.28*sin(h*38.));
-      gl_FragColor=vec4(mix(col,vec3(.65,.8,.87),smoothstep(70.,220.,distance(cameraPosition,wp))),1.);
+      gl_FragColor=vec4(mix(col,vec3(.65,.8,.87),smoothstep(70.,220.,length(cameraPosition.xz-wp.xz))),1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }`
