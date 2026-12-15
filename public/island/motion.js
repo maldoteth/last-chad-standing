@@ -54,6 +54,13 @@ export function bindMotion(model,bones,get,cc){
   const height=pelvis.p.y/.92
   const waist=get('spine_01','Spine01').o
   const hinge=new V(1,0,0).applyQuaternion(waist.parent.getWorldQuaternion(new Q()).invert())
+  const neck=targetsForRecoil()
+  function targetsForRecoil(){
+    const head=get('head','Head').o
+    const local=head.parent.getWorldQuaternion(new Q()).invert()
+    return {head,turn:new V(0,1,0).applyQuaternion(local),roll:new V(0,0,1).applyQuaternion(local),
+      torso:new V(0,0,1).applyQuaternion(waist.parent.getWorldQuaternion(new Q()).invert())}
+  }
   const sampled=new Q(),offset=new V(),current=new V()
   // Solve the two leg segments against the target surface, preserving
   // the animated knee plane and the foot rotation from the clip.
@@ -104,11 +111,12 @@ export function bindMotion(model,bones,get,cc){
       goal.y+=attack.round?-.015:.08
       // Never extend the boot through the rival during the release.
       // The ankle stays behind the instep on a roundhouse.
-      const end=foot.getWorldPosition(new V())
+      const [upper,lower,boot]=legs[attack.round?1:0]
+      const end=boot.getWorldPosition(new V())
       const penetration=end.clone().sub(goal).dot(forward)
       const destination=end.clone().lerp(goal,weight)
       if(penetration>0)destination.addScaledVector(forward,-penetration*(1-weight))
-      solve(thigh,calf,foot,destination,1)
+      solve(upper,lower,boot,destination,1)
     }else if(grab){
       for(let i=0;i<2;i++){
         const goal=body.arms[1-i][0].getWorldPosition(new V()).addScaledVector(forward,-.095)
@@ -149,8 +157,9 @@ export function bindMotion(model,bones,get,cc){
       solve(hip,knee,boot,anchor.clone(),plantWeight*drive)
     }
   }
-  const ankle=()=>model.parent.worldToLocal(planted.getWorldPosition(new V()))
-  let last=-1,anchor=null,previous=null
+  const ankle=side=>model.parent.worldToLocal(legs[side][2].getWorldPosition(new V()))
+  let last=-1,anchor=null,cycle=null
+  const previous=[null,null]
   return {
     align,targets,
     reset(){
@@ -163,13 +172,14 @@ export function bindMotion(model,bones,get,cc){
       last=t
       let name='Punch_Jab',phase=0,weight=1,drive=0
       const kicking=f.attack?.kind==='k'&&f.down==null
-      if(kicking&&!anchor){
-        anchor=previous||ankle()
-        anchor=anchor.clone()
+      const support=f.attack?.round?0:1
+      if(kicking&&cycle!==f.attack){
+        cycle=f.attack
+        anchor=previous[support]?.clone()||ankle(support)
         anchor.z=T.MathUtils.clamp(anchor.z,-.085,.18)
-        anchor.x=T.MathUtils.clamp(anchor.x,.065,.27)
+        anchor.x=(support?-1:1)*T.MathUtils.clamp(Math.abs(anchor.x),.065,.27)
         const at=f.root.localToWorld(anchor.clone())
-        anchor.y=ground(at.x,at.z)-f.p.y+get('foot_l','L_Foot').p.y
+        anchor.y=ground(at.x,at.z)-f.p.y+legs[support][3]
       }
       if(!kicking)anchor=null
       if(f.preview){
@@ -236,6 +246,15 @@ export function bindMotion(model,bones,get,cc){
         model.position.x+=.115*slip
         waist.quaternion.premultiply(new Q().setFromAxisAngle(hinge,.29*slip))
       }
+      if(f.stun>0&&f.down==null&&!f.heldBy){
+        const progress=1-f.stun/.25
+        const swing=(f.reactionSide||0)*Math.sin(Math.PI*Math.sqrt(progress))
+        const recoil=swing*(f.bodyHit?.23:1)
+        neck.head.quaternion.premultiply(new Q().setFromAxisAngle(neck.turn,.43*recoil))
+        neck.head.quaternion.premultiply(new Q().setFromAxisAngle(neck.roll,-.16*recoil))
+        waist.quaternion.premultiply(new Q().setFromAxisAngle(neck.torso,-.12*swing))
+        model.position.x+=.046*swing
+      }
       if(f.flinch>0){
         const recoil=Math.sin(Math.PI*f.flinch/.18)
         model.position.z-=.075*recoil
@@ -253,16 +272,20 @@ export function bindMotion(model,bones,get,cc){
         model.rotation.z+=.042*Math.cos(beat)
       }
       stance(f,dt,moving,kicking)
-      if(!kicking)previous=ankle()
+
       if(anchor){
         const pin=1-T.MathUtils.smoothstep(phase,.76,1)
-        const correction=anchor.clone().sub(ankle())
+        const correction=anchor.clone().sub(ankle(support))
         model.position.addScaledVector(correction,pin)
         const limit=T.MathUtils.clamp(model.position.z,-.2,.22)
         if(limit!==model.position.z){
           model.position.z=limit
-          solve(...legs[0].slice(0,3),f.root.localToWorld(anchor.clone()),pin)
+          solve(...legs[support].slice(0,3),f.root.localToWorld(anchor.clone()),pin)
         }
+      }
+      if(!kicking||phase>.8){
+        previous[0]=ankle(0)
+        previous[1]=ankle(1)
       }
     }
   }

@@ -267,6 +267,7 @@ function resolve(f,a){
   if(guard){b.en-=7;b.flinch=.18}
   else{
     b.stun=.25;b.attack=null
+    b.reactionSide=a.kind==='k'?(a.round?1:-.23):(a.hook?1.14:a.cross?.72:-.63)
     b.bodyHit=a.kind==='k'&&!a.round||a.hook
     if(a.kind==='f'){
       b.fall=1.88;b.stun=0
