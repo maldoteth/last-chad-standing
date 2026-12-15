@@ -152,17 +152,32 @@ export function districts(scene,blocks,surface,low){
   facade(-36,-7,5.8,3.9,3.4,0x944634)
   for(let i=0;i<5;i++){
     const x=-40+i*1.7
-    box(wood,0x664532,x,height(x,-1),-1,1.16,.28,5.8)
+    const top=height(x,-1)
+    box(wood,0x664532,x,top+.06,-1,1.16,.28,5.8)
+    for(const side of [-1,1]){
+      box(wood,0xb38651,x+side*.55,top+.19,-1,.102,.21,5.88)
+      box(wood,0xb38651,x,top+.19,-1+side*2.88,1.16,.21,.11)
+    }
     for(let j=0;j<13;j++){
       const z=-3.8+j*.45
       post(wood,0x8c6543,x,height(x,z)+.28,z,.037,.68)
-      if(j%4===0)box(wood,0xae8055,x,height(x,z)+.5,z,1.12,.075,.08)
+      if(j%4===0)box(wood,0xae8055,x,height(x,z)+.5,z,.84,.055,.06)
     }
   }
   function cargo(x,z,c,stack=0){
     const y=height(x,z)+stack*2.56
     if(!stack)solid(x,z,2.5,5.5)
-    box(iron,c,x,y+1.16,z,2.46,2.72,5.49)
+    box(iron,c,x,y+1.27,z,2.46,2.52,5.49)
+    if(!stack)box(cement,0x908671,x,y-.21,z,2.63,.48,5.74)
+    for(const side of [-1,1]){
+      for(const dx of [-1.1,-.89,-.68,-.31,-.1,.1,.31,.68,.89,1.1]){
+        box(iron,c,x+dx,y+1.28,z+side*2.755,.09,2.29,.049)
+      }
+      for(const dx of [-1.15,1.15]){
+        for(const h of [.18,2.35])box(iron,0x57514a,x+dx,y+h,z+side*2.806,.22,.15,.09)
+        for(const h of [.45,1.21,2.06])box(iron,0x96938a,x+dx,y+h,z+side*2.8,.17,.09,.11)
+      }
+    }
     for(let j=-5;j<=5;j++)box(iron,c,x+.21*j,y+2.54,z,.09,.058,5.44)
     for(const side of [-1,1]){
       box(iron,dark,x,y+2.46,z+side*2.78,2.56,.12,.1)

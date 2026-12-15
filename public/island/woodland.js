@@ -118,7 +118,7 @@ export async function woodland(scene,blocks,low,random,loadMap){
     const x=-40+i*1.7
     for(let j=0;j<13;j++){
       const z=-3.8+j*.45,y=height(x,z)
-      add(plants[2+i%2].geometry,fern,x,y+.09,z,1.18,1.8+.72*random(),1,0,turn(),0,i%2?0xafcc82:0x81bf81)
+      add(plants[2+i%2].geometry,fern,x,y+.19,z,1.48,2.7+.82*random(),1,0,turn(),0,i%2?0xafcc82:0x81bf81)
     }
   }
   const bud=new T.IcosahedronGeometry(1,0)

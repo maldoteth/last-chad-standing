@@ -1,7 +1,7 @@
 import {districts} from './districts.js'
 import {woodland} from './woodland.js'
 import * as T from 'three'
-import {Sky} from 'three/addons/objects/Sky.js'
+import {horizon} from './horizon.js'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {createFluid} from './fluid/fluid.js'
 
@@ -30,7 +30,18 @@ export const groundLevel=(x,z)=>{
   const ridge=crags*(.32*sin(x*1.85+z)+.43*sin(z*1.48)+.23*cos(x*.75-z*1.86))
   const bluff=T.MathUtils.smoothstep(d,35,43)*(1-T.MathUtils.smoothstep(d,43,48))
   const relief=clamp((d-10)/9)*(.081*sin(x*.93)*cos(z*1.2)+.044*cos(x*2.6+z*1.9))
-  const site=shore+edge*(peak+terrace+ridge+relief+bluff*headland*1.36)
+  let site=shore+edge*(peak+terrace+ridge+relief+bluff*headland*1.36)
+  // Grade the building pads before sampling the river. The terrain mesh,
+  // character soles, foundations and grass all read the same elevations.
+  const pad=(cx,cz,w,d,y)=>{
+    const outer=Math.max(Math.abs(x-cx)-w,Math.abs(z-cz)-d)
+    site=T.MathUtils.lerp(y,site,T.MathUtils.smoothstep(outer,0,1.84))
+  }
+  if(x< -12&&z< -8)pad(-21,-18.75,6.15,6.75,1.03)
+  if(x>7&&z>27)pad(17,34.65,6.78,3.3,.71)
+  if(x< -29&&Math.abs(z)<12)pad(-36.4,-3,4.59,6.5,1.15)
+  if(x< -15&&z>19)pad(-24,25.75,7.7,2.78,1.96)
+  if(x< -26&&z>5&&z<17)pad(-33.5,10.6,5.13,2.51,1.03)
   const water=T.MathUtils.smoothstep(bank(x,z),.79,2.82)
   return Math.min(site,T.MathUtils.lerp(.06-.3*T.MathUtils.smoothstep(x,36,43),site,water))
 }
@@ -42,12 +53,9 @@ export const height=(x,z)=>{
 export function build(scene,low){
   let seed=47
   const random=()=> (seed=seed*16807%2147483647)/2147483647
-  const sky=new Sky(), sun=new V(-.52,.87,-.44).normalize()
-  sky.scale.setScalar(2200)
-  const u=sky.material.uniforms
-  u.sunPosition.value.copy(sun)
-  u.turbidity.value=4;u.rayleigh.value=1.9;u.mieCoefficient.value=.006
-  scene.add(sky,new T.HemisphereLight(0xbcd5ed,0xc9af90,.89))
+  const sun=new V(-.52,.87,-.44).normalize()
+  const weather=horizon(scene,sun)
+  scene.add(new T.HemisphereLight(0xc8d9ed,0xd5b492,1.14))
   scene.fog=new T.FogExp2(0x889790,.017)
   const key=new T.DirectionalLight(0xffedcd,5.1)
   key.position.copy(sun).multiplyScalar(80)
@@ -118,9 +126,13 @@ export function build(scene,low){
       float spur=max(abs(site.y+16.),17.-site.x);
       float route=min(roadDist,min(max(abs(site.x-16.),15.-site.y),spur));
       route=min(route,min(pathDistance(site,vec2(-16.,-11.),vec2(-27.,-18.)),pathDistance(site,vec2(-1.,-19.),vec2(-14.,-29.))));
+      vec2 yard=abs(site-vec2(-21.,-18.75))-vec2(6.15,6.75);
+      vec2 docks=abs(site-vec2(17.,34.65))-vec2(6.78,3.3);
+      float concrete=1.-smoothstep(-.2,.85,min(max(yard.x,yard.y),max(docks.x,docks.y))+.1*variation);
+      diffuseColor.rgb=mix(diffuseColor.rgb,texture2D(asphalt,site*.21).rgb*vec3(1.12,1.05,.95),concrete);
       float paved=(1.-smoothstep(1.22,1.57,route))*(1.-smoothstep(33.,36.,length(site)));
       vec3 tar=texture2D(asphalt,site*.17).rgb*.56;
-      float stripe=1.-smoothstep(.025,.06,abs(route-1.06));
+      float stripe=(1.-smoothstep(.025,.06,abs(route-1.06)))*(1.-concrete);
       diffuseColor.rgb=mix(diffuseColor.rgb,tar+vec3(.39,.32,.21)*stripe*smoothstep(.03,.19,tar.r+.06*variation),paved);
 
     `).replace('#include <normal_fragment_maps>',T.ShaderChunk.normal_fragment_maps.replace('texture2D( normalMap, vNormalMapUv ).xyz','mix(mix(mix(texture2D(normalMap,vNormalMapUv).xyz,texture2D(lawnN,vMapUv*.9).xyz,inland),texture2D(litterN,vMapUv*2.5).xyz,woods),texture2D(roadN,site*.17).xyz,paved)'))
@@ -154,9 +166,10 @@ export function build(scene,low){
     return Math.min(Math.abs(hypot(x,z)-20-1.2*sin(Math.atan2(z,x)*4)+4*(1-T.MathUtils.smoothstep(hypot(x+12,z-20),0,11))),Math.max(Math.abs(x-16),26-z),Math.max(Math.abs(z+16),23-x))
   }
   function palm(x,z,size){
+    if(x< -14&&x> -29&&z< -9&&z> -26||x< -30&&z> -10&&z<15||x< -16&&x> -32&&z>22&&z<30)return
     if(bank(x,z)<2.2||absRoad(x,z)<1.55||hypot(x-20,z+34)<12||hypot(x,z)<16||hypot(x-16,z-36)<8)return
     const y=height(x,z),r=random()*tau,h=5.6*size
-    add(log,0x725442,x,y+h*.5,z,.21,h,.21,r,.11)
+    add(log,0xc1a98e,x,y+h*.5,z,.21,h,.21,r,.11)
     for(let i=0;i<11;i++)add(frond,[0x416829,0x538029,0x799936][i%3],x-.3*size*cos(r),y+h,z+.3*size*sin(r),size,size,size,i*2.4+r,.62-i*.095)
   }
   for(let i=0;i<98;i++){
@@ -179,6 +192,7 @@ export function build(scene,low){
   blade.computeVertexNormals()
   for(let i=0;i<(low?3200:10500);i++){
     const a=random()*tau,r=10+random()*25,x=r*sin(a),z=r*cos(a)
+    if(Math.abs(x+21)<6.7&&Math.abs(z+18.75)<7.2||Math.abs(x-17)<7&&z>31)continue
     if(bank(x,z)>1.65&&absRoad(x,z)>1.55&&hypot(x-20,z+34)>12&&hypot(x+12,z-20)>4&&sin(x*.5)+cos(z*.55)>-.5)add(blade,random()<.5?0x58622a:0x85833e,x,height(x,z)-.04,z,1,random()+.25,1,random()*tau)
   }
   // Broken basalt reefs with scattered talus on the exposed slopes.
@@ -203,14 +217,12 @@ export function build(scene,low){
     let a=Math.floor(i/10)*2.4+random()*.15,r=45+random()*3.1,s=.32+random()*1.25
     if(cos(a)<.35||sin(a)>.6)add(stone,0x888883,r*sin(a),-.6,r*cos(a),s,s*random(),s*1.5,a,.3)
   }
-  for(let i=0;i<45;i++){
-    let a=i*2.4,r=174+random()*63,h=9+random()*27
-    if(cos(a)<.3)add(stone,0x596b70,r*sin(a),-8,r*cos(a),36,h,30,a,.2)
-  }
   const scenery=districts(scene,blocks,surface,low)
+  const bark=surface('bark_brown_02',1)
+  for(const t of [bark.map,bark.normalMap])t.repeat.set(1,4)
   const wind={value:0},patches=[]
   for(const [g,rows] of batches){
-    const mat=g===reef||g===stone||g===box?rock:new T.MeshStandardMaterial({side:T.DoubleSide,flatShading:true})
+    const mat=g===log?bark:g===reef||g===stone||g===box?rock:new T.MeshStandardMaterial({side:T.DoubleSide,flatShading:true})
     if(g===frond||g===blade)mat.onBeforeCompile=s=>{
       s.uniforms.windTime=wind
       s.vertexShader='uniform float windTime;\n'+s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
@@ -237,6 +249,7 @@ export function build(scene,low){
   // materials registered after the geometry request completed as well.
   const ready=Promise.all([vegetation,...pending]).then(()=>Promise.all(pending))
   return {blocks,sea,ready,animate(t,dt,eye,menu,player){
+    weather(t)
     scenery(t,eye,player)
     portrait.intensity=menu?7:0
     const overhead=eye.y>40
@@ -282,7 +295,7 @@ function ocean(scene,low){
       col=mix(col,vec3(.68,.87,1.),pow(1.-max(0.,dot(N,eye)),3.));
       float froth=sin(p.x*34.+sin(p.y*17.+t)*4.)*cos(p.y*32.-t*3.+h*32.);
       col+=vec3(1.,.86,.61)*spec*.77+edge*(.55+.48*froth+.28*sin(h*38.));
-      gl_FragColor=vec4(mix(col,vec3(.65,.8,.87),smoothstep(70.,220.,length(cameraPosition.xz-wp.xz))),1.);
+      gl_FragColor=vec4(mix(col,vec3(.228,.327,.332),smoothstep(70.,220.,length(cameraPosition.xz-wp.xz))),1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }`
