@@ -250,7 +250,8 @@ export function districts(scene,blocks,surface,low){
     shader.fragmentShader='uniform float flow;\n'+shader.fragmentShader.replace('#include <normal_fragment_maps>',`
       #include <normal_fragment_maps>
       vec3 p=(vec4(-vViewPosition,0.)*viewMatrix).xyz+cameraPosition;
-      if(length(p.xz)>43.||p.z< -38.7)discard;
+      if(p.z< -38.7||length(p.xz)>46.)discard;
+      if(length(p.xz)>42.&&abs(p.z+14.)>2.25)discard;
       float ripple=.095*sin(p.x*8.-flow*3.+sin(p.z*9.))+.067*cos(p.z*13.+flow*2.);
       normal=normalize(normal+vec3(ripple,ripple*.4,-ripple));
       float ripples=sin(p.x*7.-p.z*4.-flow*1.3+cos(p.x*2.1)+sin(p.z*6.));
@@ -258,7 +259,13 @@ export function districts(scene,blocks,surface,low){
       diffuseColor.rgb+=vec3(.21,.32,.31)*smoothstep(.76,.99,ripples)*smoothstep(.32,.98,cos(p.z*15.+p.x*3.-flow*2.));
     `)
   }
-  const river=new T.Mesh(new T.PlaneGeometry(64,33).rotateX(-PI/2),water)
+  const channel=new T.PlaneGeometry(68,33,68,1).rotateX(-PI/2)
+  const bed=channel.attributes.position
+  for(let i=0;i<bed.count;i++){
+    bed.setY(i,-.43*T.MathUtils.smoothstep(bed.getX(i)+10,36,43))
+  }
+  channel.computeVertexNormals()
+  const river=new T.Mesh(channel,water)
   river.position.set(10,.39,-23.5);river.receiveShadow=true
   const zBridge=riverZ(13)
   for(let i=-10;i<=10;i++){
