@@ -1,3 +1,4 @@
+import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
 import {bindMotion} from './motion.js'
 import * as T from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
@@ -5,7 +6,7 @@ import {clone} from 'three/addons/utils/SkeletonUtils.js'
 import {V,sin,cos,PI,clamp} from './world.js'
 
 const names=['Luchador','BMF_Fighter','Dave','John','BMF_Fighter_Blue','Malik','Mike']
-const loader=new GLTFLoader()
+const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
 const Q=T.Quaternion
 const xAxis=new V(1,0,0),yAxis=new V(0,1,0),zAxis=new V(0,0,1)
 const rotation=(axis,angle)=>new Q().setFromAxisAngle(axis,angle)
@@ -18,6 +19,7 @@ export async function loadRoster(progress){
       if(!o.isMesh)return
       o.castShadow=o.receiveShadow=true
       o.frustumCulled=false
+      if(/Skin|Body/.test(o.material.name))o.material.roughness=.5
       if(o.material.name.includes('Cornea'))o.material.roughness=.21
     })
     progress(++count,names.length)

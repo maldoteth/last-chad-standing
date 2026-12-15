@@ -21,14 +21,18 @@ export function build(scene,low){
   u.sunPosition.value.copy(sun)
   u.turbidity.value=4;u.rayleigh.value=1.9;u.mieCoefficient.value=.006
   scene.add(sky,new T.HemisphereLight(0xbcd5ed,0xc9af90,.89))
-  scene.fog=new T.FogExp2(0xb0bdb4,.021)
+  scene.fog=new T.FogExp2(0x889790,.017)
   const key=new T.DirectionalLight(0xffedcd,5.1)
   key.position.copy(sun).multiplyScalar(80)
   key.castShadow=true
   Object.assign(key.shadow.camera,{left:-18,right:18,top:18,bottom:-18,near:1,far:160})
   key.shadow.mapSize.setScalar(low?1024:2048);key.shadow.normalBias=.009;key.shadow.bias=-.00016
   scene.add(key,key.target)
-  const rim=new T.DirectionalLight(0xffe2be,1.65)
+  const portrait=new T.SpotLight(0xffe8cf,0,5,.68,.9)
+  portrait.position.set(-11.2,height(-12,20)+2.44,21.5)
+  portrait.target.position.set(-12,height(-12,20)+1.55,20)
+  scene.add(portrait,portrait.target)
+  const rim=new T.DirectionalLight(0xffe2be,1.25)
   rim.position.set(4,2,-3);scene.add(rim)
   const loader=new T.TextureLoader()
   function texture(name,n,normal=false){
@@ -167,7 +171,8 @@ export function build(scene,low){
     }
   }
   const sea=ocean(scene,low)
-  return {blocks,sea,ready:woodland(scene,blocks,low,random),animate(t,dt,eye){
+  return {blocks,sea,ready:woodland(scene,blocks,low,random),animate(t,dt,eye,menu){
+    portrait.intensity=menu?7:0
     key.target.position.set(Math.round(eye.x),0,Math.round(eye.z))
     key.position.copy(key.target.position).addScaledVector(sun,80)
     wind.value=t
