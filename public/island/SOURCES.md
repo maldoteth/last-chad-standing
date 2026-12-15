@@ -29,3 +29,11 @@ District architecture and roads use 1K diffuse and normal textures from Poly Hav
 - [clay roof tiles](https://polyhaven.com/a/clay_roof_tiles)
 
 Chest impacts use Hit_Chest from Universal Animation Library Standard. The fall and recovery pair use Hit_Knockback and LayToIdle from Universal Animation Library 2 Standard, both by Quaternius under CC0.
+
+Additional island scenery from Poly Haven under CC0, simplified for real-time rendering.
+
+- [barrel 03](https://polyhaven.com/a/barrel_03)
+- [concrete road barrier 02](https://polyhaven.com/a/concrete_road_barrier_02)
+- [dead tree trunk 02](https://polyhaven.com/a/dead_tree_trunk_02)
+- [sand rocks small 01](https://polyhaven.com/a/sand_rocks_small_01)
+- [wooden crate 01](https://polyhaven.com/a/wooden_crate_01)

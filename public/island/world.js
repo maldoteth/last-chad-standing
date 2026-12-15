@@ -1,3 +1,4 @@
+import {scenery as dress} from './scenery.js'
 import {districts} from './districts.js'
 import {woodland} from './woodland.js'
 import * as T from 'three'
@@ -8,7 +9,8 @@ import {createFluid} from './fluid/fluid.js'
 export const {sin,cos,hypot,PI}=Math, tau=2*PI, V=T.Vector3
 export const clamp=(n,a=0,b=1)=>Math.min(b,Math.max(a,n))
 export const zones=[['Shiredean Resort',0,0],['Witterings',-16,39],['Palmy Row',-25,27],['Lee’s Park',-33,12],['Princess Gardens',-39,-3],['Watt’s Alley',-21,-18],['Jon Loch Falls',-16,-36],['Tidy Mountain',20,-34],['Sherwood Jungle',36,-16],['Ripped Road',21,-4],['Boomsday Bunkers',34,17],['The Quay',16,36]]
-export const district=(x,z)=>zones.reduce((a,b)=>hypot(b[1]-x,b[2]-z)<hypot(a[1]-x,a[2]-z)?b:a)
+export const district=(x,z)=>gallery(x,z)!=null||Math.abs(Math.abs(x)-14.5)<1.6&&Math.abs(z)<11.8?zones[0]:
+  Math.abs(z-fallsBridgeZ)<1.4&&Math.abs(x+12)<5?zones[6]:zones.reduce((a,b)=>hypot(b[1]-x,b[2]-z)<hypot(a[1]-x,a[2]-z)?b:a)
 export const riverZ=x=>-14-21*Math.exp(-.145*(x+16))+1.05*sin((x+16)*.31)
 export function bank(x,z){
   if(x<-21||z<-41||z> -7)return 50
@@ -267,7 +269,7 @@ export function build(scene,low){
   const vegetation=woodland(scene,blocks,low,random,loadMap)
   // The fern geometry loads asynchronously. Wait for textures that its
   // materials registered after the geometry request completed as well.
-  const ready=Promise.all([vegetation,...pending]).then(()=>Promise.all(pending))
+  const ready=Promise.all([vegetation,dress(scene,blocks,low),...pending]).then(()=>Promise.all(pending))
   return {blocks,sea,ready,animate(t,dt,eye,menu,player){
     weather(t)
     scenery(t,eye,player)
