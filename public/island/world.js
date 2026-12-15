@@ -1,3 +1,4 @@
+import {HDRLoader} from 'three/addons/loaders/HDRLoader.js'
 import {scenery as dress} from './scenery.js'
 import {districts} from './districts.js'
 import {woodland} from './woodland.js'
@@ -71,7 +72,20 @@ export function build(scene,low){
   const random=()=> (seed=seed*16807%2147483647)/2147483647
   const sun=new V(-.52,.87,-.44).normalize()
   const weather=horizon(scene,sun)
-  scene.add(new T.HemisphereLight(0xc8d9ed,0xd5b492,1.14))
+  const skyFill=new T.HemisphereLight(0xc8d9ed,0xd5b492,1.14)
+  scene.add(skyFill)
+  // Leave the direct sun to the shadow-casting key. Bound the HDR
+  // highlight before convolution to avoid a second sharp light source.
+  const environment=new HDRLoader().loadAsync('/island/scenery/sky.hdr').then(map=>{
+    const pixels=map.image.data,limit=T.DataUtils.toHalfFloat(12)
+    for(let i=0;i<pixels.length;i++)if(pixels[i]>limit)pixels[i]=limit
+    map.mapping=T.EquirectangularReflectionMapping
+    map.needsUpdate=true
+    scene.environment=map
+    scene.environmentRotation.y=1.83
+    scene.environmentIntensity=.35
+    skyFill.intensity=.68
+  }).catch(e=>console.warn('Sky lighting unavailable',e.message))
   scene.fog=new T.FogExp2(0x889790,.017)
   const key=new T.DirectionalLight(0xffedcd,5.1)
   key.position.copy(sun).multiplyScalar(80)
@@ -109,13 +123,13 @@ export function build(scene,low){
   const litter=texture('forest_leaves_03',1),litterN=texture('forest_leaves_03',1,true)
   sand.onBeforeCompile=s=>{
     s.uniforms.asphalt={value:asphalt};s.uniforms.roadN={value:roadN}
-    s.uniforms.lavaRock={value:rock.map}
+    s.uniforms.lavaRock={value:rock.map};s.uniforms.basalt={value:rock.normalMap};s.uniforms.swell=wind
     s.uniforms.litter={value:litter};s.uniforms.litterN={value:litterN}
     s.uniforms.lawn={value:grass};s.uniforms.lawnN={value:grassNormal}
     s.fragmentShader=`float pathDistance(vec2 p,vec2 a,vec2 b){
       vec2 d=b-a;return length(p-a-d*clamp(dot(p-a,d)/dot(d,d),0.,1.));
     }
-    uniform sampler2D lawn,lawnN,litter,litterN,asphalt,roadN,lavaRock;\n`+s.fragmentShader.replace('#include <map_fragment>',`
+    uniform float swell;uniform sampler2D lawn,lawnN,litter,litterN,asphalt,roadN,lavaRock,basalt;\n`+s.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
       float radius=length(vMapUv/17.-.5)*110.;
       float woods=1.-smoothstep(12.,20.,length((vMapUv/17.-.5)*110.-vec2(-12.,-20.))+sin(vMapUv.x*4.));
@@ -133,11 +147,19 @@ export function build(scene,low){
       diffuseColor.rgb=mix(diffuseColor.rgb,texture2D(map,vMapUv*1.37).rgb*.51,(1.-smoothstep(.77,1.74,trail+.32*variation)));
       float crater=length(site-vec2(20.,-34.));
       float ash=1.-smoothstep(8.,15.,crater+sin(site.x)*cos(site.y));
-      diffuseColor.rgb=mix(diffuseColor.rgb,texture2D(lavaRock,site*.23).rgb*.32,ash);
+      vec3 basal=texture2D(lavaRock,site*.32).rgb;
+      vec3 fracture=texture2D(lavaRock,site*.93+basal.rg*.09).rgb;
       vec2 ridge=site-vec2(20.,-34.);
-      float vein=abs(sin(5.*atan(ridge.y,ridge.x)+.23*sin(4.*crater)+.17*sin(site.y*9.)));
-      float lava=(1.-smoothstep(.018,.084,vein))*(1.-smoothstep(3.,8.,crater));
-      totalEmissiveRadiance+=lava*vec3(2.8,.25,.007);
+      float flow=atan(ridge.y,ridge.x)*4.+variation*.31+.29*sin(crater*1.8)+.83*fracture.r;
+      float channel=abs(sin(flow));
+      float split=abs(sin(flow+.44*sin(crater*3.)+basal.g));
+      float edge=min(channel,split+.067);
+      float crust=1.-smoothstep(3.2,9.6,crater+1.9*variation);
+      float core=crust*(1.-smoothstep(.013,.103,edge))*(.72+.28*sin(swell*2.-crater*4.+fracture.r*8.));
+      float cooling=crust*(1.-smoothstep(.04,.28,edge));
+      vec3 rockColor=basal*vec3(.35,.34,.37)*(.59+1.64*fracture.r);
+      diffuseColor.rgb=mix(diffuseColor.rgb,rockColor,ash);
+      totalEmissiveRadiance+=cooling*vec3(.31,.022,.003)+core*core*vec3(4.8,.55,.022);
       float roadDist=abs(length(site)-20.-1.2*sin(atan(site.y,site.x)*4.)+4.*(1.-smoothstep(0.,11.,length(site-vec2(-12.,20.)))));
       float spur=max(abs(site.y+16.),17.-site.x);
       float route=min(roadDist,min(max(abs(site.x-16.),15.-site.y),spur));
@@ -151,7 +173,7 @@ export function build(scene,low){
       float stripe=(1.-smoothstep(.025,.06,abs(route-1.06)))*(1.-concrete);
       diffuseColor.rgb=mix(diffuseColor.rgb,tar+vec3(.39,.32,.21)*stripe*smoothstep(.03,.19,tar.r+.06*variation),paved);
 
-    `).replace('#include <normal_fragment_maps>',T.ShaderChunk.normal_fragment_maps.replace('texture2D( normalMap, vNormalMapUv ).xyz','mix(mix(mix(texture2D(normalMap,vNormalMapUv).xyz,texture2D(lawnN,vMapUv*.9).xyz,inland),texture2D(litterN,vMapUv*2.5).xyz,woods),texture2D(roadN,site*.17).xyz,paved)'))
+    `).replace('#include <normal_fragment_maps>',T.ShaderChunk.normal_fragment_maps.replace('texture2D( normalMap, vNormalMapUv ).xyz','mix(mix(mix(mix(texture2D(normalMap,vNormalMapUv).xyz,texture2D(lawnN,vMapUv*.9).xyz,inland),texture2D(litterN,vMapUv*2.5).xyz,woods),texture2D(roadN,site*.17).xyz,max(paved,concrete)),texture2D(basalt,site*.32).xyz,ash)'))
   }
   const ground=new T.PlaneGeometry(110,110,240,240).rotateX(-PI/2)
   const pos=ground.attributes.position
@@ -269,7 +291,28 @@ export function build(scene,low){
   const vegetation=woodland(scene,blocks,low,random,loadMap)
   // The fern geometry loads asynchronously. Wait for textures that its
   // materials registered after the geometry request completed as well.
-  const ready=Promise.all([vegetation,dress(scene,blocks,low),...pending]).then(()=>Promise.all(pending))
+  const ready=Promise.all([environment,vegetation,dress(scene,blocks,low),...pending]).then(()=>{
+    // Bake the footprint of walls and trunks into the terrain once,
+    // including objects outside the moving sun shadow frustum.
+    const n=ground.parameters.widthSegments+1,step=110/(n-1)
+    const tint=new Float32Array(pos.count*3).fill(1)
+    for(const {x,z,w,d} of blocks){
+      const r=Math.min(2.6,.62+.53*Math.min(w,d))
+      const col=Math.round((x+55)/step),row=Math.round((z+55)/step)
+      const dx=Math.ceil((w+r)/step),dz=Math.ceil((d+r)/step)
+      for(let i=Math.max(0,row-dz);i<=Math.min(n-1,row+dz);i++){
+        for(let j=Math.max(0,col-dx);j<=Math.min(n-1,col+dx);j++){
+          const k=i*n+j
+          const dist=hypot(Math.max(0,Math.abs(pos.getX(k)-x)-w),Math.max(0,Math.abs(pos.getZ(k)-z)-d))
+          const shade=1-.58*clamp(1-dist/r)**2
+          for(let a=0;a<3;a++)tint[3*k+a]=Math.min(tint[3*k+a],shade)
+        }
+      }
+    }
+    ground.setAttribute('color',new T.BufferAttribute(tint,3))
+    sand.vertexColors=true
+    return Promise.all(pending)
+  })
   return {blocks,sea,ready,animate(t,dt,eye,menu,player){
     weather(t)
     scenery(t,eye,player)

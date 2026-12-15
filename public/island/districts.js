@@ -362,14 +362,6 @@ export function districts(scene,blocks,surface,low){
   })
   const bounce=new T.PointLight(0xff4a0a,24,8)
   bounce.position.set(20,height(20,-34)+1.2,-34);scene.add(bounce)
-  for(let i=0;i<54;i++){
-    const a=i*2.4,r=3.8+(i%7)*.94,x=20+sin(a)*r,z=-34+cos(a)*r
-    const y=height(x,z),s=.68+(i%4)*.29
-    if(Math.abs(x-20)<2.35&&z> -34)continue
-    part(rock,stone,0x403733,x,y-.82,z,s,s*.77,s*1.28,a,.2)
-    if(s>1)solid(x,z,s*1.3,s*1.35)
-
-  }
   post(hot,0xff9630,20,height(20,-34)+.19,-34,2.22,.12)
   const cinders=new T.BufferGeometry(),ember=[]
   for(let i=0;i<(low?72:180);i++)ember.push(20+sin(i*2.4)*1.6,i*.217,-34+cos(i*2.4)*1.6)

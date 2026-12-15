@@ -66,7 +66,7 @@ export function lens(renderer,camera,low){
           for(int i=0;i<${low?6:12};i++){
             angle+=2.39996;
             vec2 offset=vec2(cos(angle),sin(angle))*sqrt(float(i)+1.)*pixel*blur;
-            c+=texture2D(color,vUv+offset,${low?'0.':'1.25*blur'}).rgb;
+            c+=textureLod(color,vUv+offset,${low?'0.':'1.35*blur'}).rgb;
           }
           c/=${low?'7.':'13.'};
         }
