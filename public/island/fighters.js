@@ -134,7 +134,7 @@ function rig(model){
   })
   return (f,t,moving)=>{
     motion.reset()
-    const run=clamp(moving),phase=f.attack?f.attack.age/f.attack.duration:0
+    const run=f.block?0:clamp(moving),phase=f.attack?f.attack.age/f.attack.duration:0
     const grab=f.attack?.kind==='f'
     const hit=grab?T.MathUtils.smoothstep(phase,0,.28)*(1-T.MathUtils.smoothstep(phase,.7,1)):sin(PI*.5*clamp(phase<.45?phase/.45:(1-phase)/.55))**3
     const guard=f.block?1:0,recoil=clamp(f.stun/.17),duck=clamp(f.evade*6)

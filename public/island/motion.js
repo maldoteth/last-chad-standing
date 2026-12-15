@@ -139,6 +139,58 @@ export function bindMotion(model,bones,get,cc){
   // over the last step and release the rear foot for forward drive.
   const soles=[null,null]
   let plantWeight=0
+  const lastBase=new V(),velocity=new V()
+  const steps=[new V(),new V()]
+  let stepping=-1,travel=0
+  const takeoff=new V()
+  function shuffle(f,dt,moving){
+    velocity.subVectors(f.p,lastBase)
+    velocity.y=0
+    lastBase.copy(f.p)
+    const distance=velocity.length()
+    velocity.clampLength(0,Math.max(0,dt*2.25))
+    if(!f.block||f.preview||f.attack||f.fall>0||f.stun>0||f.down!=null||f.evade>0||dt<=0||distance>.48){
+      stepping=-1
+      return false
+    }
+    if(stepping<0){
+      if(moving<.05||distance<.0001)return false
+      for(let i=0;i<2;i++)legs[i][2].getWorldPosition(steps[i])
+      const local=velocity.clone().applyQuaternion(f.root.quaternion.clone().invert())
+      stepping=(Math.abs(local.x)>Math.abs(local.z)?local.x:local.z)>0?0:1
+      takeoff.copy(steps[stepping])
+      travel=0
+    }
+    // Drive the swing from actual distance covered. When a wall stops
+    // the fighter, complete the current step without cycling in place.
+    const stride=.265*height
+    travel+=Math.max(distance,dt*.96)
+    const phase=Math.min(1,travel/stride)
+    const lift=Math.sin(Math.PI*phase)
+    const side=stepping===0?1:-1
+    const goal=new V(side*.205*height,0,side*.155*height)
+      .applyQuaternion(f.root.quaternion).add(f.p)
+      .addScaledVector(velocity,.072/Math.max(.001,dt))
+    steps[stepping].lerpVectors(takeoff,goal,T.MathUtils.smoothstep(phase,0,1))
+    model.position.x-=side*.041*lift
+    model.position.y+=.019*lift
+    model.rotation.z+=side*.027*lift
+    for(let i=0;i<2;i++){
+      const [hip,knee,boot,sole]=legs[i],footprint=steps[i]
+      const surface=ground(footprint.x,footprint.z)
+      footprint.y=T.MathUtils.clamp(surface,f.p.y-.19,f.p.y+.19)+sole+(i===stepping?.094*lift:0)
+      solve(hip,knee,boot,footprint.clone(),1)
+      if(!soles[i])soles[i]=new V()
+      soles[i].copy(footprint)
+    }
+    plantWeight=1
+    if(phase>=1){
+      stepping=distance>.0001&&moving>.05?1-stepping:-1
+      if(stepping>=0)takeoff.copy(steps[stepping])
+      travel=0
+    }
+    return true
+  }
   function stance(f,dt,moving,kicking){
     if(f.preview||f.down!=null||f.fall>0||moving>.06||f.evade>0||kicking||dt<=0){
       plantWeight=0
@@ -168,7 +220,8 @@ export function bindMotion(model,bones,get,cc){
     },
     play(f,t,moving){
       const dt=t-last
-      const rate=f.attack||f.stun>0?44:f.fall>0?23:18
+      const windup=f.attack&&f.attack.age<.085
+      const rate=windup?20:f.attack||f.stun>0?44:f.fall>0?23:18
       const blend=last<0||dt<=0||dt>.16?1:1-Math.exp(-dt*rate)
       last=t
       let name='Punch_Jab',phase=0,weight=1,drive=0
@@ -272,7 +325,7 @@ export function bindMotion(model,bones,get,cc){
         model.rotation.y+=.086*Math.sin(beat)
         model.rotation.z+=.042*Math.cos(beat)
       }
-      stance(f,dt,moving,kicking)
+      if(!shuffle(f,dt,moving))stance(f,dt,moving,kicking)
 
       if(anchor){
         const pin=1-T.MathUtils.smoothstep(phase,.76,1)
