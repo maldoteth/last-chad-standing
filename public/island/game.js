@@ -563,7 +563,7 @@ $('go').disabled=false;$('go').textContent='DROP IN  ↗'
 let last=performance.now()
 const mixShot=(a,b,dt)=>T.MathUtils.lerp(a,b,1-Math.exp(-dt*6))
 function render(now){
-  const dt=Math.min(.08,(now-last)*.001);last=now
+  const dt=T.MathUtils.clamp((now-last)*.001,0,.08);last=now
   if(seaLevel){
     const coast=clamp((Math.hypot(me.p.x,me.p.z)-24)/18)
     seaLevel.gain.setTargetAtTime(!muted&&state==='fight'?coast*(.11+.05*sin(time*1.4)):0,sound.currentTime,.18)
