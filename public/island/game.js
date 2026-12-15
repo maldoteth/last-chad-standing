@@ -198,16 +198,16 @@ function act(f,k){
     const [duration,cost,damage,reach]=moves[k],target=nearest(f)
     if(!target||target.fall>0)return
     f.en-=cost;f.cd=duration
-    const combo=k==='j'?f.combo:0
+    const combo=k==='j'&&elapsed<f.chainEnd?f.combo:0
     f.combo=k==='j'?(combo+1)%3:0
     const hook=combo===2
     if(hook)f.cd=.62
+    f.chainEnd=elapsed+f.cd+.42
     if(k==='k'){
       f.round=!f.round
       if(f.round)f.cd=.84
     }
     f.attack={kind:k,round:f.round,cross:combo===1,hook,age:0,duration:f.cd,damage,reach,target,done:false}
-    f.root.rotation.y=Math.atan2(target.p.x-f.p.x,target.p.z-f.p.z)
   }
 }
 function press(k){
@@ -266,7 +266,7 @@ function resolve(f,a){
   b.hp-=guard?3:a.damage
   if(guard){b.en-=7;b.flinch=.18}
   else{
-    b.stun=.25;b.attack=null
+    b.stun=.25;b.attack=null;b.combo=0
     b.reactionSide=a.kind==='k'?(a.round?1:-.23):(a.hook?1.14:a.cross?.72:-.63)
     b.bodyHit=a.kind==='k'&&!a.round||a.hook
     if(a.kind==='f'){
@@ -318,6 +318,15 @@ function update(dt){
       walk.y=0;walk.normalize().multiplyScalar(.66)
       if(dist<1.72&&Math.random()<dt*1.55)act(f,['j','j','k','f'][Math.floor(Math.random()*4)])
       f.block=!f.attack&&dist<2&&sin(elapsed*3+f.id)> .74
+      if(f.block&&dist<1.55&&f.p.length()<radius-2){
+        // Step across the line of the exchange while keeping the guard up.
+        const side=sin(f.id*2.4+elapsed*.87)>0?1:-1
+        const tangent=new V(target.p.z-f.p.z,0,f.p.x-target.p.x).normalize()
+        const probe=f.p.clone().addScaledVector(tangent,side*.65)
+        if(free(probe,.47)&&Math.abs(height(probe.x,probe.z)-f.p.y)<.25){
+          walk.multiplyScalar(.42).addScaledVector(tangent,side*.61)
+        }
+      }
     }
     if(f.cd<=0&&!f.block&&walk.length()<=1)f.en=Math.min(100,f.en+dt*19)
     if(f.heldBy&&(!f.heldBy.attack||f.heldBy.hp<=0||f.heldBy.attack.target!==f))f.heldBy=null
@@ -335,16 +344,16 @@ function update(dt){
     if(f.attack){
       const a=f.attack;a.age+=dt
       const u=a.age/a.duration
-      if(u<.28&&a.target.hp>0&&a.target.p.distanceTo(f.p)<1.9){
+      if(u<.28&&a.target.hp>0){
         const spacing=a.target.p.clone().sub(f.p)
         spacing.y=0
         const step=spacing.length()-(a.kind==='k'?1.16:a.kind==='f'?.9:1.)
-        if(step>0&&a.target.evade<=0&&!a.target.fall){
+        if(step>0&&spacing.length()<1.9&&a.target.evade<=0&&!a.target.fall){
           f.p.addScaledVector(spacing.normalize(),Math.min(step,dt*(a.kind==='j'?1.72:1.31)))
         }
         const bearing=Math.atan2(a.target.p.x-f.p.x,a.target.p.z-f.p.z)
         const delta=bearing-f.root.rotation.y
-        f.root.rotation.y+=Math.atan2(sin(delta),cos(delta))*(1-Math.exp(-dt*16))
+        f.root.rotation.y+=Math.atan2(sin(delta),cos(delta))*(1-Math.exp(-dt*34))
       }
       if(a.kind==='f'&&!a.tried&&u>=.28){
         a.tried=true
