@@ -37,6 +37,7 @@ export function islandMap(scene,cam,open,back,start){
     el('island').hidden=true
     scene.fog.density=fog
     cam.up.set(0,1,0)
+    cam.near=.06;cam.clearViewOffset()
     back()
   }
   el('atlas').onclick=()=>{open();el('island').hidden=false;atlas()}
@@ -45,6 +46,7 @@ export function islandMap(scene,cam,open,back,start){
   el('confirm').onclick=()=>{exit();start(entries[current],zones[current])}
   return {exit,render(time){
     const narrow=innerWidth<720&&innerHeight>500
+    cam.near=.06;cam.clearViewOffset()
     if(overview){
       scene.fog.density=.002
       const panel=el('route').getBoundingClientRect()
@@ -63,12 +65,14 @@ export function islandMap(scene,cam,open,back,start){
     }else{
       scene.fog.density=.0105
       const [,x,z]=zones[current],y=height(x,z)
-      const angle=Math.sin(time*.17)*.41+(current===10||current===11?Math.PI:0)
-      const dist=current===0?21:13
+      const angle=[.54,.23,.19,-.27,-.62,.43,.08,-.68,1.1,.34,-2.79,-2.65][current]+Math.sin(time*.18)*.14
+      const dist=[21,15,14,12,12,16,11,18,12,10,15,16][current]*(narrow?1.48:1)
       cam.up.set(0,1,0)
-      cam.position.set(x+Math.sin(angle)*dist,y+dist*.57,z+Math.cos(angle)*dist)
-      const shift=narrow?0:el('route').offsetWidth/innerHeight*dist*.59
-      cam.lookAt(x-shift*Math.cos(angle),y+(narrow?-2:1.2),z+shift*Math.sin(angle))
+      cam.position.set(x+Math.sin(angle)*dist,y+dist*(current===0?.84:current===7?.64:.78),z+Math.cos(angle)*dist)
+      cam.lookAt(x,y+(current===7?-2:1.2),z)
+      const panel=el('route').getBoundingClientRect()
+      cam.near=dist*.46
+      cam.setViewOffset(innerWidth,innerHeight,narrow?0:-panel.width/2,narrow?panel.height/2:0,innerWidth,innerHeight)
     }
   }}
 }

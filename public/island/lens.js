@@ -76,10 +76,11 @@ export function lens(renderer,camera,low){
     camera.updateMatrixWorld()
     uniforms.inverseViewProjection.value.multiplyMatrices(camera.matrixWorld,camera.projectionMatrixInverse)
     uniforms.clock.value=time
-    uniforms.woods.value=(menu?.26:1)*(1-T.MathUtils.smoothstep(Math.hypot(camera.position.x+12,camera.position.z-20),6,17))
+    uniforms.woods.value=focus>100?0:(menu?.26:1)*(1-T.MathUtils.smoothstep(Math.hypot(camera.position.x+12,camera.position.z-20),6,17))
     renderer.getDrawingBufferSize(size)
     target.setSize(size.x,size.y)
     uniforms.pixel.value.set(size.y/size.x,1).multiplyScalar(low?.0018:.0021)
+    uniforms.nearClip.value=camera.near
     uniforms.focus.value=focus
     renderer.setRenderTarget(target)
     renderer.render(scene,camera)
