@@ -149,10 +149,22 @@ export async function woodland(scene,blocks,low,random,loadMap){
     add(card,leaf,x,6+random()*2,z,1.6,1.6,1,1.38,turn(),turn(),0x81935b)
   }
   for(const [g,{m,items}] of batches){
-    const mesh=new T.InstancedMesh(g,m,items.length)
-    items.forEach(([matrix,color],i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,color)})
-    if(m===leaf||m===bark)mesh.userData.canopy=true
-    mesh.castShadow=m!==fern;mesh.receiveShadow=true
-    scene.add(mesh)
+    // Keep foliage batches local so the camera and shadow frusta can
+    // reject entire groves, especially the dense fern meshes.
+    const grid=new Map()
+    for(const item of items){
+      const e=item[0].elements,span=m===fern?12:24
+      const key=Math.floor(e[12]/span)+','+Math.floor(e[14]/span)
+      if(!grid.has(key))grid.set(key,[])
+      grid.get(key).push(item)
+    }
+    for(const tile of grid.values()){
+      const mesh=new T.InstancedMesh(g,m,tile.length)
+      tile.forEach(([matrix,color],i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,color)})
+      if(m===leaf||m===bark)mesh.userData.canopy=true
+      mesh.castShadow=m!==fern;mesh.receiveShadow=true
+      mesh.computeBoundingSphere()
+      scene.add(mesh)
+    }
   }
 }

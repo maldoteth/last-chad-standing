@@ -19,6 +19,8 @@ jobs:
       - name: Check game module syntax
         run: for file in public/island/*.js; do node --check "$file"; done
       - run: npm install --legacy-peer-deps --ignore-scripts --no-audit --no-fund
+      - name: Check browser game references
+        run: node_modules/.bin/eslint public/island/*.js
       - name: Check TypeScript against the existing site
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}

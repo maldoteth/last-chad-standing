@@ -1,3 +1,4 @@
+import {impacts} from './impact.js'
 import {islandMap} from './islandMap.js'
 import {lens} from './lens.js'
 import * as T from 'three'
@@ -17,6 +18,7 @@ function resize(){
   renderer.setSize(innerWidth,innerHeight)
 }
 window.onresize=resize;resize()
+const spray=impacts(scene,low)
 const draw=lens(renderer,cam,low)
 const world=build(scene,low),portal=makePortal(scene,renderer,low)
 const [models]=await Promise.all([
@@ -100,7 +102,7 @@ function place(f,x,z){
   f.root.visible=true;f.v.setScalar(0)
 }
 function openGate(preview=false){
-  if(!preview&&(me.heldBy||me.attack||cool>0||radius<9||me.stun>0))return
+  if(!preview&&(me.fall>0||me.heldBy||me.attack||cool>0||radius<9||me.stun>0))return
   const front=facing(),start=me.p.clone().addScaledVector(front,2.4)
   let dest
   for(let i=0;i<16;i++){
@@ -181,7 +183,7 @@ function act(f,k){
     f.v.copy(f===me?facing().negate():new V(cos(f.root.rotation.y),0,-sin(f.root.rotation.y))).multiplyScalar(12)
   }else if(moves[k]&&f.en>=moves[k][1]){
     const [duration,cost,damage,reach]=moves[k],target=nearest(f)
-    if(!target)return
+    if(!target||target.fall>0)return
     f.en-=cost;f.cd=duration
     const combo=k==='j'?f.combo:0
     f.combo=k==='j'?(combo+1)%3:0
@@ -252,9 +254,11 @@ function resolve(f,a){
       b.fall=1.88;b.stun=0
       b.root.rotation.y=Math.atan2(-direction.x,-direction.z)
     }
-    b.v.addScaledVector(direction,a.kind==='f'?14:a.kind==='k'?8:5)
+    if(a.kind==='f')b.v.setScalar(0)
+    b.v.addScaledVector(direction,a.kind==='f'?10:a.kind==='k'?7:4.4)
   }
   if(f===me||b===me){
+    if(!guard&&a.kind!=='f')spray.hit(b,direction,a.kind==='k'||a.hook)
     impactTime=guard?.031:a.kind==='j'&&!a.hook?.05:.083
     shake=guard?.013:a.kind==='k'?.048:.033;note(guard?250:120,.17,.22)
     if(!guard&&a.kind==='k')note(84,.23,.28,32)
@@ -303,7 +307,9 @@ function update(dt){
       f.block=false
       f.root.rotation.y=grip.root.rotation.y+PI
       const gap=grip.p.clone().sub(f.p);gap.y=0
-      f.v.copy(gap).normalize().multiplyScalar((gap.length()-.79)*16)
+      const u=grip.attack.age/grip.attack.duration
+      const separation=.78-.145*sin(PI*clamp((u-.28)/.39))
+      f.v.copy(gap).normalize().multiplyScalar((gap.length()-separation)*22)
     }
     if(f.fall>0)f.block=false
     if(f.stun>0||f.fall>0||f.evade>0||f.heldBy)walk.setScalar(0)
@@ -321,6 +327,10 @@ function update(dt){
       if(!a.done&&u>=(a.kind==='f'?.67:a.kind==='k'?.5:.45)){
         a.done=true;resolve(f,a)
         if(a.target.heldBy===f)a.target.heldBy=null
+      }
+      if(a.kind==='f'&&a.target.heldBy===f&&u>.5&&u<.67){
+        const reach=a.target.p.clone().sub(f.p);reach.y=0
+        f.p.addScaledVector(reach.normalize(),dt*.85)
       }
       if(a.age>=a.duration)f.attack=null
       walk.multiplyScalar(a.kind==='j'?.4:0)
@@ -427,6 +437,7 @@ function render(now){
     seaLevel.gain.setTargetAtTime(!muted&&state==='fight'?coast*(.11+.05*sin(time*1.4)):0,sound.currentTime,.18)
   }
   if(state==='paused')return
+  spray.update(dt,state==='fight')
   time+=dt
   if(state==='fight'){
     const slowed=Math.min(dt,impactTime)

@@ -1,3 +1,4 @@
+import {height as ground} from './world.js'
 import {kickClip} from './kicks.js'
 import * as T from 'three'
 
@@ -99,8 +100,8 @@ export function bindMotion(model,bones,get,cc){
     const body=target.targets
     if(kind==='k'){
       const goal=(attack.round?body.head:body.chest).getWorldPosition(new V())
-      goal.addScaledVector(forward,attack.round?-.15:-.27)
-      goal.y+=attack.round?-.08:.03
+      goal.addScaledVector(forward,attack.round?-.23:-.19)
+      goal.y+=attack.round?-.015:.08
       solve(thigh,calf,foot,goal,weight)
     }else if(grab){
       for(let i=0;i<2;i++){
@@ -115,6 +116,33 @@ export function bindMotion(model,bones,get,cc){
     }
   }
   const planted=get('foot_l','L_Foot').o
+  const legs=[
+    [get('thigh_l','L_Thigh').o,get('calf_l','L_Calf').o,planted,get('foot_l','L_Foot').p.y],
+    [thigh,calf,foot,get('foot_r','R_Foot').p.y]
+  ]
+  // In stance, keep each boot on its own patch of terrain. Blend in
+  // over the last step and release the rear foot for forward drive.
+  const soles=[null,null]
+  let plantWeight=0
+  function stance(f,dt,moving,kicking){
+    if(f.preview||f.down!=null||f.fall>0||moving>.06||f.evade>0||kicking||dt<=0){
+      plantWeight=0
+      soles.fill(null)
+      return
+    }
+    plantWeight=Math.min(1,plantWeight+dt*9)
+    for(let i=0;i<2;i++){
+      const [hip,knee,boot,sole]=legs[i]
+      const p=boot.getWorldPosition(new V())
+      let anchor=soles[i]
+      if(!anchor||Math.hypot(anchor.x-p.x,anchor.z-p.z)>.39){
+        anchor=soles[i]=p.clone()
+      }
+      anchor.y=ground(anchor.x,anchor.z)+sole
+      const drive=i&&f.attack?.kind==='j'?.54:1
+      solve(hip,knee,boot,anchor.clone(),plantWeight*drive)
+    }
+  }
   const ankle=()=>model.parent.worldToLocal(planted.getWorldPosition(new V()))
   let last=-1,anchor=null,previous=null
   return {
@@ -173,6 +201,12 @@ export function bindMotion(model,bones,get,cc){
       for(const [bone,track] of tracks){
         const samples=track.samples[name]
         sampled.slerpQuaternions(samples[a],samples[b],u)
+        if(name==='Hook'){
+          // Retain the shoulder swing without the deep crouch of the source.
+          const lower=/pelvis|calf|thigh|foot/.test(track.key)
+          const upper=/arm_r|hand_r|clavicle_r/.test(track.key)
+          sampled.slerp(track.samples.Punch_Jab[0],lower?.79:upper?.08:.52)
+        }
         bone.quaternion.slerp(sampled,weight)
         track.current.slerp(bone.quaternion,blend)
         bone.quaternion.copy(track.current)
@@ -181,6 +215,7 @@ export function bindMotion(model,bones,get,cc){
         waist.quaternion.premultiply(new Q().setFromAxisAngle(hinge,.26))
       }
       offset.fromArray(clip.root[a]).lerp(new V().fromArray(clip.root[b]),u).multiplyScalar(height)
+      if(name==='Hook')offset.lerp(new V().fromArray(clips.Punch_Jab.root[0]).multiplyScalar(height),.69)
       offset.z+=drive
       if(f.down==null&&moving<.05)offset.y+=.008*Math.sin(t*3.6+f.id)
       current.lerp(model.position.lerp(offset,weight),blend)
@@ -192,6 +227,16 @@ export function bindMotion(model,bones,get,cc){
       }
       model.rotation.y*=1-weight*.85
       model.rotation.z*=1-weight
+      const ready=!f.attack&&!f.heldBy&&!f.block&&f.evade<=0&&!f.fall&&!f.preview&&f.down==null&&moving<.05&&f.stun<=0
+      if(ready){
+        const beat=t*4.4+f.id
+        model.position.y+=.021*Math.sin(beat*2)
+        model.position.x+=.039*Math.cos(beat)
+        model.position.z+=.031*Math.sin(beat)
+        model.rotation.y+=.086*Math.sin(beat)
+        model.rotation.z+=.042*Math.cos(beat)
+      }
+      stance(f,dt,moving,kicking)
       if(!kicking)previous=ankle()
       if(anchor){
         const pin=1-T.MathUtils.smoothstep(phase,.76,1)
