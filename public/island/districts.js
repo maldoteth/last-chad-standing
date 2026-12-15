@@ -452,10 +452,20 @@ export function districts(scene,blocks,surface,low){
   })))
   landmarks(scene,{part,post,box,iron,wood,glow,solid,sign,clock})
   for(const {geo,mat,rows} of groups.values()){
-    const set=new T.InstancedMesh(geo,mat,rows.length)
-    rows.forEach(([matrix,tint],j)=>{set.setMatrixAt(j,matrix);set.setColorAt(j,tint)})
-    set.castShadow=mat!==glow&&mat!==hot;set.receiveShadow=true
-    scene.add(set)
+    const grid=new Map()
+    for(const row of rows){
+      const e=row[0].elements
+      const tile=rows.length>60?Math.floor(e[12]/24)+','+Math.floor(e[14]/24):'all'
+      if(!grid.has(tile))grid.set(tile,[])
+      grid.get(tile).push(row)
+    }
+    for(const tile of grid.values()){
+      const set=new T.InstancedMesh(geo,mat,tile.length)
+      tile.forEach(([matrix,tint],j)=>{set.setMatrixAt(j,matrix);set.setColorAt(j,tint)})
+      set.castShadow=mat!==glow&&mat!==hot;set.receiveShadow=true
+      set.computeBoundingSphere()
+      scene.add(set)
+    }
   }
   return (time,eye,player)=>{
     clock.value=time;bounce.intensity=22+4*sin(time*6)+3*cos(time*11)

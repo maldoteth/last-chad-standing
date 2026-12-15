@@ -275,7 +275,8 @@ export function build(scene,low){
     const groups=new Map()
     for(const row of rows){
       const e=row[0].elements
-      const key=g===blade||g===reef?Math.floor(e[12]/16)+','+Math.floor(e[14]/16):'world'
+      const span=g===blade||g===reef?16:24
+      const key=Math.floor(e[12]/span)+','+Math.floor(e[14]/span)
       if(!groups.has(key))groups.set(key,[])
       groups.get(key).push(row)
     }
@@ -313,17 +314,29 @@ export function build(scene,low){
     sand.vertexColors=true
     return Promise.all(pending)
   })
+  const lightRight=new V().crossVectors(new V(0,1,0),sun).normalize()
+  const lightUp=new V().crossVectors(sun,lightRight).normalize()
   return {blocks,sea,ready,animate(t,dt,eye,menu,player){
     weather(t)
     scenery(t,eye,player)
     portrait.intensity=menu?7:0
     const overhead=eye.y>40
-    const span=overhead?54:18
+    const span=overhead?54:eye.y>11?19:13
     if(key.shadow.camera.right!==span){
       Object.assign(key.shadow.camera,{left:-span,right:span,top:span,bottom:-span})
       key.shadow.camera.updateProjectionMatrix()
     }
-    key.target.position.set(overhead?0:Math.round(eye.x),0,overhead?0:Math.round(eye.z))
+    // Snap the light in its own texel grid to avoid shadow jumps
+    // during a sidestep. Move only along the two shadow image axes.
+    const step=2*span/key.shadow.mapSize.x
+    const snap=v=>step*Math.round(v/step)
+    const center=key.target.position
+    center.set(0,0,0)
+    if(!overhead){
+      center.addScaledVector(lightRight,snap(eye.dot(lightRight)))
+      center.addScaledVector(lightUp,snap(eye.dot(lightUp)))
+      center.addScaledVector(sun,eye.dot(sun))
+    }
     key.position.copy(key.target.position).addScaledVector(sun,80)
     wind.value=t
     for(const [patch,count] of patches){
