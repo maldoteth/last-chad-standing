@@ -80,6 +80,13 @@ export async function woodland(scene,blocks,low,random){
       add(plants[j%4].geometry,fern,px+.33,height(px+.33,pz),pz,1.3,1.6,1.3,0,a,0,0xb0c68e)
     }
   }
+  // Layer low growth between the tree trunks at the clearing edge.
+  for(let i=0;i<(low?48:96);i++){
+    const a=turn(),r=6+random()*6
+    const x=-12+Math.sin(a)*r,z=20+Math.cos(a)*r
+    const scale=1.15+random()*1.55
+    add(plants[2+i%2].geometry,fern,x,height(x,z)-.06,z,scale,scale*1.4,scale,0,a,0,0x859851)
+  }
   // A broken overhead canopy casts individual patches of light.
   for(let i=0;i<110;i++){
     const x=-16+random()*6,z=14+random()*7

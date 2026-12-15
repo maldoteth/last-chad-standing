@@ -58,15 +58,27 @@ function rig(model){
     const restUpper=direction(arm,fore),restLower=direction(fore,hand)
     const restThigh=direction(thigh,shin),restShin=direction(shin,foot)
     const shoulder=joint(arm),elbow=joint(fore),hip=joint(thigh),knee=joint(shin),ankle=joint(foot)
+    // Build the fist in the plane of each hand. The two rigs have
+    // different thumb rolls, so a shared Euler curl splays one side.
     const fingers=[]
+    const palm=new Q().setFromUnitVectors(new V(s,0,0),direction(hand,bone('middle_01','Mid1')))
     for(const digit of ['Index','Mid','Ring','Pinky','Thumb']){
-      for(let i=1;i<=3;i++){
-        const b=bone((digit==='Mid'?'middle':digit.toLowerCase())+'_0'+i,digit+i)
+      const nodes=[1,2,3].map(i=>bone((digit==='Mid'?'middle':digit.toLowerCase())+'_0'+i,digit+i))
+      let previous=new Q()
+      for(let i=0;i<nodes.length;i++){
+        const b=nodes[i]
         if(!b)continue
         const thumb=digit==='Thumb'
-        const axis=(thumb?new V(s*.8,.58,.16).normalize():zAxis.clone()).applyQuaternion(b.q.clone().invert())
-        const curl=thumb?(i===1?.72:.46):-s*(i===2?1.52:1.17)
-        fingers.push([b.o,b.o.quaternion.clone(),axis,curl])
+        const target=thumb
+          ?[new V(s*.87,-.46,-.13),new V(s*.77,-.55,-.32),new V(-s*.04,.1,-1)]
+          :[new V(s*.19,-1,0),new V(-s,-.25,0),new V(-s*.38,1,0)]
+        const from=nodes[i+1]?direction(b,nodes[i+1]):direction(nodes[i-1],b)
+        const desired=target[i].normalize().applyQuaternion(palm)
+        const delta=new Q().setFromUnitVectors(from,desired)
+        const closed=b.o.parent.getWorldQuaternion(new Q()).invert()
+          .multiply(previous.clone().invert()).multiply(delta).multiply(b.q).normalize()
+        fingers.push([b.o,b.o.quaternion.clone(),closed])
+        previous=delta
       }
     }
     return (f,torso,weight,run,stride,hit,chamber,guard)=>{
@@ -88,7 +100,7 @@ function rig(model){
       qa.premultiply(rotation(upper,Math.atan2(upper.dot(up.clone().cross(target)),up.dot(target))))
       const qb=new Q().setFromUnitVectors(restLower.clone().applyQuaternion(qa),lower).multiply(qa)
       shoulder(qa,torso);elbow(qb,qa)
-      for(const [o,rest,axis,curl] of fingers)o.quaternion.copy(rest).multiply(rotation(axis,curl*(grab?1-.85*hit:1)))
+      for(const [o,rest,closed] of fingers)o.quaternion.slerpQuaternions(rest,closed,grab?1-.85*hit:1)
       const swing=.34+.16*s+drive*.77+guard*.08+lift*1.58
       const fold=(.62+.22*weight+Math.max(0,-stride)*run*.95+lift*.77)*(1-kick)
       const legDir=a=>new V(s*(.15+.12*lift),-cos(a),sin(a)).normalize()
