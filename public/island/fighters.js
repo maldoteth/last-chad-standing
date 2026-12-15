@@ -1,3 +1,4 @@
+import {bindMotion} from './motion.js'
 import * as T from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {clone} from 'three/addons/utils/SkeletonUtils.js'
@@ -43,6 +44,7 @@ function rig(model){
       b.o.quaternion.multiply(world).multiply(b.q).normalize()
     }
   }
+  const motion=bindMotion(model,bones,get,cc)
   const spine=joint(get('spine_01','Spine01')),head=joint(get('head','Head'))
   const limbs=[1,-1].map(s=>{
     const suffix=s===1?'_l':'_r',prefix=s===1?'L_':'R_'
@@ -92,6 +94,7 @@ function rig(model){
     }
   })
   return (f,t,moving)=>{
+    motion.reset()
     const run=clamp(moving),phase=f.attack?f.attack.age/f.attack.duration:0
     const hit=sin(PI*.5*clamp(phase<.45?phase/.45:(1-phase)/.55))**3
     const chamber=sin(PI*phase)**.65
@@ -106,12 +109,23 @@ function rig(model){
     model.rotation.y=.08*sin(t*2+f.id)+.12*hit
     model.rotation.z=duck*.23+.028*sin(t*2.4+f.id)
     for(let i=0;i<2;i++)limbs[i](f,torso,weight,run,(i?1:-1)*sin(f.clock),hit,chamber,guard)
+    motion.play(f,t,moving)
   }
 }
 
+const contact=new T.ShaderMaterial({
+  transparent:true,depthWrite:false,
+  vertexShader:`varying vec2 point;
+    void main(){point=uv-.5;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+  fragmentShader:`varying vec2 point;
+    void main(){gl_FragColor=vec4(.006,.004,.002,.72*exp(-dot(point,point)*16.));}`
+})
+const shadowPlane=new T.PlaneGeometry(1.35,1.65).rotateX(-PI/2)
 export function fighter(scene,id,model){
   const pose=rig(model),root=new T.Group()
   scene.add(root);root.add(model)
+  const shadow=new T.Mesh(shadowPlane,contact)
+  shadow.position.y=.028;root.add(shadow)
   const bar=new T.Group();root.add(bar);bar.position.y=2.08;bar.visible=!!id
   const line=new T.Mesh(new T.PlaneGeometry(.76,.038),new T.MeshBasicMaterial({color:0xff5148}))
   bar.add(line)
@@ -120,6 +134,7 @@ export function fighter(scene,id,model){
     bar.quaternion.copy(root.quaternion).invert().multiply(cam.quaternion)
     line.scale.x=clamp(f.hp/100)
     pose(f,t,moving)
+    shadow.position.z=model.position.z
   }
   return f
 }

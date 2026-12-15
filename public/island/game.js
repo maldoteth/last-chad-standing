@@ -79,7 +79,7 @@ function free(p,pad=.65){
 }
 function place(f,x,z){
   f.p.set(x,height(x,z),z)
-  Object.assign(f,{hp:100,en:100,cd:0,evade:0,stun:0,attack:null,block:false})
+  Object.assign(f,{hp:100,en:100,cd:0,evade:0,stun:0,down:null,cross:false,attack:null,block:false})
   f.root.visible=true;f.v.setScalar(0)
 }
 function openGate(preview=false){
@@ -149,7 +149,8 @@ function act(f,k){
     const [duration,cost,damage,reach]=moves[k],target=nearest(f)
     if(!target)return
     f.en-=cost;f.cd=duration
-    f.attack={kind:k,age:0,duration,damage,reach,target,done:false}
+    if(k==='j')f.cross=!f.cross
+    f.attack={kind:k,cross:!f.cross,age:0,duration,damage,reach,target,done:false}
     f.root.rotation.y=Math.atan2(target.p.x-f.p.x,target.p.z-f.p.z)
   }
 }
@@ -199,7 +200,7 @@ function resolve(f,a){
   const guard=b.block&&a.kind!=='f'&&b.en>7
   b.hp-=guard?3:a.damage
   if(guard)b.en-=7
-  else{b.stun=.17;b.attack=null;b.v.addScaledVector(direction,a.kind==='f'?12:5)}
+  else{b.stun=.25;b.attack=null;b.v.addScaledVector(direction,a.kind==='f'?12:5)}
   if(f===me||b===me){
     shake=guard?.03:.115;note(guard?250:120,.17,.22)
     if(b===me)$('hurt').style.boxShadow='inset 0 0 90px #fa3125ad'
@@ -280,7 +281,9 @@ function update(dt){
       }else note(79,.09,.035,35)
     }
   }
-  for(const f of alive)if(f.hp<=0)f.root.visible=false
+  for(const f of alive)if(f.hp<=0){
+    f.down=0;f.attack=null;f.bar.visible=false
+  }
   alive=alive.filter(f=>f.hp>0)
   if(me.hp<=0||alive.length===1){
     const won=me.hp>0
@@ -368,6 +371,12 @@ function render(now){
     cam.position.set(-12.36+sin(time*.24)*.16,me.p.y+1.28+sin(time*.42)*.055,20+distance)
     cam.lookAt(-12-Math.min(.91,cam.aspect*.47),me.p.y+1.19,20)
     me.bar.visible=false;me.pose(time,0,cam)
+  }
+  for(const f of roster){
+    if(f.down==null||!f.root.visible)continue
+    f.down+=dt
+    if(f.down>3)f.root.visible=false
+    else f.pose(elapsed+f.down,0,cam)
   }
   world.animate(time,dt,cam.position)
   portal.draw(cam,time)
