@@ -30,14 +30,22 @@ const canopy=scene.children.filter(o=>o.userData.canopy)
 for(const o of canopy){
   const m=o.material
   if(m.userData.flyover)continue
-  const clip={value:0},compile=m.onBeforeCompile
-  m.userData.flyover=clip
+  const clip={value:0},sight={value:new T.Vector4()},compile=m.onBeforeCompile
+  m.userData.flyover=clip;m.userData.sight=sight
   const key=m.customProgramCacheKey()
   m.customProgramCacheKey=()=>key+'-canopy'
   m.onBeforeCompile=function(shader,renderer){
     compile.call(this,shader,renderer)
-    shader.uniforms.flyover=clip
-    shader.vertexShader='uniform float flyover;\n'+shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+    shader.uniforms.flyover=clip;shader.uniforms.sight=sight
+    shader.vertexShader='uniform vec4 sight;uniform float flyover;\n'+shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+      if(sight.w>0.){
+        vec2 ray=sight.xz-cameraPosition.xz;
+        vec2 delta=instanceMatrix[3].xz-cameraPosition.xz;
+        float along=clamp(dot(ray,delta)/max(.01,dot(ray,ray)),0.,1.);
+        float y=mix(cameraPosition.y,sight.y,along);
+        if(length(delta-along*ray)<.56&&abs(y-instanceMatrix[3].y)<.52*length(instanceMatrix[1].xyz)+.35)
+          gl_Position=vec4(2.,2.,2.,1.);
+      }
       if(flyover>0.&&-(viewMatrix*instanceMatrix[3]).z<flyover)gl_Position=vec4(2.,2.,2.,1.);`)
   }
 }
@@ -54,6 +62,7 @@ function select(step){
   me.preview=true;me.root.rotation.y=-.27
 }
 const ctx=$('map').getContext('2d'),input=new Set(),stick=new V()
+let finish=null
 let state='menu',time=0,elapsed=0,radius=50,yaw=0,pitch=.27,ttl=0,cool=0,notice=0,ko=0
 let sound,seaLevel,muted=false,impactTime=0,shake=0,alive=[],lastStep=0
 function surf(){
@@ -129,6 +138,7 @@ function safePoint(x,z){
   return [0,0]
 }
 function reset(){
+  finish=null
   elapsed=0;radius=50;ko=0;yaw=.36;pitch=.24;cool=ttl=impactTime=0;shake=0;lastStep=0
   place(me,...(drop?safePoint(...drop.spawn):[-12,20]))
   if(drop)yaw=Math.atan2(drop.zone[1]-me.p.x,me.p.z-drop.zone[2])
@@ -198,6 +208,10 @@ function act(f,k){
   }
 }
 function press(k){
+  if(state==='finish'){
+    if(k==='escape'||k==='enter'||k===' ')showResult()
+    return
+  }
   if(state==='map'){if(k==='escape')atlas.exit();return}
   if(k==='h'&&state==='fight'){$('hud').hidden=!$('hud').hidden;return}
   if(k==='escape'){if(state==='paused')$('go').click();else pause();return}
@@ -223,6 +237,7 @@ $('stick').onpointermove=moveStick
 $('stick').onlostpointercapture=()=>{stick.setScalar(0);$('stick').firstChild.style.transform=''}
 let drag
 $('world').onpointerdown=e=>{
+  if(state==='finish'){showResult();return}
   if(state!=='fight')return
   e.currentTarget.setPointerCapture(e.pointerId)
   drag={x:e.clientX,y:e.clientY,total:0}
@@ -391,11 +406,50 @@ function update(dt){
   }
   alive=alive.filter(f=>f.hp>0)
   if(me.hp<=0||alive.length===1){
-    const won=me.hp>0
-    state='over';portal.gate.visible=false
-    cover(won?'Last Chad<br><b>Standing</b>':'Knocked<br><b>out</b>',(won?'Victory':'Place #'+(alive.length+1))+'  /  '+ko+' KOs  /  '+Math.floor(elapsed)+' seconds','FIGHT AGAIN')
-    note(won?430:170,.9,.2,won?900:38)
+    const loser=me.hp>0?roster.find(f=>f.down===0):me
+    const winner=me.hp>0?me:nearest(me)
+    finish={age:0,loser,winner}
+    state='finish';portal.gate.visible=false
+    $('hud').hidden=true;$('hurt').style.boxShadow=''
+    for(const f of roster)f.bar.visible=false
+    input.clear();drag=null
+    if(!loser||!winner||matchMedia('(prefers-reduced-motion: reduce)').matches)showResult()
   }
+}
+
+function showResult(){
+  state='over'
+  const won=me.hp>0
+  cover(won?'Last Chad<br><b>Standing</b>':'Knocked<br><b>out</b>',(won?'Victory':'Place #'+(alive.length+1))+'  /  '+ko+' KOs  /  '+Math.floor(elapsed)+' seconds','FIGHT AGAIN')
+  note(won?430:170,.9,.2,won?900:38)
+}
+
+// Finish the attack and let the camera rise over the actual knockout.
+// The clock, remaining opponents and the shrinking fence stay stopped.
+function finishShot(dt){
+  const {winner,loser}=finish
+  finish.age+=dt
+  const age=finish.age,tempo=T.MathUtils.smoothstep(age,.09,.84)
+  const step=dt*(.32+.68*tempo)
+  if(winner.attack){
+    winner.attack.age+=step
+    if(winner.attack.age>=winner.attack.duration)winner.attack=null
+  }
+  winner.block=false;winner.stun=0;winner.heldBy=null
+  winner.pose(elapsed+age,0,cam)
+  const centre=loser.p.clone().lerp(winner.p,.47)
+  if(centre.distanceTo(loser.p)>1.45)centre.copy(loser.p)
+  const rise=T.MathUtils.smoothstep(age,.22,1.94)
+  centre.y+=1.13-.57*rise
+  const side=shot.lengthSq()>.1?shot.clone():facing().negate()
+  side.applyAxisAngle(new V(0,1,0),rise*.38)
+  const distance=Math.max(1.62,1.95/cam.aspect)
+  const to=centre.clone().addScaledVector(side,distance*(1.-.78*rise))
+  to.y+=.19+rise*Math.max(3.73,2.36/cam.aspect)
+  if(!free(to,.12))to.set(centre.x,centre.y+3.6,centre.z)
+  cam.position.lerp(to,1-Math.exp(-dt*7))
+  cam.lookAt(centre)
+  if(age>=2.24)showResult()
 }
 
 function hud(){
@@ -500,11 +554,13 @@ function render(now){
     shake*=Math.exp(-dt*12)
     if(shake<.02)$('hurt').style.boxShadow=''
     for(const f of alive){
-      f.bar.visible=f!==me&&f.p.distanceTo(me.p)<8&&duel<.72
+      f.bar.visible=state==='fight'&&f!==me&&f.p.distanceTo(me.p)<8&&duel<.72
       f.pose(elapsed,f.moving||0,cam)
     }
     for(const f of alive)f.align()
-    hud()
+    if(state==='fight')hud()
+  }else if(state==='finish'){
+    finishShot(dt)
   }else if(state==='map'){
     atlas.render(time)
   }else if(state==='menu'){
@@ -515,12 +571,25 @@ function render(now){
   }
   for(const f of roster){
     if(f.down==null||!f.root.visible)continue
-    f.down+=dt
+    const finalFall=state==='finish'&&f===finish.loser
+    const step=finalFall?dt*(.32+.68*T.MathUtils.smoothstep(finish.age,.09,.84)):dt
+    if(f.down<.48&&f.v.lengthSq()>.001){
+      const next=f.p.clone().addScaledVector(f.v,step*.56)
+      if(free(next,.31)&&Math.hypot(next.x,next.z)<46){
+        f.p.copy(next);f.p.y=height(next.x,next.z)
+      }
+      f.v.multiplyScalar(Math.exp(-step*9))
+    }
+    f.down+=step
     if(f.down>3)f.root.visible=false
     else f.pose(elapsed+f.down,0,cam)
   }
   world.animate(time,dt,cam.position,state==='menu',me)
-  for(const tree of canopy)tree.material.userData.flyover.value=state==='map'&&cam.near>1?cam.near*2:0
+  for(const tree of canopy){
+    const u=tree.material.userData
+    u.flyover.value=state==='map'&&cam.near>1?cam.near*2:0
+    u.sight.value.set(me.p.x,me.p.y+1.22,me.p.z,state==='fight'||state==='finish'?1:0)
+  }
   portal.draw(cam,time)
   const focus=state==='map'?250:state==='menu'?1.65:cam.position.distanceTo(me.p)+8*(1-duel)
   draw(scene,focus,time,state==='menu')
