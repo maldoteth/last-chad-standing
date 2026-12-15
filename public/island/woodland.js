@@ -143,6 +143,20 @@ export async function woodland(scene,blocks,low,random,loadMap){
       add(plants[j%2+2].geometry,fern,x,height(x,z)-.03,z,size,size*1.55,size,0,turn(),0,0x95ac67)
     }
   }
+  // Fill gaps below the tall canopy with a mid-storey along the
+  // clearing. Keep the exits open to the beach and courtyard.
+  for(let i=0;i<48;i++){
+    const a=i*2.4,r=6.5+random()*4,x=-12+Math.sin(a)*r,z=20+Math.cos(a)*r
+    if(Math.abs(x+12)<2.35||blocks.some(b=>Math.abs(b.x-x)<b.w+.67&&Math.abs(b.z-z)<b.d+.67))continue
+    const y=height(x,z),h=2.7+random()*3.6
+    add(trunk,bark,x,y+h*.46,z,.092,h,.092,0,a,.073,0x827864)
+    blocks.push({x,z,w:.095,d:.095})
+    for(let j=0;j<8;j++){
+      const b=j*2.4+a,s=1.41+random()*.63
+      add(card,leaf,x+Math.sin(b)*.62,y+h*(.28+.091*j),z+Math.cos(b)*.62,s,s,1,random(),b,turn(),0x708749)
+    }
+    add(plants[3].geometry,fern,x,y-.04,z,2.2,3.16,2.2,0,a,0,0x768e55)
+  }
   // A broken overhead canopy casts individual patches of light.
   for(let i=0;i<110;i++){
     const x=-16+random()*6,z=14+random()*7

@@ -169,6 +169,10 @@ export function build(scene,low){
     if(x< -14&&x> -29&&z< -9&&z> -26||x< -30&&z> -10&&z<15||x< -16&&x> -32&&z>22&&z<30)return
     if(bank(x,z)<2.2||absRoad(x,z)<1.55||hypot(x-20,z+34)<12||hypot(x,z)<16||hypot(x-16,z-36)<8)return
     const y=height(x,z),r=random()*tau,h=5.6*size
+    // Keep the clear corridor between the bunker doors and their
+    // approach free of palm trunks. Preserve the seeded layout elsewhere.
+    if(x>26&&x<40&&z>10&&z<25)return
+    blocks.push({x,z,w:.16,d:.16})
     add(log,0xc1a98e,x,y+h*.5,z,.21,h,.21,r,.11)
     for(let i=0;i<11;i++)add(frond,[0x416829,0x538029,0x799936][i%3],x-.3*size*cos(r),y+h,z+.3*size*sin(r),size,size,size,i*2.4+r,.62-i*.095)
   }
