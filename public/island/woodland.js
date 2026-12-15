@@ -113,6 +113,36 @@ export async function woodland(scene,blocks,low,random,loadMap){
       add(plants[2+j%2].geometry,fern,px,height(px,pz)-.025,pz,2.1,2.75,2.1,0,a,0,0x81a96c)
     }
   }
+  // Climbing foliage, flowering borders and terraced crops.
+  for(let i=0;i<5;i++){
+    const x=-40+i*1.7
+    for(let j=0;j<13;j++){
+      const z=-3.8+j*.45,y=height(x,z)
+      add(plants[2+i%2].geometry,fern,x,y+.09,z,1.18,1.8+.72*random(),1,0,turn(),0,i%2?0xafcc82:0x81bf81)
+    }
+  }
+  const bud=new T.IcosahedronGeometry(1,0)
+  const bloom=new T.MeshStandardMaterial({roughness:.85})
+  for(const [cx,cz,len,y] of [[-36,-4.91,6,3.36],[-33.5,11.91,9,3.06],[-24,26.82,14,3.17],[-14.5,3.52,6,6.39],[14.5,3.52,6,6.39]]){
+    for(let j=0;j<len*3;j++){
+      const x=cx+random()*len-len*.5
+      const h=height(cz>10?cx+5*Math.round((x-cx)/5):cx,cz>10?Math.round(cz-1.86):cz>0?0:-7)+y
+      const drop=.19+random()**3*1.18
+      for(let k=0;k<3;k++){
+        const z=cz+.21*random(),py=h-drop*k*.43
+        add(card,leaf,x,py,z,.72,.74,1,-.26,.52*random(),turn(),0x86a751)
+        if(cz> -30&&j%3===0)add(bud,bloom,x+.095*sin(k*9),py,z+.17,.093,.114,.11,0,turn(),0,j%2?0xd53f45:0xff9972)
+      }
+    }
+  }
+  for(let i=0;i<8;i++){
+    const a=i*Math.PI/4
+    for(let j=0;j<12;j++){
+      const r=10+random()*1.42,x=Math.sin(a)*r+Math.sin(j*3.7),z=Math.cos(a)*r+Math.cos(j*3.7)
+      const size=.55+random()
+      add(plants[j%2+2].geometry,fern,x,height(x,z)-.03,z,size,size*1.55,size,0,turn(),0,0x95ac67)
+    }
+  }
   // A broken overhead canopy casts individual patches of light.
   for(let i=0;i<110;i++){
     const x=-16+random()*6,z=14+random()*7
