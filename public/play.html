@@ -28,6 +28,10 @@ meter::-webkit-meter-optimum-value{background:#dcff49}#energy::-webkit-meter-opt
 #stick i{position:absolute;left:35px;top:35px;background:#fffb;width:40px;height:40px;border-radius:50%}
 @media(pointer:coarse),(max-width:720px){#touch{display:grid}#stick{display:block}#map{width:88px;bottom:auto;top:65px;right:12px}#bars{bottom:auto;top:55px;left:12px}#stats{top:14px;left:12px;font-size:14px}#status{top:100px;font-size:10px}#notice{top:35%;font-size:15px}#top{top:8px;right:8px}#tips{display:none}#touch button{font-size:11px;padding:14px 8px}}
 @media(max-height:500px){#cover{padding:3vw}h1{font-size:12vh}p{margin:4px 0;font-size:13px}#go{padding:11px 24px;margin:7px 0}#status{top:10px}}
+#choose{display:flex;align-items:center;gap:5px;margin:0 0 8px}
+#fighter{text-align:center;min-width:118px;text-transform:uppercase;letter-spacing:.08em;font-size:13px}
+#choose button{background:#090e10ab;padding:6px 13px;font-size:19px}
+@media(max-height:500px){#summary{display:none}#choose{margin:8px 0 2px}}
 </style>
 <canvas id="world"></canvas><div id="hurt"></div>
 <div id="hud" hidden>
@@ -39,7 +43,8 @@ meter::-webkit-meter-optimum-value{background:#dcff49}#energy::-webkit-meter-opt
 <div id="cover"><small id="label">Island Royale &nbsp; / &nbsp; Solo alpha</small>
 <h1 id="title">Last Chad<br><b>Standing</b></h1>
 <p id="summary">Outlast seven rivals. Open a portal and walk through to cross the island before the cage closes.</p>
-<button id="go" disabled>LOADING ISLAND…</button>
+<div id="choose" hidden><button id="prev" aria-label="Previous fighter">‹</button><span id="fighter" aria-live="polite"></span><button id="next" aria-label="Next fighter">›</button></div>
+<button id="go"  disabled>LOADING ISLAND…</button>
 <div id="tips">WASD Move · Drag Look · Shift Sprint · Q Portal<br>Click / J Punch · Right click / K Kick · F Grab<br>C Guard · V Dodge · Esc Pause</div>
 <p><a href="/">← Back to site</a></p></div>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"}}</script>

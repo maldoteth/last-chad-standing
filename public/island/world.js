@@ -20,14 +20,16 @@ export function build(scene,low){
   const u=sky.material.uniforms
   u.sunPosition.value.copy(sun)
   u.turbidity.value=4;u.rayleigh.value=1.9;u.mieCoefficient.value=.006
-  scene.add(sky,new T.HemisphereLight(0xcbdff8,0xc9af90,1.13))
+  scene.add(sky,new T.HemisphereLight(0xbcd5ed,0xc9af90,.89))
   scene.fog=new T.FogExp2(0xb0bdb4,.021)
-  const key=new T.DirectionalLight(0xffe5be,4.1)
+  const key=new T.DirectionalLight(0xffedcd,5.1)
   key.position.copy(sun).multiplyScalar(80)
   key.castShadow=true
   Object.assign(key.shadow.camera,{left:-18,right:18,top:18,bottom:-18,near:1,far:160})
   key.shadow.mapSize.setScalar(low?1024:2048);key.shadow.normalBias=.009;key.shadow.bias=-.00016
   scene.add(key,key.target)
+  const rim=new T.DirectionalLight(0xffe2be,1.65)
+  rim.position.set(4,2,-3);scene.add(rim)
   const loader=new T.TextureLoader()
   function texture(name,n,normal=false){
     const t=loader.load('/island/'+name+'_'+(normal?'nor_gl':'Diffuse')+'.jpg')
@@ -90,11 +92,20 @@ export function build(scene,low){
     palm(sin(a)*r,cos(a)*r,.7+random()*.65)
   }
   for(let i=0;i<40;i++)palm(28+random()*10,-22+random()*15,.65+random()*.75)
-  const blade=new T.BufferGeometry().setFromPoints([new V(-.07,0,0),new V(.07,0,0),new V(.15,.52,0)])
+  const blades=[]
+  for(let i=0;i<9;i++){
+    const a=i*2.4,x=sin(a)*.14,z=cos(a)*.14,h=.14+.18*sin(i*2.3)**2
+    const w=.009+.008*cos(i)**2,dx=cos(a)*w,dz=-sin(a)*w
+    const l=new V(x-dx,0,z-dz),r=new V(x+dx,0,z+dz)
+    const m=new V(x*1.35,h*.69,z*1.35)
+    const ml=m.clone().add(new V(-dx*.54,0,-dz*.54)),mr=m.clone().add(new V(dx*.54,0,dz*.54))
+    blades.push(l,r,ml,r,mr,ml,ml,mr,new V(2*x,h,2*z))
+  }
+  const blade=new T.BufferGeometry().setFromPoints(blades)
   blade.computeVertexNormals()
   for(let i=0;i<(low?3200:10500);i++){
     const a=random()*tau,r=10+random()*25,x=r*sin(a),z=r*cos(a)
-    if(hypot(x+12,z-20)>4&&sin(x*.5)+cos(z*.55)>-.5)add(blade,random()<.5?0x748732:0x9ca643,x,height(x,z)-.04,z,1,random()+.25,1,random()*tau)
+    if(hypot(x+12,z-20)>4&&sin(x*.5)+cos(z*.55)>-.5)add(blade,random()<.5?0x58622a:0x85833e,x,height(x,z)-.04,z,1,random()+.25,1,random()*tau)
   }
   for(let i=0;i<100;i++){
     let a=i*2.4,r=47+random()*5,s=.4+random()*2
@@ -111,7 +122,7 @@ export function build(scene,low){
   }
   for(let i=0;i<8;i++){
     let a=i*PI/4,x=sin(a)*10,z=cos(a)*10
-    wall(x,z,1.1,3+random()*2,1.1,0xd5bea3)
+    wall(x,z,1.1,3+random()*2,1.1,0x766956)
     add(box,0x342e2a,x,2,z,1.18,.35,1.18)
   }
   for(const [name,x,z] of zones.slice(2)){
@@ -135,7 +146,7 @@ export function build(scene,low){
   }
   const wind={value:0},patches=[]
   for(const [g,rows] of batches){
-    const mat=g===stone?rock:new T.MeshStandardMaterial({side:T.DoubleSide,flatShading:true})
+    const mat=g===stone||g===box?rock:new T.MeshStandardMaterial({side:T.DoubleSide,flatShading:true})
     if(g===frond||g===blade)mat.onBeforeCompile=s=>{
       s.uniforms.windTime=wind
       s.vertexShader='uniform float windTime;\n'+s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
