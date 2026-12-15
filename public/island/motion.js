@@ -100,7 +100,12 @@ export function bindMotion(model,bones,get,cc){
     const {target,kind,age,duration}=attack
     const phase=age/duration,grab=kind==='f'
     const ramp=(a,b)=>T.MathUtils.smoothstep(phase,a,b)
-    const weight=grab?ramp(.13,.29)*(1-ramp(.65,.79)):ramp(.25,.445)*(1-ramp(.54,.73))
+    let weight=grab?ramp(.13,.29)*(1-ramp(.65,.79)):ramp(.25,.445)*(1-ramp(.54,.73))
+    if(kind==='k'&&!attack.landed){
+      if(attack.done)return
+      // Approach the constraint gradually at the boundary of reach.
+      weight*=1-T.MathUtils.smoothstep(target.p.distanceTo(f.p),attack.reach,attack.reach+.16)
+    }
     if(!weight)return
     const forward=new V(0,0,1).applyQuaternion(f.root.quaternion)
     const locked=attack.landed&&attack.contact
@@ -121,7 +126,7 @@ export function bindMotion(model,bones,get,cc){
     }
     if(kind==='k'){
       const goal=attack.round?contact(body.head,.23,-.015):contact(body.chest,.19,.08)
-      const release=ramp(.5,.69)
+      const release=ramp(.555,.69)
       goal.y-=release*(attack.round?.23:.105)
       goal.addScaledVector(forward,-release*.14)
       // Never extend the boot through the rival during the release.
