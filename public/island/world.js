@@ -29,7 +29,7 @@ export const groundLevel=(x,z)=>{
   const ridge=crags*(.32*sin(x*1.85+z)+.43*sin(z*1.48)+.23*cos(x*.75-z*1.86))
   const site=shore+edge*(peak+terrace+ridge)
   const water=T.MathUtils.smoothstep(bank(x,z),.79,2.82)
-  return Math.min(site,T.MathUtils.lerp(.06,site,water))
+  return Math.min(site,T.MathUtils.lerp(.06-.3*T.MathUtils.smoothstep(x,36,43),site,water))
 }
 export const height=(x,z)=>{
   if(x>=13.99&&x<=18.01&&z>38&&z<46.5)return groundLevel(16,38)+.03
@@ -59,8 +59,16 @@ export function build(scene,low){
   const rim=new T.DirectionalLight(0xffe2be,1.25)
   rim.position.set(4,2,-3);scene.add(rim)
   const loader=new T.TextureLoader()
+  const pending=[]
+  function loadMap(name){
+    let texture
+    pending.push(new Promise((resolve,reject)=>{
+      texture=loader.load('/island/'+name,resolve,undefined,reject)
+    }))
+    return texture
+  }
   function texture(name,n,normal=false){
-    const t=loader.load('/island/'+name+'_'+(normal?'nor_gl':'Diffuse')+'.jpg')
+    const t=loadMap(name+'_'+(normal?'nor_gl':'Diffuse')+'.webp')
     t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(n,n);t.anisotropy=4
     if(!normal)t.colorSpace=T.SRGBColorSpace
     return t
@@ -191,7 +199,11 @@ export function build(scene,low){
     }
   }
   const sea=ocean(scene,low)
-  return {blocks,sea,ready:woodland(scene,blocks,low,random),animate(t,dt,eye,menu,player){
+  const vegetation=woodland(scene,blocks,low,random,loadMap)
+  // The fern geometry loads asynchronously. Wait for textures that its
+  // materials registered after the geometry request completed as well.
+  const ready=Promise.all([vegetation,...pending]).then(()=>Promise.all(pending))
+  return {blocks,sea,ready,animate(t,dt,eye,menu,player){
     scenery(t,eye,player)
     portrait.intensity=menu?7:0
     const overhead=eye.y>40

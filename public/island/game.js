@@ -20,7 +20,7 @@ window.onresize=resize;resize()
 const draw=lens(renderer,cam,low)
 const world=build(scene,low),portal=makePortal(scene,renderer,low)
 const [models]=await Promise.all([
-  loadRoster((n,total)=>{$('go').textContent='LOADING FIGHTERS  '+n+' / '+total}),
+  loadRoster((n,total)=>{$('go').textContent=n===total?'FINISHING ISLAND…':'LOADING FIGHTERS  '+n+' / '+total}),
   world.ready
 ])
 // Cull whole branches near a flyover camera instead of slicing leaves across the view.

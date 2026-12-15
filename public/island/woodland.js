@@ -2,15 +2,14 @@ import * as T from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {height,riverZ,bank} from './world.js'
 
-export async function woodland(scene,blocks,low,random){
-  const loader=new T.TextureLoader()
+export async function woodland(scene,blocks,low,random,loadMap){
   function map(name,normal=false){
-    const t=loader.load('/island/'+name)
+    const t=loadMap(name)
     t.wrapS=t.wrapT=T.RepeatWrapping
     if(!normal)t.colorSpace=T.SRGBColorSpace
     return t
   }
-  const bark=new T.MeshStandardMaterial({map:map('bark_brown_02_Diffuse.jpg'),normalMap:map('bark_brown_02_nor_gl.jpg',true),roughness:.91})
+  const bark=new T.MeshStandardMaterial({map:map('bark_brown_02_Diffuse.webp'),normalMap:map('bark_brown_02_nor_gl.webp',true),roughness:.91})
   for(const t of [bark.map,bark.normalMap])t.repeat.set(2,6)
   const foliage=path=>new T.MeshStandardMaterial({map:map(path),side:T.DoubleSide,alphaTest:.45,roughness:.86})
   const leaf=foliage('leaves.webp'),fern=foliage('fern.webp')
@@ -41,7 +40,7 @@ export async function woodland(scene,blocks,low,random){
     points.setXYZ(i,x*scale,y*scale,z*scale)
   }
   rock.computeVertexNormals()
-  const moss=new T.MeshStandardMaterial({map:map('mossy_rock_Diffuse.jpg'),normalMap:map('mossy_rock_nor_gl.jpg',true),roughness:.96})
+  const moss=new T.MeshStandardMaterial({map:map('mossy_rock_Diffuse.webp'),normalMap:map('mossy_rock_nor_gl.webp',true),roughness:.96})
   const roots=new T.CylinderGeometry(.04,.2,1,7)
   const fallen=[]
   for(const [x,z] of [[-15.6,17.8],[-16.3,20.8],[-17.8,22],[-12.8,14],[-8.1,18.3],[-20,17.5],[-19,24]]){
