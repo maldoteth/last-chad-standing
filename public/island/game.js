@@ -139,7 +139,7 @@ function reset(){
   })
   for(const f of roster){f.preview=false;f.bar.visible=f!==me;f.clock=0;f.moving=0}
   alive=roster.slice();portal.gate.visible=false;fence.scale.set(radius,1,radius)
-  for(const f of roster){f.root.rotation.y=Math.atan2(-f.p.x,-f.p.z);f.pose(0,0,cam)}
+  for(const f of roster){f.root.rotation.y=f===me?PI-yaw:Math.atan2(-f.p.x,-f.p.z);f.pose(0,0,cam)}
 }
 function cover(title,body,button){
   $('leave').hidden=false
@@ -476,6 +476,7 @@ function render(now){
   world.animate(time,dt,cam.position,state==='menu',me)
   for(const tree of canopy)tree.material.userData.flyover.value=state==='map'&&cam.near>1?cam.near*2:0
   portal.draw(cam,time)
-  draw(scene,state==='map'?250:state==='menu'?1.65:cam.position.distanceTo(me.p),time,state==='menu')
+  const focus=state==='map'?250:state==='menu'?1.65:cam.position.distanceTo(me.p)+8*(1-duel)
+  draw(scene,focus,time,state==='menu')
 }
 renderer.setAnimationLoop(render)

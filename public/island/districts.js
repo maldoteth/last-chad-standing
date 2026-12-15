@@ -9,7 +9,14 @@ export function districts(scene,blocks,surface,low){
   const iron=new T.MeshStandardMaterial({roughness:.42,metalness:.42})
   const glow=new T.MeshBasicMaterial(),stone=surface('rock_face_03',1)
   const cube=new T.BoxGeometry(),tube=new T.CylinderGeometry(1,1,1,20)
-  const rock=new T.DodecahedronGeometry(1,1)
+  const rock=new T.IcosahedronGeometry(1,2)
+  const points=rock.attributes.position
+  for(let i=0;i<points.count;i++){
+    const x=points.getX(i),y=points.getY(i),z=points.getZ(i)
+    const s=1+.14*sin(6*x+3*z)*cos(3*y)+.09*sin(9*z-4*y)
+    points.setXYZ(i,s*x,s*y,s*z)
+  }
+  rock.computeVertexNormals()
   const groups=new Map(),obj=new T.Object3D(),labels=[]
   function part(geo,mat,c,x,y,z,w,h,d,ry=0,rz=0,rx=0){
     const key=geo.id+'-'+mat.id
@@ -105,6 +112,33 @@ export function districts(scene,blocks,surface,low){
     box(wood,cream,x,y+1.09,z+2,4.1,.1,.8)
     solid(x,z+2,4,.68)
   }
+  // Market counters, fruit trays and shaded seating.
+  for(const x of [-36,-31,-29,-24,-19]){
+    const z=x< -30?10:25,y=height(x,z)
+    for(let j=-1;j<=1;j++){
+      const px=x+j*1.24
+      if(x< -30){
+        box(wood,0xbc8a54,px,y+1.24,z+2,.95,.19,.48)
+        for(let k=0;k<7;k++)part(rock,plaster,j===0?gold:red,px+.35*sin(k*2.5),y+1.38,z+2+.17*cos(k*3),.12,.13,.12,k)
+      }else{
+        post(iron,dark,px,y+.36,z+2.79,.074,.78)
+        post(wood,red,px,y+.79,z+2.79,.29,.13)
+        for(let k=0;k<4;k++)post(iron,k%2?teal:gold,px+.16*k-.25,y+1.31,z+1.9,.05,.33)
+      }
+    }
+  }
+  const shade=new T.ConeGeometry(1.32,.55,12)
+  for(let i=0;i<5;i++){
+    const x=-25+i*4.2,z=36.6+1.16*sin(i*4),y=height(x,z)
+    if(Math.abs(x+16)<2.5)continue
+    post(wood,dark,x,y+.97,z,.046,2.31)
+    part(shade,plaster,i%2?teal:red,x,y+2.2,z,1,1,1)
+    for(const side of [-1,1]){
+      box(wood,cream,x+side*.67,y+.25,z,.62,.14,1.52)
+      box(wood,cream,x+side*.67,y+.53,z-.91,.62,.12,.8,0,0,.91)
+      for(const end of [-1,1])box(wood,dark,x+side*.67,y+.1,z+end*.61,.56,.24,.09)
+    }
+  }
   // Terraced gardens, distribution yard and port.
   facade(-36,-7,5.8,3.9,3.4,0x944634)
   for(let i=0;i<5;i++){
@@ -119,8 +153,15 @@ export function districts(scene,blocks,surface,low){
     const y=height(x,z)+stack*2.56
     if(!stack)solid(x,z,2.5,5.5)
     box(iron,c,x,y+1.16,z,2.46,2.72,5.49)
+    for(let j=-5;j<=5;j++)box(iron,c,x+.21*j,y+2.54,z,.09,.058,5.44)
+    for(const side of [-1,1]){
+      box(iron,dark,x,y+2.46,z+side*2.78,2.56,.12,.1)
+      box(iron,dark,x,y+.08,z+side*2.78,2.56,.12,.1)
+      box(iron,dark,x,y+1.27,z+side*2.771,.042,2.47,.09)
+      for(const dx of [-.5,.5])box(iron,dark,x+dx,y+1.1,z+side*2.87,.36,.052,.056)
+    }
     for(const s of [-1,1]){
-      for(let i=-11;i<=11;i++)box(iron,c,x+s*1.245,y+1.29,z+i*.23,.065,2.38,.095)
+      for(let i=-11;i<=11;i++)box(iron,c,x+s*1.245,y+1.29,z+i*.23,.094,2.38,.095)
       for(const h of [.1,2.49])box(iron,dark,x+s*1.23,y+h,z,.14,.12,5.6)
       for(let i=-2;i<=2;i++)box(iron,cream,x+i*.5,y+1.25,z+s*2.79,.049,2.41,.06)
       box(iron,cream,x+.7,y+1.82,z+s*2.82,.48,.3,.04)
@@ -155,6 +196,16 @@ export function districts(scene,blocks,surface,low){
     post(cement,0x8a8e7d,x,y+1.07,z,2.46,2.91)
     post(cement,0x777b6c,x,y+2.5,z,2.81,.48)
     solid(x,z,4.68,4.68)
+    for(let j=0;j<16;j++){
+      const a=j*PI/8
+      if(j%8===0)continue
+      box(cement,0x828070,x+sin(a)*2.46,y+.95,z+cos(a)*2.46,.22,2.83,.25,a)
+    }
+    post(iron,dark,x,y+2.79,z,.93,.18)
+    post(iron,0x7a7368,x,y+2.89,z,.79,.1)
+    for(let j=-3;j<=3;j++)box(iron,dark,x+j*.16,y+2.97,z,.07,.055,1.12)
+    post(iron,dark,x+1.5,y+3.9,z,.037,2.68)
+    post(glow,0xff6346,x+1.5,y+5.29,z,.095,.16)
     for(const s of [-1,1]){
       box(iron,dark,x,y+1.08,z+s*2.4,1.55,2.32,.21)
       box(glow,s>0?0x8bffcf:0xff7f3a,x,y+2.31,z+s*2.54,1.36,.085,.08)
@@ -200,9 +251,11 @@ export function districts(scene,blocks,surface,low){
       #include <normal_fragment_maps>
       vec3 p=(vec4(-vViewPosition,0.)*viewMatrix).xyz+cameraPosition;
       if(length(p.xz)>43.||p.z< -38.7)discard;
-      float ripple=.045*sin(p.x*8.-flow*3.+sin(p.z*9.))+.04*cos(p.z*13.+flow*2.);
+      float ripple=.095*sin(p.x*8.-flow*3.+sin(p.z*9.))+.067*cos(p.z*13.+flow*2.);
       normal=normalize(normal+vec3(ripple,ripple*.4,-ripple));
-      diffuseColor.rgb*=.87+.23*sin(p.x*3.-p.z*4.-flow*1.3+cos(p.x*2.));
+      float ripples=sin(p.x*7.-p.z*4.-flow*1.3+cos(p.x*2.1)+sin(p.z*6.));
+      diffuseColor.rgb*=.68+.12*ripples;
+      diffuseColor.rgb+=vec3(.21,.32,.31)*smoothstep(.76,.99,ripples)*smoothstep(.32,.98,cos(p.z*15.+p.x*3.-flow*2.));
     `)
   }
   const river=new T.Mesh(new T.PlaneGeometry(64,33).rotateX(-PI/2),water)
@@ -227,7 +280,9 @@ export function districts(scene,blocks,surface,low){
   for(let i=0;i<54;i++){
     const a=i*2.4,r=3.8+(i%7)*.94,x=20+sin(a)*r,z=-34+cos(a)*r
     const y=height(x,z),s=.68+(i%4)*.29
+    if(Math.abs(x-20)<2.35&&z> -34)continue
     part(rock,stone,0x403733,x,y-.82,z,s,s*.77,s*1.28,a,.2)
+    if(s>1)solid(x,z,s*1.3,s*1.35)
 
   }
   post(hot,0xff9630,20,height(20,-34)+.19,-34,2.22,.12)
