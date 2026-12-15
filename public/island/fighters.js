@@ -63,8 +63,10 @@ function rig(model){
       for(let i=1;i<=3;i++){
         const b=bone((digit==='Mid'?'middle':digit.toLowerCase())+'_0'+i,digit+i)
         if(!b)continue
-        const axis=zAxis.clone().applyQuaternion(b.q.clone().invert())
-        fingers.push([b.o,b.o.quaternion.clone(),axis,-s*(digit==='Thumb'?.95:i===2?1.48:1.04)])
+        const thumb=digit==='Thumb'
+        const axis=(thumb?new V(s*.8,.58,.16).normalize():zAxis.clone()).applyQuaternion(b.q.clone().invert())
+        const curl=thumb?(i===1?.72:.46):-s*(i===2?1.52:1.17)
+        fingers.push([b.o,b.o.quaternion.clone(),axis,curl])
       }
     }
     return (f,torso,weight,run,stride,hit,chamber,guard)=>{

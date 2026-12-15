@@ -79,7 +79,7 @@ function free(p,pad=.65){
 }
 function place(f,x,z){
   f.p.set(x,height(x,z),z)
-  Object.assign(f,{hp:100,en:100,cd:0,evade:0,stun:0,down:null,cross:false,attack:null,block:false})
+  Object.assign(f,{hp:100,en:100,cd:0,evade:0,stun:0,down:null,combo:0,attack:null,block:false})
   f.root.visible=true;f.v.setScalar(0)
 }
 function openGate(preview=false){
@@ -149,8 +149,11 @@ function act(f,k){
     const [duration,cost,damage,reach]=moves[k],target=nearest(f)
     if(!target)return
     f.en-=cost;f.cd=duration
-    if(k==='j')f.cross=!f.cross
-    f.attack={kind:k,cross:!f.cross,age:0,duration,damage,reach,target,done:false}
+    const combo=k==='j'?f.combo:0
+    f.combo=k==='j'?(combo+1)%3:0
+    const hook=combo===2
+    if(hook)f.cd=.62
+    f.attack={kind:k,cross:combo===1,hook,age:0,duration:f.cd,damage,reach,target,done:false}
     f.root.rotation.y=Math.atan2(target.p.x-f.p.x,target.p.z-f.p.z)
   }
 }
@@ -351,7 +354,7 @@ function render(now){
     }
     const back=facing().negate().multiplyScalar(Math.cos(pitch));back.y=Math.sin(pitch)
     if(duel>.001&&shot.lengthSq()>.1)back.lerp(shot.clone().add(new V(0,.025,0)),duel*.9).normalize()
-    const distance=T.MathUtils.lerp(cam.aspect<1?3.9:3.05,Math.max(1.46,2.02/cam.aspect),duel)
+    const distance=T.MathUtils.lerp(cam.aspect<1?3.9:3.05,Math.max(1.36,2.02/cam.aspect),duel)
     cam.position.copy(head)
     for(let s=.16;s<distance;s+=.16){
       const test=head.clone().addScaledVector(back,s)
@@ -381,6 +384,6 @@ function render(now){
   }
   world.animate(time,dt,cam.position,state==='menu')
   portal.draw(cam,time)
-  draw(scene,state==='menu'?1.65:cam.position.distanceTo(me.p))
+  draw(scene,state==='menu'?1.65:cam.position.distanceTo(me.p),time,state==='menu')
 }
 renderer.setAnimationLoop(render)

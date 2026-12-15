@@ -17,3 +17,5 @@ The seven character exports are from the original Last Chad Standing production 
 Motion curves for jabs, crosses, hit reactions, knockouts, jogging and sprinting are adapted from [Universal Animation Library Standard](https://quaternius.com/packs/universalanimationlibrary.html) by Quaternius, [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The source GLB has SHA-256 69591853d817488edaa8fd9bf8fc1d821eaeaf789f8627b3cd23b41c4ed67997. Curves in motion.json store character-space rotation changes from the T pose and pelvis offsets in metres.
 
 The clearing uses [Mossy Rock](https://polyhaven.com/a/mossy_rock) colour and normal maps from Poly Haven under CC0.
+
+The third punch combines the hook and recovery curves from [Universal Animation Library 2 Standard](https://quaternius.com/packs/universalanimationlibrary2.html), by Quaternius under CC0.

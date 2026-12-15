@@ -67,10 +67,10 @@ export function bindMotion(model,bones,get,cc){
       }else if(f.stun>0){
         name='Hit_Head';phase=(1-f.stun/.25)*.72;weight=Math.sin(Math.PI*(1-f.stun/.25))
       }else if(f.attack?.kind==='j'){
-        name=f.attack.cross?'Punch_Cross':'Punch_Jab'
-        const u=f.attack.age/f.attack.duration,impact=f.attack.cross?9/30:6/26
+        name=f.attack.hook?'Hook':f.attack.cross?'Punch_Cross':'Punch_Jab'
+        const u=f.attack.age/f.attack.duration,impact=f.attack.hook?8/32:f.attack.cross?9/30:6/26
         phase=u<.45?u*impact/.45:impact+(u-.45)*(1-impact)/.55
-        drive=.15*Math.sin(Math.PI*u)
+        drive=(f.attack.hook?0:.15)*Math.sin(Math.PI*u)
       }else if(f.attack||f.evade>0||f.block){
         weight=0
       }else if(moving>.05){
@@ -87,7 +87,7 @@ export function bindMotion(model,bones,get,cc){
         bone.quaternion.copy(track.current)
       }
       if(f.down==null&&moving<.05&&f.stun<=0&&!f.attack&&!f.preview){
-        waist.quaternion.premultiply(new Q().setFromAxisAngle(hinge,.14))
+        waist.quaternion.premultiply(new Q().setFromAxisAngle(hinge,.26))
       }
       offset.fromArray(clip.root[a]).lerp(new V().fromArray(clip.root[b]),u).multiplyScalar(height)
       offset.z+=drive
