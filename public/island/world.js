@@ -22,12 +22,15 @@ export const groundLevel=(x,z)=>{
   const volcano=hypot(x-20,z+34)
   const cone=7.6*(1-T.MathUtils.smoothstep(volcano,1.7,14))
   const peak=cone-1.4*(1-T.MathUtils.smoothstep(volcano,1.7,3.8))
-  const edge=clamp((46-d)/5)
+  const edge=clamp((49-d)/6)
   const terrace=1.55*Math.exp(-((x+24)**2+(z-25)**2)/58)
-  const shore=Math.min(1.1+clamp((d-8)/12)*(.38*sin(x*.22)*cos(z*.32)+.16*sin(z*.63)),(45-d+.85*sin(x*.36)+.7*cos(z*.46))*.23)
+  const headland=clamp((-z+21)/23)*(.85+.52*sin(x*.47+z*.23)+.48*cos(z*.79-x*.29))
+  const shore=Math.min(1.1+clamp((d-8)/12)*(.38*sin(x*.22)*cos(z*.32)+.16*sin(z*.63)),(45+headland*2.1-d+.85*sin(x*.36)+.7*cos(z*.46))*.23)
   const crags=clamp((volcano-2.3)/2)*(1-T.MathUtils.smoothstep(volcano,6,13))
   const ridge=crags*(.32*sin(x*1.85+z)+.43*sin(z*1.48)+.23*cos(x*.75-z*1.86))
-  const site=shore+edge*(peak+terrace+ridge)
+  const bluff=T.MathUtils.smoothstep(d,35,43)*(1-T.MathUtils.smoothstep(d,43,48))
+  const relief=clamp((d-10)/9)*(.081*sin(x*.93)*cos(z*1.2)+.044*cos(x*2.6+z*1.9))
+  const site=shore+edge*(peak+terrace+ridge+relief+bluff*headland*1.36)
   const water=T.MathUtils.smoothstep(bank(x,z),.79,2.82)
   return Math.min(site,T.MathUtils.lerp(.06-.3*T.MathUtils.smoothstep(x,36,43),site,water))
 }
@@ -85,7 +88,10 @@ export function build(scene,low){
     s.uniforms.lavaRock={value:rock.map}
     s.uniforms.litter={value:litter};s.uniforms.litterN={value:litterN}
     s.uniforms.lawn={value:grass};s.uniforms.lawnN={value:grassNormal}
-    s.fragmentShader='uniform sampler2D lawn,lawnN,litter,litterN,asphalt,roadN,lavaRock;\n'+s.fragmentShader.replace('#include <map_fragment>',`
+    s.fragmentShader=`float pathDistance(vec2 p,vec2 a,vec2 b){
+      vec2 d=b-a;return length(p-a-d*clamp(dot(p-a,d)/dot(d,d),0.,1.));
+    }
+    uniform sampler2D lawn,lawnN,litter,litterN,asphalt,roadN,lavaRock;\n`+s.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
       float radius=length(vMapUv/17.-.5)*110.;
       float woods=1.-smoothstep(12.,20.,length((vMapUv/17.-.5)*110.-vec2(-12.,-20.))+sin(vMapUv.x*4.));
@@ -93,6 +99,14 @@ export function build(scene,low){
       diffuseColor.rgb=mix(diffuseColor.rgb,texture2D(lawn,vMapUv*.9).rgb*vec3(.75,1.12,.72),inland);
       diffuseColor.rgb=mix(diffuseColor.rgb,texture2D(litter,vMapUv*2.5).rgb,woods);
       vec2 site=(vMapUv/17.-.5)*vec2(110.,-110.);
+      float variation=sin(site.x*.54+sin(site.y*.82))*cos(site.y*.45)+.43*sin(site.x*1.73+site.y*2.17);
+      vec3 grassland=texture2D(lawn,vMapUv*1.51+variation*.009).rgb;
+      float grove=smoothstep(-.32,1.08,variation+2.*(1.-smoothstep(4.,12.,length(site-vec2(35.,-17.)))));
+      diffuseColor.rgb=mix(diffuseColor.rgb,grassland*vec3(.38,.68,.35),grove*(1.-smoothstep(36.,44.,radius)));
+      float trail=min(min(pathDistance(site,vec2(-18.,-5.),vec2(-34.,-3.)),pathDistance(site,vec2(-8.,18.),vec2(-15.,39.))),
+        min(pathDistance(site,vec2(-18.,8.),vec2(-32.,11.)),pathDistance(site,vec2(17.,9.),vec2(34.,17.))));
+      trail=min(trail,pathDistance(site,vec2(-1.,0.),vec2(-1.,18.)));
+      diffuseColor.rgb=mix(diffuseColor.rgb,texture2D(map,vMapUv*1.37).rgb*.51,(1.-smoothstep(.77,1.74,trail+.32*variation)));
       float crater=length(site-vec2(20.,-34.));
       float ash=1.-smoothstep(8.,15.,crater+sin(site.x)*cos(site.y));
       diffuseColor.rgb=mix(diffuseColor.rgb,texture2D(lavaRock,site*.23).rgb*.32,ash);
@@ -103,10 +117,11 @@ export function build(scene,low){
       float roadDist=abs(length(site)-20.-1.2*sin(atan(site.y,site.x)*4.)+4.*(1.-smoothstep(0.,11.,length(site-vec2(-12.,20.)))));
       float spur=max(abs(site.y+16.),17.-site.x);
       float route=min(roadDist,min(max(abs(site.x-16.),15.-site.y),spur));
+      route=min(route,min(pathDistance(site,vec2(-16.,-11.),vec2(-27.,-18.)),pathDistance(site,vec2(-1.,-19.),vec2(-14.,-29.))));
       float paved=(1.-smoothstep(1.22,1.57,route))*(1.-smoothstep(33.,36.,length(site)));
       vec3 tar=texture2D(asphalt,site*.17).rgb*.56;
       float stripe=1.-smoothstep(.025,.06,abs(route-1.06));
-      diffuseColor.rgb=mix(diffuseColor.rgb,tar+vec3(.53,.46,.32)*stripe,paved);
+      diffuseColor.rgb=mix(diffuseColor.rgb,tar+vec3(.39,.32,.21)*stripe*smoothstep(.03,.19,tar.r+.06*variation),paved);
 
     `).replace('#include <normal_fragment_maps>',T.ShaderChunk.normal_fragment_maps.replace('texture2D( normalMap, vNormalMapUv ).xyz','mix(mix(mix(texture2D(normalMap,vNormalMapUv).xyz,texture2D(lawnN,vMapUv*.9).xyz,inland),texture2D(litterN,vMapUv*2.5).xyz,woods),texture2D(roadN,site*.17).xyz,paved)'))
   }
@@ -166,6 +181,24 @@ export function build(scene,low){
     const a=random()*tau,r=10+random()*25,x=r*sin(a),z=r*cos(a)
     if(bank(x,z)>1.65&&absRoad(x,z)>1.55&&hypot(x-20,z+34)>12&&hypot(x+12,z-20)>4&&sin(x*.5)+cos(z*.55)>-.5)add(blade,random()<.5?0x58622a:0x85833e,x,height(x,z)-.04,z,1,random()+.25,1,random()*tau)
   }
+  // Broken basalt reefs with scattered talus on the exposed slopes.
+  const reef=new T.IcosahedronGeometry(1,1),verts=reef.attributes.position
+  for(let i=0;i<verts.count;i++){
+    const x=verts.getX(i),y=verts.getY(i),z=verts.getZ(i)
+    const k=1+.19*cos(4*x-6*z)+.13*sin(9*y+3*z)
+    verts.setXYZ(i,x*k+.26*y,Math.min(y,.63+.16*x)*k,z*k)
+  }
+  reef.computeVertexNormals()
+  for(let j=0;j<85;j++){
+    const angle=j*2.4,exposure=clamp(.62-.9*cos(angle)+.41*sin(angle*9))
+    if(exposure<.18||Math.abs(sin(angle)-.94)<.06&&cos(angle)<0)continue
+    const reach=exposure*(2+4*random())
+    for(let i=0;i<(low?7:15);i++){
+      const a=angle+(random()-.5)*.19,r=45.8+reach*(random()-.1)
+      const scale=(.35+2*random()**2)*exposure
+      add(reef,[0x96897b,0x777477,0xa09d90][i%3],r*sin(a),-.32,r*cos(a),1.5*scale,scale*(.8+random()*2),scale*1.18,a+random(),random()-.5)
+    }
+  }
   for(let i=0;i<100;i++){
     let a=Math.floor(i/10)*2.4+random()*.15,r=45+random()*3.1,s=.32+random()*1.25
     if(cos(a)<.35||sin(a)>.6)add(stone,0x888883,r*sin(a),-.6,r*cos(a),s,s*random(),s*1.5,a,.3)
@@ -177,7 +210,7 @@ export function build(scene,low){
   const scenery=districts(scene,blocks,surface,low)
   const wind={value:0},patches=[]
   for(const [g,rows] of batches){
-    const mat=g===stone||g===box?rock:new T.MeshStandardMaterial({side:T.DoubleSide,flatShading:true})
+    const mat=g===reef||g===stone||g===box?rock:new T.MeshStandardMaterial({side:T.DoubleSide,flatShading:true})
     if(g===frond||g===blade)mat.onBeforeCompile=s=>{
       s.uniforms.windTime=wind
       s.vertexShader='uniform float windTime;\n'+s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
@@ -186,7 +219,7 @@ export function build(scene,low){
     const groups=new Map()
     for(const row of rows){
       const e=row[0].elements
-      const key=g===blade?Math.floor(e[12]/16)+','+Math.floor(e[14]/16):'world'
+      const key=g===blade||g===reef?Math.floor(e[12]/16)+','+Math.floor(e[14]/16):'world'
       if(!groups.has(key))groups.set(key,[])
       groups.get(key).push(row)
     }
@@ -245,10 +278,10 @@ function ocean(scene,low){
       float d=length(p)-45.-.85*sin(p.x*.36)-.7*cos(p.y*.46);
       float edge=1.-smoothstep(.08,1.75,abs(d-.55+3.*h));
       float spec=pow(max(0.,dot(reflect(-eye,N),normalize(vec3(-.52,.87,-.44)))),90.);
-      vec3 col=mix(vec3(.025,.49,.39),vec3(.004,.055,.115),smoothstep(0.,16.,d));
+      vec3 col=mix(vec3(.028,.245,.198),vec3(.005,.027,.062),smoothstep(-1.,10.,d+sin(p.x*.6)*cos(p.y*.34)*2.));
       col=mix(col,vec3(.68,.87,1.),pow(1.-max(0.,dot(N,eye)),3.));
       float froth=sin(p.x*34.+sin(p.y*17.+t)*4.)*cos(p.y*32.-t*3.+h*32.);
-      col+=vec3(1.,.86,.61)*spec*3.+edge*(.55+.48*froth+.28*sin(h*38.));
+      col+=vec3(1.,.86,.61)*spec*.77+edge*(.55+.48*froth+.28*sin(h*38.));
       gl_FragColor=vec4(mix(col,vec3(.65,.8,.87),smoothstep(70.,220.,length(cameraPosition.xz-wp.xz))),1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>

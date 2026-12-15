@@ -244,7 +244,7 @@ export function districts(scene,blocks,surface,low){
     }
   }
   // A shallow channel connects the falls to the eastern coast.
-  const water=new T.MeshStandardMaterial({color:0x238987,roughness:.28,metalness:.08})
+  const water=new T.MeshStandardMaterial({color:0x295951,roughness:.46,metalness:.08})
   water.onBeforeCompile=shader=>{
     shader.uniforms.flow=stream.uniforms.time
     shader.fragmentShader='uniform float flow;\n'+shader.fragmentShader.replace('#include <normal_fragment_maps>',`
@@ -252,11 +252,14 @@ export function districts(scene,blocks,surface,low){
       vec3 p=(vec4(-vViewPosition,0.)*viewMatrix).xyz+cameraPosition;
       if(p.z< -38.7||length(p.xz)>46.)discard;
       if(length(p.xz)>42.&&abs(p.z+14.)>2.25)discard;
-      float ripple=.095*sin(p.x*8.-flow*3.+sin(p.z*9.))+.067*cos(p.z*13.+flow*2.);
+      float pool=length(p.xz-vec2(-16.,-35.));
+      float band=sin(pool*13.-flow*6.+cos(p.x*7.));
+      diffuseColor.rgb+=vec3(.4,.55,.54)*(1.-smoothstep(.75,3.,pool))*(.6+.4*band);
+      float ripple=.041*sin(p.x*8.-flow*3.+sin(p.z*9.))+.029*cos(p.z*13.+flow*2.);
       normal=normalize(normal+vec3(ripple,ripple*.4,-ripple));
       float ripples=sin(p.x*7.-p.z*4.-flow*1.3+cos(p.x*2.1)+sin(p.z*6.));
       diffuseColor.rgb*=.68+.12*ripples;
-      diffuseColor.rgb+=vec3(.21,.32,.31)*smoothstep(.76,.99,ripples)*smoothstep(.32,.98,cos(p.z*15.+p.x*3.-flow*2.));
+      diffuseColor.rgb+=vec3(.07,.12,.11)*smoothstep(.76,.99,ripples)*smoothstep(.32,.98,cos(p.z*15.+p.x*3.-flow*2.));
     `)
   }
   const channel=new T.PlaneGeometry(68,33,68,1).rotateX(-PI/2)
@@ -283,7 +286,29 @@ export function districts(scene,blocks,surface,low){
     part(rock,stone,0x766e5b,x,height(x,z)-.18,z,size*1.6,size,size,i)
   }
   // Basalt, glowing caldera fissures and the falls.
-  const hot=new T.MeshBasicMaterial({color:0xff5e0c})
+  const clock={value:0}
+  const turbulence=`
+    float hash(vec2 p){vec3 q=fract(p.xyx*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+    float valueAt(vec2 p){
+      vec2 f=fract(p),i=floor(p);f=f*f*(3.-2.*f);
+      return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);
+    }
+    float billow(vec2 p){return .58*valueAt(p)+.28*valueAt(p*2.31)+.14*valueAt(p*5.71);}
+  `
+  const hot=new T.ShaderMaterial({
+    uniforms:{time:clock},
+    vertexShader:`varying vec3 p;void main(){p=position;gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);}`,
+    fragmentShader:`uniform float time;varying vec3 p;${turbulence}
+      void main(){
+        vec2 uv=p.xz*5.;
+        float v=billow(uv+billow(uv*.82-time*.27)*1.7);
+        float heat=1.-smoothstep(.018,.13,abs(v-.48));
+        vec3 crust=vec3(.031,.016,.013)*(.42+valueAt(uv*14.));
+        gl_FragColor=vec4(crust+vec3(4.,.31,.008)*heat*heat+vec3(1.3,.72,.08)*pow(heat,9.),1.);
+      }`
+  })
+  const bounce=new T.PointLight(0xff4a0a,24,8)
+  bounce.position.set(20,height(20,-34)+1.2,-34);scene.add(bounce)
   for(let i=0;i<54;i++){
     const a=i*2.4,r=3.8+(i%7)*.94,x=20+sin(a)*r,z=-34+cos(a)*r
     const y=height(x,z),s=.68+(i%4)*.29
@@ -302,14 +327,27 @@ export function districts(scene,blocks,surface,low){
     solid(x,z,2.5,2.4)
   }
   const stream=new T.ShaderMaterial({
-    transparent:true,side:T.DoubleSide,depthWrite:false,uniforms:{time:{value:0}},
-    vertexShader:`varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader:`varying vec2 v;uniform float time;void main(){
-      float h=v.y*5.+time*2.8;
-      float p=sin(155.*v.x+sin(h*2.))*.19+sin(62.*v.x-h)*.16+sin(277.*v.x+2.*h)*.17;
-      float mist=1.-smoothstep(0.,.22,v.y);
-      gl_FragColor=vec4(mix(vec3(.27,.56,.63),vec3(.94,.99,1.),clamp(.56+p+mist,0.,1.)),smoothstep(0.,.14,min(v.x,1.-v.x))*.92);
-    }`
+    transparent:true,side:T.DoubleSide,depthWrite:false,uniforms:{time:clock},
+    vertexShader:`varying vec2 v;uniform float time;
+      void main(){
+        v=uv;vec3 p=position;
+        float d=1.-uv.y;
+        p.z+=1.44*sqrt(d)+.22*sin(uv.x*21.)+.08*sin(uv.x*67.+time+6.*d);
+        p.x+=(uv.x-.5)*d*1.27;
+        p.y+=.28*sin(uv.x*12.)+.13*cos(uv.x*38.);
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
+      }`,
+    fragmentShader:`varying vec2 v;uniform float time;${turbulence}
+      void main(){
+        float h=sqrt(max(0.,1.-v.y));
+        float lanes=billow(vec2(v.x*12.,h*.98));
+        float foam=billow(vec2(74.*v.x+lanes*2.,h*10.-time*8.));
+        float mist=1.-smoothstep(0.,.32,v.y);
+        float density=smoothstep(.31,.66,lanes+foam*.21);
+        float edge=smoothstep(.012,.18,min(v.x,1.-v.x));
+        vec3 c=mix(vec3(.048,.145,.117),vec3(.81,.94,.93),smoothstep(.22,.87,foam*.65+lanes*.41+mist*.56));
+        gl_FragColor=vec4(c,edge*(.09+.89*density));
+      }`
   })
   scene.add(river)
   const sparks=new T.Points(cinders,new T.ShaderMaterial({
@@ -323,8 +361,37 @@ export function districts(scene,blocks,surface,low){
     fragmentShader:`varying float alpha;void main(){vec2 uv=gl_PointCoord-.5;gl_FragColor=vec4(1.,.27,.03,alpha*exp(-11.*dot(uv,uv)));}`
   }))
   sparks.frustumCulled=false;scene.add(sparks)
-  const falls=new T.Mesh(new T.PlaneGeometry(6,7.22),stream)
-  falls.position.set(-16,3.95,-36.49);falls.rotation.x=-.15;scene.add(falls)
+  for(const [x,z,w,h] of [[-16,-37.35,6.3,7.6],[-18.57,-36.85,1.45,6.3],[-14.24,-37.03,1.92,7.2]]){
+    const falls=new T.Mesh(new T.PlaneGeometry(w,h,48,20),stream)
+    falls.position.set(x,h*.5,z);scene.add(falls)
+  }
+  // Wind-driven ash and low mist share the same soft particle field.
+  const clouds=new T.BufferGeometry(),seeds=[]
+  for(let i=0;i<(low?35:74);i++)seeds.push(sin(i*2.4),i*.618,cos(i*2.4))
+  clouds.setAttribute('position',new T.Float32BufferAttribute(seeds,3))
+  const plume=new T.Points(clouds,new T.ShaderMaterial({
+    depthWrite:false,transparent:true,uniforms:stream.uniforms,
+    vertexShader:`uniform float time;varying float opacity,seed,fogBank;
+      void main(){
+        fogBank=step(.0,position.x);
+        float t=fract(position.y+time*mix(.106,.34,fogBank));
+        vec3 p=mix(vec3(21.+t*t*7.,7.75+t*13.,-34.),vec3(-17.6,.35+t*1.74,-35.8+t*1.43),fogBank);
+        p.xz+=position.xz*(1.8+t*2.1);
+        vec4 eye=modelViewMatrix*vec4(p,1.);
+        opacity=.39*smoothstep(0.,.17,t)*(1.-smoothstep(.32,1.,t))*smoothstep(1.,5.,-eye.z);
+        seed=position.y;
+        gl_PointSize=clamp((1.+t)*mix(1590.,640.,fogBank)/-eye.z,1.,230.);
+        gl_Position=projectionMatrix*eye;
+      }`,
+    fragmentShader:`varying float opacity,seed,fogBank;${turbulence}
+      void main(){
+        vec2 q=gl_PointCoord-.5;
+        float n=billow(q*4.+seed);
+        float a=1.-smoothstep(.03,.46,length(q)+.32*(.5-n));
+        gl_FragColor=vec4(mix(vec3(.07,.061,.057),vec3(.83,.93,.92),fogBank),a*opacity);
+      }`
+  }))
+  plume.frustumCulled=false;scene.add(plume)
   const spray=new T.BufferGeometry(),drops=[]
   for(let i=0;i<(low?230:520);i++)drops.push(-16+2.52*sin(i*4.5),i*.21,-35.8+cos(i*.15)*.76)
   spray.setAttribute('position',new T.Float32BufferAttribute(drops,3))
@@ -345,7 +412,7 @@ export function districts(scene,blocks,surface,low){
     scene.add(set)
   }
   return (time,eye,player)=>{
-    stream.uniforms.time.value=time
+    clock.value=time;bounce.intensity=22+4*sin(time*6)+3*cos(time*11)
     for(const board of labels)board.visible=eye.distanceToSquared(board.position)<900
     for(const bag of bags){
       const near=player&&Math.hypot(player.p.x-bag.position.x,player.p.z-bag.position.z)<1.6
