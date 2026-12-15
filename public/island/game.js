@@ -53,7 +53,7 @@ function select(step){
 }
 const ctx=$('map').getContext('2d'),input=new Set(),stick=new V()
 let state='menu',time=0,elapsed=0,radius=50,yaw=0,pitch=.27,ttl=0,cool=0,notice=0,ko=0
-let sound,seaLevel,muted=false,shake=0,alive=[],lastStep=0
+let sound,seaLevel,muted=false,impactTime=0,shake=0,alive=[],lastStep=0
 function surf(){
   if(!sound||seaLevel)return
   const noise=sound.createBuffer(1,3*sound.sampleRate,sound.sampleRate)
@@ -96,7 +96,7 @@ function free(p,pad=.65){
 }
 function place(f,x,z){
   f.p.set(x,height(x,z),z)
-  Object.assign(f,{hp:100,en:100,cd:0,evade:0,stun:0,down:null,heldBy:null,round:false,combo:0,attack:null,block:false})
+  Object.assign(f,{hp:100,en:100,cd:0,evade:0,stun:0,fall:0,flinch:0,down:null,heldBy:null,round:false,combo:0,attack:null,block:false})
   f.root.visible=true;f.v.setScalar(0)
 }
 function openGate(preview=false){
@@ -127,7 +127,7 @@ function safePoint(x,z){
   return [0,0]
 }
 function reset(){
-  elapsed=0;radius=50;ko=0;yaw=.36;pitch=.24;cool=ttl=0;shake=0;lastStep=0
+  elapsed=0;radius=50;ko=0;yaw=.36;pitch=.24;cool=ttl=impactTime=0;shake=0;lastStep=0
   place(me,...(drop?safePoint(...drop.spawn):[-12,20]))
   if(drop)yaw=Math.atan2(drop.zone[1]-me.p.x,me.p.z-drop.zone[2])
   duel=0;kickView=0;manualUntil=0;shot.set(0,0,0)
@@ -175,7 +175,7 @@ function nearest(f){
   return best
 }
 function act(f,k){
-  if(f.heldBy||f.cd>0||f.stun>0||f.hp<=0)return
+  if(f.heldBy||f.fall>0||f.cd>0||f.stun>0||f.hp<=0)return
   if(k==='v'&&f.en>=22){
     f.evade=.24;f.cd=.52;f.en-=22
     f.v.copy(f===me?facing().negate():new V(cos(f.root.rotation.y),0,-sin(f.root.rotation.y))).multiplyScalar(12)
@@ -237,20 +237,26 @@ $('world').onpointercancel=()=>drag=null
 window.oncontextmenu=e=>e.preventDefault()
 function resolve(f,a){
   const b=a.target
-  if(b.hp<=0||b.evade>0||b.p.distanceTo(f.p)>a.reach)return
+  if(b.hp<=0||b.fall>0||b.evade>0||b.p.distanceTo(f.p)>a.reach)return
   const direction=b.p.clone().sub(f.p).normalize()
   if(direction.dot(new V(sin(f.root.rotation.y),0,cos(f.root.rotation.y)))<.35)return
   if(a.kind==='f'&&b.heldBy!==f)return
   b.heldBy=null
   const guard=b.block&&a.kind!=='f'&&b.en>7
   b.hp-=guard?3:a.damage
-  if(guard)b.en-=7
+  if(guard){b.en-=7;b.flinch=.18}
   else{
     b.stun=.25;b.attack=null
+    b.bodyHit=a.kind==='k'&&!a.round||a.hook
+    if(a.kind==='f'){
+      b.fall=1.88;b.stun=0
+      b.root.rotation.y=Math.atan2(-direction.x,-direction.z)
+    }
     b.v.addScaledVector(direction,a.kind==='f'?14:a.kind==='k'?8:5)
   }
   if(f===me||b===me){
-    shake=guard?.025:a.kind==='k'?.105:.065;note(guard?250:120,.17,.22)
+    impactTime=guard?.031:a.kind==='j'&&!a.hook?.05:.083
+    shake=guard?.013:a.kind==='k'?.048:.033;note(guard?250:120,.17,.22)
     if(!guard&&a.kind==='k')note(84,.23,.28,32)
     if(b===me)$('hurt').style.boxShadow='inset 0 0 90px #fa3125ad'
     if(b.hp<=0&&f===me){ko++;message('Knockout  +1')}
@@ -270,6 +276,7 @@ function update(dt){
   }
   for(const f of alive){
     if(f.hp<=0)continue
+    f.flinch=Math.max(0,f.flinch-dt);f.fall=Math.max(0,f.fall-dt)
     f.cd-=dt;f.stun-=dt;f.evade-=dt
     const walk=new V(),target=nearest(f)
     if(!target)continue
@@ -298,14 +305,15 @@ function update(dt){
       const gap=grip.p.clone().sub(f.p);gap.y=0
       f.v.copy(gap).normalize().multiplyScalar((gap.length()-.79)*16)
     }
-    if(f.stun>0||f.evade>0||f.heldBy)walk.setScalar(0)
+    if(f.fall>0)f.block=false
+    if(f.stun>0||f.fall>0||f.evade>0||f.heldBy)walk.setScalar(0)
     if(f.attack){
       const a=f.attack;a.age+=dt
       const u=a.age/a.duration
       if(a.kind==='f'&&!a.tried&&u>=.28){
         a.tried=true
         const b=a.target
-        if(b.hp>0&&!b.heldBy&&b.evade<=0&&b.p.distanceTo(f.p)<=a.reach){
+        if(b.hp>0&&!b.fall&&!b.heldBy&&b.evade<=0&&b.p.distanceTo(f.p)<=a.reach){
           b.heldBy=f;b.attack=null;b.block=false;b.v.setScalar(0)
           f.root.rotation.y=Math.atan2(b.p.x-f.p.x,b.p.z-f.p.z)
         }
@@ -317,7 +325,7 @@ function update(dt){
       if(a.age>=a.duration)f.attack=null
       walk.multiplyScalar(a.kind==='j'?.4:0)
     }else if(walk.lengthSq()>.01)f.root.rotation.y=Math.atan2(walk.x,walk.z)
-    else if(!f.heldBy&&dist<3)f.root.rotation.y=Math.atan2(target.p.x-f.p.x,target.p.z-f.p.z)
+    else if(!f.fall&&!f.heldBy&&dist<3)f.root.rotation.y=Math.atan2(target.p.x-f.p.x,target.p.z-f.p.z)
     f.p.addScaledVector(walk,dt*(f.block?2:5)*(f.p.y<.36?.72:1)).addScaledVector(f.v,dt)
     f.v.multiplyScalar(Math.exp(-dt*(f.evade>0?3:12)))
     for(const b of alive)if(b!==f){
@@ -421,7 +429,9 @@ function render(now){
   if(state==='paused')return
   time+=dt
   if(state==='fight'){
-    let left=dt
+    const slowed=Math.min(dt,impactTime)
+    impactTime-=slowed
+    let left=dt-.84*slowed
     while(left>0&&state==='fight'){const step=Math.min(left,1/60);update(step);left-=step}
     const rival=nearest(me)
     const range=rival?me.p.distanceTo(rival.p):Infinity
@@ -441,9 +451,14 @@ function render(now){
     }
     const back=facing().negate().multiplyScalar(Math.cos(pitch));back.y=Math.sin(pitch)
     if(duel>.001&&shot.lengthSq()>.1)back.lerp(shot.clone().add(new V(0,.025,0)),duel*.9).normalize()
-    const kicking=me.attack?.kind==='k'||rival?.attack?.kind==='k'
+    const falling=me.fall>0||rival?.fall>0
+    const kicking=falling||['k','f'].includes(me.attack?.kind)||['k','f'].includes(rival?.attack?.kind)
+    if(falling){
+      const lower=duel*.33*sin(PI*Math.max(me.fall,rival?.fall||0)/1.88)
+      head.y-=lower;aim.y-=lower
+    }
     kickView=mixShot(kickView,kicking?1:0,dt)
-    const distance=T.MathUtils.lerp(cam.aspect<1?3.9:3.05,Math.max(1.46+.41*kickView,2.02/cam.aspect),duel)
+    const distance=T.MathUtils.lerp(cam.aspect<1?3.9:3.05,Math.max(1.27+.52*kickView,2.02/cam.aspect),duel)
     cam.position.copy(head)
     for(let s=.16;s<distance;s+=.16){
       const test=head.clone().addScaledVector(back,s)
@@ -458,6 +473,7 @@ function render(now){
       f.bar.visible=f!==me&&f.p.distanceTo(me.p)<8&&duel<.72
       f.pose(elapsed,f.moving||0,cam)
     }
+    for(const f of alive)f.align()
     hud()
   }else if(state==='map'){
     atlas.render(time)

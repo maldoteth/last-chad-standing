@@ -15,11 +15,11 @@ export function kickClip(guard,round){
     const ramp=(a,b)=>MathUtils.smoothstep(t,a,b)
     const weight=ramp(0,.27)*(1-ramp(.69,1))
     const chamber=ramp(.06,.34)*(1-ramp(.64,.91))
-    const snap=ramp(.31,.5)*(1-ramp(.52,.72))
+    const snap=ramp(.32,.475)*(1-ramp(.55,.71))
     const load=ramp(0,.14)*(1-ramp(.14,.32))
     const pivot=(round?1.23:.46)*ramp(.13,.49)*(1-ramp(.57,.93))
-    const arc=round?-.96+.99*ramp(.24,.51)-.6*ramp(.52,.76):-.12
-    const lean=round?.39:.12
+    const arc=round?-1.12+1.27*ramp(.22,.54)-.74*ramp(.56,.78):-.12
+    const lean=round?.5:.12
     const pose={
       pelvis:turn(-.11,pivot,lean*.5),
       spine_01:turn(-.16,pivot*.78,-lean*.6),
@@ -34,9 +34,19 @@ export function kickClip(guard,round){
     const knee=.96+.84*chamber-1.62*snap
     const leg=a=>point(Math.sin(arc)*Math.sin(a),-Math.cos(a),Math.cos(arc)*Math.sin(a),round?-.85*snap:0)
     pose.thigh_r=leg(pitch)
-    pose.calf_r=leg(pitch-knee)
-    pose.foot_r=turn(-.26-(round?1.4:.38)*snap,arc,round?-.85*snap:0)
-    const counter=round?turn(.23,-.8*snap,.81*snap):turn(.1,-.23,.1)
+    // Fold the heel behind the knee, then turn the bent leg into
+    // the horizontal swing plane before the instep comes through.
+    const shin=leg(pitch-knee)
+    if(round){
+      const bank=ramp(.17,.39)*(1-ramp(.59,.86))
+      const folded=point(Math.sin(arc-knee),.22,Math.cos(arc-knee),-.91)
+      shin.slerp(folded,.78*bank*(1-snap))
+    }
+    pose.calf_r=shin
+    pose.foot_r=round
+      ?shin.clone().multiply(turn(1.22*chamber,0,0))
+      :turn(.38-1.41*snap,arc,0)
+    const counter=round?turn(.32,-1.12*snap,1.08*snap):turn(.1,-.23,.1)
     for(const key of Object.keys(result)){
       if(key==='root'){
         result.root.push(guard.root[0].slice())

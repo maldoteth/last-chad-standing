@@ -62,18 +62,18 @@ export function bindMotion(model,bones,get,cc){
     const delta=new Q().setFromUnitVectors(from.normalize(),to.normalize())
     bone.quaternion.premultiply(parent.clone().invert().multiply(delta).multiply(parent))
   }
-  function contact(f,phase){
-    const target=f.attack.target
-    const approach=T.MathUtils.smoothstep(phase,.31,.48)*(1-T.MathUtils.smoothstep(phase,.54,.71))
-    if(!approach||target.evade>0||target.hp<=0)return
-    const forward=new V(0,0,1).applyQuaternion(f.root.quaternion)
-    const toward=target.p.clone().sub(f.p)
-    if(toward.dot(forward)<.5||toward.length()>1.53)return
+  // Cache the actual bones for the second pass, after both actors have
+  // sampled their clips. This also handles opponents standing on slopes.
+  const arms=['l','r'].map(side=>{
+    const bone=(a,b)=>get(a+'_'+side,side.toUpperCase()+'_'+b)?.o
+    const fore=bone('lowerarm','Forearm')
+    return [bone('upperarm','Upperarm')||fore.parent,fore,bone('hand','Hand')]
+  })
+  const targets={head:get('head','Head').o,chest:get('spine_03','Spine02').o,arms}
+  function solve(thigh,calf,foot,goal,amount){
     const hip=thigh.getWorldPosition(new V()),knee=calf.getWorldPosition(new V())
     const end=foot.getWorldPosition(new V()),rotation=foot.getWorldQuaternion(new Q())
-    const depth=end.clone().sub(target.p).dot(forward)
-    if(depth<-.21)return
-    const goal=end.clone().addScaledVector(forward,-(depth+.21)*approach)
+    goal.lerp(end,1-amount)
     const a=knee.distanceTo(hip),b=end.distanceTo(knee),axis=goal.clone().sub(hip)
     const d=T.MathUtils.clamp(axis.length(),Math.abs(a-b)+.001,a+b-.001)
     axis.normalize()
@@ -86,15 +86,46 @@ export function bindMotion(model,bones,get,cc){
     aim(calf,foot.getWorldPosition(new V()).sub(now),goal.sub(now))
     foot.quaternion.copy(foot.parent.getWorldQuaternion(new Q()).invert().multiply(rotation))
   }
+  function align(f){
+    const attack=f.attack
+    if(!attack||f.down!=null)return
+    const {target,kind,age,duration}=attack
+    const phase=age/duration,grab=kind==='f'
+    const ramp=(a,b)=>T.MathUtils.smoothstep(phase,a,b)
+    const weight=grab?ramp(.13,.29)*(1-ramp(.65,.79)):ramp(.25,.46)*(1-ramp(.51,.7))
+    if(!weight||target.evade>0||target.hp<=0||target.fall>0||target.p.distanceTo(f.p)>attack.reach+.16)return
+    const forward=new V(0,0,1).applyQuaternion(f.root.quaternion)
+    if(target.p.clone().sub(f.p).dot(forward)<.4)return
+    const body=target.targets
+    if(kind==='k'){
+      const goal=(attack.round?body.head:body.chest).getWorldPosition(new V())
+      goal.addScaledVector(forward,attack.round?-.15:-.27)
+      goal.y+=attack.round?-.08:.03
+      solve(thigh,calf,foot,goal,weight)
+    }else if(grab){
+      for(let i=0;i<2;i++){
+        const goal=body.arms[1-i][0].getWorldPosition(new V()).addScaledVector(forward,-.095)
+        solve(...arms[i],goal,weight)
+      }
+    }else{
+      const goal=(attack.hook?body.chest:body.head).getWorldPosition(new V())
+      goal.addScaledVector(forward,-.205)
+      goal.y+=attack.hook?.06:.025
+      solve(...arms[attack.cross||attack.hook?1:0],goal,weight)
+    }
+  }
   const planted=get('foot_l','L_Foot').o
   const ankle=()=>model.parent.worldToLocal(planted.getWorldPosition(new V()))
   let last=-1,anchor=null,previous=null
   return {
+    align,targets,
     reset(){
       for(const [bone,track] of tracks)bone.quaternion.copy(track.rest)
     },
     play(f,t,moving){
-      const dt=t-last,blend=last<0||dt<=0||dt>.16?1:1-Math.exp(-dt*38)
+      const dt=t-last
+      const rate=f.attack||f.stun>0?44:f.fall>0?23:18
+      const blend=last<0||dt<=0||dt>.16?1:1-Math.exp(-dt*rate)
       last=t
       let name='Punch_Jab',phase=0,weight=1,drive=0
       const kicking=f.attack?.kind==='k'&&f.down==null
@@ -107,14 +138,25 @@ export function bindMotion(model,bones,get,cc){
         weight=.16+.08*Math.sin(t*2.7)
       }else if(f.down!=null){
         name='Death01';phase=Math.min(1,f.down/1.5)
+      }else if(f.fall>0){
+        const age=1.88-f.fall
+        name=age<.73?'Hit_Knockback':'LayToIdle'
+        phase=age<.73?age/.73:(age-.73)/1.15
+        weight=T.MathUtils.smoothstep(age,0,.085)*T.MathUtils.smoothstep(f.fall,0,.19)
       }else if(f.heldBy){
         name='Hit_Head'
-        phase=.1;weight=.35
+        phase=.11;weight=.42
+        const a=f.heldBy.attack
+        if(a){
+          const pull=Math.sin(Math.PI*T.MathUtils.clamp((a.age/a.duration-.28)/.39,0,1))
+          model.rotation.x=.28*pull
+          model.position.y-=.16*pull
+        }
       }else if(kicking){
         name=f.attack.round?'RoundKick':'FrontKick'
         phase=f.attack.age/f.attack.duration
       }else if(f.stun>0){
-        name='Hit_Head';phase=(1-f.stun/.25)*.72;weight=Math.sin(Math.PI*(1-f.stun/.25))
+        name=f.bodyHit?'Hit_Chest':'Hit_Head';phase=(1-f.stun/.25)*.72;weight=Math.sin(Math.PI*(1-f.stun/.25))
       }else if(f.attack?.kind==='j'){
         name=f.attack.hook?'Hook':f.attack.cross?'Punch_Cross':'Punch_Jab'
         const u=f.attack.age/f.attack.duration,impact=f.attack.hook?8/32:f.attack.cross?9/30:6/26
@@ -135,7 +177,7 @@ export function bindMotion(model,bones,get,cc){
         track.current.slerp(bone.quaternion,blend)
         bone.quaternion.copy(track.current)
       }
-      if(f.down==null&&moving<.05&&f.stun<=0&&!f.attack&&!f.preview){
+      if(!f.fall&&!f.heldBy&&f.down==null&&moving<.05&&f.stun<=0&&!f.attack&&!f.preview){
         waist.quaternion.premultiply(new Q().setFromAxisAngle(hinge,.26))
       }
       offset.fromArray(clip.root[a]).lerp(new V().fromArray(clip.root[b]),u).multiplyScalar(height)
@@ -143,13 +185,17 @@ export function bindMotion(model,bones,get,cc){
       if(f.down==null&&moving<.05)offset.y+=.008*Math.sin(t*3.6+f.id)
       current.lerp(model.position.lerp(offset,weight),blend)
       model.position.copy(current)
+      if(f.flinch>0){
+        const recoil=Math.sin(Math.PI*f.flinch/.18)
+        model.position.z-=.075*recoil
+        waist.quaternion.premultiply(new Q().setFromAxisAngle(hinge,-.21*recoil))
+      }
       model.rotation.y*=1-weight*.85
       model.rotation.z*=1-weight
       if(!kicking)previous=ankle()
       if(anchor){
         const pin=1-T.MathUtils.smoothstep(phase,.76,1)
         model.position.addScaledVector(anchor.clone().sub(ankle()),pin)
-        contact(f,phase)
       }
     }
   }

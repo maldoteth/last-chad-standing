@@ -27,3 +27,5 @@ District architecture and roads use 1K diffuse and normal textures from Poly Hav
 - [brown planks 03](https://polyhaven.com/a/brown_planks_03)
 - [asphalt 02](https://polyhaven.com/a/asphalt_02)
 - [clay roof tiles](https://polyhaven.com/a/clay_roof_tiles)
+
+Chest impacts use Hit_Chest from Universal Animation Library Standard. The fall and recovery pair use Hit_Knockback and LayToIdle from Universal Animation Library 2 Standard, both by Quaternius under CC0.
