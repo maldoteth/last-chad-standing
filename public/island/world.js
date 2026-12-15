@@ -25,7 +25,9 @@ export const groundLevel=(x,z)=>{
   const edge=clamp((46-d)/5)
   const terrace=1.55*Math.exp(-((x+24)**2+(z-25)**2)/58)
   const shore=Math.min(1.1+clamp((d-8)/12)*(.38*sin(x*.22)*cos(z*.32)+.16*sin(z*.63)),(45-d+.85*sin(x*.36)+.7*cos(z*.46))*.23)
-  const site=shore+edge*(peak+terrace)
+  const crags=clamp((volcano-2.3)/2)*(1-T.MathUtils.smoothstep(volcano,6,13))
+  const ridge=crags*(.32*sin(x*1.85+z)+.43*sin(z*1.48)+.23*cos(x*.75-z*1.86))
+  const site=shore+edge*(peak+terrace+ridge)
   const water=T.MathUtils.smoothstep(bank(x,z),.79,2.82)
   return Math.min(site,T.MathUtils.lerp(.06,site,water))
 }
@@ -90,7 +92,7 @@ export function build(scene,low){
       float vein=abs(sin(5.*atan(ridge.y,ridge.x)+.23*sin(4.*crater)+.17*sin(site.y*9.)));
       float lava=(1.-smoothstep(.018,.084,vein))*(1.-smoothstep(3.,8.,crater));
       totalEmissiveRadiance+=lava*vec3(2.8,.25,.007);
-      float roadDist=abs(length(site)-20.-1.2*sin(atan(site.y,site.x)*4.));
+      float roadDist=abs(length(site)-20.-1.2*sin(atan(site.y,site.x)*4.)+4.*(1.-smoothstep(0.,11.,length(site-vec2(-12.,20.)))));
       float spur=max(abs(site.y+16.),17.-site.x);
       float route=min(roadDist,min(max(abs(site.x-16.),15.-site.y),spur));
       float paved=(1.-smoothstep(1.22,1.57,route))*(1.-smoothstep(33.,36.,length(site)));
@@ -126,7 +128,7 @@ export function build(scene,low){
   }
   const frond=mergeGeometries(pieces);frond.computeVertexNormals()
   function absRoad(x,z){
-    return Math.min(Math.abs(hypot(x,z)-20-1.2*sin(Math.atan2(z,x)*4)),Math.max(Math.abs(x-16),26-z),Math.max(Math.abs(z+16),23-x))
+    return Math.min(Math.abs(hypot(x,z)-20-1.2*sin(Math.atan2(z,x)*4)+4*(1-T.MathUtils.smoothstep(hypot(x+12,z-20),0,11))),Math.max(Math.abs(x-16),26-z),Math.max(Math.abs(z+16),23-x))
   }
   function palm(x,z,size){
     if(bank(x,z)<2.2||absRoad(x,z)<1.55||hypot(x-20,z+34)<12||hypot(x,z)<16||hypot(x-16,z-36)<8)return

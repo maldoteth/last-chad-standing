@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
-import {height} from './world.js'
+import {height,riverZ,bank} from './world.js'
 
 export async function woodland(scene,blocks,low,random){
   const loader=new T.TextureLoader()
@@ -86,6 +86,33 @@ export async function woodland(scene,blocks,low,random){
     const x=-12+Math.sin(a)*r,z=20+Math.cos(a)*r
     const scale=1.15+random()*1.55
     add(plants[2+i%2].geometry,fern,x,height(x,z)-.06,z,scale,scale*1.4,scale,0,a,0,0x859851)
+  }
+  // Riverbank undergrowth and the eastern canopy use the same batches as
+  // the clearing. Leave the landing, bridge and training yard unobstructed.
+  for(let i=0;i<(low?85:162);i++){
+    const x=-16+random()*56,z=riverZ(x)+(i%2?-1:1)*(1.45+random()*1.76)
+    if(Math.abs(x-13)<2.3||Math.hypot(x,z)>43)continue
+    const y=height(x,z),size=.55+random()*1.1
+    add(plants[2+i%2].geometry,fern,x,y-.05,z,size,size*1.45,size,0,turn(),0,0x8bac69)
+    if(i%3===0)add(rock,moss,x,y-.09,z,size*.43,size*.22,size*.34,.3,turn(),.25,0xb2b794)
+  }
+  for(let i=0;i<58;i++){
+    const x=27+random()*14,z=-25+random()*17
+    if(Math.hypot(x,z)>43||bank(x,z)<2||Math.abs(x-34)<2.2&&z> -17)continue
+    if(blocks.some(b=>Math.abs(b.x-x)<b.w+1.12&&Math.abs(b.z-z)<b.d+1.12))continue
+    const y=height(x,z),h=6+random()*7,w=.17+.25*random()
+    add(trunk,bark,x,y+h*.5-.27,z,w,h,w,0,turn(),.037,0x8f8768)
+    blocks.push({x,z,w,d:w})
+    for(let j=0;j<5;j++){
+      const a=turn(),dx=Math.cos(a),dz=-Math.sin(a),cy=y+h*(.55+.085*j)
+      add(trunk,bark,x+dx,cy,z+dz,.12,3,.12,0,a,-.98,0x847d64)
+      for(let k=0;k<(low?5:9);k++){
+        const size=1.6+random()*2
+        add(card,leaf,x+2*dx+random()*2-1,cy+random()*2,z+2*dz+random()*2-1,size,size,1,random()*1.6,turn(),turn(),j%2?0x9fce96:0xa5c267)
+      }
+      const px=x+dx*1.2,pz=z+dz*1.2
+      add(plants[2+j%2].geometry,fern,px,height(px,pz)-.025,pz,2.1,2.75,2.1,0,a,0,0x81a96c)
+    }
   }
   // A broken overhead canopy casts individual patches of light.
   for(let i=0;i<110;i++){

@@ -1,7 +1,7 @@
 import {zones,height,V} from './world.js'
 
 const entries=[
-  [2,6],[-16,42],[-24,31],[-33,16],[-36,-1],[-21,-11],[-16,-31],[18,-25],[30,-12],[21,2],[34,11],[16,30]
+  [2,6],[-16,42],[-24,31],[-33,16],[-37,3],[-21,-11],[-16,-31],[20,-23.8],[34,-10],[21,2],[34,12],[16,30]
 ]
 const descriptions=['The old courtyard','Surf and seawalls','Hillside bars','Market street','Farm terraces','Loading yard','Waterfall ledge','Volcanic ridge','Canopy trail','Training yard','Concrete shelters','Cargo terminal']
 export function islandMap(scene,cam,open,back,start){

@@ -54,6 +54,38 @@ export function bindMotion(model,bones,get,cc){
   const waist=get('spine_01','Spine01').o
   const hinge=new V(1,0,0).applyQuaternion(waist.parent.getWorldQuaternion(new Q()).invert())
   const sampled=new Q(),offset=new V(),current=new V()
+  // Solve the two leg segments against the target surface, preserving
+  // the animated knee plane and the foot rotation from the clip.
+  const thigh=get('thigh_r','R_Thigh').o,calf=get('calf_r','R_Calf').o,foot=get('foot_r','R_Foot').o
+  function aim(bone,from,to){
+    const parent=bone.parent.getWorldQuaternion(new Q())
+    const delta=new Q().setFromUnitVectors(from.normalize(),to.normalize())
+    bone.quaternion.premultiply(parent.clone().invert().multiply(delta).multiply(parent))
+  }
+  function contact(f,phase){
+    const target=f.attack.target
+    const approach=T.MathUtils.smoothstep(phase,.31,.48)*(1-T.MathUtils.smoothstep(phase,.54,.71))
+    if(!approach||target.evade>0||target.hp<=0)return
+    const forward=new V(0,0,1).applyQuaternion(f.root.quaternion)
+    const toward=target.p.clone().sub(f.p)
+    if(toward.dot(forward)<.5||toward.length()>1.53)return
+    const hip=thigh.getWorldPosition(new V()),knee=calf.getWorldPosition(new V())
+    const end=foot.getWorldPosition(new V()),rotation=foot.getWorldQuaternion(new Q())
+    const depth=end.clone().sub(target.p).dot(forward)
+    if(depth<-.21)return
+    const goal=end.clone().addScaledVector(forward,-(depth+.21)*approach)
+    const a=knee.distanceTo(hip),b=end.distanceTo(knee),axis=goal.clone().sub(hip)
+    const d=T.MathUtils.clamp(axis.length(),Math.abs(a-b)+.001,a+b-.001)
+    axis.normalize()
+    const projection=(a*a-b*b+d*d)/(2*d)
+    const bend=knee.clone().sub(hip)
+    bend.addScaledVector(axis,-bend.dot(axis)).normalize()
+    const joint=axis.multiplyScalar(projection).addScaledVector(bend,Math.sqrt(Math.max(0,a*a-projection*projection)))
+    aim(thigh,knee.sub(hip),joint)
+    const now=calf.getWorldPosition(new V())
+    aim(calf,foot.getWorldPosition(new V()).sub(now),goal.sub(now))
+    foot.quaternion.copy(foot.parent.getWorldQuaternion(new Q()).invert().multiply(rotation))
+  }
   const planted=get('foot_l','L_Foot').o
   const ankle=()=>model.parent.worldToLocal(planted.getWorldPosition(new V()))
   let last=-1,anchor=null,previous=null
@@ -117,6 +149,7 @@ export function bindMotion(model,bones,get,cc){
       if(anchor){
         const pin=1-T.MathUtils.smoothstep(phase,.76,1)
         model.position.addScaledVector(anchor.clone().sub(ankle()),pin)
+        contact(f,phase)
       }
     }
   }
