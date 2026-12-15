@@ -35,10 +35,27 @@ export function lens(renderer,camera,low){
       uniform sampler2D canopy;
       uniform mat4 inverseViewProjection;
       uniform float clock,woods;
+      float distanceAt(vec2 uv){
+        return nearClip/max(.00001,1.-texture2D(depthMap,uv).r);
+      }
+      // Opposing rays cancel the slope of a continuous surface.
+      float cavity(float z){
+        float radius=clamp(.19/z,.0015,.045);
+        vec2 ray=vec2(.89,.45);
+        float shade=0.;
+        for(int i=0;i<${low?3:6};i++){
+          vec2 offset=ray*vec2(pixel.x/pixel.y,1.)*radius*(.28+.23*float(i));
+          float a=z-distanceAt(vUv+offset),b=z-distanceAt(vUv-offset);
+          float gap=max(abs(a),abs(b));
+          shade+=smoothstep(.012,.19,a+b)*(1.-smoothstep(.21,.66,gap));
+          ray=mat2(.362,.932,-.932,.362)*ray;
+        }
+        return 1.-shade*${low?'.18':'.093'};
+      }
       float pattern(vec2 uv){return texture2D(canopy,uv/128.).r;}
       void main(){
         float z=nearClip/max(.00001,1.-texture2D(depthMap,vUv).r);
-        float blur=smoothstep(focus+1.,focus+10.,z);
+        float blur=smoothstep(focus+.64,focus+7.,z);
         vec3 c=texture2D(color,vUv).rgb;
         if(blur>.03){
           float angle=0.;
@@ -49,6 +66,7 @@ export function lens(renderer,camera,low){
           }
           c/=${low?'7.':'13.'};
         }
+        if(z<62.)c*=mix(cavity(z),1.,smoothstep(30.,62.,z));
         if(woods>.001){
           float depth=texture2D(depthMap,vUv).r;
           vec4 point=inverseViewProjection*vec4(vUv*2.-1.,depth*2.-1.,1.);
@@ -79,7 +97,7 @@ export function lens(renderer,camera,low){
     uniforms.woods.value=focus>100?0:(menu?.26:1)*(1-T.MathUtils.smoothstep(Math.hypot(camera.position.x+12,camera.position.z-20),6,17))
     renderer.getDrawingBufferSize(size)
     target.setSize(size.x,size.y)
-    uniforms.pixel.value.set(size.y/size.x,1).multiplyScalar(low?.0018:.0021)
+    uniforms.pixel.value.set(size.y/size.x,1).multiplyScalar(low?.0022:.0029)
     uniforms.nearClip.value=camera.near
     uniforms.focus.value=focus
     renderer.setRenderTarget(target)
