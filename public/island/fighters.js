@@ -60,7 +60,7 @@ function rig(model){
         const b=bone((digit==='Mid'?'middle':digit.toLowerCase())+'_0'+i,digit+i)
         if(!b)continue
         const axis=zAxis.clone().applyQuaternion(b.q.clone().invert())
-        fingers.push([b.o,b.o.quaternion.clone(),axis,-s*(digit==='Thumb'?.48:i===2?1.48:1.04)])
+        fingers.push([b.o,b.o.quaternion.clone(),axis,-s*(digit==='Thumb'?.95:i===2?1.48:1.04)])
       }
     }
     return (f,torso,weight,run,stride,hit,chamber,guard)=>{
@@ -97,11 +97,14 @@ function rig(model){
     const chamber=sin(PI*phase)**.65
     const guard=f.block?1:0,recoil=clamp(f.stun/.17),duck=clamp(f.evade*6)
     const breath=sin(t*3.6+f.id),weight=guard+duck
-    const twist=-.29+.24*run*sin(f.clock)+hit*(f.attack?.kind==='k'?-.44:-.36)
+    const twist=-.19+.24*run*sin(f.clock)+hit*(f.attack?.kind==='k'?-.44:-.36)
     const torso=rotation(yAxis,twist).multiply(rotation(xAxis,.14+.1*run+.17*guard-.45*recoil+.19*duck+.024*breath))
     spine(torso);head(rotation(xAxis,.12-.3*recoil),torso)
     model.position.y=-.069-.038*weight+.009*breath+.045*run*Math.abs(sin(f.clock))
-    model.position.z=.12*hit
+    model.position.z=.22*hit-.12*recoil
+    model.position.x=.021*sin(t*2.7+f.id)+.075*run*sin(f.clock)
+    model.rotation.y=.08*sin(t*2+f.id)+.12*hit
+    model.rotation.z=duck*.23+.028*sin(t*2.4+f.id)
     for(let i=0;i<2;i++)limbs[i](f,torso,weight,run,(i?1:-1)*sin(f.clock),hit,chamber,guard)
   }
 }
@@ -112,7 +115,7 @@ export function fighter(scene,id,model){
   const bar=new T.Group();root.add(bar);bar.position.y=2.08;bar.visible=!!id
   const line=new T.Mesh(new T.PlaneGeometry(.76,.038),new T.MeshBasicMaterial({color:0xff5148}))
   bar.add(line)
-  const f={id,root,hp:100,en:100,cd:0,stun:0,evade:0,block:false,clock:0,attack:null,v:new V(),p:root.position}
+  const f={id,root,bar,hp:100,en:100,cd:0,stun:0,evade:0,block:false,clock:0,attack:null,v:new V(),p:root.position}
   f.pose=(t,moving,cam)=>{
     bar.quaternion.copy(root.quaternion).invert().multiply(cam.quaternion)
     line.scale.x=clamp(f.hp/100)

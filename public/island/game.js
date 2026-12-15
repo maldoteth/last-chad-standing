@@ -1,10 +1,11 @@
+import {lens} from './lens.js'
 import * as T from 'three'
 import {build,V,cos,sin,PI,tau,clamp,height,district} from './world.js'
 import {fighter,loadRoster} from './fighters.js'
 import {makePortal} from './portal.js'
 
 const $=id=>document.getElementById(id), low=matchMedia('(pointer:coarse)').matches
-const renderer=new T.WebGLRenderer({canvas:$('world'),antialias:!low,powerPreference:'high-performance'})
+const renderer=new T.WebGLRenderer({canvas:$('world'),antialias:false,powerPreference:'high-performance'})
 renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap
 renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.04
 const scene=new T.Scene(),cam=new T.PerspectiveCamera(62,1,.06,3200)
@@ -15,12 +16,24 @@ function resize(){
   renderer.setSize(innerWidth,innerHeight)
 }
 window.onresize=resize;resize()
+const draw=lens(renderer,cam,low)
 const world=build(scene,low),portal=makePortal(scene,renderer,low)
 const [models]=await Promise.all([
   loadRoster((n,total)=>{$('go').textContent='LOADING FIGHTERS  '+n+' / '+total}),
   world.ready
 ])
-const roster=models.map((model,id)=>fighter(scene,id,model)),me=roster[0]
+const roster=models.map((model,id)=>fighter(scene,id,model))
+let me=roster[0],selection=0,duel=0,manualUntil=0
+const shot=new V()
+const portraits=['Luchador','BMF Fighter','Dave','John','BMF Blue','Malik','Mike']
+function select(step){
+  selection=(selection+step+portraits.length)%portraits.length
+  me=roster[selection]
+  $('fighter').textContent=portraits[selection]
+  for(const f of roster)f.root.visible=f===me
+  place(me,-12,20)
+  me.root.rotation.y=-.36
+}
 const ctx=$('map').getContext('2d'),input=new Set(),stick=new V()
 let state='menu',time=0,elapsed=0,radius=50,yaw=0,pitch=.27,ttl=0,cool=0,notice=0,ko=0
 let sound,seaLevel,muted=false,shake=0,alive=[],lastStep=0
@@ -90,8 +103,11 @@ function openGate(preview=false){
 function reset(){
   elapsed=0;radius=50;ko=0;yaw=.36;pitch=.24;cool=ttl=0;shake=0;lastStep=0
   place(me,-12,20)
-  const spawns=[[-10.65,16.5],[-32,15],[-24,-12],[12,-28],[28,-10],[24,13],[12,27]]
-  spawns.forEach(([x,z],i)=>place(roster[i+1],x,z))
+  duel=0;manualUntil=0;shot.set(0,0,0)
+  const spawns=[[-10.96,17.3],[-32,15],[-24,-12],[12,-28],[28,-10],[24,13],[12,27]]
+  const others=roster.filter(f=>f!==me)
+  spawns.forEach(([x,z],i)=>place(others[i],x,z))
+  for(const f of roster){f.bar.visible=f!==me;f.clock=0;f.moving=0}
   alive=roster.slice();portal.gate.visible=false;fence.scale.set(radius,1,radius)
   for(const f of roster){f.root.rotation.y=Math.atan2(-f.p.x,-f.p.z);f.pose(0,0,cam)}
 }
@@ -107,14 +123,15 @@ $('go').onclick=()=>{
   if(!sound&&window.AudioContext)sound=new AudioContext()
   sound?.resume()
   surf()
-  if(state!=='paused'){reset();message('Q · Open a portal, then walk through');note(740,.75,.14,550)}
+  if(state!=='paused'){reset();note(740,.75,.14,550)}
+  $('choose').hidden=true
   state='fight';$('hud').hidden=false;$('cover').hidden=true
 }
 $('audio').onclick=()=>{muted=!muted;$('audio').textContent=muted?'Muted':'Sound on'}
 $('pause').onclick=pause
 window.onblur=pause
 document.onvisibilitychange=()=>{if(document.hidden)pause()}
-const moves={j:[.37,9,14,1.85],k:[.65,18,24,2.24],f:[.74,22,28,1.55]}
+const moves={j:[.38,9,14,1.38],k:[.65,18,24,1.68],f:[.74,22,28,1.25]}
 function nearest(f){
   let best=null,d=Infinity
   for(const b of alive)if(b!==f&&b.hp>0){
@@ -168,6 +185,7 @@ $('world').onpointermove=e=>{
   if(!drag||state!=='fight')return
   const dx=e.clientX-drag.x,dy=e.clientY-drag.y
   drag.total+=Math.abs(dx)+Math.abs(dy);drag.x=e.clientX;drag.y=e.clientY
+  if(drag.total>6)manualUntil=elapsed+2.5
   yaw+=dx*.006;pitch=clamp(pitch+dy*.004,.08,.85)
 }
 $('world').onpointerup=e=>{if(drag&&drag.total<8&&state==='fight')act(me,e.button===2?'k':'j');drag=null}
@@ -216,7 +234,7 @@ function update(dt){
       if(input.has('shift')&&f.en>2&&walk.lengthSq()>.1){walk.multiplyScalar(1.52);f.en-=dt*14}
     }else{
       if(f.p.length()>radius-2)walk.copy(f.p).negate()
-      else if(dist>1.28)walk.copy(target.p).sub(f.p)
+      else if(dist>1.04)walk.copy(target.p).sub(f.p)
       walk.y=0;walk.normalize().multiplyScalar(.66)
       if(dist<1.72&&Math.random()<dt*1.55)act(f,['j','j','k','f'][Math.floor(Math.random()*4)])
       f.block=!f.attack&&dist<2&&sin(elapsed*3+f.id)> .74
@@ -287,16 +305,19 @@ function hud(){
   }
   ctx.stroke()
   const dot=(p,color,r)=>{ctx.fillStyle=color;ctx.beginPath();ctx.arc(150+p.x*2.6,150+p.z*2.6,r,0,tau);ctx.fill()}
-  for(const b of world.blocks)dot(b,'#b1a68c',4)
+  for(const b of world.blocks)if(b.w>.6)dot(b,'#b1a68c',4)
   for(const f of alive)dot(f.p,'#ff7061',5)
   if(portal.gate.visible)dot(portal.destination,'#53edff',9)
   dot(me.p,'#dcff49',8);dot(me.p.clone().addScaledVector(facing(),5),'white',4)
 }
 reset()
-me.root.rotation.y=-.36
-roster[1].root.visible=false
+select(0)
+$('prev').onclick=()=>select(-1)
+$('next').onclick=()=>select(1)
+$('choose').hidden=false
 $('go').disabled=false;$('go').textContent='DROP IN  ↗'
 let last=performance.now()
+const mixShot=(a,b,dt)=>T.MathUtils.lerp(a,b,1-Math.exp(-dt*6))
 function render(now){
   const dt=Math.min(.08,(now-last)*.001);last=now
   if(seaLevel){
@@ -308,9 +329,25 @@ function render(now){
   if(state==='fight'){
     let left=dt
     while(left>0&&state==='fight'){const step=Math.min(left,1/60);update(step);left-=step}
+    const rival=nearest(me)
+    const range=rival?me.p.distanceTo(rival.p):Infinity
+    const close=rival&&range<3.25&&elapsed>manualUntil&&!portal.gate.visible&&me.moving<.2
+    const desired=close?clamp((3.25-range)/1.6):0
+    duel=mixShot(duel,desired,dt)
     const head=me.p.clone();head.y+=1.37
+    const aim=head.clone().addScaledVector(facing(),1.7)
+    if(rival&&duel>.001){
+      const axis=rival.p.clone().sub(me.p);axis.y=0;axis.normalize()
+      const side=new V(-axis.z,0,axis.x)
+      if(shot.lengthSq()>.1&&shot.dot(side)<0)side.negate()
+      if(shot.lengthSq()<.1)shot.copy(side)
+      shot.lerp(side,1-Math.exp(-dt*7)).normalize()
+      head.lerp(me.p.clone().lerp(rival.p,.5).add(new V(0,1.12,0)),duel)
+      aim.lerp(head,duel)
+    }
     const back=facing().negate().multiplyScalar(Math.cos(pitch));back.y=Math.sin(pitch)
-    const distance=cam.aspect<1?3.9:3.05
+    if(duel>.001&&shot.lengthSq()>.1)back.lerp(shot.clone().add(new V(0,.075,0)),duel*.9).normalize()
+    const distance=T.MathUtils.lerp(cam.aspect<1?3.9:3.05,Math.max(1.8,2.05/cam.aspect),duel)
     cam.position.copy(head)
     for(let s=.16;s<distance;s+=.16){
       const test=head.clone().addScaledVector(back,s)
@@ -318,19 +355,22 @@ function render(now){
       cam.position.copy(test)
     }
     cam.position.y+=shake*sin(time*134)
-    cam.lookAt(head.clone().addScaledVector(facing(),1.7))
+    cam.lookAt(aim)
     shake*=Math.exp(-dt*12)
     if(shake<.02)$('hurt').style.boxShadow=''
-    for(const f of alive)f.pose(elapsed,f.moving||0,cam)
+    for(const f of alive){
+      f.bar.visible=f!==me&&f.p.distanceTo(me.p)<8&&duel<.72
+      f.pose(elapsed,f.moving||0,cam)
+    }
     hud()
   }else if(state==='menu'){
     const distance=cam.aspect<1?2.6:1.62
     cam.position.set(-12.36+sin(time*.24)*.16,me.p.y+1.28+sin(time*.42)*.055,20+distance)
     cam.lookAt(-12-Math.min(.91,cam.aspect*.47),me.p.y+1.19,20)
-    me.pose(time,0,cam)
+    me.bar.visible=false;me.pose(time,0,cam)
   }
   world.animate(time,dt,cam.position)
   portal.draw(cam,time)
-  renderer.render(scene,cam)
+  draw(scene,state==='menu'?1.65:cam.position.distanceTo(me.p))
 }
 renderer.setAnimationLoop(render)
