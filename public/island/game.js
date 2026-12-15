@@ -364,7 +364,7 @@ function update(dt){
           f.root.rotation.y=Math.atan2(b.p.x-f.p.x,b.p.z-f.p.z)
         }
       }
-      if(!a.done&&u>=(a.kind==='f'?.67:a.kind==='k'?.5:.45)){
+      if(!a.done&&a.kind!=='k'&&u>=(a.kind==='f'?.67:.45)){
         a.done=true;resolve(f,a)
         if(a.target.heldBy===f)a.target.heldBy=null
       }
@@ -434,6 +434,16 @@ function update(dt){
         note(420,.22,.04,90)
       }else note(79,.09,.035,35)
     }
+  }
+  // Evaluate the extended boot after both fighters have moved. An
+  // opponent can step into range until the leg starts folding back.
+  for(const f of alive){
+    const a=f.attack
+    if(a?.kind!=='k'||a.done||f.hp<=0)continue
+    const u=a.age/a.duration
+    if(u<.475)continue
+    if(u<=.555)resolve(f,a)
+    a.done=!!a.landed||u>=.555||a.target.evade>0
   }
   for(const f of alive)if(f.hp<=0){
     f.down=0;f.attack=null;f.bar.visible=false
