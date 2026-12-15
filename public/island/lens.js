@@ -7,7 +7,20 @@ export function lens(renderer,camera,low){
     type:!low&&renderer.extensions.has('EXT_color_buffer_float')?T.HalfFloatType:T.UnsignedByteType
   })
   const quad=new T.Scene(),flat=new T.OrthographicCamera(-1,1,1,-1,0,1)
+  // Project the canopy pattern along the sunlight in world space, so it
+  // stays on the ground as the camera circles a moving pair of fighters.
+  const seed=new Uint8Array(128*128)
+  let v=713
+  for(let i=0;i<seed.length;i++){
+    v=v*16807%2147483647
+    seed[i]=v%256
+  }
+  const noise=new T.DataTexture(seed,128,128,T.RedFormat)
+  noise.wrapS=noise.wrapT=T.RepeatWrapping
+  noise.minFilter=noise.magFilter=T.LinearFilter
+  noise.needsUpdate=true
   const uniforms={
+    canopy:{value:noise},inverseViewProjection:{value:new T.Matrix4()},clock:{value:0},woods:{value:0},
     color:{value:target.texture},depthMap:{value:target.depthTexture},
     nearClip:{value:camera.near},focus:{value:2},pixel:{value:new T.Vector2()}
   }
@@ -19,6 +32,10 @@ export function lens(renderer,camera,low){
       uniform sampler2D color,depthMap;
       uniform float nearClip,focus;
       uniform vec2 pixel;
+      uniform sampler2D canopy;
+      uniform mat4 inverseViewProjection;
+      uniform float clock,woods;
+      float pattern(vec2 uv){return texture2D(canopy,uv/128.).r;}
       void main(){
         float z=nearClip/max(.00001,1.-texture2D(depthMap,vUv).r);
         float blur=smoothstep(focus+1.,focus+10.,z);
@@ -32,6 +49,18 @@ export function lens(renderer,camera,low){
           }
           c/=${low?'7.':'13.'};
         }
+        if(woods>.001){
+          float depth=texture2D(depthMap,vUv).r;
+          vec4 point=inverseViewProjection*vec4(vUv*2.-1.,depth*2.-1.,1.);
+          vec3 world=point.xyz/point.w;
+          vec2 uv=world.xz+world.y*vec2(.598,.506);
+          uv+=.026*vec2(sin(clock*1.5+uv.y),cos(clock+uv.x));
+          float shade=.47*pattern(uv*2.1)+.34*pattern(uv*7.)+.19*pattern(uv*19.);
+          float sunlight=smoothstep(.51,.62,shade);
+          vec3 shafts=mix(vec3(.44,.46,.48),vec3(2.65,2.51,2.2),sunlight);
+          vec3 forest=mix(shafts,vec3(.43,.5,.45),smoothstep(4.,11.,z));
+          c*=mix(vec3(1.),forest,woods);
+        }
         float luma=dot(c,vec3(.2126,.7152,.0722));
         c=mix(vec3(luma),c,1.09);
         vec2 edge=vUv-.5;
@@ -43,7 +72,11 @@ export function lens(renderer,camera,low){
   })
   quad.add(new T.Mesh(new T.PlaneGeometry(2,2),material))
   const size=new T.Vector2()
-  return (scene,focus)=>{
+  return (scene,focus,time,menu)=>{
+    camera.updateMatrixWorld()
+    uniforms.inverseViewProjection.value.multiplyMatrices(camera.matrixWorld,camera.projectionMatrixInverse)
+    uniforms.clock.value=time
+    uniforms.woods.value=(menu?.26:1)*(1-T.MathUtils.smoothstep(Math.hypot(camera.position.x+12,camera.position.z-20),6,17))
     renderer.getDrawingBufferSize(size)
     target.setSize(size.x,size.y)
     uniforms.pixel.value.set(size.y/size.x,1).multiplyScalar(low?.0018:.0021)
