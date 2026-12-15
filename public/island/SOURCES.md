@@ -13,3 +13,5 @@ Terrain uses unmodified 1K colour and OpenGL normal textures from Poly Haven und
 The woodland uses [Forest Leaves 03](https://polyhaven.com/a/forest_leaves_03), [Bark Brown 02](https://polyhaven.com/a/bark_brown_02), [Fern 02](https://polyhaven.com/a/fern_02) and the leaf atlas from [Island Tree 01](https://polyhaven.com/a/island_tree_01) under the same CC0 license. Foliage uses WebP cutouts with combined opacity maps.
 
 The seven character exports are from the original Last Chad Standing production scene. The terrain license does not apply to the fighters.
+
+Motion curves for jabs, crosses, hit reactions, knockouts, jogging and sprinting are adapted from [Universal Animation Library Standard](https://quaternius.com/packs/universalanimationlibrary.html) by Quaternius, [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The source GLB has SHA-256 69591853d817488edaa8fd9bf8fc1d821eaeaf789f8627b3cd23b41c4ed67997. Curves in motion.json store character-space rotation changes from the T pose and pelvis offsets in metres.
