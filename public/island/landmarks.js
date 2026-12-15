@@ -100,6 +100,42 @@ export function landmarks(scene,kit){
       for(const h of [.06,.28,.62,.87])post(iron,h===.62?ivory:ink,px,y+h,pz,.291,.043)
     }
   }
+  // Open at both ends so the road still leads through the practice ring.
+  const pad=new T.MeshStandardMaterial({roughness:.78})
+  const rope=new T.CylinderGeometry(.026,.026,1,8)
+  const mesh=new T.MeshStandardMaterial({roughness:.58})
+  for(let i=0;i<6;i++)for(let j=0;j<6;j++){
+    const color=i===0?0x8b3125:i===5?0x205668:(j+i)%2?0x293a3e:0x2e4146
+    box(pad,color,18.5+i,1.072,-6.5+j,.996,.083,.996)
+  }
+  const print=seal.clone()
+  print.position.set(21,1.116,-4);print.scale.setScalar(.54);scene.add(print)
+  for(const side of [-1,1]){
+    const x=21+side*3.2,color=side===1?0x266782:0xb43726
+    solid(x,-4,.28,5.94)
+    for(const z of [-7,-1]){
+      box(pad,color,x,2.14,z,.35,1.32,.36)
+      for(const dy of [-.51,.51])box(pad,ivory,x,2.14+dy,z,.36,.061,.37)
+      for(const dx of [.44,.95,1.46]){
+        box(pad,ivory,x-side*dx,1.118,z+(z===-7?.17:-.17),.38,.006,.063)
+      }
+    }
+    for(let i=0;i<4;i++){
+      const level=1.61+i*.312
+      for(let j=0;j<8;j++){
+        const u=(j+.5)/8
+        const drop=.093*sin(u*PI)
+        part(rope,mesh,i===3||!i?color:ivory,x,level-drop,-7+6*u,1,.756,1,0,0,PI/2+.049*cos(u*PI))
+      }
+      for(const z of [-6.57,-1.43])box(iron,ink,x,level-.021,z,.077,.078,.4)
+    }
+    for(const z of [-6.01,-4,-1.99])box(pad,ivory,x,2.001,z,.07,.998,.078)
+    for(let j=0;j<3;j++){
+      const z=-6+j*2
+      box(iron,ink,x,3.99,z,.28,.11,1.25)
+      box(glow,0xffedca,x,3.925,z,.204,.023,1.16)
+    }
+  }
   for(const side of [-1,1]){
     const x=21+side*3.2
     post(iron,ink,x,2.66,-7, .095,3.69)

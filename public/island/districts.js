@@ -323,7 +323,9 @@ export function districts(scene,blocks,surface,low){
     box(iron,dark,x,y+3,-4,.24,.24,6.4)
     for(const z of [-5.6,-2.4]){
       const bag=new T.Group()
-      bag.position.set(x,y+3,z)
+      const mount=x+Math.sign(21-x)*.38
+      box(iron,dark,(mount+x)/2,y+3,z,.51,.139,.145)
+      bag.position.set(mount,y+3,z)
       const skin=new T.MeshStandardMaterial({color:0x95231b,roughness:.54})
       const sack=new T.Mesh(new T.CylinderGeometry(.245,.24,1.27,16),skin)
       sack.position.y=-1.53;sack.castShadow=true;bag.add(sack)
@@ -336,7 +338,7 @@ export function districts(scene,blocks,surface,low){
       scene.add(bag);bags.push(bag)
     }
   }
-  sign('RIPPED ROAD',21,4.32,-7.1,4.3)
+  sign('RIPPED ROAD',21,4.32,-6.88,4.3)
   for(let j=-4;j<=4;j++){
     const x=-16+j*2.6,z=39+1.5*cos(j*.6)
     if(Math.abs(j)!==1){

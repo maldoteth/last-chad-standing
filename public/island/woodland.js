@@ -144,9 +144,11 @@ export async function woodland(scene,blocks,low,random,loadMap,wind){
   for(const [cx,cz,len,y] of [[-36,-4.91,6,3.36],[-33.5,11.91,9,3.06],[-24,26.82,14,3.17],[-14.5,3.52,6,6.39],[14.5,3.52,6,6.39]]){
     for(let j=0;j<len*3;j++){
       const x=cx+random()*len-len*.5
-      const h=groundLevel(cz>10?cx+5*Math.round((x-cx)/5):cx,cz>10?Math.round(cz-1.86):cz>0?0:-7)+y
+      const offset=cz===11.91?2.5:0
+      const shop=cx+offset+5*Math.round((x-cx-offset)/5)
+      const h=groundLevel(cz>10?shop:cx,cz>10?Math.round(cz-1.86):cz>0?0:-7)+y
       if(cz===3.52&&Math.abs(x-cx)<2.39)continue
-      if(cz>10&&Math.abs(x-cx-5*Math.round((x-cx)/5))<1.86)continue
+      if(cz>10&&Math.abs(x-shop)<2.09)continue
       const drop=.19+random()**3*1.18
       for(let k=0;k<3;k++){
         const z=cz+.21*random(),py=h-drop*k*.43
