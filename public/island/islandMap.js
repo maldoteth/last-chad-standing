@@ -1,0 +1,74 @@
+import {zones,height,V} from './world.js'
+
+const entries=[
+  [2,6],[-16,42],[-24,31],[-33,16],[-36,-1],[-21,-11],[-16,-31],[18,-25],[30,-12],[21,2],[34,11],[16,30]
+]
+const descriptions=['The old courtyard','Surf and seawalls','Hillside bars','Market street','Farm terraces','Loading yard','Waterfall ledge','Volcanic ridge','Canopy trail','Training yard','Concrete shelters','Cargo terminal']
+export function islandMap(scene,cam,open,back,start){
+  const el=id=>document.getElementById(id)
+  const buttons=[],pins=[]
+  const fog=scene.fog.density
+  let current=-1,overview=true
+  function pick(i){
+    current=i;overview=false
+    el('landing').textContent=zones[i][0]
+    el('terrain').textContent=descriptions[i]
+    el('confirm').disabled=false
+    el('island').classList.add('tour')
+    buttons.forEach((b,j)=>b.setAttribute('aria-pressed',String(i===j)))
+  }
+  zones.forEach(([label],i)=>{
+    const row=document.createElement('button'),pin=document.createElement('button')
+    const number=String(i+1).padStart(2,'0')
+    row.textContent=number+'   '+label
+    pin.textContent=number;pin.setAttribute('aria-label',label)
+    row.onclick=pin.onclick=()=>pick(i)
+    buttons.push(row);pins.push(pin)
+    el('districts').append(row);el('pins').append(pin)
+  })
+  function atlas(){
+    overview=true
+    el('island').classList.remove('tour')
+    el('landing').textContent='Select a drop'
+    el('terrain').textContent='12 districts'
+    el('confirm').disabled=true
+  }
+  function exit(){
+    el('island').hidden=true
+    scene.fog.density=fog
+    cam.up.set(0,1,0)
+    back()
+  }
+  el('atlas').onclick=()=>{open();el('island').hidden=false;atlas()}
+  el('overview').onclick=atlas
+  el('return').onclick=exit
+  el('confirm').onclick=()=>{exit();start(entries[current],zones[current])}
+  return {exit,render(time){
+    const narrow=innerWidth<720&&innerHeight>500
+    if(overview){
+      scene.fog.density=.002
+      const panel=el('route').getBoundingClientRect()
+      const margin=narrow?panel.height:0
+      const left=narrow?0:panel.width
+      const span=110/Math.min(innerWidth-left,innerHeight-margin)*innerHeight
+      cam.up.set(0,0,-1)
+      cam.position.set(-span*left/innerHeight/2,span/(2*Math.tan(cam.fov*Math.PI/360)),span*margin/innerHeight/2)
+      cam.lookAt(cam.position.x,0,cam.position.z)
+      cam.updateMatrixWorld()
+      zones.forEach(([,x,z],i)=>{
+        const v=new V(x,height(x,z)+.5,z).project(cam)
+        pins[i].style.left=(v.x+1)*50+'%'
+        pins[i].style.top=(1-v.y)*50+'%'
+      })
+    }else{
+      scene.fog.density=.0105
+      const [,x,z]=zones[current],y=height(x,z)
+      const angle=Math.sin(time*.17)*.41+(current===10||current===11?Math.PI:0)
+      const dist=current===0?21:13
+      cam.up.set(0,1,0)
+      cam.position.set(x+Math.sin(angle)*dist,y+dist*.57,z+Math.cos(angle)*dist)
+      const shift=narrow?0:el('route').offsetWidth/innerHeight*dist*.59
+      cam.lookAt(x-shift*Math.cos(angle),y+(narrow?-2:1.2),z+shift*Math.sin(angle))
+    }
+  }}
+}

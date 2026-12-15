@@ -1,3 +1,4 @@
+import {islandMap} from './islandMap.js'
 import {lens} from './lens.js'
 import * as T from 'three'
 import {build,V,cos,sin,PI,tau,clamp,height,district} from './world.js'
@@ -23,7 +24,7 @@ const [models]=await Promise.all([
   world.ready
 ])
 const roster=models.map((model,id)=>fighter(scene,id,model))
-let me=roster[0],selection=0,duel=0,manualUntil=0
+let me=roster[0],selection=0,duel=0,manualUntil=0,kickView=0
 const shot=new V()
 const portraits=['Luchador','BMF Fighter','Dave','John','BMF Blue','Malik','Mike']
 function select(step){
@@ -100,13 +101,26 @@ function openGate(preview=false){
   portal.gate.visible=true;ttl=7;cool=16
   if(!preview){note(180,.6,.12,900);message('Through to '+district(dest.x,dest.z)[0])}
 }
+let drop=null
+function safePoint(x,z){
+  for(let i=0;i<130;i++){
+    const r=.52*Math.sqrt(i),a=i*2.4
+    const p=new V(x+r*sin(a),0,z+r*cos(a))
+    if(p.length()<45&&free(p,.68))return [p.x,p.z]
+  }
+  return [0,0]
+}
 function reset(){
   elapsed=0;radius=50;ko=0;yaw=.36;pitch=.24;cool=ttl=0;shake=0;lastStep=0
-  place(me,-12,20)
+  place(me,...(drop?safePoint(...drop.spawn):[-12,20]))
+  if(drop)yaw=Math.atan2(drop.zone[1]-me.p.x,me.p.z-drop.zone[2])
   duel=0;manualUntil=0;shot.set(0,0,0)
   const spawns=[[-10.96,17.3],[-32,15],[-24,-12],[12,-28],[28,-10],[24,13],[12,27]]
   const others=roster.filter(f=>f!==me)
-  spawns.forEach(([x,z],i)=>place(others[i],x,z))
+  spawns.forEach(([x,z],i)=>{
+    if(drop&&Math.hypot(x-me.p.x,z-me.p.z)<5){x=-x;z=-z}
+    place(others[i],...safePoint(x,z))
+  })
   for(const f of roster){f.preview=false;f.bar.visible=f!==me;f.clock=0;f.moving=0}
   alive=roster.slice();portal.gate.visible=false;fence.scale.set(radius,1,radius)
   for(const f of roster){f.root.rotation.y=Math.atan2(-f.p.x,-f.p.z);f.pose(0,0,cam)}
@@ -124,6 +138,7 @@ $('go').onclick=()=>{
   sound?.resume()
   surf()
   if(state!=='paused'){reset();note(740,.75,.14,550)}
+  $('atlas').hidden=true
   $('choose').hidden=true
   state='fight';$('hud').hidden=false;$('cover').hidden=true
 }
@@ -162,6 +177,7 @@ function act(f,k){
   }
 }
 function press(k){
+  if(state==='map'){if(k==='escape')atlas.exit();return}
   if(k==='h'&&state==='fight'){$('hud').hidden=!$('hud').hidden;return}
   if(k==='escape'){if(state==='paused')$('go').click();else pause();return}
   if(state!=='fight')return
@@ -347,6 +363,14 @@ function hud(){
   if(portal.gate.visible)dot(portal.destination,'#53edff',9)
   dot(me.p,'#dcff49',8);dot(me.p.clone().addScaledVector(facing(),5),'white',4)
 }
+const atlas=islandMap(scene,cam,()=>{
+  state='map';$('cover').hidden=true;me.root.visible=false;fence.visible=false
+},()=>{
+  state='menu';$('cover').hidden=false;me.root.visible=true;fence.visible=true
+},(spawn,zone)=>{
+  drop={spawn,zone};$('go').click()
+})
+$('atlas').hidden=false
 reset()
 select(0)
 $('prev').onclick=()=>select(-1)
@@ -384,7 +408,9 @@ function render(now){
     }
     const back=facing().negate().multiplyScalar(Math.cos(pitch));back.y=Math.sin(pitch)
     if(duel>.001&&shot.lengthSq()>.1)back.lerp(shot.clone().add(new V(0,.025,0)),duel*.9).normalize()
-    const distance=T.MathUtils.lerp(cam.aspect<1?3.9:3.05,Math.max(1.36,2.02/cam.aspect),duel)
+    const kicking=me.attack?.kind==='k'||rival?.attack?.kind==='k'
+    kickView=mixShot(kickView,kicking?1:0,dt)
+    const distance=T.MathUtils.lerp(cam.aspect<1?3.9:3.05,Math.max(1.46+.41*kickView,2.02/cam.aspect),duel)
     cam.position.copy(head)
     for(let s=.16;s<distance;s+=.16){
       const test=head.clone().addScaledVector(back,s)
@@ -400,6 +426,8 @@ function render(now){
       f.pose(elapsed,f.moving||0,cam)
     }
     hud()
+  }else if(state==='map'){
+    atlas.render(time)
   }else if(state==='menu'){
     const distance=cam.aspect<1?2.6:1.53
     cam.position.set(-12.36+sin(time*.24)*.16,me.p.y+1.28+sin(time*.42)*.055,20+distance)
@@ -412,8 +440,8 @@ function render(now){
     if(f.down>3)f.root.visible=false
     else f.pose(elapsed+f.down,0,cam)
   }
-  world.animate(time,dt,cam.position,state==='menu')
+  world.animate(time,dt,cam.position,state==='menu',me)
   portal.draw(cam,time)
-  draw(scene,state==='menu'?1.65:cam.position.distanceTo(me.p),time,state==='menu')
+  draw(scene,state==='map'?250:state==='menu'?1.65:cam.position.distanceTo(me.p),time,state==='menu')
 }
 renderer.setAnimationLoop(render)
