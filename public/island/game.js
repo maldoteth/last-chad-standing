@@ -2,7 +2,7 @@ import {impacts} from './impact.js'
 import {islandMap} from './islandMap.js'
 import {lens} from './lens.js'
 import * as T from 'three'
-import {build,V,cos,sin,PI,tau,clamp,height,district} from './world.js'
+import {build,V,cos,sin,PI,tau,clamp,height,gallery,district} from './world.js'
 import {fighter,loadRoster} from './fighters.js'
 import {makePortal} from './portal.js'
 
@@ -103,7 +103,7 @@ for(let i=0;i<8;i++){
   post.position.set(Math.tan(PI/8),1.5,1);side.add(post)
 }
 function free(p,pad=.65){
-  return !world.blocks.some(b=>Math.abs(p.x-b.x)<b.w+pad&&Math.abs(p.z-b.z)<b.d+pad)
+  return !world.blocks.some(b=>(!b.deck||p.y<4.59)&&Math.abs(p.x-b.x)<b.w+pad&&Math.abs(p.z-b.z)<b.d+pad)
 }
 function place(f,x,z){
   f.p.set(x,height(x,z),z)
@@ -141,7 +141,10 @@ function reset(){
   finish=null
   elapsed=0;radius=50;ko=0;yaw=.36;pitch=.24;cool=ttl=impactTime=0;shake=0;lastStep=0
   place(me,...(drop?safePoint(...drop.spawn):[-12,20]))
-  if(drop)yaw=Math.atan2(drop.zone[1]-me.p.x,me.p.z-drop.zone[2])
+  if(drop){
+    const [tx,tz]=drop.aim||drop.zone.slice(1)
+    yaw=Math.atan2(tx-me.p.x,me.p.z-tz)
+  }
   duel=0;kickView=0;manualUntil=0;shot.set(0,0,0)
   const spawns=[[-10.96,17.3],[-32,15],[-24,-12],[12,-28],[28,-10],[24,13],[12,27]]
   const others=roster.filter(f=>f!==me)
@@ -356,6 +359,7 @@ function update(dt){
       walk.multiplyScalar(a.kind==='j'?.4:0)
     }else if(walk.lengthSq()>.01)f.root.rotation.y=Math.atan2(walk.x,walk.z)
     else if(!f.fall&&!f.heldBy&&dist<3)f.root.rotation.y=Math.atan2(target.p.x-f.p.x,target.p.z-f.p.z)
+    const oldX=f.p.x,oldZ=f.p.z
     f.p.addScaledVector(walk,dt*(f.block?2:5)*(f.p.y<.36?.72:1)).addScaledVector(f.v,dt)
     f.v.multiplyScalar(Math.exp(-dt*(f.evade>0?3:12)))
     for(const b of alive)if(b!==f){
@@ -376,6 +380,7 @@ function update(dt){
       }
     }
     for(const b of world.blocks){
+      if(b.deck&&f.p.y>=4.34)continue
       let x=f.p.x-b.x,z=f.p.z-b.z,dx=b.w+.4-Math.abs(x),dz=b.d+.4-Math.abs(z)
       if(dx>0&&dz>0){
         if(dx<dz)f.p.x+=Math.sign(x||1)*dx
@@ -390,6 +395,12 @@ function update(dt){
       if(push>0){f.p.addScaledVector(n,-push);f.hp-=dt*15}
     }
     if(elapsed>135)f.hp-=dt*5
+    const deck=gallery(f.p.x,f.p.z)
+    if(deck!==null&&deck-f.p.y>.43){
+      if(gallery(oldX,f.p.z)==null)f.p.x=oldX
+      else if(gallery(f.p.x,oldZ)==null)f.p.z=oldZ
+      else {f.p.x=oldX;f.p.z=oldZ}
+    }
     f.p.y=height(f.p.x,f.p.z)
     f.clock+=dt*10*walk.length()
     f.moving=walk.length()
@@ -490,8 +501,8 @@ const atlas=islandMap(scene,cam,()=>{
   state='map';$('cover').hidden=true;me.root.visible=false;fence.visible=false
 },()=>{
   state='menu';$('cover').hidden=false;me.root.visible=true;fence.visible=true
-},(spawn,zone)=>{
-  drop={spawn,zone};$('go').click()
+},(spawn,zone,aim)=>{
+  drop={spawn,zone,aim};$('go').click()
 })
 $('atlas').hidden=false
 reset()
@@ -546,7 +557,7 @@ function render(now){
     cam.position.copy(head)
     for(let s=.16;s<distance;s+=.16){
       const test=head.clone().addScaledVector(back,s)
-      if(!free(test,.22))break
+      if(!free(test,.22)||test.y<height(test.x,test.z)+.16)break
       cam.position.copy(test)
     }
     cam.position.y+=shake*sin(time*134)

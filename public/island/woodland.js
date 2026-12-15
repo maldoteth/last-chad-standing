@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
-import {height,riverZ,bank} from './world.js'
+import {height,groundLevel,gallery,fallsBridgeZ,riverZ,bank} from './world.js'
 
 export async function woodland(scene,blocks,low,random,loadMap){
   function map(name,normal=false){
@@ -48,7 +48,7 @@ export async function woodland(scene,blocks,low,random,loadMap){
   }
   for(let i=0;i<85;i++){
     const a=i*2.4,r=4+Math.sqrt(random())*16,x=-12+r*Math.sin(a),z=20+r*Math.cos(a)
-    if(Math.hypot(x,z)>37||Math.hypot(x,z)<12||Math.abs(x+12)<2.4&&Math.abs(z-20)<7)continue
+    if(gallery(x,z)!=null||Math.hypot(x,z)>37||Math.hypot(x,z)<12||Math.abs(x+12)<2.4&&Math.abs(z-20)<7)continue
     if(blocks.some(b=>Math.abs(x-b.x)<b.w+1.4&&Math.abs(z-b.z)<b.d+1.4))continue
     const y=height(x,z),h=7+random()*9,w=.19+random()*.33
     add(trunk,bark,x,y+h*.5-.35,z,w,h,w,0,turn(),.035,0xa49b85)
@@ -68,6 +68,7 @@ export async function woodland(scene,blocks,low,random,loadMap){
     }
     for(let j=0;j<(low?2:5);j++){
       const px=x+random()*3-1.5,pz=z+random()*3-1.5,s=.6+random()*1.3
+      if(gallery(px,pz)!=null)continue
       add(plants[j%plants.length].geometry,fern,px,height(px,pz)-.04,pz,s,s,s,0,turn(),0,0x91ae6b)
     }
   }
@@ -75,6 +76,7 @@ export async function woodland(scene,blocks,low,random,loadMap){
     for(let j=0;j<6;j++){
       const a=turn(),r=j?.4+random():0,s=j?.13+random()*.3:.72
       const px=x+r*Math.sin(a),pz=z+r*Math.cos(a)
+      if(gallery(px,pz)!=null)continue
       add(rock,moss,px,height(px,pz)-s*.19,pz,s*1.5,s,s*.88,.22,a,.19,0xaaa78e)
       add(plants[j%4].geometry,fern,px+.33,height(px+.33,pz),pz,1.3,1.6,1.3,0,a,0,0xb0c68e)
     }
@@ -83,6 +85,7 @@ export async function woodland(scene,blocks,low,random,loadMap){
   for(let i=0;i<(low?48:96);i++){
     const a=turn(),r=6+random()*6
     const x=-12+Math.sin(a)*r,z=20+Math.cos(a)*r
+    if(gallery(x,z)!=null)continue
     const scale=1.15+random()*1.55
     add(plants[2+i%2].geometry,fern,x,height(x,z)-.06,z,scale,scale*1.4,scale,0,a,0,0x859851)
   }
@@ -90,7 +93,7 @@ export async function woodland(scene,blocks,low,random,loadMap){
   // the clearing. Leave the landing, bridge and training yard unobstructed.
   for(let i=0;i<(low?85:162);i++){
     const x=-16+random()*56,z=riverZ(x)+(i%2?-1:1)*(1.45+random()*1.76)
-    if(Math.abs(x-13)<2.3||Math.hypot(x,z)>43)continue
+    if(Math.abs(x+12)<4.98&&Math.abs(z-fallsBridgeZ)<1.4||Math.abs(x-13)<2.3||Math.hypot(x,z)>43)continue
     const y=height(x,z),size=.55+random()*1.1
     add(plants[2+i%2].geometry,fern,x,y-.05,z,size,size*1.45,size,0,turn(),0,0x8bac69)
     if(i%3===0)add(rock,moss,x,y-.09,z,size*.43,size*.22,size*.34,.3,turn(),.25,0xb2b794)
@@ -126,7 +129,7 @@ export async function woodland(scene,blocks,low,random,loadMap){
   for(const [cx,cz,len,y] of [[-36,-4.91,6,3.36],[-33.5,11.91,9,3.06],[-24,26.82,14,3.17],[-14.5,3.52,6,6.39],[14.5,3.52,6,6.39]]){
     for(let j=0;j<len*3;j++){
       const x=cx+random()*len-len*.5
-      const h=height(cz>10?cx+5*Math.round((x-cx)/5):cx,cz>10?Math.round(cz-1.86):cz>0?0:-7)+y
+      const h=groundLevel(cz>10?cx+5*Math.round((x-cx)/5):cx,cz>10?Math.round(cz-1.86):cz>0?0:-7)+y
       const drop=.19+random()**3*1.18
       for(let k=0;k<3;k++){
         const z=cz+.21*random(),py=h-drop*k*.43
@@ -147,7 +150,7 @@ export async function woodland(scene,blocks,low,random,loadMap){
   // clearing. Keep the exits open to the beach and courtyard.
   for(let i=0;i<48;i++){
     const a=i*2.4,r=6.5+random()*4,x=-12+Math.sin(a)*r,z=20+Math.cos(a)*r
-    if(Math.abs(x+12)<2.35||blocks.some(b=>Math.abs(b.x-x)<b.w+.67&&Math.abs(b.z-z)<b.d+.67))continue
+    if(gallery(x,z)!=null||Math.abs(x+12)<2.35||blocks.some(b=>Math.abs(b.x-x)<b.w+.67&&Math.abs(b.z-z)<b.d+.67))continue
     const y=height(x,z),h=2.7+random()*3.6
     add(trunk,bark,x,y+h*.46,z,.092,h,.092,0,a,.073,0x827864)
     blocks.push({x,z,w:.095,d:.095})

@@ -1,6 +1,6 @@
 import {landmarks} from './landmarks.js'
 import * as T from 'three'
-import {height,riverZ} from './world.js'
+import {height,groundLevel,riverZ,fallsBridgeZ} from './world.js'
 
 const {sin,cos,PI}=Math
 const tau=PI*2
@@ -51,7 +51,7 @@ export function districts(scene,blocks,surface,low){
     board.position.set(x,y,z);board.rotation.y=angle;scene.add(board);labels.push(board)
   }
   function facade(x,z,w,d,h,paint,roof=true){
-    const y=height(x,z)
+    const y=groundLevel(x,z)
     box(plaster,paint,x,y+h/2-.22,z,w,h+.44,d)
     solid(x,z,w,d)
     for(const side of [-1,1]){
@@ -100,16 +100,33 @@ export function districts(scene,blocks,surface,low){
   }
   for(const side of [-1,1]){
     const x=side*14.5,z=0,y=facade(x,z,5.5,6,3.4,0xe1bc89,false)
+    blocks[blocks.length-1].deck=true
     box(cement,cream,x,y+3.38,z,6.6,.31,7.1)
     for(const end of [-1,1]){
-      for(let j=-3;j<=3;j++){
-        box(wood,dark,x+j*.91,y+4.05,z+end*3.3,.094,1.15,.094)
+      for(const col of [-1,1]){
+        box(plaster,cream,x+col*2.71,y+4.9,end*2.74,.37,3,.37)
+        box(cement,cream,x+col*2.71,y+6.32,end*2.74,.57,.19,.57)
+        box(wood,dark,x+col*2.23,y+4.52,end*3.3,1.43,.11,.15)
+        for(let j=0;j<4;j++)post(wood,dark,x+col*(1.56+j*.41),y+4.01,end*3.3,.055,1.02)
       }
-      box(wood,dark,x,y+4.62,z+end*3.3,5.7,.1,.14)
-      for(const col of [-1,1])box(plaster,cream,x+col*2.51,y+4.9,z+end*2.5,.37,3,.37)
-      box(tiles,cream,x,y+6.65,z+end*1.61,6.7,.23,3.68,0,0,end*.28)
+      box(tiles,cream,x,y+6.65,end*1.61,6.7,.23,3.68,0,0,end*.28)
+      for(let j=0;j<20;j++){
+        const dz=3.53+(j+.5)*.369,top=height(x,dz)
+        box(cement,j%5?0xcbbfa9:0xa09481,x,(top+y)*.5-.15,end*dz,2.75,top-y+.3,.379)
+        box(wood,0xa17e54,x,top+.036,end*(dz+.16),2.79,.082,.084)
+        if(j%4===0||j===19)for(const col of [-1,1]){
+          post(wood,dark,x+col*1.33,top+.46,end*dz,.073,1.14)
+        }
+      }
+      for(const col of [-1,1]){
+        box(wood,dark,x+col*1.33,3.88,end*7.22,.125,.14,8.22,0,0,end*.447)
+      }
     }
-    sign('SHIREDEAN',x,y+3.19,z+3.61,4.8)
+    for(const col of [-1,1]){
+      for(let j=-5;j<=5;j++)if(j!==side*3)post(wood,dark,x+col*2.96,5.11,j*.61,.044,1)
+      box(wood,dark,x+col*2.96,5.65,0,.12,.1,6.36)
+    }
+    sign('SHIREDEAN',x,y+6.36,3.61,4.8)
   }
   // Bars above the surf and striped awnings in the market.
   for(const [x,z,name,c] of [[-29,25,'THE PALMS',teal],[-24,25,'PALMY ROW',red],[-19,25,'SUNSET',gold],[-36,10,'MARKET',red],[-31,10,'LEE’S PARK',teal]]){
@@ -295,6 +312,16 @@ export function districts(scene,blocks,surface,low){
   channel.computeVertexNormals()
   const river=new T.Mesh(channel,water)
   river.position.set(10,.39,-23.5);river.receiveShadow=true
+  // The curved western crossing follows the river bend above the pool.
+  for(let i=-13;i<=13;i++){
+    const x=-12+i*.358,y=height(x,fallsBridgeZ)
+    box(wood,0xbb9065,x,y-.067,fallsBridgeZ,.349,.135,2.48)
+    for(const side of [-1,1]){
+      const z=fallsBridgeZ+side*1.19
+      if(i%3===0)post(wood,dark,x,y-.02,z,.071,2.23)
+      for(const level of [.52,.94])box(wood,0xc8ab7a,x,y+level,z,.37,.061,.064,0,-.046*(x+12))
+    }
+  }
   const zBridge=riverZ(13)
   for(let i=-10;i<=10;i++){
     box(wood,0xaa8058,13,1.17,zBridge+i*.33,3.32,.15,.313)
@@ -307,6 +334,7 @@ export function districts(scene,blocks,surface,low){
     const x=-16+i*.72
     if(Math.abs(x-13)<2.2)continue
     const z=riverZ(x)+(i%2?1:-1)*(1.46+.45*sin(i*6.1))
+    if(Math.abs(z-fallsBridgeZ)<1.55&&Math.abs(x+12)<5)continue
     const size=.17+.14*(1+sin(i*5.3))
     part(rock,stone,0x766e5b,x,height(x,z)-.18,z,size*1.6,size,size,i)
   }

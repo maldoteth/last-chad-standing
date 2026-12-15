@@ -37,6 +37,7 @@ export const groundLevel=(x,z)=>{
     const outer=Math.max(Math.abs(x-cx)-w,Math.abs(z-cz)-d)
     site=T.MathUtils.lerp(y,site,T.MathUtils.smoothstep(outer,0,1.84))
   }
+  if(Math.abs(z)<14&&Math.abs(x)>8)pad(Math.sign(x)*14.5,0,3.16,10.89,1.1)
   if(x< -12&&z< -8)pad(-21,-18.75,6.15,6.75,1.03)
   if(x>7&&z>27)pad(17,34.65,6.78,3.3,.71)
   if(x< -29&&Math.abs(z)<12)pad(-36.4,-3,4.59,6.5,1.15)
@@ -45,7 +46,20 @@ export const groundLevel=(x,z)=>{
   const water=T.MathUtils.smoothstep(bank(x,z),.79,2.82)
   return Math.min(site,T.MathUtils.lerp(.06-.3*T.MathUtils.smoothstep(x,36,43),site,water))
 }
+// The same profile drives tread placement, collision and foot planting.
+export function gallery(x,z){
+  const dx=Math.abs(Math.abs(x)-14.5),dz=Math.abs(z)
+  if(dx<=2.98&&dz<=3.53)return 4.635
+  if(dx<=1.38&&dz>3.53&&dz<=10.91)return 1.1+3.535*(10.91-dz)/7.38
+  return null
+}
+export const fallsBridgeZ=riverZ(-12)
 export const height=(x,z)=>{
+  const deck=gallery(x,z)
+  if(deck!=null)return deck
+  if(Math.abs(z-fallsBridgeZ)<1.22&&Math.abs(x+12)<4.85){
+    return Math.max(groundLevel(x,z),1.52-.54*(Math.abs(x+12)/4.85)**2)
+  }
   if(x>=13.99&&x<=18.01&&z>38&&z<46.5)return groundLevel(16,38)+.03
   if(Math.abs(x-13)<1.65&&Math.abs(z-riverZ(13))<3.5)return Math.max(1.24,groundLevel(x,z))
   return groundLevel(x,z)
@@ -166,6 +180,7 @@ export function build(scene,low){
     return Math.min(Math.abs(hypot(x,z)-20-1.2*sin(Math.atan2(z,x)*4)+4*(1-T.MathUtils.smoothstep(hypot(x+12,z-20),0,11))),Math.max(Math.abs(x-16),26-z),Math.max(Math.abs(z+16),23-x))
   }
   function palm(x,z,size){
+    if(Math.abs(Math.abs(x)-14.5)<4&&Math.abs(z)<12||Math.abs(x+12)<5.5&&Math.abs(z-fallsBridgeZ)<2)return
     if(x< -14&&x> -29&&z< -9&&z> -26||x< -30&&z> -10&&z<15||x< -16&&x> -32&&z>22&&z<30)return
     if(bank(x,z)<2.2||absRoad(x,z)<1.55||hypot(x-20,z+34)<12||hypot(x,z)<16||hypot(x-16,z-36)<8)return
     const y=height(x,z),r=random()*tau,h=5.6*size
@@ -196,6 +211,7 @@ export function build(scene,low){
   blade.computeVertexNormals()
   for(let i=0;i<(low?3200:10500);i++){
     const a=random()*tau,r=10+random()*25,x=r*sin(a),z=r*cos(a)
+    if(gallery(x,z)!=null)continue
     if(Math.abs(x+21)<6.7&&Math.abs(z+18.75)<7.2||Math.abs(x-17)<7&&z>31)continue
     if(bank(x,z)>1.65&&absRoad(x,z)>1.55&&hypot(x-20,z+34)>12&&hypot(x+12,z-20)>4&&sin(x*.5)+cos(z*.55)>-.5)add(blade,random()<.5?0x58622a:0x85833e,x,height(x,z)-.04,z,1,random()+.25,1,random()*tau)
   }
