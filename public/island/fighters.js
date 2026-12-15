@@ -47,6 +47,7 @@ function rig(model){
     }
   }
   const motion=bindMotion(model,bones,get,cc)
+  model.userData.contactRig=motion
   const spine=joint(get('spine_01','Spine01')),head=joint(get('head','Head'))
   const limbs=[1,-1].map(s=>{
     const suffix=s===1?'_l':'_r',prefix=s===1?'L_':'R_'
@@ -98,7 +99,7 @@ function rig(model){
       qa.premultiply(rotation(upper,Math.atan2(upper.dot(up.clone().cross(target)),up.dot(target))))
       const qb=new Q().setFromUnitVectors(restLower.clone().applyQuaternion(qa),lower).multiply(qa)
       shoulder(qa,torso);elbow(qb,qa)
-      for(const [o,rest,closed] of fingers)o.quaternion.slerpQuaternions(rest,closed,grab?1-.85*hit:1)
+      for(const [o,rest,closed] of fingers)o.quaternion.slerpQuaternions(rest,closed,grab?1-.84*hit+.62*hit*T.MathUtils.smoothstep(f.attack.age/f.attack.duration,.27,.41):1)
       const swing=.34+.16*s+drive*.77+guard*.08
       const fold=(.62+.22*weight+Math.max(0,-stride)*run*.95)
       const legDir=a=>new V(s*(.15),-cos(a),sin(a)).normalize()
@@ -118,6 +119,11 @@ function rig(model){
     const torso=rotation(yAxis,twist).multiply(rotation(xAxis,.14+.1*run+.17*guard-.45*recoil+.19*duck+.024*breath))
     spine(torso);head(rotation(xAxis,.12-.3*recoil),torso)
     model.position.y=-.069-.038*weight+.009*breath+.045*run*Math.abs(sin(f.clock))
+    if(grab){
+      const load=T.MathUtils.smoothstep(phase,.26,.51)*(1-T.MathUtils.smoothstep(phase,.51,.68))
+      model.position.y-=.14*load
+      model.rotation.x=.17*load
+    }else model.rotation.x=0
     model.position.z=grab?.15*hit:.22*hit-.12*recoil
     model.position.x=.021*sin(t*2.7+f.id)+.075*run*sin(f.clock)
     model.rotation.y=.08*sin(t*2+f.id)+.12*hit
@@ -144,6 +150,8 @@ export function fighter(scene,id,model){
   const line=new T.Mesh(new T.PlaneGeometry(.76,.038),new T.MeshBasicMaterial({color:0xff5148}))
   bar.add(line)
   const f={id,root,bar,hp:100,en:100,cd:0,stun:0,evade:0,block:false,clock:0,attack:null,v:new V(),p:root.position}
+  f.targets=model.userData.contactRig.targets
+  f.align=()=>model.userData.contactRig.align(f)
   f.pose=(t,moving,cam)=>{
     bar.quaternion.copy(root.quaternion).invert().multiply(cam.quaternion)
     line.scale.x=clamp(f.hp/100)
