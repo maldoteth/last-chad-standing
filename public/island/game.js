@@ -336,6 +336,12 @@ function update(dt){
       const a=f.attack;a.age+=dt
       const u=a.age/a.duration
       if(u<.28&&a.target.hp>0&&a.target.p.distanceTo(f.p)<1.9){
+        const spacing=a.target.p.clone().sub(f.p)
+        spacing.y=0
+        const step=spacing.length()-(a.kind==='k'?1.16:a.kind==='f'?.9:1.)
+        if(step>0&&a.target.evade<=0&&!a.target.fall){
+          f.p.addScaledVector(spacing.normalize(),Math.min(step,dt*(a.kind==='j'?1.72:1.31)))
+        }
         const bearing=Math.atan2(a.target.p.x-f.p.x,a.target.p.z-f.p.z)
         const delta=bearing-f.root.rotation.y
         f.root.rotation.y+=Math.atan2(sin(delta),cos(delta))*(1-Math.exp(-dt*16))

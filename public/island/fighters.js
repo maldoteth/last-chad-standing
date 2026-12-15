@@ -3,7 +3,7 @@ import {bindMotion} from './motion.js'
 import * as T from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {clone} from 'three/addons/utils/SkeletonUtils.js'
-import {V,sin,cos,PI,clamp} from './world.js'
+import {V,sin,cos,PI,clamp,height} from './world.js'
 
 const names=['Luchador','BMF_Fighter','Dave','John','BMF_Fighter_Blue','Malik','Mike']
 const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
@@ -151,13 +151,46 @@ function rig(model){
 }
 
 const contact=new T.ShaderMaterial({
+  uniforms:{opacity:{value:.42}},
   transparent:true,depthWrite:false,
   vertexShader:`varying vec2 point;
     void main(){point=uv-.5;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
   fragmentShader:`varying vec2 point;
-    void main(){gl_FragColor=vec4(.006,.004,.002,.72*exp(-dot(point,point)*16.));}`
+    uniform float opacity;
+    void main(){gl_FragColor=vec4(.006,.004,.002,opacity*exp(-dot(point,point)*16.));}`
 })
 const shadowPlane=new T.PlaneGeometry(1.35,1.65).rotateX(-PI/2)
+// Follow the foot bones after contact solving. Fade the small shadows
+// independently during a chamber or stride and soften them with height.
+function soleShadows(model,root){
+  const world=new V(),normal=new V(),rotation=new Q()
+  const soles=model.userData.contactRig.legs.map(([, ,boot,clearance])=>{
+    const mark=new T.Mesh(shadowPlane,contact.clone())
+    root.add(mark)
+    return {boot,clearance,mark}
+  })
+  return (f,camera)=>{
+    const near=f.down==null&&f.fall<=0&&f.p.distanceToSquared(camera.position)<144
+    for(const {boot,clearance,mark} of soles){
+      mark.visible=false
+      if(!near)continue
+      boot.getWorldPosition(world)
+      const y=height(world.x,world.z),gap=Math.max(0,world.y-clearance-y)
+      if(gap>.39||y<.07)continue
+      const x=world.x,z=world.z
+      normal.set(height(x-.1,z)-height(x+.1,z),.2,height(x,z-.1)-height(x,z+.1)).normalize()
+      if(normal.y<.66)continue
+      mark.visible=true
+      world.y=y+.022
+      mark.position.copy(root.worldToLocal(world))
+      normal.applyQuaternion(rotation.copy(root.quaternion).invert())
+      mark.quaternion.setFromUnitVectors(yAxis,normal)
+      mark.position.z+=.047
+      mark.scale.set(.275+gap*.62,1,.36+gap*.46)
+      mark.material.uniforms.opacity.value=.81*(1-T.MathUtils.smoothstep(gap,.008,.39))
+    }
+  }
+}
 export function fighter(scene,id,model){
   const pose=rig(model),root=new T.Group()
   scene.add(root);root.add(model)
@@ -167,6 +200,7 @@ export function fighter(scene,id,model){
   const line=new T.Mesh(new T.PlaneGeometry(.76,.038),new T.MeshBasicMaterial({color:0xff5148}))
   bar.add(line)
   const f={id,root,bar,hp:100,en:100,cd:0,stun:0,evade:0,block:false,clock:0,attack:null,v:new V(),p:root.position}
+  const groundFeet=soleShadows(model,root)
   f.targets=model.userData.contactRig.targets
   f.align=()=>model.userData.contactRig.align(f)
   f.pose=(t,moving,cam)=>{
@@ -174,6 +208,7 @@ export function fighter(scene,id,model){
     line.scale.x=clamp(f.hp/100)
     pose(f,t,moving)
     shadow.position.z=model.position.z
+    groundFeet(f,cam)
   }
   return f
 }

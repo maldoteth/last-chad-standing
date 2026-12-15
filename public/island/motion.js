@@ -161,7 +161,7 @@ export function bindMotion(model,bones,get,cc){
   let last=-1,anchor=null,cycle=null
   const previous=[null,null]
   return {
-    align,targets,
+    align,targets,legs,
     reset(){
       for(const [bone,track] of tracks)bone.quaternion.copy(track.rest)
     },
