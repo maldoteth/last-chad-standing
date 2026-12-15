@@ -143,7 +143,13 @@ export function bindMotion(model,bones,get,cc){
         solve(...arms[i],goal,weight)
       }
     }else{
-      const goal=attack.hook?contact(body.chest,.205,.06):contact(body.head,.205,.025)
+      const goal=attack.hook?contact(body.chest,.233,.06):contact(body.head,.205,.025)
+      if(attack.hook){
+        // Carry the wrist around the near ribs instead of punching
+        // through the centre of the torso on the way out.
+        const sweep=.19-.13*ramp(.31,.54)
+        goal.addScaledVector(new V(-forward.z,0,forward.x),sweep)
+      }
       solve(...arms[attack.cross||attack.hook?1:0],goal,weight)
     }
   }
@@ -281,7 +287,7 @@ export function bindMotion(model,bones,get,cc){
         name=f.attack.hook?'Hook':f.attack.cross?'Punch_Cross':'Punch_Jab'
         const u=f.attack.age/f.attack.duration,impact=f.attack.hook?8/32:f.attack.cross?9/30:6/26
         phase=u<.45?u*impact/.45:impact+(u-.45)*(1-impact)/.55
-        drive=(f.attack.hook?0:.15)*Math.sin(Math.PI*u)
+        drive=f.attack.hook?.165*T.MathUtils.smoothstep(u,.14,.42)*(1-T.MathUtils.smoothstep(u,.49,.79)):.15*Math.sin(Math.PI*u)
       }else if(f.attack||f.evade>0||f.block){
         weight=0
       }else if(moving>.05){
@@ -353,6 +359,21 @@ export function bindMotion(model,bones,get,cc){
         if(limit!==model.position.z){
           model.position.z=limit
           solve(...legs[support].slice(0,3),f.root.localToWorld(anchor.clone()),pin)
+        }
+      }
+      if(f.attack?.kind==='j'&&f.down==null){
+        const a=f.attack,u=a.age/a.duration
+        const power=T.MathUtils.smoothstep(u,0,.16)*(1-T.MathUtils.smoothstep(u,.71,1))
+        const striking=a.hook||a.cross?1:0
+        const chin=targets.head.getWorldPosition(new V())
+        for(let i=0;i<2;i++){
+          // Keep the opposite hand beside the cheek and shorten the
+          // hook's wind-up. Leave the striking wrist free through impact.
+          const amount=i!==striking?.83*power:a.hook?.74*power*(1-T.MathUtils.smoothstep(u,.16,.37)):0
+          if(!amount)continue
+          const offset=new V(i?-.169:.169,-.094,i===striking?.09:.181)
+            .multiplyScalar(height).applyQuaternion(f.root.quaternion)
+          solve(...arms[i],chin.clone().add(offset),amount)
         }
       }
       if(!kicking||phase>.8){

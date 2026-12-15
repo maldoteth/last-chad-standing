@@ -349,7 +349,7 @@ function update(dt){
       if(u<.28&&a.target.hp>0){
         const spacing=a.target.p.clone().sub(f.p)
         spacing.y=0
-        const step=spacing.length()-(a.kind==='k'?1.16:a.kind==='f'?.9:1.)
+        const step=spacing.length()-(a.kind==='k'?1.16:a.kind==='f'?.9:a.hook?.89:1.)
         if(step>0&&spacing.length()<1.9&&a.target.evade<=0&&!a.target.fall){
           f.p.addScaledVector(spacing.normalize(),Math.min(step,dt*(a.kind==='j'?1.72:1.31)))
         }
@@ -501,7 +501,19 @@ function finishShot(dt){
   const to=centre.clone().addScaledVector(side,distance*(1.-.78*rise))
   to.y+=.19+rise*Math.max(3.73,2.36/cam.aspect)+crowd*(1.-rise)*2.11
   if(!free(to,.12))to.set(centre.x,centre.y+3.6,centre.z)
+  if(passage(loser.p.x,loser.p.z)){
+    // Track along the passage, below the crossbeams. A rising shot
+    // through the roof hides the loser at the moment of the fall.
+    const sign=cam.position.z<centre.z?-1:1
+    to.x=T.MathUtils.clamp(centre.x+side.x*.92,29.02,30.98)
+    to.z=centre.z+sign*(1.62+.38*rise)
+    to.y=section(to.z)+1.56+rise*.53
+    centre.x=T.MathUtils.clamp(centre.x,29.12,30.88)
+  }
   cam.position.lerp(to,1-Math.exp(-dt*7))
+  if(passage(cam.position.x,cam.position.z)){
+    cam.position.y=T.MathUtils.clamp(cam.position.y,section(cam.position.z)+.39,section(cam.position.z)+2.18)
+  }
   cam.lookAt(centre)
   if(age>=2.24)showResult()
 }
@@ -574,6 +586,7 @@ $('next').onclick=()=>select(1)
 $('choose').hidden=false
 $('go').disabled=false;$('go').textContent='DROP IN  ↗'
 let last=performance.now()
+const reducedCamera=matchMedia('(prefers-reduced-motion: reduce)')
 const mixShot=(a,b,dt)=>T.MathUtils.lerp(a,b,1-Math.exp(-dt*6))
 function render(now){
   const dt=T.MathUtils.clamp((now-last)*.001,0,.08);last=now
@@ -609,6 +622,11 @@ function render(now){
       const side=new V(-axis.z,0,axis.x)
       if(shot.lengthSq()>.1&&shot.dot(side)<0)side.negate()
       if(shot.lengthSq()<.1)shot.copy(side)
+      // Show the near shoulder and the opponent's face during hand
+      // exchanges. Widen back toward profile as a kick develops.
+      if(!passage(me.p.x,me.p.z)&&cam.aspect>1.1&&!reducedCamera.matches){
+        side.addScaledVector(axis,(.37+.14*sin(elapsed*1.16))*(1-kickView)*(1-crowd)).normalize()
+      }
       shot.lerp(side,1-Math.exp(-dt*7)).normalize()
       head.lerp(me.p.clone().lerp(rival.p,.5).add(new V(0,1.24,0)),duel)
       aim.lerp(head,duel)
