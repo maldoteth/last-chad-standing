@@ -18,7 +18,14 @@ export async function loadRoster(progress){
     scene.traverse(o=>{
       if(!o.isMesh)return
       o.castShadow=o.receiveShadow=true
-      o.frustumCulled=false
+      // Enclose the full strike, stride and fall in bind space. The
+      // per-mesh inverse also handles centimetre-scale imported rigs.
+      if(o.isSkinnedMesh){
+        o.updateWorldMatrix(true,false)
+        o.boundingSphere=new T.Sphere(new V(0,.95,0),2.25)
+          .applyMatrix4(o.matrixWorld.clone().invert())
+      }
+      o.frustumCulled=true
       if(/Skin|Body/.test(o.material.name)){
         const mat=o.material
         mat.roughness=.46

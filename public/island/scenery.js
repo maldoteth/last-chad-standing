@@ -21,14 +21,25 @@ export async function scenery(scene,blocks,low){
       root.updateMatrixWorld(true)
       root.traverse(o=>{
         if(!o.isMesh)return
-        const batch=new T.InstancedMesh(o.geometry,o.material,entries.length)
-        for(let i=0;i<matrices.length;i++){
-          if(tint)batch.setColorAt(i,new T.Color(tint[i%tint.length]))
-          batch.setMatrixAt(i,matrices[i].clone().multiply(o.matrixWorld))
+        // A single island-wide bound submits every boulder to both
+        // the light and the camera even when only one beach is visible.
+        const groups=new Map()
+        entries.forEach(([x,z],i)=>{
+          const key=Math.floor(x/16)+','+Math.floor(z/16)
+          if(!groups.has(key))groups.set(key,[])
+          groups.get(key).push(i)
+        })
+        for(const ids of groups.values()){
+          const batch=new T.InstancedMesh(o.geometry,o.material,ids.length)
+          ids.forEach((id,i)=>{
+            if(tint)batch.setColorAt(i,new T.Color(tint[id%tint.length]))
+            batch.setMatrixAt(i,matrices[id].clone().multiply(o.matrixWorld))
+          })
+          batch.castShadow=!!obstacle||!low
+          batch.receiveShadow=true
+          batch.computeBoundingSphere()
+          scene.add(batch)
         }
-        batch.castShadow=!!obstacle||!low
-        batch.receiveShadow=true
-        scene.add(batch)
       })
       if(obstacle)for(const [x,z,ry,size=1,dy=0] of entries){
         if(dy>.16)continue
