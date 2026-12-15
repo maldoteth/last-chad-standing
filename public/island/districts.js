@@ -128,12 +128,55 @@ export function districts(scene,blocks,surface,low){
     }
     sign('SHIREDEAN',x,y+6.36,3.61,4.8)
   }
+  // Shaped canvas with a shallow sag between hoops and a scalloped hem.
+  const fabric=new T.MeshStandardMaterial({roughness:.94,side:T.DoubleSide})
+  const sail=new T.PlaneGeometry(1,1,8,10)
+  const knots=sail.attributes.position
+  for(let i=0;i<knots.count;i++){
+    const u=knots.getX(i),v=.5-knots.getY(i)
+    const run=Math.min(1,v/.8)
+    const hem=Math.max(0,(v-.8)*5)
+    knots.setXYZ(i,u,-.39*run-.11*sin(PI*run)-.035*cos(u*PI)-hem*(.09+.105*cos(u*PI)),1.56*run+.02*hem)
+  }
+  sail.computeVertexNormals()
+  const citrus=new T.IcosahedronGeometry(1,1)
+  const glass=new T.MeshStandardMaterial({roughness:.23,metalness:.14})
+  const bottle=new T.LatheGeometry([[0,0],[.052,0],[.055,.024],[.055,.209],[.047,.234],[.022,.272],[.021,.337],[.025,.344],[.025,.36],[0,.36]].map(([r,h])=>new T.Vector2(r,h)),9)
+  function drinks(px,py,pz,index){
+    const h=.78+.31*sin(index*3.9)**2
+    part(bottle,glass,[0x25755f,0xab5621,0x527684,0x5a321d][index%4],px,py,pz,1,h,1)
+    post(fabric,index%3?cream:gold,px,py+.124*h,pz,.056,.092*h)
+    post(iron,gold,px,py+.36*h,pz,.026,.027)
+  }
+  function bar(x,y,z,c){
+    // A full-width pass with a dark recess and two backlit bottle shelves.
+    box(iron,0x142328,x,y+1.69,z+1.71,4.2,1.96,.18)
+    for(const level of [1.16,1.68]){
+      box(wood,0x97664a,x,y+level,z+1.91,3.94,.062,.3)
+      box(glow,c===teal?0x77efdb:0xffb054,x,y+level+.062,z+1.815,3.88,.046,.021)
+      for(let i=0;i<19;i++){
+        const seed=i+Math.abs(x)*13+Math.round(level*100)
+        if(i>6&&i<12||sin(seed*2.7)<-.62)continue
+        drinks(x+(i-9)*.185,y+level+.031,z+1.92,seed)
+      }
+    }
+    for(const dx of [-2.04,2.04,-.535,.535])box(wood,0x734732,x+dx,y+1.67,z+1.94,.084,1.88,.24)
+    for(const dy of [.28,.96])box(iron,0xcd9149,x,y+dy,z+2.34,3.98,.038,.052)
+    for(let j=-11;j<=11;j++)box(wood,j%2?c:cream,x+j*.17,y+.62,z+2.33,.146,.62,.054)
+    box(glow,c===teal?0x76fbdd:0xffab5e,x,y+1.023,z+2.354,3.91,.022,.036)
+  }
   // Bars above the surf and striped awnings in the market.
   for(const [x,z,name,c] of [[-29,25,'THE PALMS',teal],[-24,25,'PALMY ROW',red],[-19,25,'SUNSET',gold],[-36,10,'MARKET',red],[-31,10,'LEE’S PARK',teal]]){
     const y=facade(x,z,4.6,3.2,3.15,c)
-    for(let j=-5;j<=5;j++)box(wood,j%2?cream:c,x+j*.42,y+2.41,z+2.26,.425,.089,1.6,0,0,.26)
-    for(const side of [-1,1])box(wood,dark,x+side*2.16,y+1.16,z+2.87,.11,2.47,.11)
-    sign(name,x,y+2.96,z+1.82,3.87,c===teal?'#7affd2':'#ffd99b')
+    const market=x< -30
+    for(let j=-5;j<=5;j++){
+      const tint=market?(j%2?cream:c):c
+      part(sail,fabric,tint,x+j*.42,y+2.68,z+1.54,.421,market?1.05:.65,market?1.22:1)
+    }
+    if(!market)bar(x,y,z,c)
+    box(iron,dark,x,y+(market?2.23:2.38),z+(market?3.42:3.08),4.6,.043,.045)
+    for(const side of [-1,1])box(wood,dark,x+side*2.16,y+1.03,z+(market?3.42:3.08),.084,2.73,.084)
+    sign(name,x,y+2.995,z+1.99,3.68,c===teal?'#7affd2':'#ffd99b')
     box(wood,0x785239,x,y+.53,z+1.99,3.96,1.04,.65)
     box(wood,cream,x,y+1.09,z+2,4.1,.1,.8)
     solid(x,z+2,4,.68)
@@ -144,12 +187,28 @@ export function districts(scene,blocks,surface,low){
     for(let j=-1;j<=1;j++){
       const px=x+j*1.24
       if(x< -30){
-        box(wood,0xbc8a54,px,y+1.24,z+2,.95,.19,.48)
-        for(let k=0;k<7;k++)part(rock,plaster,j===0?gold:red,px+.35*sin(k*2.5),y+1.38,z+2+.17*cos(k*3),.12,.13,.12,k)
+        box(wood,0xbc8a54,px,y+1.185,z+2,.98,.083,.57)
+        for(const side of [-1,1]){
+          box(wood,cream,px+side*.475,y+1.29,z+2,.038,.215,.57)
+          for(const level of [1.22,1.31])box(wood,0xd7965e,px,y+level,z+2+side*.28,.96,.071,.04)
+        }
+        const fruit=[0xbad24b,0xffab17,0xef4725][x===-31?1-j:1+j]
+        for(let k=0;k<16;k++){
+          const top=k>=10
+          const dx=top?(k-12.5)*.148:(k%5-2)*.174
+          const dz=top?.085*sin(k*3.7):k<5?-.121:.121
+          part(citrus,fabric,fruit,px+dx,y+(top?1.464:1.32),z+2+dz,.095,.098,.102,k)
+        }
+        box(iron,dark,px,y+1.17,z+2.38,.39,.19,.032,0,.07*j)
+        for(const dy of [1.14,1.2])box(glow,cream,px,y+dy,z+2.399,dy>1.16?.24:.14,.018,.01,0,.07*j)
       }else{
-        post(iron,dark,px,y+.36,z+2.79,.074,.78)
+        const base=groundLevel(px,z+2.79)
+        post(iron,dark,px,(base+y+.72)*.5,z+2.79,.074,y+.72-base)
         post(wood,red,px,y+.79,z+2.79,.29,.13)
-        for(let k=0;k<4;k++)post(iron,k%2?teal:gold,px+.16*k-.25,y+1.31,z+1.9,.05,.33)
+        post(iron,dark,px,base+.023,z+2.79,.231,.091)
+        post(iron,gold,px,y+.714,z+2.79,.264,.041)
+        for(let k=0;k<2;k++)drinks(px+.143*k-.21,y+1.14,z+2.21,Math.abs(x)+j+k)
+        post(fabric,cream,px+.19,y+1.233,z+2.21,.064,.185)
       }
     }
   }
