@@ -295,7 +295,7 @@ function update(dt){
       if(input.has('shift')&&f.en>2&&walk.lengthSq()>.1){walk.multiplyScalar(1.52);f.en-=dt*14}
     }else{
       if(f.p.length()>radius-2)walk.copy(f.p).negate()
-      else if(dist>1.04)walk.copy(target.p).sub(f.p)
+      else if(dist>(target.attack?.kind==='k'?1.24:1.04))walk.copy(target.p).sub(f.p)
       walk.y=0;walk.normalize().multiplyScalar(.66)
       if(dist<1.72&&Math.random()<dt*1.55)act(f,['j','j','k','f'][Math.floor(Math.random()*4)])
       f.block=!f.attack&&dist<2&&sin(elapsed*3+f.id)> .74
@@ -316,6 +316,11 @@ function update(dt){
     if(f.attack){
       const a=f.attack;a.age+=dt
       const u=a.age/a.duration
+      if(u<.28&&a.target.hp>0&&a.target.p.distanceTo(f.p)<1.9){
+        const bearing=Math.atan2(a.target.p.x-f.p.x,a.target.p.z-f.p.z)
+        const delta=bearing-f.root.rotation.y
+        f.root.rotation.y+=Math.atan2(sin(delta),cos(delta))*(1-Math.exp(-dt*16))
+      }
       if(a.kind==='f'&&!a.tried&&u>=.28){
         a.tried=true
         const b=a.target
@@ -340,7 +345,20 @@ function update(dt){
     f.v.multiplyScalar(Math.exp(-dt*(f.evade>0?3:12)))
     for(const b of alive)if(b!==f){
       const diff=f.p.clone().sub(b.p);diff.y=0
-      if(!f.heldBy&&!b.heldBy&&diff.length()<.84)f.p.addScaledVector(diff.normalize(),(.84-f.p.distanceTo(b.p))*.5)
+      if(f.heldBy||b.heldBy)continue
+      // Give the chamber space before extension. Use planar separation
+      // so the two bodies cannot overlap on opposite sides of a slope.
+      const range=diff.length()
+      const swing=a=>{
+        if(a?.kind!=='k')return 0
+        const u=a.age/a.duration
+        return T.MathUtils.smoothstep(u,0,.27)*(1-T.MathUtils.smoothstep(u,.65,.95))
+      }
+      const room=.87+.32*Math.max(swing(f.attack),swing(b.attack))
+      if(range<room){
+        if(range<.0001)diff.set(f.id>b.id?1:-1,0,0)
+        f.p.addScaledVector(diff.normalize(),(room-range)*(range<.87?.5:1-Math.exp(-dt*16)))
+      }
     }
     for(const b of world.blocks){
       let x=f.p.x-b.x,z=f.p.z-b.z,dx=b.w+.4-Math.abs(x),dz=b.d+.4-Math.abs(z)
@@ -469,7 +487,8 @@ function render(now){
       head.y-=lower;aim.y-=lower
     }
     kickView=mixShot(kickView,kicking?1:0,dt)
-    const distance=T.MathUtils.lerp(cam.aspect<1?3.9:3.05,Math.max(1.27+.52*kickView,2.02/cam.aspect),duel)
+    const framing=1.32+.52*kickView+.21*clamp(range-1)
+    const distance=T.MathUtils.lerp(cam.aspect<1?3.9:3.05,Math.max(framing,2.02/cam.aspect),duel)
     cam.position.copy(head)
     for(let s=.16;s<distance;s+=.16){
       const test=head.clone().addScaledVector(back,s)

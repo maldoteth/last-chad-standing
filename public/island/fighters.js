@@ -19,7 +19,24 @@ export async function loadRoster(progress){
       if(!o.isMesh)return
       o.castShadow=o.receiveShadow=true
       o.frustumCulled=false
-      if(/Skin|Body/.test(o.material.name))o.material.roughness=.5
+      if(/Skin|Body/.test(o.material.name)){
+        const mat=o.material
+        mat.roughness=.46
+        mat.onBeforeCompile=s=>{
+          // Warm diffuse bounce around shadow terminators. The two
+          // single-atlas fighters also carry their trunks and boots on Body.
+          s.fragmentShader=s.fragmentShader.replace('#include <opaque_fragment>',`
+            float facing=max(dot(normal,normalize(vViewPosition)),0.);
+            vec3 tint=diffuseColor.rgb;
+            float skin=smoothstep(.011,.064,tint.r-tint.b)*smoothstep(.14,.34,tint.g/max(.001,tint.r));
+            vec3 fillDirection=mat3(viewMatrix)*normalize(vec3(.58,.43,-.62));
+            float wrap=max(.0,dot(fillDirection,normal)*.55+.45);
+            float rim=pow(1.-facing,3.)*wrap;
+            outgoingLight+=skin*(tint*vec3(.24,.119,.075)*wrap+vec3(.162,.115,.083)*rim);
+            #include <opaque_fragment>
+          `)
+        }
+      }
       if(o.material.name.includes('Cornea'))o.material.roughness=.21
     })
     progress(++count,names.length)

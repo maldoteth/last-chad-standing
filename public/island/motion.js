@@ -93,7 +93,7 @@ export function bindMotion(model,bones,get,cc){
     const {target,kind,age,duration}=attack
     const phase=age/duration,grab=kind==='f'
     const ramp=(a,b)=>T.MathUtils.smoothstep(phase,a,b)
-    const weight=grab?ramp(.13,.29)*(1-ramp(.65,.79)):ramp(.25,.46)*(1-ramp(.51,.7))
+    const weight=grab?ramp(.13,.29)*(1-ramp(.65,.79)):ramp(.25,.445)*(1-ramp(.54,.73))
     if(!weight||target.evade>0||target.hp<=0||target.fall>0||target.p.distanceTo(f.p)>attack.reach+.16)return
     const forward=new V(0,0,1).applyQuaternion(f.root.quaternion)
     if(target.p.clone().sub(f.p).dot(forward)<.4)return
@@ -102,7 +102,13 @@ export function bindMotion(model,bones,get,cc){
       const goal=(attack.round?body.head:body.chest).getWorldPosition(new V())
       goal.addScaledVector(forward,attack.round?-.23:-.19)
       goal.y+=attack.round?-.015:.08
-      solve(thigh,calf,foot,goal,weight)
+      // Never extend the boot through the rival during the release.
+      // The ankle stays behind the instep on a roundhouse.
+      const end=foot.getWorldPosition(new V())
+      const penetration=end.clone().sub(goal).dot(forward)
+      const destination=end.clone().lerp(goal,weight)
+      if(penetration>0)destination.addScaledVector(forward,-penetration*(1-weight))
+      solve(thigh,calf,foot,destination,1)
     }else if(grab){
       for(let i=0;i<2;i++){
         const goal=body.arms[1-i][0].getWorldPosition(new V()).addScaledVector(forward,-.095)
@@ -159,7 +165,11 @@ export function bindMotion(model,bones,get,cc){
       const kicking=f.attack?.kind==='k'&&f.down==null
       if(kicking&&!anchor){
         anchor=previous||ankle()
-        anchor.y=get('foot_l','L_Foot').p.y
+        anchor=anchor.clone()
+        anchor.z=T.MathUtils.clamp(anchor.z,-.085,.18)
+        anchor.x=T.MathUtils.clamp(anchor.x,.065,.27)
+        const at=f.root.localToWorld(anchor.clone())
+        anchor.y=ground(at.x,at.z)-f.p.y+get('foot_l','L_Foot').p.y
       }
       if(!kicking)anchor=null
       if(f.preview){
@@ -220,6 +230,12 @@ export function bindMotion(model,bones,get,cc){
       if(f.down==null&&moving<.05)offset.y+=.008*Math.sin(t*3.6+f.id)
       current.lerp(model.position.lerp(offset,weight),blend)
       model.position.copy(current)
+      if(f.evade>0){
+        const slip=Math.sin(Math.PI*f.evade/.24)
+        model.position.y-=.095*slip
+        model.position.x+=.115*slip
+        waist.quaternion.premultiply(new Q().setFromAxisAngle(hinge,.29*slip))
+      }
       if(f.flinch>0){
         const recoil=Math.sin(Math.PI*f.flinch/.18)
         model.position.z-=.075*recoil
@@ -240,7 +256,13 @@ export function bindMotion(model,bones,get,cc){
       if(!kicking)previous=ankle()
       if(anchor){
         const pin=1-T.MathUtils.smoothstep(phase,.76,1)
-        model.position.addScaledVector(anchor.clone().sub(ankle()),pin)
+        const correction=anchor.clone().sub(ankle())
+        model.position.addScaledVector(correction,pin)
+        const limit=T.MathUtils.clamp(model.position.z,-.2,.22)
+        if(limit!==model.position.z){
+          model.position.z=limit
+          solve(...legs[0].slice(0,3),f.root.localToWorld(anchor.clone()),pin)
+        }
       }
     }
   }

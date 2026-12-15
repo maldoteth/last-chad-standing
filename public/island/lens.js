@@ -6,6 +6,10 @@ export function lens(renderer,camera,low){
     depthTexture:new T.DepthTexture(1,1),samples:low?0:2,
     type:!low&&renderer.extensions.has('EXT_color_buffer_float')?T.HalfFloatType:T.UnsignedByteType
   })
+  if(!low){
+    target.texture.generateMipmaps=true
+    target.texture.minFilter=T.LinearMipmapLinearFilter
+  }
   const quad=new T.Scene(),flat=new T.OrthographicCamera(-1,1,1,-1,0,1)
   // Project the canopy pattern along the sunlight in world space, so it
   // stays on the ground as the camera circles a moving pair of fighters.
@@ -62,7 +66,7 @@ export function lens(renderer,camera,low){
           for(int i=0;i<${low?6:12};i++){
             angle+=2.39996;
             vec2 offset=vec2(cos(angle),sin(angle))*sqrt(float(i)+1.)*pixel*blur;
-            c+=texture2D(color,vUv+offset).rgb;
+            c+=texture2D(color,vUv+offset,${low?'0.':'1.25*blur'}).rgb;
           }
           c/=${low?'7.':'13.'};
         }
@@ -75,8 +79,8 @@ export function lens(renderer,camera,low){
           uv+=.026*vec2(sin(clock*1.5+uv.y),cos(clock+uv.x));
           float shade=.47*pattern(uv*2.1)+.34*pattern(uv*7.)+.19*pattern(uv*19.);
           float sunlight=smoothstep(.51,.62,shade);
-          vec3 shafts=mix(vec3(.44,.46,.48),vec3(2.65,2.51,2.2),sunlight);
-          vec3 forest=mix(shafts,vec3(.43,.5,.45),smoothstep(4.,11.,z));
+          vec3 shafts=mix(vec3(.56,.58,.6),vec3(2.28,2.21,2.06),sunlight);
+          vec3 forest=mix(shafts,vec3(.38,.445,.411),smoothstep(4.,11.,z));
           c*=mix(vec3(1.),forest,woods);
         }
         float luma=dot(c,vec3(.2126,.7152,.0722));
