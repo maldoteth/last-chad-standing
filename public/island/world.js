@@ -1,3 +1,4 @@
+import {woodland} from './woodland.js'
 import * as T from 'three'
 import {Sky} from 'three/addons/objects/Sky.js'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
@@ -14,19 +15,19 @@ export const height=(x,z)=>{
 export function build(scene,low){
   let seed=47
   const random=()=> (seed=seed*16807%2147483647)/2147483647
-  const sky=new Sky(), sun=new V(-.55,.36,-.74).normalize()
+  const sky=new Sky(), sun=new V(-.52,.87,-.44).normalize()
   sky.scale.setScalar(2200)
   const u=sky.material.uniforms
   u.sunPosition.value.copy(sun)
   u.turbidity.value=4;u.rayleigh.value=1.9;u.mieCoefficient.value=.006
-  scene.add(sky,new T.HemisphereLight(0xe2f6ff,0xd6ad83,1.65))
-  scene.fog=new T.FogExp2(0xcadfdc,.0105)
-  const key=new T.DirectionalLight(0xffe4bc,3.1)
+  scene.add(sky,new T.HemisphereLight(0xcbdff8,0xc9af90,1.13))
+  scene.fog=new T.FogExp2(0xb0bdb4,.021)
+  const key=new T.DirectionalLight(0xffe5be,4.1)
   key.position.copy(sun).multiplyScalar(80)
   key.castShadow=true
-  Object.assign(key.shadow.camera,{left:-52,right:52,top:52,bottom:-52,near:1,far:160})
-  key.shadow.mapSize.setScalar(low?1024:2048);key.shadow.normalBias=.022
-  scene.add(key)
+  Object.assign(key.shadow.camera,{left:-18,right:18,top:18,bottom:-18,near:1,far:160})
+  key.shadow.mapSize.setScalar(low?1024:2048);key.shadow.normalBias=.009;key.shadow.bias=-.00016
+  scene.add(key,key.target)
   const loader=new T.TextureLoader()
   function texture(name,n,normal=false){
     const t=loader.load('/island/'+name+'_'+(normal?'nor_gl':'Diffuse')+'.jpg')
@@ -39,14 +40,18 @@ export function build(scene,low){
   }
   const sand=surface('coast_sand_01',17),rock=surface('rock_face_03',3)
   const grass=texture('grass_ground',1),grassNormal=texture('grass_ground',1,true)
+  const litter=texture('forest_leaves_03',1),litterN=texture('forest_leaves_03',1,true)
   sand.onBeforeCompile=s=>{
+    s.uniforms.litter={value:litter};s.uniforms.litterN={value:litterN}
     s.uniforms.lawn={value:grass};s.uniforms.lawnN={value:grassNormal}
-    s.fragmentShader='uniform sampler2D lawn,lawnN;\n'+s.fragmentShader.replace('#include <map_fragment>',`
+    s.fragmentShader='uniform sampler2D lawn,lawnN,litter,litterN;\n'+s.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
       float radius=length(vMapUv/17.-.5)*110.;
+      float woods=1.-smoothstep(12.,20.,length((vMapUv/17.-.5)*110.-vec2(-12.,-20.))+sin(vMapUv.x*4.));
       float inland=1.-smoothstep(29.,40.,radius+sin(vMapUv.x*3.)*2.+cos(vMapUv.y*3.));
       diffuseColor.rgb=mix(diffuseColor.rgb,texture2D(lawn,vMapUv*.9).rgb*vec3(.75,1.12,.72),inland);
-    `).replace('#include <normal_fragment_maps>',T.ShaderChunk.normal_fragment_maps.replace('texture2D( normalMap, vNormalMapUv ).xyz','mix(texture2D(normalMap,vNormalMapUv).xyz,texture2D(lawnN,vMapUv*.9).xyz,inland)'))
+      diffuseColor.rgb=mix(diffuseColor.rgb,texture2D(litter,vMapUv*2.5).rgb,woods);
+    `).replace('#include <normal_fragment_maps>',T.ShaderChunk.normal_fragment_maps.replace('texture2D( normalMap, vNormalMapUv ).xyz','mix(mix(texture2D(normalMap,vNormalMapUv).xyz,texture2D(lawnN,vMapUv*.9).xyz,inland),texture2D(litterN,vMapUv*2.5).xyz,woods)'))
   }
   const ground=new T.PlaneGeometry(110,110,170,170).rotateX(-PI/2)
   const pos=ground.attributes.position
@@ -81,6 +86,7 @@ export function build(scene,low){
   for(let i=0;i<98;i++){
     let a=i*2.4,r=31+random()*12
     if(i%4===0)r=14+random()*17
+    if(hypot(sin(a)*r+12,cos(a)*r-20)<16)continue
     palm(sin(a)*r,cos(a)*r,.7+random()*.65)
   }
   for(let i=0;i<40;i++)palm(28+random()*10,-22+random()*15,.65+random()*.75)
@@ -88,7 +94,7 @@ export function build(scene,low){
   blade.computeVertexNormals()
   for(let i=0;i<(low?3200:10500);i++){
     const a=random()*tau,r=10+random()*25,x=r*sin(a),z=r*cos(a)
-    if(sin(x*.5)+cos(z*.55)>-.5)add(blade,random()<.5?0x748732:0x9ca643,x,height(x,z)-.04,z,1,random()+.25,1,random()*tau)
+    if(hypot(x+12,z-20)>4&&sin(x*.5)+cos(z*.55)>-.5)add(blade,random()<.5?0x748732:0x9ca643,x,height(x,z)-.04,z,1,random()+.25,1,random()*tau)
   }
   for(let i=0;i<100;i++){
     let a=i*2.4,r=47+random()*5,s=.4+random()*2
@@ -150,7 +156,9 @@ export function build(scene,low){
     }
   }
   const sea=ocean(scene,low)
-  return {blocks,sea,animate(t,dt,eye){
+  return {blocks,sea,ready:woodland(scene,blocks,low,random),animate(t,dt,eye){
+    key.target.position.set(Math.round(eye.x),0,Math.round(eye.z))
+    key.position.copy(key.target.position).addScaledVector(sun,80)
     wind.value=t
     for(const [patch,count] of patches){
       const distance=eye.distanceTo(patch.boundingSphere.center)
@@ -181,7 +189,7 @@ function ocean(scene,low){
       vec3 eye=normalize(cameraPosition-wp);
       float d=length(p)-45.-.85*sin(p.x*.36)-.7*cos(p.y*.46);
       float edge=1.-smoothstep(.08,1.75,abs(d-.55+3.*h));
-      float spec=pow(max(0.,dot(reflect(-eye,N),normalize(vec3(-.55,.36,-.74)))),90.);
+      float spec=pow(max(0.,dot(reflect(-eye,N),normalize(vec3(-.52,.87,-.44)))),90.);
       vec3 col=mix(vec3(.025,.56,.48),vec3(.005,.092,.18),smoothstep(0.,18.,d));
       col=mix(col,vec3(.68,.87,1.),pow(1.-max(0.,dot(N,eye)),3.));
       float froth=sin(p.x*34.+sin(p.y*17.+t)*4.)*cos(p.y*32.-t*3.+h*32.);

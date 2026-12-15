@@ -9,3 +9,7 @@ Terrain uses unmodified 1K colour and OpenGL normal textures from Poly Haven und
 - [Rock Face 03](https://polyhaven.com/a/rock_face_03)
 
 [Three.js r180](https://github.com/mrdoob/three.js/blob/r180/LICENSE) provides the renderer, sky and geometry utilities.
+
+The woodland uses [Forest Leaves 03](https://polyhaven.com/a/forest_leaves_03), [Bark Brown 02](https://polyhaven.com/a/bark_brown_02), [Fern 02](https://polyhaven.com/a/fern_02) and the leaf atlas from [Island Tree 01](https://polyhaven.com/a/island_tree_01) under the same CC0 license. Foliage uses WebP cutouts with combined opacity maps.
+
+The seven character exports are from the original Last Chad Standing production scene. The terrain license does not apply to the fighters.
