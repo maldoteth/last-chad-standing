@@ -532,12 +532,24 @@ export function districts(scene,blocks,surface,low){
     clock.value=time;bounce.intensity=22+4*sin(time*6)+3*cos(time*11)
     for(const board of labels)board.visible=eye.distanceToSquared(board.position)<900
     for(const bag of bags){
-      const near=player&&Math.hypot(player.p.x-bag.position.x,player.p.z-bag.position.z)<1.6
-      if(near&&player.attack?.done&&bag.userData.last!==player.attack){
-        bag.userData.last=player.attack;bag.userData.t=time
-      }
-      const age=time-(bag.userData.t??-10)
-      bag.rotation.z=.65*sin(age*5.4)*Math.exp(-age*1.9)
+      const data=bag.userData
+      // Start at rest, even if the first frame predates scene setup.
+      const age=data.t==null?0:Math.max(0,time-data.t)
+      const swing=sin(age*3.2)*Math.exp(-age*1.48)
+      bag.rotation.z=(data.side||0)*swing
+      bag.rotation.x=-(data.depth||0)*swing
+      const strike=player?.attack
+      if(!strike||strike.kind==='f'||strike===data.last||strike.landed)continue
+      const dx=bag.position.x-player.p.x,dz=bag.position.z-player.p.z
+      const range=Math.hypot(dx,dz),phase=strike.age/strike.duration
+      if(range>1.86||phase<.29||phase>.68)continue
+      const kick=strike.kind==='k'
+      const joint=kick?player.targets.legs[strike.round?1:0][2]:player.targets.arms[strike.cross||strike.hook?1:0][2]
+      const local=bag.worldToLocal(joint.getWorldPosition(new T.Vector3()))
+      if(local.y< -2.28||local.y>-.78||Math.hypot(local.x,local.z)>(kick?.5:.39))continue
+      const power=(kick?.67:.41)/Math.max(.1,range)
+      data.last=strike;data.t=time
+      data.side=dx*power;data.depth=dz*power
     }
   }
 }
