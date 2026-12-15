@@ -46,6 +46,7 @@ export const groundLevel=(x,z)=>{
   if(x< -29&&Math.abs(z)<12)pad(-36.4,-3,4.59,6.5,1.15)
   if(x< -15&&z>19)pad(-24,25.75,7.7,2.78,1.96)
   if(x< -26&&z>5&&z<17)pad(-33.5,10.6,5.13,2.51,1.03)
+  if(x>16&&x<27&&z<1&&z> -10)pad(21,-4,3.38,3.32,1.1)
   const water=T.MathUtils.smoothstep(bank(x,z),.79,2.82)
   return Math.min(site,T.MathUtils.lerp(.06-.3*T.MathUtils.smoothstep(x,36,43),site,water))
 }
@@ -206,6 +207,7 @@ export function build(scene,low){
   function palm(x,z,size){
     if(Math.abs(Math.abs(x)-14.5)<4&&Math.abs(z)<12||Math.abs(x+12)<5.5&&Math.abs(z-fallsBridgeZ)<2)return
     if(x< -14&&x> -29&&z< -9&&z> -26||x< -30&&z> -10&&z<15||x< -16&&x> -32&&z>22&&z<30)return
+    if(Math.abs(x-21)<3.6&&Math.abs(z+4)<3.4)return
     if(bank(x,z)<2.2||absRoad(x,z)<1.55||hypot(x-20,z+34)<12||hypot(x,z)<16||hypot(x-16,z-36)<8)return
     const y=height(x,z),r=random()*tau,h=5.6*size
     // Keep the clear corridor between the bunker doors and their
@@ -237,6 +239,7 @@ export function build(scene,low){
     const a=random()*tau,r=10+random()*25,x=r*sin(a),z=r*cos(a)
     if(gallery(x,z)!=null)continue
     if(Math.abs(x+21)<6.7&&Math.abs(z+18.75)<7.2||Math.abs(x-17)<7&&z>31)continue
+    if(Math.abs(x-21)<3.25&&Math.abs(z+4)<3.1)continue
     if(bank(x,z)>1.65&&absRoad(x,z)>1.55&&hypot(x-20,z+34)>12&&hypot(x+12,z-20)>4&&sin(x*.5)+cos(z*.55)>-.5)add(blade,random()<.5?0x58622a:0x85833e,x,height(x,z)-.04,z,1,random()+.25,1,random()*tau)
   }
   // Broken basalt reefs with scattered talus on the exposed slopes.
