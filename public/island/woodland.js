@@ -131,7 +131,7 @@ export async function woodland(scene,blocks,low,random,loadMap){
       for(let k=0;k<3;k++){
         const z=cz+.21*random(),py=h-drop*k*.43
         add(card,leaf,x,py,z,.72,.74,1,-.26,.52*random(),turn(),0x86a751)
-        if(cz> -30&&j%3===0)add(bud,bloom,x+.095*sin(k*9),py,z+.17,.093,.114,.11,0,turn(),0,j%2?0xd53f45:0xff9972)
+        if(cz> -30&&j%3===0)add(bud,bloom,x+.095*Math.sin(k*9),py,z+.17,.093,.114,.11,0,turn(),0,j%2?0xd53f45:0xff9972)
       }
     }
   }
