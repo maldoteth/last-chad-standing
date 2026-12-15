@@ -47,14 +47,24 @@ export function kickClip(guard,round){
       ?shin.clone().multiply(turn(1.22*chamber,0,0))
       :turn(.38-1.41*snap,arc,0)
     const counter=round?turn(.32,-1.12*snap,1.08*snap):turn(.1,-.23,.1)
+    // Reflect the front kick into the lead leg before blending with
+    // the original guard. Mirroring quaternions preserves bone lengths.
+    if(!round){
+      const reflected={}
+      for(const [name,q] of Object.entries(pose)){
+        const side=name.replace(/_[lr]$/,s=>s==='_l'?'_r':'_l')
+        reflected[side]=new Quaternion(q.x,-q.y,-q.z,q.w)
+      }
+      Object.assign(pose,reflected)
+    }
     for(const key of Object.keys(result)){
       if(key==='root'){
         result.root.push(guard.root[0].slice())
         continue
       }
       const base=new Quaternion().fromArray(guard[key][0])
-      if(/arm_r|hand_r/.test(key))pose[key]=counter.clone().multiply(base)
-      if(/arm_l|hand_l/.test(key))pose[key]=turn(-.15,.23,.06).multiply(base)
+      if(/arm_r|hand_r/.test(key))pose[key]=(round?counter:turn(-.11,-.14,-.02)).clone().multiply(base)
+      if(/arm_l|hand_l/.test(key))pose[key]=(round?turn(-.15,.23,.06):turn(.26,.35,-.24)).multiply(base)
       result[key].push((pose[key]?base.slerp(pose[key],weight):base).toArray())
     }
   }
