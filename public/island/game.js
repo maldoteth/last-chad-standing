@@ -50,7 +50,7 @@ for(const o of canopy){
   }
 }
 const roster=models.map((model,id)=>fighter(scene,id,model))
-let me=roster[0],selection=0,duel=0,manualUntil=0,kickView=0
+let me=roster[0],selection=0,crowd=0,duel=0,manualUntil=0,kickView=0
 const shot=new V()
 const portraits=['Luchador','BMF Fighter','Dave','John','BMF Blue','Malik','Mike']
 function select(step){
@@ -145,7 +145,7 @@ function reset(){
     const [tx,tz]=drop.aim||drop.zone.slice(1)
     yaw=Math.atan2(tx-me.p.x,me.p.z-tz)
   }
-  duel=0;kickView=0;manualUntil=0;shot.set(0,0,0)
+  crowd=0;duel=0;kickView=0;manualUntil=0;shot.set(0,0,0)
   const spawns=[[-10.96,17.3],[-32,15],[-24,-12],[12,-28],[28,-10],[24,13],[12,27]]
   const others=roster.filter(f=>f!==me)
   spawns.forEach(([x,z],i)=>{
@@ -364,8 +364,14 @@ function update(dt){
       }
       if(a.age>=a.duration)f.attack=null
       walk.multiplyScalar(a.kind==='j'?.4:0)
-    }else if(walk.lengthSq()>.01)f.root.rotation.y=Math.atan2(walk.x,walk.z)
-    else if(!f.fall&&!f.heldBy&&dist<3)f.root.rotation.y=Math.atan2(target.p.x-f.p.x,target.p.z-f.p.z)
+    }else if(!f.fall&&!f.heldBy&&f.stun<=0){
+      const moving=walk.lengthSq()>.01
+      if(moving||dist<3){
+        const heading=moving&&!f.block?Math.atan2(walk.x,walk.z):Math.atan2(target.p.x-f.p.x,target.p.z-f.p.z)
+        const delta=heading-f.root.rotation.y
+        f.root.rotation.y+=Math.atan2(sin(delta),cos(delta))*(1-Math.exp(-dt*(moving?19:15)))
+      }
+    }
     const oldX=f.p.x,oldZ=f.p.z
     f.p.addScaledVector(walk,dt*(f.block?2:5)*(f.p.y<.36?.72:1)).addScaledVector(f.v,dt)
     f.v.multiplyScalar(Math.exp(-dt*(f.evade>0?3:12)))
@@ -461,9 +467,9 @@ function finishShot(dt){
   centre.y+=1.13-.57*rise
   const side=shot.lengthSq()>.1?shot.clone():facing().negate()
   side.applyAxisAngle(new V(0,1,0),rise*.38)
-  const distance=Math.max(1.62,1.95/cam.aspect)
+  const distance=Math.max(1.62,1.95/cam.aspect)+crowd*(1.-rise)*.74
   const to=centre.clone().addScaledVector(side,distance*(1.-.78*rise))
-  to.y+=.19+rise*Math.max(3.73,2.36/cam.aspect)
+  to.y+=.19+rise*Math.max(3.73,2.36/cam.aspect)+crowd*(1.-rise)*2.11
   if(!free(to,.12))to.set(centre.x,centre.y+3.6,centre.z)
   cam.position.lerp(to,1-Math.exp(-dt*7))
   cam.lookAt(centre)
@@ -537,6 +543,14 @@ function render(now){
     const rival=nearest(me)
     const range=rival?me.p.distanceTo(rival.p):Infinity
     const close=rival&&range<3.25&&elapsed>manualUntil&&!portal.gate.visible&&me.moving<.2
+    // Open up the shot before a third fighter crosses the near plane.
+    // Keep a consistent screen direction as the group breaks apart.
+    let pressure=0
+    for(const b of alive){
+      if(b===me||b===rival)continue
+      pressure=Math.max(pressure,1-T.MathUtils.smoothstep(b.p.distanceTo(me.p),1.9,4.3))
+    }
+    crowd=T.MathUtils.lerp(crowd,pressure,1-Math.exp(-dt*(pressure>crowd?11:3)))
     const desired=close?clamp((3.25-range)/1.6):0
     duel=mixShot(duel,desired,dt)
     const head=me.p.clone();head.y+=1.37
@@ -552,6 +566,10 @@ function render(now){
     }
     const back=facing().negate().multiplyScalar(Math.cos(pitch));back.y=Math.sin(pitch)
     if(duel>.001&&shot.lengthSq()>.1)back.lerp(shot.clone().add(new V(0,.025,0)),duel*.9).normalize()
+    if(crowd>.001&&elapsed>manualUntil){
+      back.y+=crowd*1.22
+      back.normalize()
+    }
     const falling=me.fall>0||rival?.fall>0
     const kicking=falling||['k','f'].includes(me.attack?.kind)||['k','f'].includes(rival?.attack?.kind)
     if(falling){
@@ -560,12 +578,17 @@ function render(now){
     }
     kickView=mixShot(kickView,kicking?1:0,dt)
     const framing=1.32+.52*kickView+.21*clamp(range-1)
-    const distance=T.MathUtils.lerp(cam.aspect<1?3.9:3.05,Math.max(framing,2.02/cam.aspect),duel)
+    const distance=T.MathUtils.lerp(cam.aspect<1?3.9:3.05,Math.max(framing,2.02/cam.aspect),duel)+crowd*duel*1.57
     cam.position.copy(head)
     for(let s=.16;s<distance;s+=.16){
       const test=head.clone().addScaledVector(back,s)
       if(!free(test,.22)||test.y<height(test.x,test.z)+.16)break
       cam.position.copy(test)
+    }
+    if(duel>.3&&cam.position.distanceTo(head)<1.06){
+      // A wall behind the pair can leave the camera inside a shoulder.
+      // Recover the missing distance vertically in narrow passages.
+      cam.position.y+=Math.min(2.1,distance-cam.position.distanceTo(head))
     }
     cam.position.y+=shake*sin(time*134)
     cam.lookAt(aim)
