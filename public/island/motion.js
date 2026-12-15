@@ -134,6 +134,7 @@ export function bindMotion(model,bones,get,cc){
     [get('thigh_l','L_Thigh').o,get('calf_l','L_Calf').o,planted,get('foot_l','L_Foot').p.y],
     [thigh,calf,foot,get('foot_r','R_Foot').p.y]
   ]
+  targets.legs=legs
   // In stance, keep each boot on its own patch of terrain. Blend in
   // over the last step and release the rear foot for forward drive.
   const soles=[null,null]

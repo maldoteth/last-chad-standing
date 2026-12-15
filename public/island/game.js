@@ -519,6 +519,22 @@ const atlas=islandMap(scene,cam,()=>{
 })
 $('atlas').hidden=false
 reset()
+// Upload all roster meshes into the same lighting and shadow pipeline as
+// the match before starting its clock. Keep the warm-up off screen.
+$('go').textContent='PREPARING RINGSIDE…'
+cam.position.copy(me.p).add(new V(-1.6,1.6,2.7))
+cam.lookAt(me.p.x,me.p.y+1.21,me.p.z-1.25)
+world.animate(0,0,cam.position,false,me)
+const warming=[]
+for(const f of roster)f.root.traverse(o=>{
+  if(o.isSkinnedMesh&&o.frustumCulled){o.frustumCulled=false;warming.push(o)}
+})
+try{
+  draw(scene,3,0,false,[],0,true)
+}finally{
+  for(const o of warming)o.frustumCulled=true
+  renderer.setRenderTarget(null)
+}
 select(0)
 $('prev').onclick=()=>select(-1)
 $('next').onclick=()=>select(1)
@@ -633,6 +649,6 @@ function render(now){
   }
   portal.draw(cam,time)
   const focus=state==='map'?250:state==='menu'?1.65:cam.position.distanceTo(me.p)+8*(1-duel)
-  draw(scene,focus,time,state==='menu')
+  draw(scene,focus,time,state==='menu',state==='fight'?alive:[],dt)
 }
 renderer.setAnimationLoop(render)
