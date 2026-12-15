@@ -37,3 +37,7 @@ Additional island scenery from Poly Haven under CC0, simplified for real-time re
 - [dead tree trunk 02](https://polyhaven.com/a/dead_tree_trunk_02)
 - [sand rocks small 01](https://polyhaven.com/a/sand_rocks_small_01)
 - [wooden crate 01](https://polyhaven.com/a/wooden_crate_01)
+- [Boulder 01](https://polyhaven.com/a/boulder_01)
+- [Coast Land Rocks 02](https://polyhaven.com/a/coast_land_rocks_02)
+
+The outdoor light probe uses [Kloofendal 48d Partly Cloudy](https://polyhaven.com/a/kloofendal_48d_partly_cloudy) from Poly Haven under CC0.

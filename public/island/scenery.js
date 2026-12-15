@@ -7,13 +7,13 @@ const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
 const {sin,cos,PI}=Math
 export async function scenery(scene,blocks,low){
   const tasks=[]
-  function place(name,entries,obstacle){
+  function place(name,entries,obstacle,tint){
     const obj=new T.Object3D()
-    const matrices=entries.map(([x,z,ry,size=1,dy=0])=>{
+    const matrices=entries.map(([x,z,ry,size=1,dy=0,stretch=1,tilt=0])=>{
       const y=groundLevel(x,z)
       obj.position.set(x,y+dy,z)
-      obj.rotation.set(0,ry,0)
-      obj.scale.setScalar(size)
+      obj.rotation.set(tilt,ry,0,'YXZ')
+      obj.scale.set(size,size*stretch,size)
       obj.updateMatrix()
       return obj.matrix.clone()
     })
@@ -23,6 +23,7 @@ export async function scenery(scene,blocks,low){
         if(!o.isMesh)return
         const batch=new T.InstancedMesh(o.geometry,o.material,entries.length)
         for(let i=0;i<matrices.length;i++){
+          if(tint)batch.setColorAt(i,new T.Color(tint[i%tint.length]))
           batch.setMatrixAt(i,matrices[i].clone().multiply(o.matrixWorld))
         }
         batch.castShadow=!!obstacle||!low
@@ -55,6 +56,22 @@ export async function scenery(scene,blocks,low){
   }
   place('wooden_crate_01',crates,[.53,.44])
   place('barrel_03',drums,[.29,.29])
+  // Stagger the outcrops along the contour and leave an open
+  // ascent on the south side. Large pieces share collision bounds.
+  const basalt=[]
+  for(let i=0;i<48;i++){
+    const a=i*2.4,r=3.72+(i%7)*1.01,x=20+sin(a)*r,z=-34+cos(a)*r
+    if(Math.abs(x-20)<2.52&&z> -34||Math.hypot(x,z)>45.2)continue
+    const size=1.07+.38*(i%4)
+    basalt.push([x,z,a+.4*sin(i),size,-size*.31,.92+.26*cos(i*1.37),.39])
+  }
+  place('boulder_01',basalt,[.48,.56],[0x998d85,0x726e72,0x897d79,0xaba299])
+  const shelves=[]
+  for(const [x,z,angle,scale] of [[-21,-35,1.15,.76],[-11.5,-35,1.96,.66],[-38,16,.24,.75],
+    [-29,32,.83,.69],[-5,43,1.37,.71],[26,34,2.48,.81],[41,8,.32,.76],[40,-10,-.32,.72]]){
+    shelves.push([x,z,angle,scale,-.38*scale,1.03])
+  }
+  place('coast_land_rocks_02',shelves,null,[0xcebca2,0xb3b3a1])
   const rubble=[]
   for(const [x,z] of [[-19,40],[-12,41],[-23,36],[-30,29],[-40,6],[-38,-12],[-18,-34],[-14,-33],
     [10,38],[24,34],[29,25],[38,18],[41,-8],[33,-23],[14,-28],[25,-28],[-6,8],[6,-8]]){
