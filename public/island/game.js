@@ -261,6 +261,7 @@ function resolve(f,a){
   const direction=b.p.clone().sub(f.p).normalize()
   if(direction.dot(new V(sin(f.root.rotation.y),0,cos(f.root.rotation.y)))<.35)return
   if(a.kind==='f'&&b.heldBy!==f)return
+  a.landed=true
   b.heldBy=null
   const guard=b.block&&a.kind!=='f'&&b.en>7
   b.hp-=guard?3:a.damage
