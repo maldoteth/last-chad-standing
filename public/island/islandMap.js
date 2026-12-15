@@ -1,4 +1,4 @@
-import {zones,height,V} from './world.js'
+import {zones,height,V,fallsBridgeZ} from './world.js'
 
 const entries=[
   [2,6],[-16,42],[-24,31],[-33,16],[-37,3],[-21,-11],[-16,-31],[20,-23.8],[34,-10],[21,2],[34,12],[16,30]
@@ -8,11 +8,24 @@ export function islandMap(scene,cam,open,back,start){
   const el=id=>document.getElementById(id)
   const buttons=[],pins=[]
   const fog=scene.fog.density
+  const routes={
+    0:['Gallery stairs',14.5,11.31,14.5,0],
+    6:['High bridge',-17.05,fallsBridgeZ,-6,fallsBridgeZ]
+  }
+  const route=document.createElement('button')
+  route.hidden=true
+  el('confirm').before(route)
+  route.onclick=()=>{
+    const [,x,z,tx,tz]=routes[current]
+    exit();start([x,z],zones[current],[tx,tz])
+  }
   let current=-1,overview=true
   function pick(i){
     current=i;overview=false
     el('landing').textContent=zones[i][0]
     el('terrain').textContent=descriptions[i]
+    route.hidden=!routes[i]
+    if(routes[i])route.textContent=routes[i][0]+' ↗'
     el('confirm').disabled=false
     el('island').classList.add('tour')
     buttons.forEach((b,j)=>b.setAttribute('aria-pressed',String(i===j)))
@@ -27,6 +40,7 @@ export function islandMap(scene,cam,open,back,start){
     el('districts').append(row);el('pins').append(pin)
   })
   function atlas(){
+    route.hidden=true
     overview=true
     el('island').classList.remove('tour')
     el('landing').textContent='Select a drop'
