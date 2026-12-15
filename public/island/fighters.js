@@ -1,72 +1,122 @@
 import * as T from 'three'
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
+import {clone} from 'three/addons/utils/SkeletonUtils.js'
 import {V,sin,cos,PI,clamp} from './world.js'
-const ball=new T.SphereGeometry(1,14,10),kit=new T.CylinderGeometry(.84,1,1,16)
-export function fighter(scene,id){
-  const root=new T.Group(),body=new T.Group()
-  scene.add(root);root.add(body)
-  const skin=[0xb56e49,0x81472d,0xe3ac7b,0x67392b][id%4]
-  const hair=0x211918,cloth=id?0xd43a2e:0xd2fa29
-  const mats=new Map()
-  function part(parent,color,x,y,z,w,h,d,geo=ball){
-    if(!mats.has(color))mats.set(color,new T.MeshStandardMaterial({color,roughness:.68}))
-    let m=new T.Mesh(geo,mats.get(color))
-    m.scale.set(w,h,d);m.position.set(x,y,z);m.castShadow=true;parent.add(m);return m
-  }
-  function joint(parent,x,y,z){
-    const o=new T.Group();o.position.set(x,y,z);parent.add(o);return o
-  }
-  part(body,skin,0,1.26,0,.252,.39,.16)
-  part(body,skin,0,1.45,0,.335,.23,.194)
-  part(body,skin,0,1.65,0,.115,.18,.11)
-  part(body,skin,0,1.835,0,.155,.207,.166)
-  part(body,hair,0,1.936,-.025,.16,.125,.165)
-  part(body,hair,0,1.77,.118,.127,.113,.06)
-  part(body,skin,0,1.82,.15,.036,.053,.05)
-  part(body,0x17202b,0,.945,0,.246,.235,.182,kit)
-  part(body,cloth,0,1.048,0,.246,.072,.185,kit)
-  const limbs=[-1,1].map(s=>{
-    part(body,skin,s*.14,1.45,.113,.16,.114,.106)
-    part(body,hair,s*.061,1.867,.148,.046,.013,.016)
-    const arm=joint(body,s*.327,1.487,0)
-    part(arm,skin,0,-.023,0,.128,.146,.135)
-    part(arm,skin,0,-.185,0,.106,.215,.112)
-    const elbow=joint(arm,0,-.37,0)
-    part(elbow,skin,0,-.122,0,.088,.195,.093)
-    part(elbow,cloth,0,-.27,0,.098,.085,.098,kit)
-    part(elbow,0x171d23,0,-.385,0,.117,.148,.126)
-    part(elbow,cloth,0,-.43,.064,.107,.088,.091)
-    const leg=joint(body,s*.15,.93,0)
-    part(leg,skin,0,-.22,0,.138,.28,.141)
-    part(leg,0x17202b,0,-.126,0,.164,.319,.17,kit)
-    part(leg,cloth,0,-.28,0,.167,.033,.172,kit)
-    const knee=joint(leg,0,-.425,0)
-    part(knee,skin,0,-.175,-.024,.092,.246,.108)
-    part(knee,0x171d23,0,-.375,0,.08,.145,.08,kit)
-    part(knee,skin,0,-.43,.068,.095,.073,.171)
-    return {arm,elbow,leg,knee,s}
+
+const names=['Luchador','BMF_Fighter','Dave','John','BMF_Fighter_Blue','Malik','Mike']
+const loader=new GLTFLoader()
+const Q=T.Quaternion
+const xAxis=new V(1,0,0),yAxis=new V(0,1,0),zAxis=new V(0,0,1)
+const rotation=(axis,angle)=>new Q().setFromAxisAngle(axis,angle)
+const mix=T.MathUtils.lerp
+export async function loadRoster(progress){
+  let count=0
+  const models=await Promise.all(names.map(async name=>{
+    const {scene}=await loader.loadAsync('/island/roster/'+name+'.glb')
+    scene.traverse(o=>{
+      if(!o.isMesh)return
+      o.castShadow=o.receiveShadow=true
+      o.frustumCulled=false
+      if(o.material.name.includes('Cornea'))o.material.roughness=.21
+    })
+    progress(++count,names.length)
+    return scene
+  }))
+  return [...models,clone(models[0])]
+}
+
+// Retarget in character space. Both bind poses have different arm angles,
+// bone rolls and naming conventions. Preserve the original inverse binds.
+function rig(model){
+  model.updateMatrixWorld(true)
+  const bones=new Map()
+  model.traverse(o=>{
+    if(o.isBone)bones.set(o.name,{o,q:o.getWorldQuaternion(new Q()),p:o.getWorldPosition(new V())})
   })
-  const bar=new T.Group();root.add(bar);bar.position.y=2.35;bar.visible=!!id
-  const line=part(bar,0xff5148,0,0,0,1,.064,.05,new T.BoxGeometry())
-  line.material=new T.MeshBasicMaterial({color:0xff5148})
+  const cc=bones.has('CC_Base_Hip')
+  const get=(a,b)=>bones.get(cc?'CC_Base_'+b:a)
+  function joint(b){
+    const parent=b.o.parent.getWorldQuaternion(new Q()).invert()
+    return (world,ancestor)=> {
+      b.o.quaternion.copy(parent)
+      if(ancestor)b.o.quaternion.multiply(ancestor.clone().invert())
+      b.o.quaternion.multiply(world).multiply(b.q).normalize()
+    }
+  }
+  const spine=joint(get('spine_01','Spine01')),head=joint(get('head','Head'))
+  const limbs=[1,-1].map(s=>{
+    const suffix=s===1?'_l':'_r',prefix=s===1?'L_':'R_'
+    const bone=(a,b)=>get(a+suffix,prefix+b)
+    const fore=bone('lowerarm','Forearm'),hand=bone('hand','Hand')
+    const arm=bone('upperarm','Upperarm')||bones.get(fore.o.parent.name)
+    const thigh=bone('thigh','Thigh'),shin=bone('calf','Calf'),foot=bone('foot','Foot')
+    const direction=(a,b)=>b.p.clone().sub(a.p).normalize()
+    const restUpper=direction(arm,fore),restLower=direction(fore,hand)
+    const restThigh=direction(thigh,shin),restShin=direction(shin,foot)
+    const shoulder=joint(arm),elbow=joint(fore),hip=joint(thigh),knee=joint(shin),ankle=joint(foot)
+    const fingers=[]
+    for(const digit of ['Index','Mid','Ring','Pinky','Thumb']){
+      for(let i=1;i<=3;i++){
+        const b=bone((digit==='Mid'?'middle':digit.toLowerCase())+'_0'+i,digit+i)
+        if(!b)continue
+        const axis=zAxis.clone().applyQuaternion(b.q.clone().invert())
+        fingers.push([b.o,b.o.quaternion.clone(),axis,-s*(digit==='Thumb'?.48:i===2?1.48:1.04)])
+      }
+    }
+    return (f,torso,weight,run,stride,hit,chamber,guard)=>{
+      const grab=f.attack?.kind==='f'
+      const reach=grab||s===1&&f.attack?.kind==='j'?hit:0
+      const kick=s===-1&&f.attack?.kind==='k'?hit:0
+      const lift=s===-1&&f.attack?.kind==='k'?chamber:0
+      const drive=stride*run
+      // The upper arm swings forward from the ribs, then the elbow opens.
+      const angle=mix(.45+.16*s+.15*guard-.6*drive,1.66,reach)
+      const bend=mix(2.24+.26*guard-.55*run,.12,reach)
+      const upper=new V(s*mix(.18+.09*guard,grab?.05:-.22,reach),-cos(angle),sin(angle)).normalize()
+      const lower=new V(-s*(.32+.17*guard)*(1-reach),-cos(angle+bend),sin(angle+bend)).normalize()
+      const qa=new Q().setFromUnitVectors(restUpper,upper)
+      // Map the elbow hinge from the rest plane so a raised fist keeps its roll.
+      const pole=new V(s,0,0).addScaledVector(upper,-s*upper.x).normalize()
+      const up=yAxis.clone().applyQuaternion(qa)
+      const target=new V().crossVectors(upper,pole).multiplyScalar(s).normalize()
+      qa.premultiply(rotation(upper,Math.atan2(upper.dot(up.clone().cross(target)),up.dot(target))))
+      const qb=new Q().setFromUnitVectors(restLower.clone().applyQuaternion(qa),lower).multiply(qa)
+      shoulder(qa,torso);elbow(qb,qa)
+      for(const [o,rest,axis,curl] of fingers)o.quaternion.copy(rest).multiply(rotation(axis,curl*(grab?1-.85*hit:1)))
+      const swing=.34+.16*s+drive*.77+guard*.08+lift*1.58
+      const fold=(.62+.22*weight+Math.max(0,-stride)*run*.95+lift*.77)*(1-kick)
+      const legDir=a=>new V(s*(.15+.12*lift),-cos(a),sin(a)).normalize()
+      const qt=new Q().setFromUnitVectors(restThigh,legDir(swing))
+      const qs=new Q().setFromUnitVectors(restShin,legDir(swing-fold))
+      hip(qt);knee(qs,qt);ankle(rotation(xAxis,-kick*1.3+.48*run*Math.max(0,-stride)),qs)
+    }
+  })
+  return (f,t,moving)=>{
+    const run=clamp(moving),phase=f.attack?f.attack.age/f.attack.duration:0
+    const hit=sin(PI*.5*clamp(phase<.45?phase/.45:(1-phase)/.55))**3
+    const chamber=sin(PI*phase)**.65
+    const guard=f.block?1:0,recoil=clamp(f.stun/.17),duck=clamp(f.evade*6)
+    const breath=sin(t*3.6+f.id),weight=guard+duck
+    const twist=-.29+.24*run*sin(f.clock)+hit*(f.attack?.kind==='k'?-.44:-.36)
+    const torso=rotation(yAxis,twist).multiply(rotation(xAxis,.14+.1*run+.17*guard-.45*recoil+.19*duck+.024*breath))
+    spine(torso);head(rotation(xAxis,.12-.3*recoil),torso)
+    model.position.y=-.069-.038*weight+.009*breath+.045*run*Math.abs(sin(f.clock))
+    model.position.z=.12*hit
+    for(let i=0;i<2;i++)limbs[i](f,torso,weight,run,(i?1:-1)*sin(f.clock),hit,chamber,guard)
+  }
+}
+
+export function fighter(scene,id,model){
+  const pose=rig(model),root=new T.Group()
+  scene.add(root);root.add(model)
+  const bar=new T.Group();root.add(bar);bar.position.y=2.08;bar.visible=!!id
+  const line=new T.Mesh(new T.PlaneGeometry(.76,.038),new T.MeshBasicMaterial({color:0xff5148}))
+  bar.add(line)
   const f={id,root,hp:100,en:100,cd:0,stun:0,evade:0,block:false,clock:0,attack:null,v:new V(),p:root.position}
   f.pose=(t,moving,cam)=>{
     bar.quaternion.copy(root.quaternion).invert().multiply(cam.quaternion)
     line.scale.x=clamp(f.hp/100)
-    const hit=f.attack?sin(PI*clamp(f.attack.age/f.attack.duration)):0
-    body.rotation.y=hit*.39
-    body.rotation.x=f.stun>0?-.26:f.block?.24:.1
-    body.position.y=-.055+.027*sin(t*4+id)+moving*.035*Math.abs(sin(f.clock))
-    for(const {arm,elbow,leg,knee,s} of limbs){
-      const stride=moving*s*sin(f.clock)
-      const reach=f.attack?.kind==='f'||(s===1&&f.attack?.kind==='j')?hit:0
-      const kick=f.attack?.kind==='k'&&s===-1?hit:0
-      arm.rotation.x=-.56-.2*stride-reach*1.13
-      arm.rotation.z=s*(.19-reach*.2)
-      elbow.rotation.x=f.block?-2.37:-1.87+reach*1.82
-      leg.rotation.x=-.23+.55*stride+.12*s-kick*1.6
-      leg.rotation.z=s*.15
-      knee.rotation.x=(.35+Math.max(0,-stride)*.72)*(1-kick)
-    }
+    pose(f,t,moving)
   }
   return f
 }
