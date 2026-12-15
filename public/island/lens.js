@@ -111,13 +111,14 @@ export function lens(renderer,camera,low){
       void main(){
         float z=nearClip/max(.00001,1.-texture2D(depthMap,vUv).r);
         float blur=smoothstep(focus+.64,focus+7.,z);
-        // A resolved edge can have the near leaf's depth and partial
-        // coverage of bright sky. Soften those slivers beyond the actors.
-        if(blur>.01&&blur<.99){
-          vec2 stepUV=pixel*.72;
+        // Resolve thin silhouettes against the same focal plane as
+        // their surrounds. Keep near silhouettes on the combat plane sharp.
+        if(woods>.001&&z>focus-.2&&blur<.995){
+          vec2 stepUV=pixel*.89;
           float farthest=max(max(distanceAt(vUv+stepUV),distanceAt(vUv-stepUV)),
                              max(distanceAt(vUv+vec2(stepUV.x,-stepUV.y)),distanceAt(vUv+vec2(-stepUV.x,stepUV.y))));
-          blur=mix(blur,1.,smoothstep(.01,.16,blur)*smoothstep(1.,5.,farthest-z)*.77);
+          float behind=smoothstep(focus-.2,focus+.82,z);
+          blur=max(blur,woods*behind*smoothstep(1.,4.,farthest-z)*.9);
         }
         vec3 c=texture2D(color,vUv).rgb;
         if(blur>.03){
@@ -145,7 +146,10 @@ export function lens(renderer,camera,low){
             float energy=dot(lit,vec3(.2126,.7152,.0722));
             lit=mix(lit,vec3(energy),.125+.18*sun);
             lit+=skylight(world)*vec3(1.,.96,.76);
-            c=mix(c,lit,woods);
+            // Dilute the projected shadow on heavily defocused pixels.
+            // The sky beyond a leaf has a different depth than its edge.
+            vec3 soft=c*vec3(.34,.4,.34)+vec3(.009,.01,.007);
+            c=mix(c,mix(lit,soft,smoothstep(.28,.91,blur)*.84),woods);
           }
         }
         float luma=dot(c,vec3(.2126,.7152,.0722));

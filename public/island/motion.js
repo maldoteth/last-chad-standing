@@ -101,21 +101,36 @@ export function bindMotion(model,bones,get,cc){
     const phase=age/duration,grab=kind==='f'
     const ramp=(a,b)=>T.MathUtils.smoothstep(phase,a,b)
     const weight=grab?ramp(.13,.29)*(1-ramp(.65,.79)):ramp(.25,.445)*(1-ramp(.54,.73))
-    if(!weight||target.evade>0||target.hp<=0||target.fall>0||target.p.distanceTo(f.p)>attack.reach+.16)return
+    if(!weight)return
     const forward=new V(0,0,1).applyQuaternion(f.root.quaternion)
-    if(target.p.clone().sub(f.p).dot(forward)<.4)return
+    const locked=attack.landed&&attack.contact
+    const delta=target.p.clone().sub(f.p)
+    if(!locked&&(target.evade>0||target.hp<=0||target.fall>0||delta.length()>attack.reach+.16||delta.dot(forward)<.4)){
+      attack.contact=null
+      return
+    }
     const body=target.targets
+    // Once the blow lands, finish the arc through its contact point.
+    // Following a recoiling head here made the ankle jump up and back.
+    function contact(bone,depth,rise){
+      if(locked)return locked.clone()
+      const goal=bone.getWorldPosition(new V()).addScaledVector(forward,-depth)
+      goal.y+=rise
+      attack.contact=goal.clone()
+      return goal
+    }
     if(kind==='k'){
-      const goal=(attack.round?body.head:body.chest).getWorldPosition(new V())
-      goal.addScaledVector(forward,attack.round?-.23:-.19)
-      goal.y+=attack.round?-.015:.08
+      const goal=attack.round?contact(body.head,.23,-.015):contact(body.chest,.19,.08)
+      const release=ramp(.5,.69)
+      goal.y-=release*(attack.round?.23:.105)
+      goal.addScaledVector(forward,-release*.14)
       // Never extend the boot through the rival during the release.
       // The ankle stays behind the instep on a roundhouse.
       const [upper,lower,boot]=legs[attack.round?1:0]
       const end=boot.getWorldPosition(new V())
       const penetration=end.clone().sub(goal).dot(forward)
       const destination=end.clone().lerp(goal,weight)
-      if(penetration>0)destination.addScaledVector(forward,-penetration*(1-weight))
+      if(penetration>0)destination.addScaledVector(forward,-penetration*(1-weight)*(1-release))
       solve(upper,lower,boot,destination,1)
     }else if(grab){
       for(let i=0;i<2;i++){
@@ -123,9 +138,7 @@ export function bindMotion(model,bones,get,cc){
         solve(...arms[i],goal,weight)
       }
     }else{
-      const goal=(attack.hook?body.chest:body.head).getWorldPosition(new V())
-      goal.addScaledVector(forward,-.205)
-      goal.y+=attack.hook?.06:.025
+      const goal=attack.hook?contact(body.chest,.205,.06):contact(body.head,.205,.025)
       solve(...arms[attack.cross||attack.hook?1:0],goal,weight)
     }
   }
