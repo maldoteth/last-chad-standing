@@ -79,11 +79,11 @@ function free(p,pad=.65){
 }
 function place(f,x,z){
   f.p.set(x,height(x,z),z)
-  Object.assign(f,{hp:100,en:100,cd:0,evade:0,stun:0,down:null,combo:0,attack:null,block:false})
+  Object.assign(f,{hp:100,en:100,cd:0,evade:0,stun:0,down:null,heldBy:null,round:false,combo:0,attack:null,block:false})
   f.root.visible=true;f.v.setScalar(0)
 }
 function openGate(preview=false){
-  if(!preview&&(cool>0||radius<9||me.stun>0))return
+  if(!preview&&(me.heldBy||me.attack||cool>0||radius<9||me.stun>0))return
   const front=facing(),start=me.p.clone().addScaledVector(front,2.4)
   let dest
   for(let i=0;i<16;i++){
@@ -131,7 +131,7 @@ $('audio').onclick=()=>{muted=!muted;$('audio').textContent=muted?'Muted':'Sound
 $('pause').onclick=pause
 window.onblur=pause
 document.onvisibilitychange=()=>{if(document.hidden)pause()}
-const moves={j:[.38,9,14,1.38],k:[.65,18,24,1.68],f:[.74,22,28,1.25]}
+const moves={j:[.38,9,14,1.38],k:[.73,18,24,1.38],f:[.92,22,28,1.12]}
 function nearest(f){
   let best=null,d=Infinity
   for(const b of alive)if(b!==f&&b.hp>0){
@@ -141,7 +141,7 @@ function nearest(f){
   return best
 }
 function act(f,k){
-  if(f.cd>0||f.stun>0||f.hp<=0)return
+  if(f.heldBy||f.cd>0||f.stun>0||f.hp<=0)return
   if(k==='v'&&f.en>=22){
     f.evade=.24;f.cd=.52;f.en-=22
     f.v.copy(f===me?facing().negate():new V(cos(f.root.rotation.y),0,-sin(f.root.rotation.y))).multiplyScalar(12)
@@ -153,7 +153,11 @@ function act(f,k){
     f.combo=k==='j'?(combo+1)%3:0
     const hook=combo===2
     if(hook)f.cd=.62
-    f.attack={kind:k,cross:combo===1,hook,age:0,duration:f.cd,damage,reach,target,done:false}
+    if(k==='k'){
+      f.round=!f.round
+      if(f.round)f.cd=.84
+    }
+    f.attack={kind:k,round:f.round,cross:combo===1,hook,age:0,duration:f.cd,damage,reach,target,done:false}
     f.root.rotation.y=Math.atan2(target.p.x-f.p.x,target.p.z-f.p.z)
   }
 }
@@ -201,12 +205,18 @@ function resolve(f,a){
   if(b.hp<=0||b.evade>0||b.p.distanceTo(f.p)>a.reach)return
   const direction=b.p.clone().sub(f.p).normalize()
   if(direction.dot(new V(sin(f.root.rotation.y),0,cos(f.root.rotation.y)))<.35)return
+  if(a.kind==='f'&&b.heldBy!==f)return
+  b.heldBy=null
   const guard=b.block&&a.kind!=='f'&&b.en>7
   b.hp-=guard?3:a.damage
   if(guard)b.en-=7
-  else{b.stun=.25;b.attack=null;b.v.addScaledVector(direction,a.kind==='f'?12:5)}
+  else{
+    b.stun=.25;b.attack=null
+    b.v.addScaledVector(direction,a.kind==='f'?14:a.kind==='k'?8:5)
+  }
   if(f===me||b===me){
-    shake=guard?.03:.115;note(guard?250:120,.17,.22)
+    shake=guard?.025:a.kind==='k'?.105:.065;note(guard?250:120,.17,.22)
+    if(!guard&&a.kind==='k')note(84,.23,.28,32)
     if(b===me)$('hurt').style.boxShadow='inset 0 0 90px #fa3125ad'
     if(b.hp<=0&&f===me){ko++;message('Knockout  +1')}
   }
@@ -245,19 +255,39 @@ function update(dt){
       f.block=!f.attack&&dist<2&&sin(elapsed*3+f.id)> .74
     }
     if(f.cd<=0&&!f.block&&walk.length()<=1)f.en=Math.min(100,f.en+dt*19)
-    if(f.stun>0||f.evade>0)walk.setScalar(0)
+    if(f.heldBy&&(!f.heldBy.attack||f.heldBy.hp<=0||f.heldBy.attack.target!==f))f.heldBy=null
+    if(f.heldBy){
+      const grip=f.heldBy
+      f.block=false
+      f.root.rotation.y=grip.root.rotation.y+PI
+      const gap=grip.p.clone().sub(f.p);gap.y=0
+      f.v.copy(gap).normalize().multiplyScalar((gap.length()-.79)*16)
+    }
+    if(f.stun>0||f.evade>0||f.heldBy)walk.setScalar(0)
     if(f.attack){
       const a=f.attack;a.age+=dt
-      if(!a.done&&a.age>a.duration*.45){a.done=true;resolve(f,a)}
+      const u=a.age/a.duration
+      if(a.kind==='f'&&!a.tried&&u>=.28){
+        a.tried=true
+        const b=a.target
+        if(b.hp>0&&!b.heldBy&&b.evade<=0&&b.p.distanceTo(f.p)<=a.reach){
+          b.heldBy=f;b.attack=null;b.block=false;b.v.setScalar(0)
+          f.root.rotation.y=Math.atan2(b.p.x-f.p.x,b.p.z-f.p.z)
+        }
+      }
+      if(!a.done&&u>=(a.kind==='f'?.67:a.kind==='k'?.5:.45)){
+        a.done=true;resolve(f,a)
+        if(a.target.heldBy===f)a.target.heldBy=null
+      }
       if(a.age>=a.duration)f.attack=null
-      walk.multiplyScalar(.4)
+      walk.multiplyScalar(a.kind==='j'?.4:0)
     }else if(walk.lengthSq()>.01)f.root.rotation.y=Math.atan2(walk.x,walk.z)
-    else if(dist<3)f.root.rotation.y=Math.atan2(target.p.x-f.p.x,target.p.z-f.p.z)
+    else if(!f.heldBy&&dist<3)f.root.rotation.y=Math.atan2(target.p.x-f.p.x,target.p.z-f.p.z)
     f.p.addScaledVector(walk,dt*(f.block?2:5)).addScaledVector(f.v,dt)
     f.v.multiplyScalar(Math.exp(-dt*(f.evade>0?3:12)))
     for(const b of alive)if(b!==f){
       const diff=f.p.clone().sub(b.p);diff.y=0
-      if(diff.length()<.84)f.p.addScaledVector(diff.normalize(),(.84-f.p.distanceTo(b.p))*.5)
+      if(!f.heldBy&&!b.heldBy&&diff.length()<.84)f.p.addScaledVector(diff.normalize(),(.84-f.p.distanceTo(b.p))*.5)
     }
     for(const b of world.blocks){
       let x=f.p.x-b.x,z=f.p.z-b.z,dx=b.w+.4-Math.abs(x),dz=b.d+.4-Math.abs(z)

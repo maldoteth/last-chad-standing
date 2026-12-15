@@ -1,8 +1,11 @@
+import {kickClip} from './kicks.js'
 import * as T from 'three'
 
 const response=await fetch('/island/motion.json')
 if(!response.ok)throw new Error('Motion library unavailable')
 const clips=await response.json()
+clips.FrontKick=kickClip(clips.Punch_Jab,false)
+clips.RoundKick=kickClip(clips.Punch_Jab,true)
 const Q=T.Quaternion,V=T.Vector3
 
 // Convert world-space rotation changes from the common T pose into each
@@ -51,7 +54,9 @@ export function bindMotion(model,bones,get,cc){
   const waist=get('spine_01','Spine01').o
   const hinge=new V(1,0,0).applyQuaternion(waist.parent.getWorldQuaternion(new Q()).invert())
   const sampled=new Q(),offset=new V(),current=new V()
-  let last=-1
+  const planted=get('foot_l','L_Foot').o
+  const ankle=()=>model.parent.worldToLocal(planted.getWorldPosition(new V()))
+  let last=-1,anchor=null,previous=null
   return {
     reset(){
       for(const [bone,track] of tracks)bone.quaternion.copy(track.rest)
@@ -60,10 +65,22 @@ export function bindMotion(model,bones,get,cc){
       const dt=t-last,blend=last<0||dt<=0||dt>.16?1:1-Math.exp(-dt*38)
       last=t
       let name='Punch_Jab',phase=0,weight=1,drive=0
+      const kicking=f.attack?.kind==='k'&&f.down==null
+      if(kicking&&!anchor){
+        anchor=previous||ankle()
+        anchor.y=get('foot_l','L_Foot').p.y
+      }
+      if(!kicking)anchor=null
       if(f.preview){
         weight=.16+.08*Math.sin(t*2.7)
       }else if(f.down!=null){
         name='Death01';phase=Math.min(1,f.down/1.5)
+      }else if(f.heldBy){
+        name='Hit_Head'
+        phase=.1;weight=.35
+      }else if(kicking){
+        name=f.attack.round?'RoundKick':'FrontKick'
+        phase=f.attack.age/f.attack.duration
       }else if(f.stun>0){
         name='Hit_Head';phase=(1-f.stun/.25)*.72;weight=Math.sin(Math.PI*(1-f.stun/.25))
       }else if(f.attack?.kind==='j'){
@@ -96,6 +113,11 @@ export function bindMotion(model,bones,get,cc){
       model.position.copy(current)
       model.rotation.y*=1-weight*.85
       model.rotation.z*=1-weight
+      if(!kicking)previous=ankle()
+      if(anchor){
+        const pin=1-T.MathUtils.smoothstep(phase,.76,1)
+        model.position.addScaledVector(anchor.clone().sub(ankle()),pin)
+      }
     }
   }
 }

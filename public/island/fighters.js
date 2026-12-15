@@ -81,16 +81,14 @@ function rig(model){
         previous=delta
       }
     }
-    return (f,torso,weight,run,stride,hit,chamber,guard)=>{
+    return (f,torso,weight,run,stride,hit,guard)=>{
       const grab=f.attack?.kind==='f'
       const reach=grab||s===1&&f.attack?.kind==='j'?hit:0
-      const kick=s===-1&&f.attack?.kind==='k'?hit:0
-      const lift=s===-1&&f.attack?.kind==='k'?chamber:0
       const drive=stride*run
       // The upper arm swings forward from the ribs, then the elbow opens.
       const angle=mix(.45+.16*s+.15*guard-.6*drive,1.66,reach)
       const bend=mix(2.24+.26*guard-.55*run,.12,reach)
-      const upper=new V(s*mix(.18+.09*guard,grab?.05:-.22,reach),-cos(angle),sin(angle)).normalize()
+      const upper=new V(s*mix(.18+.09*guard,grab?-.06:-.22,reach),-cos(angle),sin(angle)).normalize()
       const lower=new V(-s*(.32+.17*guard)*(1-reach),-cos(angle+bend),sin(angle+bend)).normalize()
       const qa=new Q().setFromUnitVectors(restUpper,upper)
       // Map the elbow hinge from the rest plane so a raised fist keeps its roll.
@@ -101,30 +99,30 @@ function rig(model){
       const qb=new Q().setFromUnitVectors(restLower.clone().applyQuaternion(qa),lower).multiply(qa)
       shoulder(qa,torso);elbow(qb,qa)
       for(const [o,rest,closed] of fingers)o.quaternion.slerpQuaternions(rest,closed,grab?1-.85*hit:1)
-      const swing=.34+.16*s+drive*.77+guard*.08+lift*1.58
-      const fold=(.62+.22*weight+Math.max(0,-stride)*run*.95+lift*.77)*(1-kick)
-      const legDir=a=>new V(s*(.15+.12*lift),-cos(a),sin(a)).normalize()
+      const swing=.34+.16*s+drive*.77+guard*.08
+      const fold=(.62+.22*weight+Math.max(0,-stride)*run*.95)
+      const legDir=a=>new V(s*(.15),-cos(a),sin(a)).normalize()
       const qt=new Q().setFromUnitVectors(restThigh,legDir(swing))
       const qs=new Q().setFromUnitVectors(restShin,legDir(swing-fold))
-      hip(qt);knee(qs,qt);ankle(rotation(xAxis,-kick*1.3+.48*run*Math.max(0,-stride)),qs)
+      hip(qt);knee(qs,qt);ankle(rotation(xAxis,.48*run*Math.max(0,-stride)),qs)
     }
   })
   return (f,t,moving)=>{
     motion.reset()
     const run=clamp(moving),phase=f.attack?f.attack.age/f.attack.duration:0
-    const hit=sin(PI*.5*clamp(phase<.45?phase/.45:(1-phase)/.55))**3
-    const chamber=sin(PI*phase)**.65
+    const grab=f.attack?.kind==='f'
+    const hit=grab?T.MathUtils.smoothstep(phase,0,.28)*(1-T.MathUtils.smoothstep(phase,.7,1)):sin(PI*.5*clamp(phase<.45?phase/.45:(1-phase)/.55))**3
     const guard=f.block?1:0,recoil=clamp(f.stun/.17),duck=clamp(f.evade*6)
     const breath=sin(t*3.6+f.id),weight=guard+duck
-    const twist=-.19+.24*run*sin(f.clock)+hit*(f.attack?.kind==='k'?-.44:-.36)
+    const twist=grab?-.06+.26*hit*sin(phase*PI*2):-.19+.24*run*sin(f.clock)+hit*(f.attack?.kind==='k'?-.44:-.36)
     const torso=rotation(yAxis,twist).multiply(rotation(xAxis,.14+.1*run+.17*guard-.45*recoil+.19*duck+.024*breath))
     spine(torso);head(rotation(xAxis,.12-.3*recoil),torso)
     model.position.y=-.069-.038*weight+.009*breath+.045*run*Math.abs(sin(f.clock))
-    model.position.z=.22*hit-.12*recoil
+    model.position.z=grab?.15*hit:.22*hit-.12*recoil
     model.position.x=.021*sin(t*2.7+f.id)+.075*run*sin(f.clock)
     model.rotation.y=.08*sin(t*2+f.id)+.12*hit
     model.rotation.z=duck*.23+.028*sin(t*2.4+f.id)
-    for(let i=0;i<2;i++)limbs[i](f,torso,weight,run,(i?1:-1)*sin(f.clock),hit,chamber,guard)
+    for(let i=0;i<2;i++)limbs[i](f,torso,weight,run,(i?1:-1)*sin(f.clock),hit,guard)
     motion.play(f,t,moving)
   }
 }
