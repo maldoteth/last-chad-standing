@@ -2,7 +2,7 @@ import * as T from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {height,groundLevel,gallery,fallsBridgeZ,riverZ,bank} from './world.js'
 
-export async function woodland(scene,blocks,low,random,loadMap){
+export async function woodland(scene,blocks,low,random,loadMap,wind){
   function map(name,normal=false){
     const t=loadMap(name)
     t.wrapS=t.wrapT=T.RepeatWrapping
@@ -13,6 +13,21 @@ export async function woodland(scene,blocks,low,random,loadMap){
   for(const t of [bark.map,bark.normalMap])t.repeat.set(2,6)
   const foliage=path=>new T.MeshStandardMaterial({map:map(path),side:T.DoubleSide,alphaTest:.45,roughness:.86})
   const leaf=foliage('leaves.webp'),fern=foliage('fern.webp')
+  // Use the same wind phase for the canopy and its projected shadows.
+  const leafDepth=new T.MeshDepthMaterial({
+    depthPacking:T.RGBADepthPacking,map:leaf.map,alphaTest:leaf.alphaTest,side:T.DoubleSide
+  })
+  leaf.onBeforeCompile=leafDepth.onBeforeCompile=shader=>{
+    shader.uniforms.groveTime=wind
+    shader.vertexShader='uniform float groveTime;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+      vec3 origin=instanceMatrix[3].xyz;
+      float phase=dot(origin.xz,vec2(.69,.42))+groveTime*1.74;
+      float gust=sin(phase)+.36*sin(phase*2.4+origin.y);
+      float flex=uv.y*(.024+.043*smoothstep(2.,8.,origin.y));
+      transformed.z+=flex*gust;
+      transformed.x+=flex*.45*sin(phase+uv.x*4.);
+    `)
+  }
   const trunk=new T.CylinderGeometry(.38,1,1,12,10)
   const pos=trunk.attributes.position
   for(let i=0;i<pos.count;i++){
@@ -180,6 +195,7 @@ export async function woodland(scene,blocks,low,random,loadMap){
     for(const tile of grid.values()){
       const mesh=new T.InstancedMesh(g,m,tile.length)
       tile.forEach(([matrix,color],i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,color)})
+      if(m===leaf)mesh.customDepthMaterial=leafDepth
       if(m===leaf||m===bark)mesh.userData.canopy=true
       mesh.castShadow=m!==fern;mesh.receiveShadow=true
       mesh.computeBoundingSphere()

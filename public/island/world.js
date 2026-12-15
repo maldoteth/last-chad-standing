@@ -289,7 +289,7 @@ export function build(scene,low){
     }
   }
   const sea=ocean(scene,low)
-  const vegetation=woodland(scene,blocks,low,random,loadMap)
+  const vegetation=woodland(scene,blocks,low,random,loadMap,wind)
   // The fern geometry loads asynchronously. Wait for textures that its
   // materials registered after the geometry request completed as well.
   const ready=Promise.all([environment,vegetation,dress(scene,blocks,low),...pending]).then(()=>{

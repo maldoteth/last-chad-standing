@@ -27,7 +27,7 @@ export function lens(renderer,camera,low){
   const exposure=shutter(camera)
   const uniforms={
     limbs:{value:exposure.segments},moving:{value:0},
-    canopy:{value:noise},inverseViewProjection:{value:new T.Matrix4()},clock:{value:0},woods:{value:0},
+    eyePosition:{value:camera.position},canopy:{value:noise},inverseViewProjection:{value:new T.Matrix4()},clock:{value:0},woods:{value:0},
     color:{value:target.texture},depthMap:{value:target.depthTexture},
     nearClip:{value:camera.near},focus:{value:2},pixel:{value:new T.Vector2()}
   }
@@ -40,6 +40,7 @@ export function lens(renderer,camera,low){
       uniform float nearClip,focus;
       uniform vec2 pixel;
       uniform sampler2D canopy;
+      uniform vec3 eyePosition;
       uniform mat4 inverseViewProjection;
       uniform float clock,woods;
       struct Limb {vec3 joint;vec3 tip;vec4 motion;float radius;};
@@ -86,9 +87,38 @@ export function lens(renderer,camera,low){
         return 1.-shade*${low?'.18':'.093'};
       }
       float pattern(vec2 uv){return texture2D(canopy,uv/128.).r;}
+      // Project the same moving gaps in the crowns onto solids and air.
+      vec2 sunPlane(vec3 p){
+        vec2 uv=p.xz+p.y*vec2(.598,.506);
+        return uv+.036*vec2(sin(clock*1.5+uv.y),cos(clock+uv.x));
+      }
+      float clearing(vec2 uv){
+        return .63*pattern(uv*1.54)+.37*pattern(uv*4.2);
+      }
+      float skylight(vec3 point){
+        vec3 ray=point-eyePosition;
+        float span=min(length(ray),12.);
+        vec3 direction=normalize(ray);
+        float scatter=0.;
+        for(int i=0;i<${low?4:9};i++){
+          float t=(float(i)+.5)/${low?'4.':'9.'};
+          vec3 p=eyePosition+direction*span*t;
+          scatter+=smoothstep(.56,.75,clearing(sunPlane(p)))*(1.-smoothstep(5.,8.,p.y));
+        }
+        float glow=pow(max(0.,dot(direction,normalize(vec3(-.52,.87,-.44)))),4.);
+        return scatter*(span/${low?'4.':'9.'})*(.004+.041*glow);
+      }
       void main(){
         float z=nearClip/max(.00001,1.-texture2D(depthMap,vUv).r);
         float blur=smoothstep(focus+.64,focus+7.,z);
+        // A resolved edge can have the near leaf's depth and partial
+        // coverage of bright sky. Soften those slivers beyond the actors.
+        if(blur>.01&&blur<.99){
+          vec2 stepUV=pixel*.72;
+          float farthest=max(max(distanceAt(vUv+stepUV),distanceAt(vUv-stepUV)),
+                             max(distanceAt(vUv+vec2(stepUV.x,-stepUV.y)),distanceAt(vUv+vec2(-stepUV.x,stepUV.y))));
+          blur=mix(blur,1.,smoothstep(.01,.16,blur)*smoothstep(1.,5.,farthest-z)*.77);
+        }
         vec3 c=texture2D(color,vUv).rgb;
         if(blur>.03){
           float angle=0.;
@@ -106,13 +136,16 @@ export function lens(renderer,camera,low){
           vec3 world=point.xyz/point.w;
           if(moving>0&&z<5.5)c=integrate(world,c,z);
           if(woods>.001){
-            vec2 uv=world.xz+world.y*vec2(.598,.506);
-            uv+=.026*vec2(sin(clock*1.5+uv.y),cos(clock+uv.x));
-            float shade=.47*pattern(uv*2.1)+.34*pattern(uv*7.)+.19*pattern(uv*19.);
-            float sunlight=smoothstep(.51,.62,shade);
-            vec3 shafts=mix(vec3(.56,.58,.6),vec3(2.28,2.21,2.06),sunlight);
-            vec3 forest=mix(shafts,vec3(.38,.445,.411),smoothstep(4.,11.,z));
-            c*=mix(vec3(1.),forest,woods);
+            vec2 uv=sunPlane(world);
+            float shade=.74*clearing(uv)+.19*pattern(uv*9.)+.07*pattern(uv*22.);
+            float sun=smoothstep(.545,.642,shade);
+            vec3 shafts=mix(vec3(.285,.32,.35),vec3(2.81,2.86,2.63),sun);
+            vec3 forest=mix(shafts,vec3(.32,.397,.315),smoothstep(4.,13.,z));
+            vec3 lit=c*forest;
+            float energy=dot(lit,vec3(.2126,.7152,.0722));
+            lit=mix(lit,vec3(energy),.125+.18*sun);
+            lit+=skylight(world)*vec3(1.,.96,.76);
+            c=mix(c,lit,woods);
           }
         }
         float luma=dot(c,vec3(.2126,.7152,.0722));
