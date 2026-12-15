@@ -32,7 +32,7 @@ function select(step){
   $('fighter').textContent=portraits[selection]
   for(const f of roster)f.root.visible=f===me
   place(me,-12,20)
-  me.root.rotation.y=-.36
+  me.preview=true;me.root.rotation.y=-.27
 }
 const ctx=$('map').getContext('2d'),input=new Set(),stick=new V()
 let state='menu',time=0,elapsed=0,radius=50,yaw=0,pitch=.27,ttl=0,cool=0,notice=0,ko=0
@@ -107,7 +107,7 @@ function reset(){
   const spawns=[[-10.96,17.3],[-32,15],[-24,-12],[12,-28],[28,-10],[24,13],[12,27]]
   const others=roster.filter(f=>f!==me)
   spawns.forEach(([x,z],i)=>place(others[i],x,z))
-  for(const f of roster){f.bar.visible=f!==me;f.clock=0;f.moving=0}
+  for(const f of roster){f.preview=false;f.bar.visible=f!==me;f.clock=0;f.moving=0}
   alive=roster.slice();portal.gate.visible=false;fence.scale.set(radius,1,radius)
   for(const f of roster){f.root.rotation.y=Math.atan2(-f.p.x,-f.p.z);f.pose(0,0,cam)}
 }
@@ -155,6 +155,7 @@ function act(f,k){
   }
 }
 function press(k){
+  if(k==='h'&&state==='fight'){$('hud').hidden=!$('hud').hidden;return}
   if(k==='escape'){if(state==='paused')$('go').click();else pause();return}
   if(state!=='fight')return
   input.add(k)
@@ -345,12 +346,12 @@ function render(now){
       if(shot.lengthSq()>.1&&shot.dot(side)<0)side.negate()
       if(shot.lengthSq()<.1)shot.copy(side)
       shot.lerp(side,1-Math.exp(-dt*7)).normalize()
-      head.lerp(me.p.clone().lerp(rival.p,.5).add(new V(0,1.12,0)),duel)
+      head.lerp(me.p.clone().lerp(rival.p,.5).add(new V(0,1.24,0)),duel)
       aim.lerp(head,duel)
     }
     const back=facing().negate().multiplyScalar(Math.cos(pitch));back.y=Math.sin(pitch)
-    if(duel>.001&&shot.lengthSq()>.1)back.lerp(shot.clone().add(new V(0,.075,0)),duel*.9).normalize()
-    const distance=T.MathUtils.lerp(cam.aspect<1?3.9:3.05,Math.max(1.8,2.05/cam.aspect),duel)
+    if(duel>.001&&shot.lengthSq()>.1)back.lerp(shot.clone().add(new V(0,.025,0)),duel*.9).normalize()
+    const distance=T.MathUtils.lerp(cam.aspect<1?3.9:3.05,Math.max(1.46,2.02/cam.aspect),duel)
     cam.position.copy(head)
     for(let s=.16;s<distance;s+=.16){
       const test=head.clone().addScaledVector(back,s)
@@ -367,9 +368,9 @@ function render(now){
     }
     hud()
   }else if(state==='menu'){
-    const distance=cam.aspect<1?2.6:1.62
+    const distance=cam.aspect<1?2.6:1.53
     cam.position.set(-12.36+sin(time*.24)*.16,me.p.y+1.28+sin(time*.42)*.055,20+distance)
-    cam.lookAt(-12-Math.min(.91,cam.aspect*.47),me.p.y+1.19,20)
+    cam.lookAt(-12-Math.min(.91,cam.aspect*.47),me.p.y+1.25,20)
     me.bar.visible=false;me.pose(time,0,cam)
   }
   for(const f of roster){
@@ -378,7 +379,7 @@ function render(now){
     if(f.down>3)f.root.visible=false
     else f.pose(elapsed+f.down,0,cam)
   }
-  world.animate(time,dt,cam.position)
+  world.animate(time,dt,cam.position,state==='menu')
   portal.draw(cam,time)
   draw(scene,state==='menu'?1.65:cam.position.distanceTo(me.p))
 }

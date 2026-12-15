@@ -33,6 +33,20 @@ export async function woodland(scene,blocks,low,random){
     batches.get(g).items.push([dummy.matrix.clone(),new T.Color(tint)])
   }
   const turn=()=>random()*Math.PI*2
+  const rock=new T.IcosahedronGeometry(1,2)
+  const points=rock.attributes.position
+  for(let i=0;i<points.count;i++){
+    const x=points.getX(i),y=points.getY(i),z=points.getZ(i)
+    const scale=1+.12*Math.sin(6*x+2*z)*Math.cos(4*y+z)+.07*Math.sin(8*z)
+    points.setXYZ(i,x*scale,y*scale,z*scale)
+  }
+  rock.computeVertexNormals()
+  const moss=new T.MeshStandardMaterial({map:map('mossy_rock_Diffuse.jpg'),normalMap:map('mossy_rock_nor_gl.jpg',true),roughness:.96})
+  const roots=new T.CylinderGeometry(.04,.2,1,7)
+  const fallen=[]
+  for(const [x,z] of [[-15.6,17.8],[-16.3,20.8],[-17.8,22],[-12.8,14],[-8.1,18.3],[-20,17.5],[-19,24]]){
+    fallen.push([x,z])
+  }
   for(let i=0;i<85;i++){
     const a=i*2.4,r=4+Math.sqrt(random())*16,x=-12+r*Math.sin(a),z=20+r*Math.cos(a)
     if(Math.hypot(x,z)>37||Math.hypot(x,z)<12||Math.abs(x+12)<2.4&&Math.abs(z-20)<7)continue
@@ -40,6 +54,11 @@ export async function woodland(scene,blocks,low,random){
     const y=height(x,z),h=7+random()*9,w=.19+random()*.33
     add(trunk,bark,x,y+h*.5-.35,z,w,h,w,0,turn(),.035,0xa49b85)
     blocks.push({x,z,w,d:w})
+    if(i%3===0)fallen.push([x+.5,z-.5])
+    for(let j=0;j<5;j++){
+      const a=j*1.256+i
+      add(roots,bark,x+.52*Math.cos(a),y+.08,z-.52*Math.sin(a),1,1.35,1,0,a,-1.23,0x79684e)
+    }
     for(let j=0;j<6;j++){
       const angle=turn(),dx=Math.cos(angle),dz=-Math.sin(angle),level=y+h*(.48+j*.075)
       add(trunk,bark,x+dx,level,z+dz,.12,3,.12,0,angle,-.92,0x887866)
@@ -52,6 +71,19 @@ export async function woodland(scene,blocks,low,random){
       const px=x+random()*3-1.5,pz=z+random()*3-1.5,s=.6+random()*1.3
       add(plants[j%plants.length].geometry,fern,px,height(px,pz)-.04,pz,s,s,s,0,turn(),0,0x91ae6b)
     }
+  }
+  for(const [x,z] of fallen){
+    for(let j=0;j<6;j++){
+      const a=turn(),r=j?.4+random():0,s=j?.13+random()*.3:.72
+      const px=x+r*Math.sin(a),pz=z+r*Math.cos(a)
+      add(rock,moss,px,height(px,pz)-s*.19,pz,s*1.5,s,s*.88,.22,a,.19,0xaaa78e)
+      add(plants[j%4].geometry,fern,px+.33,height(px+.33,pz),pz,1.3,1.6,1.3,0,a,0,0xb0c68e)
+    }
+  }
+  // A broken overhead canopy casts individual patches of light.
+  for(let i=0;i<110;i++){
+    const x=-16+random()*6,z=14+random()*7
+    add(card,leaf,x,6+random()*2,z,1.6,1.6,1,1.38,turn(),turn(),0x81935b)
   }
   for(const [g,{m,items}] of batches){
     const mesh=new T.InstancedMesh(g,m,items.length)

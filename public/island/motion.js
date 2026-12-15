@@ -48,6 +48,8 @@ export function bindMotion(model,bones,get,cc){
     track('foot'+suffix,foot)
   }
   const height=pelvis.p.y/.92
+  const waist=get('spine_01','Spine01').o
+  const hinge=new V(1,0,0).applyQuaternion(waist.parent.getWorldQuaternion(new Q()).invert())
   const sampled=new Q(),offset=new V(),current=new V()
   let last=-1
   return {
@@ -58,7 +60,9 @@ export function bindMotion(model,bones,get,cc){
       const dt=t-last,blend=last<0||dt<=0||dt>.16?1:1-Math.exp(-dt*38)
       last=t
       let name='Punch_Jab',phase=0,weight=1,drive=0
-      if(f.down!=null){
+      if(f.preview){
+        weight=.16+.08*Math.sin(t*2.7)
+      }else if(f.down!=null){
         name='Death01';phase=Math.min(1,f.down/1.5)
       }else if(f.stun>0){
         name='Hit_Head';phase=(1-f.stun/.25)*.72;weight=Math.sin(Math.PI*(1-f.stun/.25))
@@ -81,6 +85,9 @@ export function bindMotion(model,bones,get,cc){
         bone.quaternion.slerp(sampled,weight)
         track.current.slerp(bone.quaternion,blend)
         bone.quaternion.copy(track.current)
+      }
+      if(f.down==null&&moving<.05&&f.stun<=0&&!f.attack&&!f.preview){
+        waist.quaternion.premultiply(new Q().setFromAxisAngle(hinge,.14))
       }
       offset.fromArray(clip.root[a]).lerp(new V().fromArray(clip.root[b]),u).multiplyScalar(height)
       offset.z+=drive
