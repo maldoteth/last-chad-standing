@@ -83,7 +83,7 @@ export function landmarks(scene,kit){
     for(const dx of [-.26,.26])post(iron,brass,x+dx,y+3.9,-22.22,.035,7.8)
     for(let i=0;i<21;i++)box(iron,brass,x,y+i*.36+.32,-22.22,.59,.043,.051)
   }
-  for(const [i,x,z] of [[1,30,15],[2,37,15],[3,34,22]]){
+  for(const [i,x,z] of [[2,37,15]]){
     sign('BAY   0'+i,x,height(x,z)+2.57,z-2.84,1.69,'#f4bf66',PI)
     for(const side of [-1,1]){
       const y=height(x,z)

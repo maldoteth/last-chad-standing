@@ -1,3 +1,4 @@
+import {section,passage} from './shelters.js'
 import {impacts} from './impact.js'
 import {islandMap} from './islandMap.js'
 import {lens} from './lens.js'
@@ -383,7 +384,7 @@ function update(dt){
       }
     }
     const oldX=f.p.x,oldZ=f.p.z
-    f.p.addScaledVector(walk,dt*(f.block?2:5)*(f.p.y<.36?.72:1)).addScaledVector(f.v,dt)
+    f.p.addScaledVector(walk,dt*(f.block?2:5)*(f.p.y<.36&&!passage(f.p.x,f.p.z)?.72:1)).addScaledVector(f.v,dt)
     f.v.multiplyScalar(Math.exp(-dt*(f.evade>0?3:12)))
     for(const b of alive)if(b!==f){
       const diff=f.p.clone().sub(b.p);diff.y=0
@@ -411,6 +412,15 @@ function update(dt){
         if(f!==me){f.p.x+=Math.sign(-z||1)*dt*2;f.p.z+=Math.sign(x||1)*dt*2}
       }
     }
+    // Guide fighters up the inland ramp as the diagonal cage wall
+    // sweeps the corridor. Keep the normal edge damage while inside.
+    if(passage(f.p.x,f.p.z)){
+      const limit=(radius-.38)*Math.SQRT2-f.p.x
+      if(f.p.z>limit){
+        f.p.z=Math.max(11.73,limit)
+        f.hp-=dt*5
+      }
+    }
     const r=Math.hypot(f.p.x,f.p.z)
     if(r>46.2){f.p.x*=46.2/r;f.p.z*=46.2/r}
     for(const n of normals){
@@ -429,7 +439,7 @@ function update(dt){
     f.moving=walk.length()
     if(f===me&&walk.length()>.1&&elapsed>lastStep+.32){
       lastStep=elapsed
-      if(f.p.y<.14){
+      if(f.p.y<.14&&!passage(f.p.x,f.p.z)){
         world.sea.fluid.displace(f.p.x,f.p.z,.7,.055)
         note(420,.22,.04,90)
       }else note(79,.09,.035,35)
@@ -499,7 +509,10 @@ function finishShot(dt){
 function hud(){
   $('stats').textContent=alive.length+' LEFT   /   '+ko+' KO'
   $('status').textContent=district(me.p.x,me.p.z)[0]+' • '+(elapsed<14?'Cage in '+Math.ceil(14-elapsed)+'s':radius>5.5?Math.round(radius)+' m':elapsed<135?'Final cage':'Overtime')
-  if(notice<=0)$('notice').textContent=''
+  if(notice<=0){
+    const inTunnel=passage(me.p.x,me.p.z)
+    $('notice').textContent=inTunnel&&radius<41.7?'Cage closing • Exit via Bay 01':''
+  }
   $('health').value=me.hp;$('energy').value=me.en
   $('power').textContent=radius<9?'Portals sealed':portal.gate.visible?'Portal open · '+Math.ceil(ttl)+'s':cool>0?'Portal · '+Math.ceil(cool)+'s':'Q  /  Portal ready'
   ctx.fillStyle='#072835';ctx.fillRect(0,0,300,300)
@@ -618,6 +631,9 @@ function render(now){
     cam.position.copy(head)
     for(let s=.16;s<distance;s+=.16){
       const test=head.clone().addScaledVector(back,s)
+      if(passage(test.x,test.z)){
+        test.y=T.MathUtils.clamp(test.y,section(test.z)+.39,section(test.z)+2.21)
+      }
       if(!free(test,.22)||test.y<height(test.x,test.z)+.16)break
       cam.position.copy(test)
     }
@@ -625,6 +641,9 @@ function render(now){
       // A wall behind the pair can leave the camera inside a shoulder.
       // Recover the missing distance vertically in narrow passages.
       cam.position.y+=Math.min(2.1,distance-cam.position.distanceTo(head))
+    }
+    if(passage(cam.position.x,cam.position.z)){
+      cam.position.y=Math.min(cam.position.y,section(cam.position.z)+2.21)
     }
     cam.position.y+=shake*sin(time*134)
     cam.lookAt(aim)
@@ -661,7 +680,7 @@ function render(now){
     if(f.down>3)f.root.visible=false
     else f.pose(elapsed+f.down,0,cam)
   }
-  world.animate(time,dt,cam.position,state==='menu',me)
+  world.animate(time,dt,cam.position,state==='menu',me,state==='fight'?radius:50)
   for(const tree of canopy){
     const u=tree.material.userData
     u.flyover.value=state==='map'&&cam.near>1?cam.near*2:0
