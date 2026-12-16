@@ -434,14 +434,20 @@ function update(dt){
       else {f.p.x=oldX;f.p.z=oldZ}
     }
     f.p.y=height(f.p.x,f.p.z)
-    f.clock+=dt*10*walk.length()
-    f.moving=walk.length()
-    const stride=Math.floor(f.clock/PI)
+    // Advance a stride only by the portion that survived collision.
+    // Impacts, separation and the moving fence cannot cause footsteps.
+    const inputSpeed=walk.length()
+    const travel=Math.hypot(f.p.x-oldX,f.p.z-oldZ)
+    const speed=f.block?2:5
+    const moved=Math.min(inputSpeed,travel/(speed*Math.max(dt,.00001)))
+    f.moving=moved<.045?0:Math.abs(moved-1)<.001?1:moved
+    f.clock+=dt*f.moving*(f.block?speed*PI/.265:10)
+    const stride=Math.max(0,Math.floor((f.clock-.67)/PI)+1)
     if(f===me&&stride!==lastStep){
       lastStep=stride
       const wet=f.p.y<.14&&!passage(f.p.x,f.p.z)
       if(wet)world.sea.fluid.displace(f.p.x,f.p.z,.7,.055)
-      mix?.step(f.p,wet,walk.length(),stride%2?1:-1)
+      mix?.step(f.p,wet,f.moving,stride%2?1:-1)
     }
   }
   // Evaluate the extended boot after both fighters have moved. An
