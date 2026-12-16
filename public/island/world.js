@@ -646,6 +646,7 @@ function ocean(scene,low,reefs){
       vec3 eye=normalize(cameraPosition-wp);
       float distanceSea=length(p-cameraPosition.xz/6.5);
       float bed=(texture2D(shoals,p/110.+.5).r-.5)*2.5;
+      if(abs(wp.x+163.)<40.&&abs(wp.z-92.)<25.)bed=2.3;
       float depth=mix(bed,max(1.,(length(p)-44.)*.21),smoothstep(49.,54.,length(p)));
       float roll=noiseSea(p*.86+vec2(t*.31,t*.16));
       float chop=noiseSea(p*4.7+N.xz*1.36+vec2(-t*.4,t*.66));

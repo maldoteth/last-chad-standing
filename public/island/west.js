@@ -12,7 +12,7 @@ export function grade(x,z,h){
   const d=Math.min(ramp,yard,rampEnd)
   const ground=T.MathUtils.lerp(.96,h,T.MathUtils.smoothstep(d,0,6))
   // Cut through the embankment below the suspended road deck.
-  const cut=Math.max(Math.abs(x+163)-33,Math.abs(z-92)-16)
+  const cut=Math.max(Math.abs(x+163)-33,Math.abs(z-92)-14+3.8*Math.sin(x*.14)+1.17*Math.sin(z*.62+x*.21))
   return T.MathUtils.lerp(-3.5,ground,T.MathUtils.smoothstep(cut,0,6))
 }
 export function road(x,z){
@@ -52,7 +52,7 @@ export function west(scene,blocks,surface){
     build(paint,white,-108,1.041,z,.12,.015,2.12)
     for(const s of [-1,1]){
       const x=-108+5.79*s
-      if(s<0&&Math.abs(z-92)<8||Math.abs(z%28)===2)continue
+      if(s<0&&Math.abs(z-92)<8||Math.abs(z-2-Math.round((z-2)/28)*28)<1)continue
       build(paint,white,x-s*.48,1.04,z,.145,.014,4)
       build(paint,grey,x,1.73,z,.16,.27,4)
       build(paint,black,x,1.36,z,.14,.85,.14)
@@ -153,6 +153,82 @@ export function west(scene,blocks,surface){
     for(let i=0;i<4;i++)build(zinc,rust,-245+i*3.4,y+2,85,3,3.5,2.64)
   }
   sign(-233,14.6,92,10,'FOUNDRY  04',Math.PI/2)
+  // Hanging fabric is pinned at the four corners. Ragged edges
+  // and deep folds cast broken shadows on the crossing below.
+  const canvas=surface('damaged_plaster',1)
+  canvas.side=T.DoubleSide
+  function tarp(x,y,z,w,d,sag,tint,lean){
+    const geo=new T.PlaneGeometry(w,d,32,22).rotateX(-Math.PI/2)
+    const pos=geo.attributes.position
+    for(let i=0;i<pos.count;i++){
+      const u=pos.getX(i)/w,v=pos.getZ(i)/d
+      const dip=sag*(1-4*u*u)*(1-2.5*v*v)
+      const fold=.13*Math.sin(u*37+v*4)+.054*Math.cos(u*81-v*9)
+      pos.setY(i,-dip+fold+v*lean)
+      if(Math.abs(v)>.49)pos.setZ(i,v*d+.73*Math.sin(365*i)**7)
+    }
+    geo.computeVertexNormals()
+    build(canvas,tint,x,y,z,1,1,1,0,geo)
+  }
+  function wire(a,b,drop,r=.041){
+    const steps=[]
+    for(let i=0;i<=14;i++){
+      const u=i/14
+      steps.push(new T.Vector3(...a).lerp(new T.Vector3(...b),u).add(new T.Vector3(0,-drop*4*u*(1-u),0)))
+    }
+    build(paint,black,0,0,0,1,1,1,0,new T.TubeGeometry(new T.CatmullRomCurve3(steps),24,r,5,false))
+  }
+  for(const x of [-142,-182]){
+    tarp(x,13.53,93,15,8.1,3.5,0xb76a38,1.07)
+    for(const s of [-1,1]){
+      wire([x-16,6.2,92+5*s],[x,14,92+5*s],2.55,.089)
+      wire([x,14,92+5*s],[x+16,6.2,92+5*s],2.55,.089)
+      for(let k=0;k<3;k++){
+        const u=x+8*s+k*1.28,z=92+s*3.57
+        const h=k===1?2.38:1.41
+        build(wood,0x976545,u,1.03+h/2,z,1.26,h,1.8)
+        for(const j of [-1,1])build(paint,black,u+.5*j,1+h/2,z,.069,h+.13,1.85)
+        solid(u,z,1.26,1.8)
+      }
+    }
+  }
+  for(const s of [-1,1]){
+    const z=92+6*s
+    for(let k=0;k<4;k++)wire([-199,5.6,92+5*s],[-233,12+k,z],3.6+k*.54,.055)
+    for(const x of [-205,-211]){
+      build(paint,black,x,5,z,.22,8,.22)
+      solid(x,z,.23,.23)
+    }
+    tarp(-208,8.5,92+s*10,6,9,1.2,s<0?0xb47438:0x955637,1.42*s)
+    for(let k=0;k<3;k++){
+      const x=-223-k*1.18
+      build(paint,k===1?gold:rust,x,4.93,z,.36,8,.36,0,pipe)
+      for(let j=0;j<4;j++)build(paint,black,x,1.83+2*j,z,.42,.2,.42,0,pipe)
+      solid(x,z,.74,.74)
+    }
+    for(const x of [-230,-242]){
+      build(iron,0x675044,x,3.37,92+s*9.8,4.4,4.68,.57)
+      solid(x,92+s*9.8,4.4,.57)
+      for(let i=0;i<19;i++)build(paint,0x484345,x,1.31+.216*i,92+s*9.44,4,.061,.12)
+      build(bulbs,0xffcb75,x,5.69,92+s*9.24,2.47,.13,.33)
+    }
+    for(let j=0;j<4;j++){
+      const x=-243+j*3.25
+      build(paint,0x976035,x,26.32,92+s*4,1.39,7,1.39,0,pipe)
+      for(const y of [23.9,27.3,29.67])build(paint,black,x,y,92+s*4,1.48,.22,1.48,0,pipe)
+    }
+    for(let j=0;j<8;j++){
+      const x=-233-j*2.85
+      build(paint,black,x,17,92+7.8*s,.21,12,.21)
+      build(paint,rust,x-1.43,19.5,92+7.82*s,5.68,.24,.26,j%2?1.04:-1.04)
+    }
+  }
+  for(let k=0;k<3;k++)wire([-222,7.33,85],[-226,8.7,99],1.29+.38*k)
+  tarp(-227,9.4,92,9,14,2.8,0x99532c,.88)
+  for(let i=0;i<22;i++){
+    build(paint,0x443d34,-252.3,1.3+i*.35,92,.32,.24,10)
+  }
+  sign(-251.93,6,92,7.61,'04   /   LOADING',Math.PI/2)
   for(const {mat,geo,items} of batches.values()){
     const mesh=new T.InstancedMesh(geo,mat,items.length)
     items.forEach(([matrix,c],i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,c)})
