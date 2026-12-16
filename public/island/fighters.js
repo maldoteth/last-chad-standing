@@ -47,6 +47,21 @@ export async function loadRoster(progress){
             float softKey=max(0.,dot(normal,normalize(vec3(-.48,.74,.51)))*.65+.35);
             outgoingLight+=shade*skin*(tint*vec3(.41,.47,.54)*softKey+
               vec3(.052,.059,.068)*pow(1.-facing,2.)*smoothstep(-.33,.87,normal.y));
+            // Warm light from openings overhead catches the top planes
+            // of shoulders and cheekbones before the canopy pass.
+            vec3 site=(vec4(-vViewPosition,0.)*viewMatrix).xyz+cameraPosition;
+            float grove=1.-smoothstep(4.,12.,distance(site.xz,vec2(-12.,20.)));
+            float jungle=1.-smoothstep(3.,10.,distance(site.xz,vec2(34.,-16.)));
+            float trees=max(grove,jungle);
+            if(trees>.001){
+              vec3 opening=mat3(viewMatrix)*normalize(vec3(-.52,.87,-.44));
+              float top=smoothstep(-.21,.89,dot(normal,opening));
+              vec3 halfSun=normalize(opening+normalize(vViewPosition));
+              float gloss=pow(max(0.,dot(halfSun,normal)),29.);
+              vec3 warm=tint*vec3(.94,.86,.71)*top;
+              vec3 sheen=vec3(.24,.2,.16)*(gloss+.47*top*rim);
+              outgoingLight+=trees*skin*(warm+sheen);
+            }
             #include <opaque_fragment>
           `)
         }

@@ -154,8 +154,11 @@ export function lens(renderer,camera,low){
               c=mix(c,min(c,local*.78+.012),rim);
             }
             #endif
-            float sun=smoothstep(.545,.642,shade)*(1.-.91*rim);
-            vec3 shafts=mix(vec3(.285,.32,.35),vec3(2.81,2.86,2.63),sun);
+            // Wider breaks in the crowns at the two woodland clearings.
+            float opening=1.-smoothstep(1.6,5.4,min(length(uv-vec2(-10.,20.)),
+                                                   length(uv-vec2(35.,-15.))));
+            float sun=smoothstep(.535,.653,shade+.079*opening)*(1.-.91*rim);
+            vec3 shafts=mix(vec3(.227,.259,.283),vec3(2.65,2.65,2.49),sun);
             vec3 forest=mix(shafts,vec3(.32,.397,.315),smoothstep(4.,13.,z));
             vec3 lit=c*forest;
             float energy=dot(lit,vec3(.2126,.7152,.0722));
