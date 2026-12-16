@@ -1,3 +1,4 @@
+import {underTruss} from './pumpHouse.js'
 import {passage} from './shelters.js'
 
 const {sin,cos,hypot,random}=Math
@@ -74,7 +75,7 @@ export function soundscape(ctx){
     update(p,yaw,time,playing){
       if(ctx.currentTime-lastMix<.055)return
       lastMix=ctx.currentTime
-      under=passage(p.x,p.z)
+      under=passage(p.x,p.z)||underTruss(p)
       reflections.gain.setTargetAtTime(under?1:0,ctx.currentTime,.11)
       const mix=playing&&!quiet?1:0
       const coast=under?0:mix*(1-fade(hypot(p.x,p.z),26,45))
@@ -92,7 +93,7 @@ export function soundscape(ctx){
     step(p,wet,pace,foot){
       if(quiet)return
       const x=p.x,z=p.z,pan=foot*.13
-      const steel=passage(x,z)||Math.abs(x+21)<6.5&&Math.abs(z+19)<7||Math.abs(x-17)<7&&z>30
+      const steel=passage(x,z)||underTruss(p)||Math.abs(x+21)<6.5&&Math.abs(z+19)<7||Math.abs(x-17)<7&&z>30
       const leaves=hypot(x+12,z-20)<10||hypot(x-35,z+16)<11
       const level=Math.min(1,pace)
       const pitch=.89+random()*.21

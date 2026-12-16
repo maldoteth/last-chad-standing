@@ -3,7 +3,7 @@ import {zones,height,V,fallsBridgeZ} from './world.js'
 const entries=[
   [2,6],[-16,42],[-24,31],[-33,16],[-37,3],[-21,-11],[-16,-31],[20,-23.8],[34,-10],[21,2],[34,12],[16,30]
 ]
-const descriptions=['The old courtyard','Surf and seawalls','Hillside bars','Market street','Farm terraces','Loading yard','Waterfall ledge','Volcanic ridge','Canopy trail','Training yard','Underground passage','Cargo terminal']
+const descriptions=['The old courtyard','Surf and seawalls','Hillside bars','Market street','Farm terraces','Loading yard and pump house','Waterfall ledge','Volcanic ridge','Canopy trail','Training yard','Underground passage','Cargo terminal']
 export function islandMap(scene,cam,open,back,start){
   const el=id=>document.getElementById(id)
   const buttons=[],pins=[]
