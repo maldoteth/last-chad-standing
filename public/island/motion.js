@@ -140,6 +140,27 @@ export function bindMotion(model,bones,get,cc){
       return
     }
     let weight=ramp(.25,.445)*(1-ramp(.54,.73))
+    if(kind==='k'&&attack.round){
+      // Stabilise the guard relative to the face through the hip turn.
+      // The other wrist sweeps behind the ribs, trailing the knee.
+      const front=new V(0,0,1).applyQuaternion(f.root.quaternion)
+      const side=new V(front.z,0,-front.x)
+      const guard=ramp(.08,.32)*(1-ramp(.64,.92))
+      const swing=ramp(.21,.51)*(1-ramp(.54,.85))
+      const face=targets.head.getWorldPosition(new V())
+      const near=face.addScaledVector(front,.236).addScaledVector(side,.117)
+      near.y-=.048
+      const pole=side.clone().multiplyScalar(.13)
+      pole.y=-.3
+      if(guard)solve(...arms[0],near,guard,pole)
+      if(swing){
+        const far=arms[1][0].getWorldPosition(new V())
+        far.addScaledVector(front,-.225).addScaledVector(side,-.348)
+        far.y-=.297
+        pole.addScaledVector(side,-.31).addScaledVector(front,-.25)
+        solve(...arms[1],far,swing,pole)
+      }
+    }
     if(kind==='k'&&!attack.landed){
       // A missed kick stops tracking the rival. Finish folding the leg
       // even if the rival steps forward during the recovery.
