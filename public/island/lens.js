@@ -110,6 +110,9 @@ export function lens(renderer,camera,low){
       }
       void main(){
         float z=nearClip/max(.00001,1.-texture2D(depthMap,vUv).r);
+        // A resolved edge can contain sky colour and the depth of a
+        // nearby leaf. Keep those pixels out of direct canopy light.
+        float discontinuity=smoothstep(.24,1.45,fwidth(z));
         // Use one focal falloff across a leaf. Looking through gaps at
         // the sky to set edge sharpness produces bright moving outlines.
         float woodlandFocus=woods*(1.-smoothstep(3.8,7.,focus));
@@ -144,7 +147,14 @@ export function lens(renderer,camera,low){
           if(woods>.001){
             vec2 uv=sunPlane(world);
             float shade=.74*clearing(uv)+.19*pattern(uv*9.)+.07*pattern(uv*22.);
-            float sun=smoothstep(.545,.642,shade);
+            float rim=discontinuity*(1.-smoothstep(.15,.9,blur));
+            #ifdef LIGHT_SCATTER
+            if(rim>.01){
+              vec3 local=textureLod(color,vUv,1.25).rgb;
+              c=mix(c,min(c,local*.78+.012),rim);
+            }
+            #endif
+            float sun=smoothstep(.545,.642,shade)*(1.-.91*rim);
             vec3 shafts=mix(vec3(.285,.32,.35),vec3(2.81,2.86,2.63),sun);
             vec3 forest=mix(shafts,vec3(.32,.397,.315),smoothstep(4.,13.,z));
             vec3 lit=c*forest;
@@ -153,7 +163,9 @@ export function lens(renderer,camera,low){
             lit+=skylight(world)*vec3(1.,.96,.76);
             // Dilute the projected shadow on heavily defocused pixels.
             // The sky beyond a leaf has a different depth than its edge.
-            vec3 soft=c*vec3(.243,.307,.251)+vec3(.003,.005,.003);
+            float skyGap=smoothstep(.51,1.3,dot(c,vec3(.24,.61,.15)));
+            vec3 soft=c*vec3(.219,.254,.204)+vec3(.003,.005,.003);
+            soft=mix(soft,vec3(dot(soft,vec3(.24,.61,.15)))*vec3(1.09,1.05,.96),.62*skyGap);
             c=mix(c,mix(lit,soft,smoothstep(.28,.91,blur)*.84),woods);
           }
         }

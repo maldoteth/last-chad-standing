@@ -780,6 +780,25 @@ function render(now){
       const lift=(1-T.MathUtils.smoothstep(boom,.57,1.39))*T.MathUtils.smoothstep(duel,.15,.55)
       cam.position.y+=lift*Math.min(2.1,distance-boom)
     }
+    // While orbiting beside a wall, the boom can retract inside a
+    // fighter. Rise over the near shoulder and keep both torsos in view.
+    if(duel<.95&&!passage(head.x,head.z)){
+      const blocked=1-T.MathUtils.smoothstep(boom,.57,1.76)
+      let clearance=blocked
+      for(const actor of alive){
+        if(actor===me||actor.down!=null)continue
+        const d=Math.hypot(cam.position.x-actor.p.x,cam.position.z-actor.p.z)
+        clearance=Math.max(clearance,1-T.MathUtils.smoothstep(d,.45,1.44))
+      }
+      clearance*=1-T.MathUtils.smoothstep(duel,.14,.95)
+      if(clearance>.001){
+        cam.position.y=Math.max(cam.position.y,head.y+2.18*clearance)
+        const centre=head.clone()
+        if(rival&&range<2.8)centre.addScaledVector(rival.p.clone().sub(me.p),.44)
+        centre.y-=.18
+        aim.lerp(centre,clearance)
+      }
+    }
     if(passage(cam.position.x,cam.position.z)){
       cam.position.y=Math.min(cam.position.y,section(cam.position.z)+2.21)
     }
