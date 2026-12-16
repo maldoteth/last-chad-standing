@@ -452,6 +452,13 @@ export function bindMotion(model,bones,get,cc){
         name=moving>1?'Sprint_Loop':'Jog_Fwd_Loop'
         phase=f.clock/(2*Math.PI)%1
       }
+      // Bring the guard back as the strike retracts. The input can
+      // introduce a single idle frame between two held attacks.
+      const strike=f.attack?.kind==='j'||kicking
+      const progress=strike?f.attack.age/f.attack.duration:0
+      const ramp=(a,b)=>T.MathUtils.smoothstep(progress,a,b)
+      const active=strike?ramp(0,kicking?.19:.24)*(1-ramp(.69,.985)):0
+      const recover=strike?ramp(.74,.98):0
       const clip=clips[name],frame=phase*(clip.root.length-1)
       const a=Math.floor(frame),b=Math.min(a+1,clip.root.length-1),u=frame-a
       for(const [bone,track] of tracks){
@@ -465,12 +472,13 @@ export function bindMotion(model,bones,get,cc){
           const swing=T.MathUtils.smoothstep(progress,0,.26)*(1-T.MathUtils.smoothstep(progress,.61,.98))
           sampled.slerp(track.samples.Punch_Jab[0],1-swing*(lower?.12:upper?.92:.56))
         }
+        if(recover)sampled.slerp(track.samples.Punch_Jab[0],recover)
         bone.quaternion.slerp(sampled,weight)
         track.current.slerp(bone.quaternion,blend)
         bone.quaternion.copy(track.current)
       }
-      if(!f.fall&&!f.heldBy&&f.down==null&&moving<.05&&f.stun<=0&&!f.attack&&!f.preview){
-        waist.quaternion.premultiply(new Q().setFromAxisAngle(hinge,.26))
+      if(!f.fall&&!f.heldBy&&f.down==null&&moving<.05&&f.stun<=0&&(!f.attack||strike)&&!f.preview){
+        waist.quaternion.premultiply(new Q().setFromAxisAngle(hinge,.26*(1-active)))
       }
       offset.fromArray(clip.root[a]).lerp(new V().fromArray(clip.root[b]),u).multiplyScalar(height)
       if(name==='Hook'){
@@ -486,6 +494,7 @@ export function bindMotion(model,bones,get,cc){
         offset.x+=.063*load-.054*turn
         offset.y-=.096*load+.031*turn
       }
+      if(recover)offset.lerp(new V().fromArray(clips.Punch_Jab.root[0]).multiplyScalar(height),recover)
       offset.z+=drive
       if(f.down==null&&moving<.05)offset.y+=.008*Math.sin(t*3.6+f.id)
       current.lerp(model.position.lerp(offset,weight),blend)
@@ -521,21 +530,21 @@ export function bindMotion(model,bones,get,cc){
       }
       model.rotation.y*=1-weight*.85
       model.rotation.z*=1-weight
-      const ready=!f.attack&&!f.heldBy&&!f.block&&f.evade<=0&&!f.fall&&!f.preview&&f.down==null&&moving<.05&&f.stun<=0
+      const ready=(!f.attack||strike)&&!f.heldBy&&!f.block&&f.evade<=0&&!f.fall&&!f.preview&&f.down==null&&moving<.05&&f.stun<=0
       if(ready){
-        const beat=t*4.4+f.id
-        model.position.y+=.021*Math.sin(beat*2)
-        model.position.x+=.039*Math.cos(beat)
-        model.position.z+=.031*Math.sin(beat)
-        model.rotation.y+=.086*Math.sin(beat)
-        model.rotation.z+=.042*Math.cos(beat)
+        const beat=t*4.4+f.id,breath=1-active
+        model.position.y+=.021*breath*Math.sin(beat*2)
+        model.position.x+=.039*breath*Math.cos(beat)
+        model.position.z+=.031*breath*Math.sin(beat)
+        model.rotation.y+=.086*breath*Math.sin(beat)
+        model.rotation.z+=.042*breath*Math.cos(beat)
       }
       if(!shuffle(f,dt,moving))stance(f,dt,moving,kicking)
       if(name==='Jog_Fwd_Loop'||name==='Sprint_Loop')runContact(f,phase,name==='Sprint_Loop')
       else landings.fill(null)
 
       if(anchor){
-        const pin=1-T.MathUtils.smoothstep(phase,.76,1)
+        const pin=ramp(0,.18)*(1-ramp(.76,1))
         // Let the step-in travel through the load. Once the knee rises,
         // keep the pivot on the same patch of ground through the recoil.
         const at=f.root.localToWorld(anchor.clone())
