@@ -10,6 +10,7 @@ function point(x,y,z,roll=0){
 }
 export function kickClip(guard,round){
   const result=Object.fromEntries(Object.keys(guard).map(key=>[key,[]]))
+  const restChest=new Quaternion().fromArray(guard.spine_03[0]).invert()
   for(let i=0;i<=40;i++){
     const t=i/40
     const ramp=(a,b)=>MathUtils.smoothstep(t,a,b)
@@ -19,7 +20,8 @@ export function kickClip(guard,round){
     const load=ramp(0,.14)*(1-ramp(.14,.32))
     const pivot=(round?1.23:.46)*ramp(.13,.49)*(1-ramp(.57,.93))
     const arc=round?-1.12+1.27*ramp(.22,.54)-.83*ramp(.56,.76):-.12
-    const lean=round?.5:.12
+    const bank=ramp(.14,.415)*(1-ramp(.57,.855))
+    const lean=round?.18+.31*bank:.12
     const pose={
       pelvis:turn(-.11,pivot,lean*.5),
       spine_01:turn(-.16,pivot*.78,-lean*.6),
@@ -38,9 +40,9 @@ export function kickClip(guard,round){
     // the horizontal swing plane before the instep comes through.
     const shin=leg(pitch-knee)
     if(round){
-      const bank=ramp(.17,.39)*(1-ramp(.67,.88))
+      const fold=ramp(.17,.39)*(1-ramp(.67,.88))
       const folded=point(Math.sin(arc-knee),.22,Math.cos(arc-knee),-.91)
-      shin.slerp(folded,.78*bank*(1-snap))
+      shin.slerp(folded,.78*fold*(1-snap))
     }
     pose.calf_r=shin
     pose.foot_r=round
@@ -57,12 +59,23 @@ export function kickClip(guard,round){
       }
       Object.assign(pose,reflected)
     }
+    // Clavicles inherit the chest turn. Preserve their offsets in
+    // the starting guard, then roll just the trailing shoulder back.
+    const shoulderFrame=pose.spine_03.clone().multiply(restChest)
+    const reach=ramp(.2,.51)*(1-ramp(.56,.87))
     for(const key of Object.keys(result)){
       if(key==='root'){
         result.root.push(guard.root[0].slice())
         continue
       }
       const base=new Quaternion().fromArray(guard[key][0])
+      if(key.startsWith('clavicle_')){
+        const right=key.endsWith('_r')
+        const roll=round
+          ?turn(0,right?-.185*reach:-.078*bank,right?.109*reach:.063*bank)
+          :turn(0,right?.04*reach:.075*reach,right?-.056*reach:0)
+        pose[key]=shoulderFrame.clone().multiply(roll).multiply(base)
+      }
       if(/arm_r|hand_r/.test(key))pose[key]=(round?counter:turn(-.11,-.14,-.02)).clone().multiply(base)
       if(/arm_l|hand_l/.test(key))pose[key]=(round?turn(-.15,.23,.06):turn(.26,.35,-.24)).multiply(base)
       result[key].push((pose[key]?base.slerp(pose[key],weight):base).toArray())
