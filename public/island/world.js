@@ -507,6 +507,10 @@ function ocean(scene,low,reefs){
     vertexShader:`varying vec3 wp;void main(){wp=position;gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);}`,
     fragmentShader:`varying vec3 wp;uniform float t;uniform sampler2D field,shoals,reefs;
     float noiseSea(vec2 p){return texture2D(shoals,p/float(${shoreSize})).g;}
+    float swellNoise(vec2 p){
+      vec2 cell=floor(p);
+      return noiseSea(cell+smoothstep(vec2(0.),vec2(1.),fract(p))+.5);
+    }
     float wave(vec2 p,float footprint){
       vec2 uv=(p-vec2(-29.,31.))/vec2(28.,22.);
       float h=0.;
@@ -518,12 +522,21 @@ function ocean(scene,low,reefs){
           +texture2D(field,uv+tap.yx).r+texture2D(field,uv-tap.yx).r;
         h=(bedWave*.25-.5)*.57*attenuation;
       }
-      // Fade frequencies before they alias into stripes near the horizon.
-      vec2 drift=p*.43+vec2(.19,-.31)*t;
-      float shift=noiseSea(drift)*2.2+noiseSea(drift*.37+3.14)*3.1;
-      h+=.135*sin(dot(p,vec2(.46,.69))+t*1.32+shift*.44)*(1.-smoothstep(1.,4.,footprint));
-      h+=(.064*sin(dot(p,vec2(-.91,2.2))+t*1.8+sin(p.x*.8)+shift)+.034*sin(dot(p,vec2(2.5,2.9))-t*1.5+shift*.65))*(1.-smoothstep(.23,1.35,footprint));
-      h+=.016*cos(p.y*7.+sin(4.*p.x+t)+t*3.+shift)*(1.-smoothstep(.06,.44,footprint));
+      // Advect a band of wind waves across a longer, slower swell.
+      // Independent wind and current stop the crests forming a regular grid.
+      vec2 drift=p*.32+vec2(.19,-.31)*t;
+      vec2 warp=vec2(swellNoise(drift),swellNoise(drift.yx+31.))-.5;
+      vec2 swell=p+warp*.89;
+      float roll=swellNoise(swell*vec2(.18,.39)+vec2(.04,.24)*t);
+      float front=dot(swell,vec2(.39,.67))+t*1.18+roll*2.2;
+      h+=.078*sin(front)*(1.-smoothstep(.55,2.6,footprint));
+      h+=.135*(roll-.5);
+      vec2 wind=mat2(.86,.51,-.51,.86)*p;
+      vec2 current=wind*vec2(.63,1.48)+vec2(.27,.76)*t;
+      float crest=noiseSea(current+warp*.71);
+      float crossing=noiseSea(wind.yx*vec2(.78,1.21)-vec2(.48,.27)*t);
+      h+=(.125*(crest-.5)+.062*(crossing-.5))*(1.-smoothstep(.14,.82,footprint));
+      h+=.041*(noiseSea(wind*vec2(2.14,4.4)+vec2(.63,1.59)*t+warp)-.5)*(1.-smoothstep(.043,.29,footprint));
       return h;
     }
     void main(){
@@ -546,7 +559,14 @@ function ocean(scene,low,reefs){
       vec3 sky=vec3(.55,.74,.86);
       vec3 col=mix(vec3(.034,.265,.209),vec3(.006,.046,.087),smoothstep(.08,1.82,depth+.24*roll));
       col=mix(col,sky,.82*pow(1.-clamp(dot(N,eye),.035,1.),4.));
-      float spec=pow(max(0.,dot(reflect(-eye,N),normalize(vec3(-.52,.87,-.44)))),118.);
+      // Broaden unresolved highlights and conserve their energy as the
+      // camera rises from the beach to the district overview.
+      float power=mix(134.,26.,smoothstep(.04,.44,footprint));
+      vec3 sun=normalize(vec3(-.52,.87,-.44));
+      float spec=pow(clamp(dot(reflect(-eye,N),sun),0.,1.),power)*power/134.;
+      spec*=.46+.54*smoothstep(.16,.75,chop);
+      float foam=smoothstep(.093,.172,h)*smoothstep(.5,.86,chop);
+      col+=vec3(.22,.32,.34)*foam*(1.-smoothstep(.08,.32,footprint));
       col+=vec3(2.63,2.31,1.89)*spec;
       col=mix(col,vec3(.83,.96,.97),clamp(.72*wash+breaker*(.39+.58*chop),0.,1.));
       // Carry the colour of the outer shelves out over the shallows.
