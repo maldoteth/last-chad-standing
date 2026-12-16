@@ -14,11 +14,11 @@ export function kickClip(guard,round){
     const t=i/40
     const ramp=(a,b)=>MathUtils.smoothstep(t,a,b)
     const weight=ramp(0,.27)*(1-ramp(.69,1))
-    const chamber=ramp(.06,.34)*(1-ramp(.64,.91))
-    const snap=ramp(.32,.475)*(1-ramp(.55,.71))
+    const chamber=ramp(.06,.34)*(1-ramp(.695,.925))
+    const snap=ramp(.32,.475)*(1-ramp(.541,.73))
     const load=ramp(0,.14)*(1-ramp(.14,.32))
     const pivot=(round?1.23:.46)*ramp(.13,.49)*(1-ramp(.57,.93))
-    const arc=round?-1.12+1.27*ramp(.22,.54)-.74*ramp(.56,.78):-.12
+    const arc=round?-1.12+1.27*ramp(.22,.54)-.83*ramp(.56,.76):-.12
     const lean=round?.5:.12
     const pose={
       pelvis:turn(-.11,pivot,lean*.5),
@@ -38,7 +38,7 @@ export function kickClip(guard,round){
     // the horizontal swing plane before the instep comes through.
     const shin=leg(pitch-knee)
     if(round){
-      const bank=ramp(.17,.39)*(1-ramp(.59,.86))
+      const bank=ramp(.17,.39)*(1-ramp(.67,.88))
       const folded=point(Math.sin(arc-knee),.22,Math.cos(arc-knee),-.91)
       shin.slerp(folded,.78*bank*(1-snap))
     }
