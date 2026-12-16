@@ -89,7 +89,7 @@ function free(p,pad=.65,overRail=false){
 }
 function place(f,x,z){
   f.p.set(x,height(x,z),z)
-  Object.assign(f,{hp:100,en:100,cd:0,evade:0,stun:0,fall:0,flinch:0,down:null,heldBy:null,round:false,lastRoundLow:false,previousRound:false,combo:0,attack:null,block:false})
+  Object.assign(f,{hp:100,en:100,cd:0,evade:0,stun:0,fall:0,flinch:0,down:null,heldBy:null,round:false,lastRoundLow:false,previousRound:false,alertness:0,combo:0,attack:null,block:false})
   f.root.visible=true;f.v.setScalar(0)
 }
 function openGate(preview=false){
@@ -356,6 +356,13 @@ function update(dt){
     const walk=new V(),target=nearest(f)
     if(!target)continue
     const dist=f.p.distanceTo(target.p)
+    // Carry a boxing guard through the last few strides toward a rival.
+    // This is visual readiness only. Damage still uses the block input.
+    const bearing=f.root.rotation.y
+    const ahead=(target.p.x-f.p.x)*sin(bearing)+(target.p.z-f.p.z)*cos(bearing)
+    const squared=T.MathUtils.smoothstep(ahead/Math.max(.01,dist),.17,.78)
+    const close=(1-T.MathUtils.smoothstep(dist,1.85,4.3))*squared
+    f.alertness=T.MathUtils.lerp(f.alertness,close,1-Math.exp(-dt*(close>f.alertness?16:7)))
     f.block=false
     if(f===me){
       const x=Number(input.has('d'))-Number(input.has('a'))+stick.x

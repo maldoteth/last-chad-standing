@@ -567,11 +567,16 @@ export function bindMotion(model,bones,get,cc){
       const ramp=(a,b)=>T.MathUtils.smoothstep(progress,a,b)
       const active=strike?ramp(0,kicking?.19:.24)*(1-ramp(.69,.985)):0
       const recover=strike?ramp(.74,.98):0
+      const approach=name==='Jog_Fwd_Loop'?f.alertness:0
       const clip=clips[name],frame=phase*(clip.root.length-1)
       const a=Math.floor(frame),b=Math.min(a+1,clip.root.length-1),u=frame-a
       for(const [bone,track] of tracks){
         const samples=track.samples[name]
         sampled.slerpQuaternions(samples[a],samples[b],u)
+        if(approach&&/arm_|hand_|clavicle|spine|Head/.test(track.key)){
+          const arms=/arm_|hand_|clavicle/.test(track.key)
+          sampled.slerp(track.samples.Punch_Jab[0],approach*(arms?.94:.64))
+        }
         if(name==='Hit_Head'&&!f.heldBy){
           const base=/pelvis|thigh|foot|calf/.test(track.key)
           const arm=/arm_|hand_|clavicle/.test(track.key)
@@ -655,6 +660,17 @@ export function bindMotion(model,bones,get,cc){
       model.rotation.y*=1-weight*.85
       model.rotation.z*=1-weight
       const ready=(!f.attack||strike)&&!f.heldBy&&!f.block&&f.evade<=0&&!f.fall&&!f.preview&&f.down==null&&moving<.05&&f.stun<=0
+      const cover=(ready||approach)&&!f.block?f.alertness*(1-active):0
+      // The chest rolls under the guard while the head counter-turns.
+      // Offset the rhythms so two idle fighters don't bob in lockstep.
+      const rhythm=t*(4.18+.19*(f.id%4))+f.id*2.19
+      const lead=Math.sin(rhythm+.54*Math.sin(t*1.87+f.id))
+      if(cover){
+        waist.quaternion.premultiply(new Q().setFromAxisAngle(swivel,.108*cover*lead))
+        waist.quaternion.premultiply(new Q().setFromAxisAngle(hinge,cover*(.042-.046*lead)))
+        neck.head.quaternion.premultiply(new Q().setFromAxisAngle(neck.turn,-.138*cover*lead))
+        neck.head.quaternion.premultiply(new Q().setFromAxisAngle(neck.roll,.054*cover*Math.cos(rhythm)))
+      }
       if(ready){
         const beat=t*4.4+f.id,breath=1-active
         model.position.y+=.021*breath*Math.sin(beat*2)
@@ -737,6 +753,18 @@ export function bindMotion(model,bones,get,cc){
           const glove=new V(side*.133,high?.22:.087,.283).multiplyScalar(height).applyQuaternion(f.root.quaternion).add(ribs)
           const pole=new V(side*.109,-.31,-.075).applyQuaternion(f.root.quaternion)
           solve(...arms[i],glove,.89*tuck,pole)
+        }
+      }
+      if(cover){
+        const chin=targets.head.getWorldPosition(new V())
+        for(let i=0;i<2;i++){
+          const side=i?-1:1
+          const reach=i?.153:.256+.048*lead
+          const lift=i?-.077+.016*lead:-.119+.032*Math.cos(rhythm)
+          const target=new V(side*(i?.163:.147),lift,reach).multiplyScalar(height)
+            .applyQuaternion(f.root.quaternion).add(chin)
+          const pole=new V(side*.13,-.32,-.078).applyQuaternion(f.root.quaternion)
+          solve(...arms[i],target,cover*(i?.87:.78),pole,false,true)
         }
       }
       if(kicking&&!f.attack.round){
