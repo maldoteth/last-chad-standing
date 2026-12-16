@@ -478,7 +478,8 @@ function update(dt){
       }
     }
     const r=Math.hypot(f.p.x,f.p.z)
-    if(r>46.2){f.p.x*=46.2/r;f.p.z*=46.2/r}
+    const onPier=Math.abs(f.p.x-16)<1.94&&f.p.z>38&&f.p.z<48
+    if(!onPier&&r>46.2){f.p.x*=46.2/r;f.p.z*=46.2/r}
     for(const n of normals){
       let push=f.p.dot(n)-radius+.38
       if(push>0){f.p.addScaledVector(n,-push);f.hp-=dt*15}

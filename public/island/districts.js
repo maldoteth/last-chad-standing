@@ -1,3 +1,4 @@
+import {launch} from './launch.js'
 import {freight} from './freight.js'
 import {current} from './current.js'
 import {gardens} from './gardens.js'
@@ -329,10 +330,41 @@ export function districts(scene,blocks,surface,low,riverbed){
     post(iron,0x714539,x,y+3.5,-23,.66,7.9)
     for(let j=0;j<5;j++)post(iron,j%2?cream:red,x,y+6+j*.47,-23,.71,.45)
   }
-  const dock=height(16,38)
+  const bob=launch(scene)
+  const dock=groundLevel(16,38)
+  const fender=new T.TorusGeometry(.213,.071,8,24)
+  const line=new T.CylinderGeometry(.025,.025,1,8)
+  for(const side of [-1,1]){
+    const x=16+side*1.94
+    rail(x,43,.18,9.96)
+    for(let i=0;i<7;i++){
+      const z=38+i*1.44
+      post(iron,0x706f60,x,dock+.47,z,.161,.114)
+      for(let j=0;j<6;j++){
+        const u=(j+.5)/6
+        const dip=.113*sin(PI*u)
+        part(line,wood,0xb69b6f,x,dock+.37-dip,z+1.44*u,1,.26,1,0,0,PI/2+.24*cos(PI*u))
+      }
+      if(i%2===1){
+        part(fender,iron,0x232429,x+side*.167,dock-.24,z,1,1,1,PI/2)
+        post(wood,0xb5966b,x+side*.162,dock+.173,z,.025,.46)
+      }
+    }
+    for(const z of [38.65,44.23,47.76]){
+      post(iron,dark,x-side*.23,dock+.13,z,.095,.24)
+      post(iron,gold,x-side*.23,dock+.26,z,.139,.057)
+    }
+  }
+  solid(16,47.92,4,.111)
+  box(wood,dark,16,dock+.21,47.92,4,.38,.11)
+  for(const z of [39.44,46.64]){
+    post(iron,dark,14.06,dock+1.03,z,.056,1.7)
+    post(glow,0xffcf7f,14.06,dock+1.89,z,.131,.29)
+    post(iron,dark,14.06,dock+2.07,z,.192,.084)
+  }
   for(let j=0;j<28;j++){
     const z=38+j*.36
-    box(wood,0xab8061,16,dock-.04,z,4,.16,.349)
+    box(wood,0xab8061,16,dock-.05,z,4,.16,.349)
     if(j%4===0)for(const s of [-1,1])post(wood,dark,16+s*1.94,dock-.5,z,.145,2)
   }
   for(const x of [20,21.6])for(const z of [38,39.6])box(iron,gold,x,4,z,.24,8,.24)
@@ -576,6 +608,7 @@ export function districts(scene,blocks,surface,low,riverbed){
       set.visible=!(p&&Math.abs(p[along]-centre)<span+.35&&Math.abs(p[axis]-line)<2.26&&
         (p[axis]-line)*(eye[axis]-line)<0&&eye.distanceToSquared(p)<12)
     }
+    bob(time)
     passageLights(time,eye,radius)
     pumps(time,eye)
     clock.value=time;bounce.intensity=22+4*sin(time*6)+3*cos(time*11)
