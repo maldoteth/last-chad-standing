@@ -1,3 +1,4 @@
+import {wakes} from './wakes.js'
 import {leafFloor} from './leafFloor.js'
 import {trails,catwalk,spanZ} from './trails.js'
 import {section,passage} from './shelters.js'
@@ -367,6 +368,7 @@ export function build(scene,low){
     }
   }
   const sea=ocean(scene,low)
+  const contacts=wakes(scene,low,groundLevel,passage,sea.fluid)
   const drift=leafFloor(scene,low,height,paths.distance)
   const vegetation=woodland(scene,blocks,low,random,loadMap,wind,paths.distance)
   // The fern geometry loads asynchronously. Wait for textures that its
@@ -395,7 +397,7 @@ export function build(scene,low){
   })
   const lightRight=new V().crossVectors(new V(0,1,0),sun).normalize()
   const lightUp=new V().crossVectors(sun,lightRight).normalize()
-  return {blocks,sea,ready,animate(t,dt,eye,menu,player,radius=50){
+  return {blocks,sea,ready,animate(t,dt,eye,menu,player,radius=50,fighters=[]){
     weather(t)
     scenery(t,eye,player,radius)
     drift(t,dt,eye,player,menu)
@@ -423,6 +425,7 @@ export function build(scene,low){
       const distance=eye.distanceTo(patch.boundingSphere.center)
       patch.count=Math.round(count*clamp((52-distance)/30))
     }
+    contacts(t,dt,eye,fighters)
     sea.update(t,dt)
   }}
 }

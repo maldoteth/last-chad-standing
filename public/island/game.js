@@ -449,7 +449,6 @@ function update(dt){
     if(f===me&&stride!==lastStep){
       lastStep=stride
       const wet=f.p.y<.14&&!passage(f.p.x,f.p.z)
-      if(wet)world.sea.fluid.displace(f.p.x,f.p.z,.7,.055)
       mix?.step(f.p,wet,f.moving,stride%2?1:-1)
     }
   }
@@ -754,7 +753,7 @@ function render(now){
     if(f.down>3)f.root.visible=false
     else f.pose(elapsed+f.down,0,cam)
   }
-  world.animate(time,dt,cam.position,state==='menu',me,state==='fight'?radius:50)
+  world.animate(time,dt,cam.position,state==='menu',me,state==='fight'?radius:50,state==='fight'?alive:[])
   for(const tree of canopy){
     const u=tree.material.userData
     u.flyover.value=state==='map'&&cam.near>1?cam.near*2:0
