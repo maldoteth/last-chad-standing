@@ -69,7 +69,7 @@ export function bindMotion(model,bones,get,cc){
   function targetsForRecoil(){
     const head=get('head','Head').o
     const local=head.parent.getWorldQuaternion(new Q()).invert()
-    return {head,turn:new V(0,1,0).applyQuaternion(local),roll:new V(0,0,1).applyQuaternion(local),
+    return {head,pitch:new V(1,0,0).applyQuaternion(local),turn:new V(0,1,0).applyQuaternion(local),roll:new V(0,0,1).applyQuaternion(local),
       torso:new V(0,0,1).applyQuaternion(waist.parent.getWorldQuaternion(new Q()).invert())}
   }
   const sampled=new Q(),offset=new V(),current=new V()
@@ -668,6 +668,8 @@ export function bindMotion(model,bones,get,cc){
       if(cover){
         waist.quaternion.premultiply(new Q().setFromAxisAngle(swivel,.108*cover*lead))
         waist.quaternion.premultiply(new Q().setFromAxisAngle(hinge,cover*(.042-.046*lead)))
+        // Counter the lean of the jab stance so the eyes stay up.
+        neck.head.quaternion.premultiply(new Q().setFromAxisAngle(neck.pitch,-.19*cover))
         neck.head.quaternion.premultiply(new Q().setFromAxisAngle(neck.turn,-.138*cover*lead))
         neck.head.quaternion.premultiply(new Q().setFromAxisAngle(neck.roll,.054*cover*Math.cos(rhythm)))
       }

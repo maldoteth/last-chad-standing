@@ -11,10 +11,50 @@ const Q=T.Quaternion
 const xAxis=new V(1,0,0),yAxis=new V(0,1,0),zAxis=new V(0,0,1)
 const rotation=(axis,angle)=>new Q().setFromAxisAngle(axis,angle)
 const mix=T.MathUtils.lerp
+// The four separate shorts meshes and the skin below them use
+// different weights at the hip. Reserve clearance in the bind pose,
+// tapering out at the hem and waist, without cutting holes in the skin.
+function fitShorts(scene){
+  const cloth=new T.Box3(),point=new V(),skin=[]
+  scene.traverse(o=>{
+    if(!o.isSkinnedMesh)return
+    if(/^Std_Skin_(Body|Leg)/.test(o.material.name))skin.push(o)
+    if(!/^obj_default/.test(o.material.name))return
+    const position=o.geometry.attributes.position
+    for(let i=0;i<position.count;i++){
+      cloth.expandByPoint(point.fromBufferAttribute(position,i).applyMatrix4(o.bindMatrix))
+    }
+  })
+  if(cloth.isEmpty())return
+  const length=cloth.max.y-cloth.min.y
+  if(length<.32||length>.5)return
+  for(const mesh of skin){
+    const position=mesh.geometry.attributes.position
+    const inverse=mesh.bindMatrix.clone().invert()
+    const fit=new T.Float32BufferAttribute(new Float32Array(position.count*3),3)
+    for(let i=0;i<position.count;i++){
+      point.fromBufferAttribute(position,i).applyMatrix4(mesh.bindMatrix)
+      const u=(point.y-cloth.min.y)/length
+      if(u>0&&u<.93){
+        const ease=T.MathUtils.smoothstep
+        const amount=ease(u,0,.145)*(1-ease(u,.72,.93))
+        const thigh=1-ease(u,.23,.58)
+        const centre=Math.sign(point.x)*.097*thigh
+        const scale=amount*(.24+.19*thigh)
+        point.x+=(centre-point.x)*scale
+        point.z+=(-.014-point.z)*scale
+      }
+      point.applyMatrix4(inverse)
+      fit.setXYZ(i,point.x,point.y,point.z)
+    }
+    mesh.geometry.setAttribute('position',fit)
+  }
+}
 export async function loadRoster(progress){
   let count=0
   const models=await Promise.all(names.map(async name=>{
     const {scene}=await loader.loadAsync('/island/roster/'+name+'.glb')
+    fitShorts(scene)
     scene.traverse(o=>{
       if(!o.isMesh)return
       o.castShadow=o.receiveShadow=true
