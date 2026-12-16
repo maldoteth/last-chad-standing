@@ -35,7 +35,7 @@ export function islandMap(scene,cam,open,back,start){
       pin.style.top=py+'px'
       if(!named)return
       const sign=x<0?-1:1
-      const ty=i?h*rows[i]:py+35
+      const ty=i?h*rows[i]:py+49
       const tx=i?left+w*.5+sign*(reach-128):px
       const tag=tags[i]
       tag.style.left='calc(50% + '+(tx-px)+'px)'
