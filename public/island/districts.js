@@ -326,10 +326,28 @@ export function districts(scene,blocks,surface,low,riverbed){
   cargo(12,35,red);cargo(12,35,teal,1);cargo(19,35,teal);cargo(22,35,gold)
   cargo(-25,-16,teal);cargo(-17,-18,gold)
   const pumps=pumpHouse(scene,{box,post,part,cement,plaster,iron,glow,solid,sign})
+  const rim=new T.TorusGeometry(.687,.079,8,32)
+  const guardRail=new T.TorusGeometry(1,.026,6,32,PI*1.78)
+  const stacks=[]
   for(const x of [-25,-17]){
     const y=height(x,-23)
     post(iron,0x714539,x,y+3.5,-23,.66,7.9)
     for(let j=0;j<5;j++)post(iron,j%2?cream:red,x,y+6+j*.47,-23,.71,.45)
+    const top=y+8.105
+    stacks.push([x,top])
+    part(rim,iron,0x413e36,x,top+.063,-23,1,1,1,0,0,PI/2)
+    post(iron,0x100f0b,x,top+.012,-23,.639,.018)
+    for(let i=0;i<12;i++){
+      const a=i*PI/6
+      post(iron,0x918478,x+.69*cos(a),top+.139,-23+.69*sin(a),.029,.051)
+    }
+    // A maintenance landing below the last ladder rung.
+    post(iron,0x393f3b,x,top-.66,-23,1.079,.093)
+    for(let j=0;j<10;j++){
+      const a=j*PI/5
+      post(iron,0xce8f37,x+cos(a),top-.244,-23+sin(a),.022,.83)
+    }
+    for(const h of [-.25,.144])part(guardRail,iron,0xd39947,x,top+h,-23,1,1,1,-.61,0,PI/2)
   }
   const bob=launch(scene)
   const dock=groundLevel(16,38)
@@ -499,6 +517,19 @@ export function districts(scene,blocks,surface,low,riverbed){
     const size=.085+.21*cos(i*43)**4
     part(rock,stone,0x433a37,x,groundLevel(x,z)-size*.48,z,size*1.41,size,size*.97,a,.32)
   }
+  // Scatter broken clinker along the base of each outcrop. Follow
+  // the surface on the downhill side and leave the southern route open.
+  const slag=new T.IcosahedronGeometry(1,1)
+  for(let i=0;i<(low?165:430);i++){
+    const a=i*2.4,r=2.95+8.49*((i*.71387)%1)
+    const x=20+sin(a)*r,z=-34+cos(a)*r
+    if(Math.abs(x-20)<2.62&&z> -34||Math.hypot(x,z)>44.6)continue
+    const band=cos(a*7.9+.52*sin(r*1.7))
+    if(band<-.47)continue
+    const size=.065+(.14+.19*band)*sin(i*1.46)**2
+    part(slag,stone,i%3?0x493837:0x332c2b,x,riverbed(x,z)-size*.26,z,
+      size*1.35,size*.87,size*.83,a,.44*sin(i))
+  }
   const cinders=new T.BufferGeometry(),ember=[]
   for(let i=0;i<(low?72:180);i++)ember.push(20+sin(i*2.4)*1.84*Math.sqrt((i*.618)%1),i*.217,-34+cos(i*2.4)*1.84*Math.sqrt((i*.618)%1))
   cinders.setAttribute('position',new T.Float32BufferAttribute(ember,3))
@@ -576,6 +607,9 @@ export function districts(scene,blocks,surface,low,riverbed){
   // Wind-driven ash and low mist share the same soft particle field.
   const clouds=new T.BufferGeometry(),seeds=[]
   for(let i=0;i<(low?35:74);i++)seeds.push(sin(i*2.4),i*.618,cos(i*2.4))
+  for(const [x,y] of stacks){
+    for(let i=0;i<(low?8:17);i++)seeds.push(x,i*.618+x*.13,y)
+  }
   clouds.setAttribute('position',new T.Float32BufferAttribute(seeds,3))
   const plume=new T.Points(clouds,new T.ShaderMaterial({
     depthWrite:false,transparent:true,uniforms:stream.uniforms,
@@ -589,7 +623,18 @@ export function districts(scene,blocks,surface,low,riverbed){
         vec4 eye=modelViewMatrix*vec4(p,1.);
         opacity=mix(.39,.22,fogBank)*smoothstep(0.,.17,t)*(1.-smoothstep(.32,1.,t))*smoothstep(1.,5.,-eye.z);
         seed=position.y;
-        gl_PointSize=clamp((1.+t)*mix(1590.,640.,fogBank)/-eye.z,1.,230.);
+        float size=(1.+t)*mix(1590.,640.,fogBank);
+        if(position.x< -10.){
+          fogBank=.86;
+          t=fract(position.y+time*.24);
+          float curl=sin(position.y*8.+time*1.31);
+          vec3 vent=vec3(position.x+t*t*3.5+.34*curl*t,position.z+5.6*t,-23.+t*.84*cos(seed*17.+time));
+          eye=modelViewMatrix*vec4(vent,1.);
+          float cycle=.58+.42*sin(.94*time+position.x);
+          opacity=.195*cycle*smoothstep(0.,.1,t)*(1.-smoothstep(.17,1.,t))*smoothstep(2.,6.,-eye.z);
+          size=465.+1030.*t;
+        }
+        gl_PointSize=clamp(size/-eye.z,1.,230.);
         gl_Position=projectionMatrix*eye;
       }`,
     fragmentShader:`varying float opacity,seed,fogBank;${turbulence}
