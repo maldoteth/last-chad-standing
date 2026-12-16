@@ -541,7 +541,7 @@ export function bindMotion(model,bones,get,cc){
     plantWeight=1
     return true
   }
-  function stance(f,dt,moving,release,rearDrive){
+  function stance(f,dt,moving,release){
     if(f.preview||f.down!=null||f.fall>0||moving>.06||f.evade>0||release>=1||dt<=0){
       plantWeight=0
       soles.fill(null)
@@ -556,10 +556,7 @@ export function bindMotion(model,bones,get,cc){
         anchor=soles[i]=p.clone()
       }
       anchor.y=ground(anchor.x,anchor.z)+sole
-      // Shift the rear heel into the punch progressively, preserving
-      // the lead sole as the pivot. The kick takes over at full load.
-      const drive=i?1-.46*rearDrive:1
-      solve(hip,knee,boot,anchor.clone(),plantWeight*drive*(1-release))
+      solve(hip,knee,boot,anchor.clone(),plantWeight*(1-release))
     }
   }
   const ankle=side=>model.parent.worldToLocal(legs[side][2].getWorldPosition(new V()))
@@ -592,6 +589,46 @@ export function bindMotion(model,bones,get,cc){
     boot.quaternion.copy(boot.parent.getWorldQuaternion(new Q()).invert().multiply(turn))
   }
   const floorPoints=footprints(model,legs)
+  function punchStep(f,phase,moving){
+    const attack=f.attack
+    const {start,feet}=attack
+    const ramp=(a,b)=>T.MathUtils.smoothstep(phase,a,b)
+    const travel=f.p.clone().sub(start)
+    travel.y=0
+    const distance=travel.length()
+    // The lead foot advances during the entry. The rear stays on its
+    // ball through the turn and gathers under the hip as the hand returns.
+    const shift=T.MathUtils.smoothstep(distance,0,.17)
+    const pivot=ramp(.11,.41)*(1-ramp(.57,.9))
+    model.updateMatrixWorld(true)
+    for(let i=0;i<2;i++){
+      const [hip,knee,boot]=legs[i]
+      const mark=feet[i]
+      const step=i?ramp(.49,.92):ramp(0,.31)
+      const end=boot.getWorldPosition(new V())
+      const target=mark.at.clone().addScaledVector(travel,step)
+      const ball=mark.toe
+      if(ball){
+        const lever=ball.getWorldPosition(new V()).sub(end)
+        const arc=mark.lever.clone().sub(lever)
+        arc.y=0
+        target.addScaledVector(arc.clampLength(0,.122),.78*pivot)
+      }
+      // Keep up with manual movement without pulling a leg past its reach.
+      const trail=travel.clone().multiplyScalar(1-step)
+      if(trail.length()>.245)target.addScaledVector(trail,1-.245/trail.length())
+      if(moving>.05)target.lerp(end,.38)
+      const floor=f.p.y+T.MathUtils.clamp(ground(target.x,target.z)-f.p.y,-.22,.22)
+      const bottom=floorPoints[i]()
+      if(!Number.isFinite(bottom))continue
+      target.y=end.y+floor-bottom+shift*(i?.054:.073)*Math.sin(Math.PI*step)
+      const blend=mark.airborne?1-ramp(0,.27):0
+      target.lerp(end,blend)
+      solve(hip,knee,boot,target,1,null,true,false)
+      soles[i]=boot.getWorldPosition(new V())
+    }
+    plantWeight=1
+  }
   function landKick(f,phase,support){
     // Foot rotations are already final here except during extension,
     // when the striking leg is free and its aim belongs to align().
@@ -832,7 +869,10 @@ export function bindMotion(model,bones,get,cc){
         waist.quaternion.premultiply(new Q().setFromAxisAngle(hinge,.15*carry))
       }
       const release=kicking?ramp(.01,.155)*(1-ramp(.87,.99)):0
-      if(!shuffle(f,dt,moving)&&!catchStep(f))stance(f,dt,moving,Math.max(release,carry),f.attack?.kind==='j'?active:0)
+      if(!shuffle(f,dt,moving)&&!catchStep(f)){
+        if(f.attack?.feet&&f.down==null)punchStep(f,progress,moving)
+        else stance(f,dt,moving,Math.max(release,carry))
+      }
       if(name==='Jog_Fwd_Loop'||name==='Sprint_Loop')runContact(f,phase,name==='Sprint_Loop')
       else landings.fill(null)
 
