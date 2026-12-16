@@ -28,7 +28,7 @@ export function gradeRim(u,v,h){
 export function followRim(p,direction){
   const u=p.x-ridgeX,v=p.z-ridgeZ
   const t=(Math.atan2(-u,v)-start)/span
-  if(t<-.004||t>1.006||Math.abs(hypot(u,v)-radius(t))>3.2)return
+  if(t<-.004||t>1.025||Math.abs(hypot(u,v)-radius(t))>3.2)return
   const [x,z]=ridgePoint(t+direction*3/(radius(t)*span))
   return Math.atan2(direction*(x-p.x),direction*(p.z-z))
 }
@@ -50,4 +50,60 @@ export function waystones(scene,blocks,earth){
   }
   stones.castShadow=true;stones.receiveShadow=true
   scene.add(stones,reflectors)
+
+  // Guard the inside of the final turn and close the end of the path.
+  // The rail and its collision samples share the same surveyed points.
+  const bars=[],struts=[],gravel=[]
+  function bar(p,q,w,list){
+    const dir=q.clone().sub(p)
+    dummy.position.lerpVectors(p,q,.5)
+    dummy.scale.set(w,dir.length(),w)
+    dummy.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),dir.normalize())
+    dummy.updateMatrix()
+    list.push(dummy.matrix.clone())
+  }
+  const fixings=[]
+  for(let j=0;j<6;j++)fixings.push(ridgePoint(.91+j*.02,-2.86))
+  for(let j=1;j<=4;j++)fixings.push(ridgePoint(1.01,-2.86+1.43*j))
+  for(let j=1;j<=5;j++)fixings.push(ridgePoint(1.01-j*.02,2.86))
+  let last
+  for(const [x,z] of fixings){
+    const y=earth(x,z),foot=new T.Vector3(x,y-.22,z),top=new T.Vector3(x,y+1.03,z)
+    bar(foot,top,.087,struts)
+    if(last){
+      for(const dy of [0,-.49]){
+        const v=new T.Vector3(0,dy,0)
+        bar(last.clone().add(v),top.clone().add(v),.049,bars)
+      }
+      const n=Math.ceil(last.distanceTo(top)/.28)
+      for(let i=0;i<=n;i++){
+        const p=last.clone().lerp(top,i/n)
+        blocks.push({x:p.x,z:p.z,w:.094,d:.094,metric:true,rail:true})
+      }
+    }
+    last=top
+  }
+  // Broken clinker and wind-scoured shelves below the waystones.
+  for(let i=0;i<510;i++){
+    const s=i%2?1:-1,t=.017+.88*((i*.618034)%1)
+    const [x,z]=ridgePoint(t,s*(2.16+1.63*sin(i*78)**2))
+    const w=.055+.36*cos(i*4.51)**6
+    dummy.position.set(x,earth(x,z)-w*.23,z)
+    dummy.rotation.set(.31*sin(i),i,.36*cos(i))
+    dummy.scale.set(w*1.42,w*.71,w)
+    dummy.updateMatrix()
+    gravel.push(dummy.matrix.clone())
+  }
+  for(const [list,geo,color] of [
+    [struts,new T.CylinderGeometry(1,1.2,1,8),0x513725],
+    [bars,new T.CylinderGeometry(1,1,1,8),0xc88638],
+    [gravel,new T.IcosahedronGeometry(1,0),0x493a33]
+  ]){
+    const mesh=new T.InstancedMesh(geo,new T.MeshStandardMaterial({color,roughness:.86}),list.length)
+    list.forEach((matrix,index)=>{
+      mesh.setMatrixAt(index,matrix)
+      mesh.setColorAt(index,new T.Color(0xffffff).multiplyScalar(.67+.5*sin(index*8.36)**2))
+    })
+    mesh.castShadow=true;mesh.receiveShadow=true;scene.add(mesh)
+  }
 }
