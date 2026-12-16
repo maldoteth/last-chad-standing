@@ -257,6 +257,21 @@ export function bindMotion(model,bones,get,cc){
         goal.y+=tight*.046
         attack.contact=goal.clone()
       }
+      // A raised wrist is the first surface the high kick encounters.
+      // Keep the ankle on the outside of the glove and let the instep
+      // continue past it. Pin the contact before the defender recoils.
+      if(attack.round&&!attack.rib&&!locked&&target.block&&target.en>7){
+        const glove=body.arms[0][2].getWorldPosition(new V())
+        const extent=glove.distanceTo(goal)
+        const shielding=1-T.MathUtils.smoothstep(extent,.32,.51)
+        if(shielding>0){
+          glove.addScaledVector(forward,-.164)
+          glove.addScaledVector(new V(-forward.z,0,forward.x),.076)
+          glove.y+=.016
+          goal.lerp(glove,shielding)
+          attack.contact=goal.clone()
+        }
+      }
       const release=ramp(.555,.69)
       goal.y-=release*(attack.round?.23:.105)
       goal.addScaledVector(forward,-release*.14)
