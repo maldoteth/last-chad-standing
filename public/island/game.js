@@ -1,3 +1,4 @@
+import {soundscape} from './soundscape.js'
 import {section,passage} from './shelters.js'
 import {impacts} from './impact.js'
 import {islandMap} from './islandMap.js'
@@ -65,25 +66,14 @@ function select(step){
 const ctx=$('map').getContext('2d'),input=new Set(),stick=new V()
 let finish=null
 let state='menu',time=0,elapsed=0,radius=50,yaw=0,pitch=.27,ttl=0,cool=0,notice=0,ko=0
-let sound,seaLevel,muted=false,impactTime=0,shake=0,alive=[],lastStep=0
-function surf(){
-  if(!sound||seaLevel)return
-  const noise=sound.createBuffer(1,3*sound.sampleRate,sound.sampleRate)
-  const values=noise.getChannelData(0)
-  for(let i=0;i<values.length;i++)values[i]=Math.random()*2-1
-  const waves=sound.createBufferSource(),filter=sound.createBiquadFilter()
-  waves.buffer=noise;waves.loop=true
-  filter.type='lowpass';filter.frequency.value=650
-  seaLevel=sound.createGain();seaLevel.gain.value=0
-  waves.connect(filter);filter.connect(seaLevel);seaLevel.connect(sound.destination);waves.start()
-}
+let sound,mix,muted=false,impactTime=0,shake=0,alive=[],lastStep=0
 const facing=()=>new V(sin(yaw),0,-cos(yaw))
 function note(freq,len=.12,amp=.08,end=50){
   if(!sound||muted)return
   const a=sound.createOscillator(),g=sound.createGain(),t=sound.currentTime
   a.type='triangle';a.frequency.value=freq;a.frequency.exponentialRampToValueAtTime(end,t+len)
   g.gain.value=amp;g.gain.exponentialRampToValueAtTime(.0001,t+len)
-  a.connect(g);g.connect(sound.destination);a.start();a.stop(t+len)
+  a.connect(g);g.connect(mix.output);a.start();a.stop(t+len)
 }
 function message(text){$('notice').textContent=text;notice=1.7}
 const normals=Array.from({length:8},(_,i)=>new V(sin(i*PI/4),0,cos(i*PI/4)))
@@ -93,11 +83,13 @@ const pen=wire.getContext('2d');pen.strokeStyle='#bad8de';pen.lineWidth=3
 pen.moveTo(0,0);pen.lineTo(64,64);pen.moveTo(64,0);pen.lineTo(0,64);pen.stroke()
 const net=new T.CanvasTexture(wire);net.wrapS=net.wrapT=T.RepeatWrapping
 const steel=new T.MeshStandardMaterial({color:0x17242c}),strip=new T.MeshBasicMaterial({color:0xff4c1e})
+const panels=[]
 const fabric=new T.MeshBasicMaterial({map:net,transparent:true,opacity:.48,side:T.DoubleSide,depthWrite:false})
 for(let i=0;i<8;i++){
   let side=new T.Group();side.rotation.y=i*PI/4;fence.add(side)
   for(const [y,h,m] of [[1.5,5,fabric],[4,.08,strip],[.1,.1,strip],[3.85,.2,steel]]){
     const obj=new T.Mesh(new T.PlaneGeometry(2*Math.tan(PI/8),h),m)
+    if(m===fabric){obj.material=m.clone();panels.push(obj.material)}
     obj.position.set(0,y,1);side.add(obj)
   }
   const post=new T.Mesh(new T.BoxGeometry(.018,5,.018),steel)
@@ -170,14 +162,17 @@ function pause(){
 $('go').onclick=()=>{
   if(!sound&&window.AudioContext)sound=new AudioContext()
   sound?.resume()
-  surf()
+  if(sound&&!mix){
+    mix=soundscape(sound)
+    mix.mute(muted)
+  }
   if(state!=='paused'){reset();note(740,.75,.14,550)}
   $('leave').hidden=true
   $('atlas').hidden=true
   $('choose').hidden=true
   state='fight';$('hud').hidden=false;$('cover').hidden=true
 }
-$('audio').onclick=()=>{muted=!muted;$('audio').textContent=muted?'Muted':'Sound on'}
+$('audio').onclick=()=>{muted=!muted;mix?.mute(muted);$('audio').textContent=muted?'Muted':'Sound on'}
 $('pause').onclick=pause
 window.onblur=pause
 document.onvisibilitychange=()=>{if(document.hidden)pause()}
@@ -281,8 +276,8 @@ function resolve(f,a){
   if(f===me||b===me){
     if(!guard&&a.kind!=='f')spray.hit(b,direction,a.kind==='k'||a.hook)
     impactTime=guard?.031:a.kind==='j'&&!a.hook?.05:.083
-    shake=guard?.013:a.kind==='k'?.048:.033;note(guard?250:120,.17,.22)
-    if(!guard&&a.kind==='k')note(84,.23,.28,32)
+    shake=guard?.013:a.kind==='k'?.048:.033
+    mix?.hit(a.kind,guard,a.kind!=='j'||a.hook)
     if(b===me)$('hurt').style.boxShadow='inset 0 0 90px #fa3125ad'
     if(b.hp<=0&&f===me){ko++;message('Knockout  +1')}
   }
@@ -346,6 +341,10 @@ function update(dt){
     if(f.attack){
       const a=f.attack;a.age+=dt
       const u=a.age/a.duration
+      if(!a.swung&&a.kind!=='f'&&u>=(a.kind==='k'?.33:.24)){
+        a.swung=true
+        if(f===me||f.p.distanceTo(me.p)<2.4)mix?.swing(a.kind==='k',f===me?-.18:.18)
+      }
       if(u<.28&&a.target.hp>0){
         const spacing=a.target.p.clone().sub(f.p)
         spacing.y=0
@@ -437,12 +436,12 @@ function update(dt){
     f.p.y=height(f.p.x,f.p.z)
     f.clock+=dt*10*walk.length()
     f.moving=walk.length()
-    if(f===me&&walk.length()>.1&&elapsed>lastStep+.32){
-      lastStep=elapsed
-      if(f.p.y<.14&&!passage(f.p.x,f.p.z)){
-        world.sea.fluid.displace(f.p.x,f.p.z,.7,.055)
-        note(420,.22,.04,90)
-      }else note(79,.09,.035,35)
+    const stride=Math.floor(f.clock/PI)
+    if(f===me&&stride!==lastStep){
+      lastStep=stride
+      const wet=f.p.y<.14&&!passage(f.p.x,f.p.z)
+      if(wet)world.sea.fluid.displace(f.p.x,f.p.z,.7,.055)
+      mix?.step(f.p,wet,walk.length(),stride%2?1:-1)
     }
   }
   // Evaluate the extended boot after both fighters have moved. An
@@ -590,10 +589,7 @@ const reducedCamera=matchMedia('(prefers-reduced-motion: reduce)')
 const mixShot=(a,b,dt)=>T.MathUtils.lerp(a,b,1-Math.exp(-dt*6))
 function render(now){
   const dt=T.MathUtils.clamp((now-last)*.001,0,.08);last=now
-  if(seaLevel){
-    const coast=clamp((Math.hypot(me.p.x,me.p.z)-24)/18)
-    seaLevel.gain.setTargetAtTime(!muted&&state==='fight'?coast*(.11+.05*sin(time*1.4)):0,sound.currentTime,.18)
-  }
+  mix?.update(me.p,yaw,time,state==='fight')
   if(state==='paused')return
   spray.update(dt,state==='fight')
   time+=dt
@@ -703,6 +699,11 @@ function render(now){
     const u=tree.material.userData
     u.flyover.value=state==='map'&&cam.near>1?cam.near*2:0
     u.sight.value.set(me.p.x,me.p.y+1.22,me.p.z,state==='fight'||state==='finish'?1:0)
+  }
+  // Fade the section of mesh between the camera and the action.
+  for(let i=0;i<panels.length;i++){
+    const outside=cam.position.dot(normals[i])-radius+.36
+    panels[i].opacity=.48-.39*T.MathUtils.smoothstep(outside,0,.46)
   }
   portal.draw(cam,time)
   const focus=state==='map'?250:state==='menu'?1.65:cam.position.distanceTo(me.p)+8*(1-duel)
