@@ -139,7 +139,7 @@ function rig(model){
     const caught=grab&&(f.attack.target.heldBy===f||f.attack.landed)
     const release=caught?T.MathUtils.smoothstep(phase,.65,.82):0
     const hit=grab?T.MathUtils.smoothstep(phase,0,.28)*(1-(caught?T.MathUtils.smoothstep(phase,.69,.97):T.MathUtils.smoothstep(phase,.29,.64))):sin(PI*.5*clamp(phase<.45?phase/.45:(1-phase)/.55))**3
-    const guard=f.block?1:0,recoil=clamp(f.stun/.17),duck=clamp(f.evade*6)
+    const guard=f.block?1:0,recoil=clamp(f.stun/.17)*T.MathUtils.smoothstep(.25-f.stun,0,.071),duck=clamp(f.evade*6)
     const breath=sin(t*3.6+f.id),weight=guard+duck
     const twist=grab?-.06+.26*hit*sin(phase*PI*2):-.19+.24*run*sin(f.clock)+hit*(f.attack?.kind==='k'?-.44:-.36)
     const torso=rotation(yAxis,twist).multiply(rotation(xAxis,.14+.1*run+.17*guard-.45*recoil+.19*duck+.024*breath))
