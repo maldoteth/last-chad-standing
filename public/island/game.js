@@ -161,7 +161,7 @@ function approach(distances){
   return best
 }
 
-let boom=Infinity,railLift=0
+let boom=Infinity,railLift=0,headroom=0
 function reset(){
   finish=null
   elapsed=0;radius=50;ko=0;yaw=.36;pitch=.24;cool=ttl=impactTime=0;shake=0;lastStep=0
@@ -170,7 +170,7 @@ function reset(){
     const [tx,tz]=drop.aim||drop.zone.slice(1)
     yaw=Math.atan2(tx-me.p.x,me.p.z-tz)
   }
-  boom=Infinity;railLift=0;crowd=0;duel=0;kickView=0;manualUntil=0;shot.set(0,0,0)
+  boom=Infinity;railLift=0;headroom=0;crowd=0;duel=0;kickView=0;manualUntil=0;shot.set(0,0,0)
   const spawns=[[-10.96,17.3],[-32,15],[-24,-12],[12,-28],[28,-10],[24,13],[12,27]]
   const others=roster.filter(f=>f!==me)
   const pair=drop?.pair
@@ -741,7 +741,8 @@ function render(now){
         side.addScaledVector(axis,(.37+.14*sin(elapsed*1.16))*(1-kickView)*(1-crowd)).normalize()
       }
       shot.lerp(side,1-Math.exp(-dt*7)).normalize()
-      head.lerp(me.p.clone().lerp(rival.p,.5).add(new V(0,1.24-.19*kickView,0)),duel)
+      const rise=Math.min(.14,.32*Math.abs(rival.p.y-me.p.y))
+      head.lerp(me.p.clone().lerp(rival.p,.5).add(new V(0,1.345+rise-.295*kickView,0)),duel)
       aim.lerp(head,duel)
     }
     const back=facing().negate().multiplyScalar(Math.cos(pitch));back.y=Math.sin(pitch)
@@ -810,6 +811,23 @@ function render(now){
       f.pose(elapsed,f.moving||0,cam)
     }
     for(const f of alive)f.align()
+    // A recoil can come toward the lens on a slope. Reserve space over
+    // the higher skull in camera coordinates, then ease back to the
+    // standard composition so a jab chain doesn't bob the horizon.
+    if(rival&&duel>.45&&elapsed>manualUntil&&!reducedCamera.matches){
+      const inverse=cam.quaternion.clone().invert()
+      const edge=Math.atan(.835*Math.tan(cam.fov*PI/360))
+      let lift=0
+      for(const actor of [me,rival]){
+        const top=actor.targets.head.getWorldPosition(new V())
+        top.y+=.21
+        top.sub(cam.position).applyQuaternion(inverse)
+        if(top.z<-.28)lift=Math.max(lift,Math.atan2(top.y,-top.z)-edge)
+      }
+      const wanted=Math.min(.146,lift)*T.MathUtils.smoothstep(duel,.45,.78)
+      headroom=Math.max(wanted,headroom*Math.exp(-dt*2.75))
+      cam.rotateX(headroom)
+    }else headroom=0
     if(state==='fight')impactFrame()
     if(state==='fight')hud()
   }else if(state==='finish'){
