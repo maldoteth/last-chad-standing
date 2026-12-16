@@ -1,3 +1,4 @@
+import {footprints} from './soles.js'
 import {land as ground} from './field.js'
 import {kickClip} from './kicks.js'
 import * as T from 'three'
@@ -590,6 +591,38 @@ export function bindMotion(model,bones,get,cc){
     solve(hip,knee,boot,target,1,null,true,false)
     boot.quaternion.copy(boot.parent.getWorldQuaternion(new Q()).invert().multiply(turn))
   }
+  const floorPoints=footprints(model,legs)
+  function landKick(f,phase,support){
+    // Foot rotations are already final here except during extension,
+    // when the striking leg is free and its aim belongs to align().
+    model.updateMatrixWorld(true)
+    const ramp=(a,b)=>T.MathUtils.smoothstep(phase,a,b)
+    for(let i=0;i<2;i++){
+      const striking=i!==support
+      if(striking&&phase>.312&&phase<.726)continue
+      const [hip,knee,boot]=legs[i]
+      const at=boot.getWorldPosition(new V())
+      const floor=f.p.y+T.MathUtils.clamp(ground(at.x,at.z)-f.p.y,-.23,.23)
+      const gap=floorPoints[i]()-floor
+      if(!Number.isFinite(gap))continue
+      // Pick up the toe as the knee chambers. On recovery, let the
+      // heel pass under the hip before transferring weight back to it.
+      const rise=.15*ramp(.062,.262)
+      const sink=.155*(1-ramp(.774,.963))
+      const clearance=striking?Math.min(rise,sink):0
+      const dy=striking?Math.max(0,clearance-gap):-gap
+      if(Math.abs(dy)>.0005){
+        at.y+=T.MathUtils.clamp(dy,-.08,.24)
+        solve(hip,knee,boot,at,1,null,true,false)
+      }
+      // Restore the stance anchors at touch-down, before the next
+      // input can start a second kick from the opposite leg.
+      if(phase>.936){
+        soles[i]=boot.getWorldPosition(new V())
+        plantWeight=1
+      }
+    }
+  }
   const previous=[null,null]
   return {
     align,targets,legs,
@@ -866,6 +899,7 @@ export function bindMotion(model,bones,get,cc){
           solve(...legs[support].slice(0,3),at,pin)
         }
         if(plant&&phase<.874)pivotFoot(f,support,phase,plant)
+        landKick(f,phase,support)
       }
       if(!f.bodyHit&&f.stun>0&&f.down==null&&!f.heldBy){
         const u=1-f.stun/.25
