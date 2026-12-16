@@ -23,7 +23,7 @@ export function shutter(camera){
       const action=fighter.attack
       if(!action||action.kind==='f'||fighter.p.distanceToSquared(camera.position)>25)continue
       const kick=action.kind==='k'
-      const chain=kick?fighter.targets.legs[action.round?1:0]:fighter.targets.arms[action.hook||action.cross?1:0]
+      const chain=kick?fighter.targets.legs[action.round?1:0]:fighter.targets.arms[action.cross?1:0]
       chain[1].getWorldPosition(start)
       chain[2].getWorldPosition(end)
       const prev=history.get(action)

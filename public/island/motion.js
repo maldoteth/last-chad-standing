@@ -7,6 +7,15 @@ if(!response.ok)throw new Error('Motion library unavailable')
 const clips=await response.json()
 clips.FrontKick=kickClip(clips.Punch_Jab,false)
 clips.RoundKick=kickClip(clips.Punch_Jab,true)
+// Reflect the captured rear hook across the sagittal plane for the
+// lead-hand finish. Keep the jab stance below the hips so the feet
+// stay in the same order as the preceding cross.
+const rear=clips.Hook
+clips.Hook=Object.fromEntries(Object.keys(rear).map(key=>{
+  const opposite=key.replace(/_[lr]$/,side=>side==='_r'?'_l':'_r')
+  const frames=rear[opposite].map(([x,y,z,w])=>key==='root'?[-x,y,z]:[x,-y,-z,w])
+  return [key,frames]
+}))
 const Q=T.Quaternion,V=T.Vector3
 
 // Convert world-space rotation changes from the common T pose into each
@@ -235,13 +244,17 @@ export function bindMotion(model,bones,get,cc){
       solve(upper,lower,boot,destination,1,null,true)
     }else{
       const goal=attack.hook?contact(body.chest,.233,.06):contact(body.head,.205,.025)
+      let pole
       if(attack.hook){
         // Carry the wrist around the near ribs instead of punching
         // through the centre of the torso on the way out.
         const sweep=.19-.13*ramp(.31,.54)
-        goal.addScaledVector(new V(-forward.z,0,forward.x),sweep)
+        const side=new V(forward.z,0,-forward.x)
+        goal.addScaledVector(side,sweep)
+        pole=side.clone().multiplyScalar(.31)
+        pole.y=-.14+.087*ramp(.28,.49)
       }
-      solve(...arms[attack.cross||attack.hook?1:0],goal,weight)
+      solve(...arms[attack.cross?1:0],goal,weight,pole,attack.hook)
     }
   }
   const planted=get('foot_l','L_Foot').o
@@ -437,8 +450,10 @@ export function bindMotion(model,bones,get,cc){
         if(name==='Hook'){
           // Retain the shoulder swing without the deep crouch of the source.
           const lower=/pelvis|calf|thigh|foot/.test(track.key)
-          const upper=/arm_r|hand_r|clavicle_r/.test(track.key)
-          sampled.slerp(track.samples.Punch_Jab[0],lower?.79:upper?.08:.52)
+          const upper=/arm_l|hand_l|clavicle_l/.test(track.key)
+          const progress=f.attack.age/f.attack.duration
+          const swing=T.MathUtils.smoothstep(progress,0,.26)*(1-T.MathUtils.smoothstep(progress,.61,.98))
+          sampled.slerp(track.samples.Punch_Jab[0],1-swing*(lower?.12:upper?.92:.56))
         }
         bone.quaternion.slerp(sampled,weight)
         track.current.slerp(bone.quaternion,blend)
@@ -448,7 +463,14 @@ export function bindMotion(model,bones,get,cc){
         waist.quaternion.premultiply(new Q().setFromAxisAngle(hinge,.26))
       }
       offset.fromArray(clip.root[a]).lerp(new V().fromArray(clip.root[b]),u).multiplyScalar(height)
-      if(name==='Hook')offset.lerp(new V().fromArray(clips.Punch_Jab.root[0]).multiplyScalar(height),.69)
+      if(name==='Hook'){
+        const u=f.attack.age/f.attack.duration
+        const load=T.MathUtils.smoothstep(u,0,.23)*(1-T.MathUtils.smoothstep(u,.34,.68))
+        const turn=T.MathUtils.smoothstep(u,.21,.49)*(1-T.MathUtils.smoothstep(u,.55,.91))
+        offset.lerp(new V().fromArray(clips.Punch_Jab.root[0]).multiplyScalar(height),.82)
+        offset.x+=.063*load-.054*turn
+        offset.y-=.096*load+.031*turn
+      }
       offset.z+=drive
       if(f.down==null&&moving<.05)offset.y+=.008*Math.sin(t*3.6+f.id)
       current.lerp(model.position.lerp(offset,weight),blend)
@@ -520,7 +542,7 @@ export function bindMotion(model,bones,get,cc){
       if(f.attack?.kind==='j'&&f.down==null){
         const a=f.attack,u=a.age/a.duration
         const power=T.MathUtils.smoothstep(u,0,.16)*(1-T.MathUtils.smoothstep(u,.71,1))
-        const striking=a.hook||a.cross?1:0
+        const striking=a.cross?1:0
         const chin=targets.head.getWorldPosition(new V())
         for(let i=0;i<2;i++){
           // Keep the opposite hand beside the cheek and shorten the
