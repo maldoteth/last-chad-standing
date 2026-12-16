@@ -499,11 +499,11 @@ export function bindMotion(model,bones,get,cc){
           solve(...legs[support].slice(0,3),f.root.localToWorld(anchor.clone()),pin)
         }
       }
-      if(kicking){
-        // Keep the balancing arm free, the other glove by the jaw.
-        const i=f.attack.round?0:1
+      if(kicking&&!f.attack.round){
+        // The rear kick already sets both wrists in the alignment pass.
+        const i=1
         const cover=targets.head.getWorldPosition(new V()).add(
-          new V(i?-.17:.17,-.11,.205).multiplyScalar(height).applyQuaternion(f.root.quaternion))
+          new V(-.17,-.11,.205).multiplyScalar(height).applyQuaternion(f.root.quaternion))
         const mask=T.MathUtils.smoothstep(phase,.05,.32)*(1-T.MathUtils.smoothstep(phase,.67,.94))
         if(mask>0)solve(...arms[i],cover,.78*mask)
       }
