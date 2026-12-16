@@ -25,6 +25,13 @@ function relief(x,z){
     const d=Math.max(Math.abs(cx-x)-rx,Math.abs(cz-z)-rz)
     if(d<8)h=T.MathUtils.lerp(y,h,smooth(d,0,8))
   }
+  // The abutments meet the planks without a bulge through the deck.
+  if(Math.abs(x-221)<10&&Math.abs(z+91)<31){
+    const dz=Math.abs(z+91)
+    const deck=.87+.32*(dz/24.05)**2
+    const bank=T.MathUtils.lerp(Math.min(h,deck-.24),1.165,smooth(dz,21,24))
+    h=T.MathUtils.lerp(bank,h,smooth(Math.max(Math.abs(x-221)-4.42,dz-24.3),0,5.1))
+  }
   // The pier crosses the tide line on the south side.
   if(Math.abs(x-104)<40&&z>256){
     const bank=Math.abs(x-104)+1.38*Math.cos(z*.54)+.73*Math.cos(x*.41)
@@ -73,7 +80,7 @@ export function land(x,z){
   const a=x/scale,b=z/scale
   if(Math.abs(b-fallsBridgeZ)<1.22&&Math.abs(a+12)<4.85||
     Math.abs(a-13)<1.65&&Math.abs(b-riverZ(13))<3.5||
-    Math.abs(a-34)<1.55&&Math.abs(b+14)<3.71)return height(a,b)
+    Math.abs(x-221)<4.2&&Math.abs(z+91)<24.05)return height(a,b)
   return earth(x,z)
 }
 export function location(x,z){

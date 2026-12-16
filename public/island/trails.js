@@ -66,31 +66,51 @@ export function catwalk(x,z){
   return 1.19-.32*(1-u*u)
 }
 
-export function footbridge({box,post,wood,iron,solid}){
-  const timber=[0xb98c61,0xa67952,0xc89e72,0x956451]
-  for(let i=0;i<32;i++){
-    const z=spanZ-3.7+(i+.5)*7.4/32,y=catwalk(34,z)
-    const tilt=-Math.atan(.64*(z-spanZ)/(3.7*3.7))
-    box(wood,timber[(i*13+Math.floor(i/5))%4],34,y-.066,z,2.21+.12*Math.sin(i*7.1),.131,.221,0,0,tilt)
+export function footbridge({box,post,wood,iron,solid,glow}){
+  const timber=[0xb98c61,0xa67952,0xc89e72,0x956451,0x9b7253]
+  const step=48.1/156,start=-115.05
+  const deck=z=>catwalk(34,T.MathUtils.clamp(z/6.5,-17.7,-10.3))??1.19
+  for(let i=0;i<156;i++){
+    const z=start+(i+.5)*step,y=deck(z)
+    const tilt=-Math.atan((deck(z+.14)-deck(z-.14))/.28)
+    for(let j=0;j<3;j++){
+      const x=218.2+j*2.8
+      box(wood,timber[(i*13+j*7+Math.floor(i/5))%5],x,y-.073,z,2.791,.146,step-.012,0,0,tilt)
+      if(i%3===0)for(const s of [-1,1])post(iron,0x4e4035,x+s*1.24,y+.003,z,.03,.014)
+    }
     for(const side of [-1,1]){
-      const x=34+side*1.055
-      box(wood,0x554338,x,y-.21,z,.142,.214,.245,0,0,tilt)
-      post(iron,0x514a3e,x,y+.009,z,.033,.023)
-      const sag=.14*Math.sin(Math.PI*(i+.5)/8)**2
-      const slope=.64*(z-spanZ)/(3.7*3.7)-.14*Math.PI/1.85*Math.sin(Math.PI*(i+.5)/4)
-      for(const h of [.56,1.09]){
-        box(wood,0xc5985e,x,y+h-sag,z,.056,.059,.264,0,0,-Math.atan(slope))
-      }
-      if(i%2===1)post(wood,0x856848,x,y+.53-.5*sag,z,.019,1.04-sag)
+      const x=221+side*4
+      const sag=.17*Math.sin(Math.PI*(i+.5)/13)**2
+      const angle=tilt+.17*Math.PI/(13*step)*Math.sin(2*Math.PI*(i+.5)/13)
+      for(const h of [.53,1.04])box(wood,0xc5985e,x,y+h-sag,z,.056,.059,step+.019,0,0,angle)
+      if(i%3===1)post(wood,0x856848,x,y+.52-.5*sag,z,.019,1.04-sag)
     }
   }
   for(const side of [-1,1]){
-    const x=34+side*1.055
-    for(let i=-2;i<=2;i++){
-      const z=spanZ+i*1.85,y=catwalk(34,z)
-      post(wood,0x6f5136,x,y-.13,z,.098,2.89)
-      for(const h of [.26,1.04,1.19])post(iron,0xc18b42,x,y+h,z,.113,.085)
+    const x=221+side*4
+    for(let i=0;i<=12;i++){
+      const z=start+i*step*13,y=deck(z)
+      const gate=i===0||i===12
+      post(wood,0x6f5136,x,y+(gate?.72:-.15),z,gate?.226:.143,gate?5.85:3.08)
+      for(const h of [.26,1.04,1.19])post(iron,0x574539,x,y+h,z,gate?.25:.158,.093)
+      for(let j=0;j<4;j++)post(wood,0xe4c492,x,y+.68+j*.066,z,gate?.258:.162,.059)
+      if(i<12)for(const dx of [0,-2.59*side]){
+        const length=step*13
+        const h=deck(z+length)
+        box(wood,0x554338,x+dx,(h+y)*.5-.28,z+length*.5,.34,.37,length+.016,0,0,-Math.atan((h-y)/length))
+      }
+      if(i%3===0){
+        const h=y+(gate?2.57:1.72)
+        box(iron,0x372e24,x+side*.177,h+.37,z,.76,.083,.14)
+        post(iron,0x38312b,x,h-.19,z,.047,.93)
+        post(glow,0xffb54a,x+side*.46,h+.061,z,.121,.4)
+        for(const dy of [-.17,.29])post(iron,0x39332c,x+side*.46,h+dy,z,.153,.083)
+      }
+      if(gate){
+        box(wood,0x50372a,221,4.53,z,9.22,.31,.41)
+        box(wood,0x8a5d35,x-side*.73,3.66,z,2.04,.21,.23,0,-side*.79)
+      }
     }
-    solid(x,spanZ,.12,7.33)
+    solid(x,-91,.27,48.1)
   }
 }

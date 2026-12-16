@@ -509,8 +509,10 @@ export function districts(stage,blocks,surface,low,riverbed){
     }
   }
   for(const side of [-1,1])rail(-12,fallsBridgeZ+side*1.19,9.58,.097)
-  crossing=x=>Math.abs(x-34)>1&&{axis:'x',line:x,centre:-14,span:3.8}
-  footbridge({box,post,wood,iron,solid:rail})
+  area=0
+  crossing=x=>Math.abs(x-221)>3.78&&{axis:'x',line:x/scale,centre:-14,span:3.8}
+  footbridge({box,post,wood,iron,solid:rail,glow})
+  area='wild'
   const zBridge=riverZ(13)
   crossing=x=>Math.abs(x-13)>1&&{axis:'x',line:x,centre:zBridge,span:3.5}
   for(let i=-10;i<=10;i++){
