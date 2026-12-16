@@ -465,7 +465,8 @@ export function bindMotion(model,bones,get,cc){
         // the torso. The chest clip throws the chin back on a rib hit.
         name='Punch_Jab';phase=0
       }else if(f.stun>0){
-        name='Hit_Head';phase=(1-f.stun/.25)*.72;weight=Math.sin(Math.PI*(1-f.stun/.25))
+        phase=(1-f.stun/.25)*.72
+        name='Hit_Head';weight=.72*Math.sin(Math.PI*(1-f.stun/.25))
       }else if(f.attack?.kind==='j'){
         name=f.attack.hook?'Hook':f.attack.cross?'Punch_Cross':'Punch_Jab'
         const u=f.attack.age/f.attack.duration,impact=f.attack.hook?8/32:f.attack.cross?9/30:6/26
@@ -489,6 +490,11 @@ export function bindMotion(model,bones,get,cc){
       for(const [bone,track] of tracks){
         const samples=track.samples[name]
         sampled.slerpQuaternions(samples[a],samples[b],u)
+        if(name==='Hit_Head'&&!f.heldBy){
+          const base=/pelvis|thigh|foot|calf/.test(track.key)
+          const arm=/arm_|hand_|clavicle/.test(track.key)
+          sampled.slerp(track.samples.Punch_Jab[0],base?.82:arm?.59:.08)
+        }
         if(name==='Hook'){
           // Retain the shoulder swing without the deep crouch of the source.
           const lower=/pelvis|calf|thigh|foot/.test(track.key)
@@ -542,6 +548,17 @@ export function bindMotion(model,bones,get,cc){
           model.position.y-=(kick?.122:.085)*fold
           waist.quaternion.premultiply(new Q().setFromAxisAngle(hinge,.26+(kick?.41:.34)*fold))
           waist.quaternion.premultiply(new Q().setFromAxisAngle(swivel,.19*swing))
+        }else{
+          // The chin turns before the ribs, then the weight sinks onto
+          // the rear leg. Recover under the hands as the stun ends.
+          const carry=T.MathUtils.smoothstep(progress,.06,.36)*(1-T.MathUtils.smoothstep(progress,.43,.92))
+          const sink=T.MathUtils.smoothstep(progress,.22,.59)*(1-T.MathUtils.smoothstep(progress,.62,1))
+          const side=f.reactionSide||0
+          const scale=.54+.46*Math.abs(side)
+          model.position.y-=.115*scale*sink
+          model.position.z-=.077*scale*carry
+          waist.quaternion.premultiply(new Q().setFromAxisAngle(swivel,.28*side*carry))
+          waist.quaternion.premultiply(new Q().setFromAxisAngle(hinge,scale*(.28*sink-.081*carry)))
         }
         neck.head.quaternion.premultiply(new Q().setFromAxisAngle(neck.turn,.43*recoil))
         neck.head.quaternion.premultiply(new Q().setFromAxisAngle(neck.roll,-.16*recoil))
@@ -611,6 +628,19 @@ export function bindMotion(model,bones,get,cc){
             model.position.y-=T.MathUtils.clamp(hip.y-at.y-maxRise,0,.112)
           }
           solve(...legs[support].slice(0,3),at,pin)
+        }
+      }
+      if(!f.bodyHit&&f.stun>0&&f.down==null&&!f.heldBy){
+        const u=1-f.stun/.25
+        const chin=targets.head.getWorldPosition(new V())
+        for(let i=0;i<2;i++){
+          const side=i?-1:1
+          const near=side*f.reactionSide>0
+          const lift=T.MathUtils.smoothstep(u,near?.18:.035,near?.61:.29)*(1-T.MathUtils.smoothstep(u,.72,1))
+          const glove=new V(side*(near?.183:.146),near?-.115:-.047,near?.19:.215)
+          glove.multiplyScalar(height).applyQuaternion(f.root.quaternion).add(chin)
+          const pole=new V(side*.134,-.31,-.066).applyQuaternion(f.root.quaternion)
+          solve(...arms[i],glove,.86*lift,pole,false,true)
         }
       }
       if(f.bodyHit&&f.stun>0&&!f.heldBy&&f.down==null){
