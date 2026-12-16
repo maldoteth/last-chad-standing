@@ -1,3 +1,4 @@
+import {grade,road} from './west.js'
 import * as T from 'three'
 import {height,groundLevel,gallery,zones,fallsBridgeZ,riverZ} from './world.js'
 import {scale,bay,bayLevel,bridge,pier,spawn,region} from './scale.js'
@@ -25,7 +26,7 @@ function relief(x,z){
   }
   // The pier crosses the tide line on the south side.
   if(Math.abs(x-104)<18&&z>255)h=Math.min(h,.71-1.29*smooth(z,255,261))
-  return profile(x,z,h)
+  return profile(x,z,grade(x,z,h))
 }
 const pads=[[0,0,19,13,1.1],[-156,173.5,9,5,1.96],[-214.5,76,7,5,1.03],
   [-234,-20,7,10,1.15],[-136.5,-118,8,9,1.03],[136.5,-26,6,5,1.1],
@@ -55,6 +56,7 @@ export function earth(x,z){
   return samples.getY(i+N+2)*(a+b-1)+right*(1-b)+below*(1-a)
 }
 export function land(x,z){
+  if(road(x,z))return 1.03
   if(bay(x,z))return bayLevel(z)
   const stone=bridge(x,z)
   if(stone!==null)return stone

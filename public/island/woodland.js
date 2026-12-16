@@ -1,3 +1,4 @@
+import {corridor} from './west.js'
 import {earth} from './field.js'
 import {scale,shift,region} from './scale.js'
 import {beds} from './gardens.js'
@@ -47,22 +48,23 @@ export async function woodland(scene,blocks,low,random,loadMap,wind,trail){
   function treeOrigin(x,z,y){
     const start=Math.hypot(x+12,z-20)<9
     const dx=start?-66:x*(scale-1),dz=start?110:z*(scale-1)
-    origin={dx,dz,dy:earth(x+dx,z+dz)-y}
+    origin={skip:corridor(x+dx,z+dz),dx,dz,dy:earth(x+dx,z+dz)-y}
   }
   function treeBlock(x,z,w){
-    blocks.push({x,z,w,d:w,tree:origin})
+    if(!origin.skip)blocks.push({x,z,w,d:w,tree:origin})
   }
   function add(g,m,x,y,z,w,h,d,ax,ay,az,tint){
     if(!metric&&(m===moss||m===fern)&&(trail(x,z)<.83||nearPlanks(x,z)))return
     if(!metric){
       if(decor)[x,z]=shift(region(x,z),x,z)
       else if(origin&&(m===leaf||m===bark)){
+        if(origin.skip)return
         x+=origin.dx;y+=origin.dy;z+=origin.dz
       }else{
         const base=height(x,z)
         if(Math.hypot(x+12,z-20)<8){x-=66;z+=110}
         else{x*=scale;z*=scale}
-        if(Math.hypot(x-130,z+221)<86)return
+        if(corridor(x,z)||Math.hypot(x-130,z+221)<86)return
         y+=earth(x,z)-base
       }
     }
@@ -491,7 +493,7 @@ export async function woodland(scene,blocks,low,random,loadMap,wind,trail){
     for(let j=0;j<(low?5:9);j++){
       const a=j*2.4+i,d=scatter()*18
       const x=cx+Math.cos(a)*d,z=cz+Math.sin(a)*d
-      if(Math.hypot(x-130,z+221)<91||trail(x/scale,z/scale)<.88)continue
+      if(corridor(x,z)||Math.hypot(x-130,z+221)<91||trail(x/scale,z/scale)<.88)continue
       if(Math.abs(Math.hypot(x,z)/scale-20-1.2*Math.sin(Math.atan2(z,x)*4))<1.45)continue
       if(Math.abs(x-104)<7&&z>85||Math.abs(x+78)<12&&Math.abs(z-130)<13)continue
       if(Math.hypot(x-195,z-120)<19||Math.hypot(x+136,z+118)<20||
