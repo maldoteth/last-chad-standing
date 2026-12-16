@@ -1,3 +1,4 @@
+import {southern,palmyLift} from './southern.js'
 import {scale,region,shift} from './scale.js'
 import {placeDistrict,earth} from './field.js'
 import {courtyardStone} from './courtyard.js'
@@ -55,7 +56,12 @@ export function districts(stage,blocks,surface,low,riverbed){
       w*=scale;d*=scale
       if(cliff){y*=4;h*=4}
       else if(!side&&!crossing)y=earth(x,z)-.12
-    }else [x,z]=shift(area??region(x,z),x,z)
+    }else{
+      const id=area??region(x,z)
+      if(id===2)y+=palmyLift
+      const dest=shift(id,x,z)
+      x=dest[0];z=dest[1]
+    }
     const key=geo.id+'-'+mat.id+(side?'_'+side.line+'_'+side.axis:'')
     if(!groups.has(key))groups.set(key,{geo,mat,rows:[],side})
     obj.position.set(x,y,z);obj.rotation.set(rx,ry,rz,'YXZ')
@@ -65,7 +71,7 @@ export function districts(stage,blocks,surface,low,riverbed){
   const box=(...args)=>part(cube,...args)
   const post=(m,c,x,y,z,r,h)=>part(tube,m,c,x,y,z,r,h,r)
   const solid=(x,z,w,d)=>blocks.push({x,z,w:w/2,d:d/2,area:area??region(x,z)})
-  const rail=(x,z,w,d)=>blocks.push({x,z,w:w/2,d:d/2,rail:true})
+  const rail=(x,z,w,d)=>blocks.push({x,z,w:w/2,d:d/2,rail:true,area})
   const dark=0x273236,cream=0xffeed0,gold=0xe89835,teal=0x4e9384,red=0xb44934
   function sign(text,x,y,z,w,color='#ffd79e',angle=0){
     const canvas=document.createElement('canvas')
@@ -301,7 +307,7 @@ export function districts(stage,blocks,surface,low,riverbed){
   }
   const shade=new T.ConeGeometry(1.32,.55,12)
   for(let i=0;i<5;i++){
-    const x=-25+i*4.2,z=36.6+1.16*sin(i*4),y=height(x,z)
+    const x=-25+i*4.2,z=36.6+1.16*sin(i*4),y=earth(...shift(1,x,z))
     if(Math.abs(x+16)<2.5)continue
     post(wood,dark,x,y+.97,z,.046,2.31)
     part(shade,plaster,i%2?teal:red,x,y+2.2,z,1,1,1)
@@ -316,8 +322,8 @@ export function districts(stage,blocks,surface,low,riverbed){
   gardens({box,part,post,wood,tiles,iron,cement,fabric,solid,sign,glow,citrus})
   area=null
   const clad=freight(part,low)
-  function cargo(x,z,c,stack=0){
-    const y=height(x,z)+stack*2.56
+  function cargo(x,z,c,stack=0,base=height(x,z)){
+    const y=base+stack*2.56
     if(!stack)solid(x,z,2.5,5.5)
     box(iron,c,x,y+1.27,z,2.46,2.52,5.49)
     clad(x,y,z,c)
@@ -472,7 +478,7 @@ export function districts(stage,blocks,surface,low,riverbed){
   for(let j=-4;j<=4;j++){
     const x=-16+j*2.6,z=39+1.5*cos(j*.6)
     if(Math.abs(j)!==1){
-      box(cement,cream,x,height(x,z)+.16,z,2.58,.94,.48)
+      box(cement,cream,x,earth(...shift(1,x,z))+.16,z,2.58,.94,.48)
       solid(x,z,2.58,.48)
     }
   }
@@ -686,6 +692,8 @@ export function districts(stage,blocks,surface,low,riverbed){
     }`,
     fragmentShader:`varying float alpha;void main(){vec2 uv=gl_PointCoord-.5;gl_FragColor=vec4(.85,.96,1.,alpha*exp(-14.*dot(uv,uv)));}`
   })))
+  area=0
+  southern({box,post,part,sign,solid,rail,cargo,wood,iron,tiles,plaster,cement,glow,earth})
   area=null
   landmarks(scene,{part,post,box,iron,wood,glow,solid,sign,clock})
   for(const {geo,mat,rows,side} of groups.values()){
