@@ -1,3 +1,4 @@
+import {west,corridor} from './west.js'
 import {landscape,earth,land} from './field.js'
 import {caldera} from './caldera.js'
 import {scale,shift,bay} from './scale.js'
@@ -309,7 +310,7 @@ export function build(scene,low){
       x*=scale;z*=scale
       if(g===reef){w*=scale;d*=scale;h*=3}
       else{
-        if(Math.hypot(x-130,z+221)<78)return
+        if(Math.hypot(x-130,z+221)<78||corridor(x,z))return
         y+=earth(x,z)-base
       }
     }
@@ -341,6 +342,7 @@ export function build(scene,low){
     // approach free of palm trunks. Preserve the seeded layout elsewhere.
     if(x> -26&&x< -16&&z< -26&&z> -27.5)return
     if(x>26&&x<40&&z>10&&z<25||paths.distance(x,z)<1.18)return
+    if(corridor(x*scale,z*scale))return
     palmShift=new V(x*(scale-1),earth(x*scale,z*scale)-y,z*(scale-1))
     blocks.push({x,z,w:.16,d:.16,natural:true})
     // Anchor the lean at the collision footprint and bury the flared
@@ -524,6 +526,7 @@ export function build(scene,low){
   const vegetation=woodland(scene,blocks,low,random,loadMap,wind,paths.distance)
   // The fern geometry loads asynchronously. Wait for textures that its
   // materials registered after the geometry request completed as well.
+  west(scene,blocks,surface)
   const ready=Promise.all([environment,vegetation,dress(scene,blocks,low),...pending]).then(()=>{
     for(const b of blocks){
       if(b.metric)continue

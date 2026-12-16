@@ -120,6 +120,7 @@ export function lens(renderer,camera,low){
         // A moving fighter needs to read routes beyond the next turn.
         float travel=smoothstep(4.,9.,focus);
         blur=mix(blur,.34*smoothstep(12.,39.,z),travel*(1.-smoothstep(60.,100.,focus)));
+        if(focus>100.)blur=0.;
         float lod=${low?'0.':'1.52*blur'};
         vec3 c=textureLod(color,vUv,lod).rgb;
         if(blur>.03){
