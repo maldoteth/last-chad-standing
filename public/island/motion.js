@@ -204,18 +204,25 @@ export function bindMotion(model,bones,get,cc){
       const local=boot.parent.getWorldQuaternion(new Q()).invert().multiply(sole)
       boot.quaternion.slerp(local,ramp(.23,.435)*(1-ramp(.56,.73)))
     }
-    if(kind==='k'&&!attack.landed){
-      // A missed kick stops tracking the rival. Finish folding the leg
-      // even if the rival steps forward during the recovery.
-      if(attack.done)weight=0
-      // Approach the constraint gradually at the boundary of reach.
-      weight*=1-T.MathUtils.smoothstep(target.p.distanceTo(f.p),attack.reach,attack.reach+.16)
-    }
     if(!weight&&(kind!=='k'||!attack.done||phase>.79))return
     const forward=new V(0,0,1).applyQuaternion(f.root.quaternion)
-    const locked=attack.landed&&attack.contact
     const delta=target.p.clone().sub(f.p)
-    if(!locked&&(target.evade>0||target.hp<=0||target.fall>0||delta.length()>attack.reach+.16||delta.dot(forward)<.4)){
+    const lost=target.evade>0||target.hp<=0||target.fall>0||
+      delta.length()>attack.reach+.16||delta.dot(forward)<.4
+    if(kind==='k'&&!attack.landed){
+      // Once the boot has been guided into the swing, dropping the
+      // constraint on a dodge snaps it back to the chamber. Carry the
+      // last aim through empty space and let the normal recoil fold it.
+      if((lost||attack.done)&&attack.contact)attack.committed=true
+      if(!attack.committed){
+        if(lost||attack.done)return
+        attack.guidance=1-T.MathUtils.smoothstep(delta.length(),attack.reach,attack.reach+.16)
+      }
+      if(!attack.guidance)return
+      weight*=attack.guidance
+    }
+    const locked=(attack.landed||attack.committed)&&attack.contact
+    if(!locked&&lost){
       attack.contact=null
       return
     }
