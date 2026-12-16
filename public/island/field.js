@@ -26,7 +26,11 @@ function relief(x,z){
     if(d<8)h=T.MathUtils.lerp(y,h,smooth(d,0,8))
   }
   // The pier crosses the tide line on the south side.
-  if(Math.abs(x-104)<18&&z>255)h=Math.min(h,.71-1.29*smooth(z,255,261))
+  if(Math.abs(x-104)<40&&z>256){
+    const bank=Math.abs(x-104)+1.38*Math.cos(z*.54)+.73*Math.cos(x*.41)
+    const basin=.68-2.3*smooth(z,256,262)
+    h=T.MathUtils.lerp(Math.min(h,basin),h,smooth(bank,26,38))
+  }
   return profile(x,z,grade(x,z,coastalGround(x,z,h)))
 }
 const pads=[[0,0,19,13,1.1],[-156,173.5,9,5,1.96],[-214.5,76,7,5,1.03],

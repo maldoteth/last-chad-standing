@@ -497,6 +497,37 @@ export function build(scene,low){
       add(blade,i%3?0x777632:0xb3984d,x,y-.061,z,h,h,h,i*1.4)
     }
   }
+  // Plant in metres so each tier on the climb reads as a separate
+  // group. Preserve the broad lane between the beach and the bars.
+  function coastalPalm(x,z,size,angle){
+    const h=5.65*size,y=earth(x,z)
+    const rx=-Math.tan(.11)*cos(angle),rz=Math.tan(.11)*sin(angle)
+    palmShift=new V(x,y,z)
+    add(log,0xb89468,rx*(h-1)/2,(h-1)/2,rz*(h-1)/2,.186*size,(h+1)/cos(.11),.186*size,angle,.11)
+    for(let i=0;i<15;i++){
+      const l=size*(.87+.19*sin(7*i+x))
+      add(frond,[0x3b5528,0x688736,0x8e9e3b][i%3],rx*h,h,rz*h,l,l,l,angle+2.4*i,.69-.076*i)
+    }
+    blocks.push({x,z,w:.19*size,d:.19*size,metric:true})
+    palmShift=null
+  }
+  for(const side of [-1,1]){
+    for(let i=0;i<18;i++){
+      const dx=6.7+(i*9.31)%18.4,z=188.1+(i*7.21)%22
+      coastalPalm(-156+side*dx,z,.88+.76*sin(i*9+side)**2,side*1.58+i*2.4)
+    }
+    for(let i=0;i<9;i++){
+      coastalPalm(-156+side*(25.6+i%2*2.39),148.2+4.39*i,1.19+.34*cos(i),i*4.7)
+    }
+    for(let i=0;i<8;i++){
+      coastalPalm(-108+side*(10+.86*sin(i)),198+i*5.69,1.42+.32*sin(i*7.4),i*2.133)
+    }
+  }
+  for(let i=0;i<17;i++){
+    const x=-140+i*4.09
+    if(Math.abs(x+108)<8)continue
+    coastalPalm(x,241+2.1*cos(i*3.21),1.45+.36*sin(i*4.42),i*2.34)
+  }
   const scenery=districts(scene,blocks,surface,low,triangleFloor)
   const bark=surface('bark_brown_02',1)
   for(const t of [bark.map,bark.normalMap])t.repeat.set(1,4)
@@ -583,7 +614,7 @@ export function build(scene,low){
 }
 
 function ocean(scene,low,reefs){
-  const fluid=createFluid({bounds:{min:{x:-29,y:31},max:{x:-1,y:53}},bed:height,level:0,cell:low?.65:.45})
+  const fluid=createFluid({bounds:{min:{x:-29,y:31},max:{x:-1,y:53}},bed:(x,z)=>earth(x*scale,z*scale),level:0,cell:low?.65:.45})
   // Sample the actual bed, including inlets and headlands. Store the
   // shoreline band in one channel and a seamless wind field in the other.
   const shoreSize=low?256:512
@@ -592,7 +623,7 @@ function ocean(scene,low,reefs){
   for(let i=0;i<shoreSize*shoreSize;i++){
     const x=((i%shoreSize+.5)/shoreSize-.5)*110
     const z=((Math.floor(i/shoreSize)+.5)/shoreSize-.5)*110
-    texels[i*2]=Math.round(255*clamp(.5-.4*groundLevel(x,z)))
+    texels[i*2]=Math.round(255*clamp(.5-.4*earth(x*scale,z*scale)))
     texels[i*2+1]=(phase=phase*16807%2147483647)%256
   }
   const shoals=new T.DataTexture(texels,shoreSize,shoreSize,T.RGFormat)
@@ -626,6 +657,8 @@ function ocean(scene,low,reefs){
       }
       // Advect a band of wind waves across a longer, slower swell.
       // Independent wind and current stop the crests forming a regular grid.
+      p*=3.4;
+      footprint*=3.4;
       vec2 drift=p*.32+vec2(.19,-.31)*t;
       vec2 warp=vec2(swellNoise(drift),swellNoise(drift.yx+31.))-.5;
       vec2 swell=p+warp*.89;
@@ -646,7 +679,7 @@ function ocean(scene,low,reefs){
       if(abs(wp.x-195.)<2.13&&abs(wp.z-120.25)<4.7)discard;
       float footprint=length(fwidth(p));
       float h=wave(p,footprint);
-      vec2 tap=vec2(.135,0.);
+      vec2 tap=vec2(.048,0.);
       vec3 N=normalize(vec3(wave(p-tap,footprint)-wave(p+tap,footprint),.39,
                             wave(p-tap.yx,footprint)-wave(p+tap.yx,footprint)));
       vec3 eye=normalize(cameraPosition-wp);
@@ -655,10 +688,11 @@ function ocean(scene,low,reefs){
       if(abs(wp.x+163.)<40.&&abs(wp.z-92.)<25.)bed=2.3;
       float depth=mix(bed,max(1.,(length(p)-44.)*.21),smoothstep(49.,54.,length(p)));
       float roll=noiseSea(p*.86+vec2(t*.31,t*.16));
-      float chop=noiseSea(p*4.7+N.xz*1.36+vec2(-t*.4,t*.66));
-      float edge=depth+.52*h+.064*(roll-.5);
-      float breaker=1.-smoothstep(.015,.115,abs(edge-.09-.055*sin(t*1.82+roll)));
-      float wash=(1.-smoothstep(.04,.57,edge))*smoothstep(.31,.78,chop+.37*roll);
+      float chop=noiseSea(p*13.7+N.xz*1.36+vec2(-t*.4,t*.66));
+      float froth=noiseSea(p*39.7+N.xz*2.6+vec2(t*.93,t*.77));
+      float edge=depth+.46*h+.026*(roll-.5)+.054*(chop-.5);
+      float breaker=1.-smoothstep(.008,.054,abs(edge-.074-.042*sin(t*1.42+roll)));
+      float wash=(1.-smoothstep(.028,.41,edge))*smoothstep(.34,.84,.58*chop+.42*froth+.12*roll);
       vec3 sky=vec3(.55,.74,.86);
       vec3 col=mix(vec3(.034,.265,.209),vec3(.006,.046,.087),smoothstep(.08,1.82,depth+.24*roll));
       col=mix(col,sky,.82*pow(1.-clamp(dot(N,eye),.035,1.),4.));
@@ -671,7 +705,7 @@ function ocean(scene,low,reefs){
       float foam=smoothstep(.093,.172,h)*smoothstep(.5,.86,chop);
       col+=vec3(.22,.32,.34)*foam*(1.-smoothstep(.08,.32,footprint));
       col+=vec3(2.63,2.31,1.89)*spec;
-      col=mix(col,vec3(.83,.96,.97),clamp(.72*wash+breaker*(.39+.58*chop),0.,1.));
+      col=mix(col,vec3(.83,.96,.97),clamp(.58*wash+breaker*(.21+.61*froth),0.,.89));
       // Carry the colour of the outer shelves out over the shallows.
       // Project back along the view ray for a broken dark reflection.
       float rangeXZ=length(p);
@@ -701,9 +735,13 @@ function ocean(scene,low,reefs){
   const foam=new T.BufferGeometry(),points=[]
   for(let i=0;i<(low?4500:14000);i++){
     const a=Math.random()*tau
-    let r=45
-    for(let j=0;j<4;j++)r=clamp(r+height(sin(a)*r,cos(a)*r)/.23,40,50)
-    r+=Math.random()**2*1.65
+    let lo=260,hi=335
+    for(let j=0;j<9;j++){
+      const m=(lo+hi)/2
+      if(earth(sin(a)*m,cos(a)*m)>0)lo=m
+      else hi=m
+    }
+    const r=hi+Math.random()**2*2.4
     points.push(sin(a)*r,Math.random()*.09,cos(a)*r)
   }
   foam.setAttribute('position',new T.Float32BufferAttribute(points,3))

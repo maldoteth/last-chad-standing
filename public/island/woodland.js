@@ -515,6 +515,15 @@ export async function woodland(scene,blocks,low,random,loadMap,wind,trail){
       }
     }
   }
+  // Ground cover follows the two faces of the Palmy Row slope.
+  for(let i=0;i<(low?155:365);i++){
+    const side=i%2?1:-1,x=-156+side*(4.46+22*scatter()),z=187+24*scatter()
+    const a=i*2.4,s=.61+scatter()**2*1.64
+    const y=earth(x,z)
+    add(plants[i%4].geometry,fern,x,y-.065,z,s,1.38*s,s,.22,a,.18,0x7a9a52)
+    if(i%3===0)add(rock,moss,x,y-.34,z,s*.95,s*.66,s*.82,.14,a,.35,0xa59674)
+    if(i%4===1)add(rosette,wax,x,y,z,1.35,1.66,1.23,.37,a,.17,0x6a8539)
+  }
   // Retain close woods around both sides of the fighting lane.
   // Stagger the understory between the trunks instead of filling
   // the sightline between the camera and the fighters.
