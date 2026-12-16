@@ -369,7 +369,18 @@ export function build(scene,low){
     let a=Math.floor(i/10)*2.4+random()*.15,r=45+random()*3.1,s=.32+random()*1.25
     if(cos(a)<.35||sin(a)>.6)add(stone,0x888883,r*sin(a),-.6,r*cos(a),s,s*random(),s*1.5,a,.3)
   }
-  const scenery=districts(scene,blocks,surface,low)
+  // Broken runs of rushes mark the wet line. Keep the original tree
+  // distribution stable by using a separate deterministic sequence.
+  for(let i=0;i<(low?850:1850);i++){
+    const x=-16+56*((i*.618033989)%1)
+    const z=riverZ(x)+sin(i*5.73)*(2.26+4.83*Math.exp(-.145*(x+16)))
+    const y=triangleFloor(x,z)
+    if(y<.27||y>.78||sin(x*1.8+z)+cos(z*4.4)<.03||paths.distance(x,z)<1.1)continue
+    if(catwalk(x,z)!=null||Math.abs(x-13)<2||Math.abs(z-fallsBridgeZ)<1.6&&Math.abs(x+12)<5)continue
+    const scale=.6+.35*sin(i*9.2)
+    add(blade,i%3?0x687431:0xb6a358,x,y-.052,z,scale,1.08+scale,scale,i*2.4)
+  }
+  const scenery=districts(scene,blocks,surface,low,triangleFloor)
   const bark=surface('bark_brown_02',1)
   for(const t of [bark.map,bark.normalMap])t.repeat.set(1,4)
   const wind={value:0},patches=[]
