@@ -572,7 +572,7 @@ export function districts(scene,blocks,surface,low){
     for(const tile of grid.values()){
       const set=new T.InstancedMesh(geo,mat,tile.length)
       tile.forEach(([matrix,tint],j)=>{set.setMatrixAt(j,matrix);set.setColorAt(j,tint)})
-      set.castShadow=mat!==glow&&mat!==hot;set.receiveShadow=true
+      set.castShadow=mat!==glow;set.receiveShadow=true
       set.computeBoundingSphere()
       scene.add(set)
     }
