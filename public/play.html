@@ -44,7 +44,10 @@ meter::-webkit-meter-optimum-value{background:#dcff49}#energy::-webkit-meter-opt
 #districts{display:grid;gap:2px;overflow:auto;min-height:100px;flex:1}
 #districts button{border:none;text-align:left;background:none;border-radius:0;font-size:13px;white-space:normal;padding:7px}
 #districts button:hover,#districts button[aria-pressed=true],#confirm{background:#dcff49;color:#081920}
-#confirm:disabled{display:none}
+#starts{display:flex;gap:6px}
+#starts button{flex:1;padding:12px 4px;white-space:nowrap;font-size:13px}
+#starts:has(#confirm:disabled){display:none}
+#faceoff{background:#172826;border:1px solid #dcff49;color:#dcff49}
 #pins button{position:absolute;transform:translate(-50%,-50%);font:700 12px monospace;border-radius:50%;background:#0c1e20;color:#dcff49;padding:0;width:30px;height:30px;border:1px solid #dcff49;box-shadow:0 2px 8px #0009}
 #pins button:hover{background:#dcff49;color:#071418}
 .tour #pins,#island:not(.tour) #overview{display:none}
@@ -69,7 +72,7 @@ meter::-webkit-meter-optimum-value{background:#dcff49}#energy::-webkit-meter-opt
 <p><a href="/">← Back to site</a></p></div>
 <div id="island" hidden><div id="pins"></div>
 <div id="route"><small id="terrain"></small><strong id="landing"></strong>
-<div id="districts"></div><button id="confirm" disabled>DROP HERE ↗</button>
+<div id="districts"></div><div id="starts"><button id="confirm" disabled>DROP HERE ↗</button><button id="faceoff" disabled>1 VS 1</button></div>
 <button id="overview">FULL MAP</button><button id="return">BACK TO FIGHTERS</button></div></div>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"}}</script>
 <script type="module">

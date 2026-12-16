@@ -133,6 +133,34 @@ function safePoint(x,z){
   }
   return [0,0]
 }
+// Choose a clear approach at the selected district. Test the whole
+// run-in so the two fighters never start on opposite sides of a wall.
+function approach(distances){
+  const p=new V()
+  let best=null,score=Infinity
+  for(const distance of distances){
+    for(let i=0;i<32;i++){
+      const angle=yaw+Math.ceil(i*.5)*(i%2?1:-1)*PI/16
+      const n=Math.ceil(distance/.22)
+      let y=me.p.y,grade=0,clear=true
+      for(let j=1;j<=n;j++){
+        p.set(me.p.x+sin(angle)*distance*j/n,0,me.p.z-cos(angle)*distance*j/n)
+        p.y=height(p.x,p.z)
+        grade=Math.max(grade,Math.abs(y-p.y))
+        if(grade>.21||!free(p,.47)||Math.hypot(p.x,p.z)>45.6){clear=false;break}
+        y=p.y
+      }
+      if(!clear)continue
+      const cost=grade*3+Math.abs(y-me.p.y)*.56+.041*i+.29*(distances[0]-distance)
+      if(cost<score){
+        score=cost;best=p.clone()
+      }
+    }
+    if(best)break
+  }
+  return best
+}
+
 let boom=Infinity
 function reset(){
   finish=null
@@ -145,13 +173,38 @@ function reset(){
   boom=Infinity;crowd=0;duel=0;kickView=0;manualUntil=0;shot.set(0,0,0)
   const spawns=[[-10.96,17.3],[-32,15],[-24,-12],[12,-28],[28,-10],[24,13],[12,27]]
   const others=roster.filter(f=>f!==me)
-  spawns.forEach(([x,z],i)=>{
-    if(drop&&Math.hypot(x-me.p.x,z-me.p.z)<5){x=-x;z=-z}
-    place(others[i],...safePoint(x,z))
-  })
-  for(const f of roster){f.preview=false;f.bar.visible=f!==me;f.clock=0;f.moving=0}
-  alive=roster.slice();portal.gate.visible=false;fence.scale.set(radius,1,radius)
-  for(const f of roster){f.root.rotation.y=f===me?PI-yaw:Math.atan2(-f.p.x,-f.p.z);f.pose(0,0,cam)}
+  const pair=drop?.pair
+  const rival=roster[(selection+1)%portraits.length]
+  const lineup=pair?[me,rival]:roster
+  if(pair){
+    const p=approach([2.85,2.35,1.82,1.4])
+    const [x,z]=p?[p.x,p.z]:safePoint(me.p.x+2.45,me.p.z)
+    place(rival,x,z)
+    yaw=Math.atan2(x-me.p.x,me.p.z-z)
+  }else{
+    spawns.forEach(([x,z],i)=>{
+      if(drop&&Math.hypot(x-me.p.x,z-me.p.z)<5){x=-x;z=-z}
+      place(others[i],...safePoint(x,z))
+    })
+    // Remote drops can leave a lone fighter waiting for the cage.
+    // Redirect a distant entrant to an open lane near that start.
+    if(drop&&others.every(f=>f.p.distanceTo(me.p)>8)){
+      const p=approach([6.8,5.7,4.65])
+      if(p&&others.every(f=>f.p.distanceTo(p)>2.6)){
+        const far=others.reduce((a,b)=>a.p.distanceToSquared(me.p)>b.p.distanceToSquared(me.p)?a:b)
+        place(far,p.x,p.z)
+      }
+    }
+  }
+  for(const f of roster){
+    f.root.visible=lineup.includes(f);f.preview=false;f.bar.visible=f!==me;f.clock=0;f.moving=0
+    if(!f.root.visible){f.down=null;f.attack=null;f.heldBy=null}
+  }
+  alive=lineup.slice();portal.gate.visible=false;fence.scale.set(radius,1,radius)
+  for(const f of lineup){
+    f.root.rotation.y=f===me?PI-yaw:pair?-yaw:Math.atan2(-f.p.x,-f.p.z)
+    f.pose(0,0,cam)
+  }
 }
 function cover(title,body,button){
   $('leave').hidden=false
@@ -555,7 +608,7 @@ function finishShot(dt){
 }
 
 function hud(){
-  $('stats').textContent=alive.length+' LEFT   /   '+ko+' KO'
+  $('stats').textContent=drop?.pair?'1 VS 1   /   '+portraits[(selection+1)%portraits.length]:alive.length+' LEFT   /   '+ko+' KO'
   $('status').textContent=district(me.p.x,me.p.z)[0]+' • '+(elapsed<14?'Cage in '+Math.ceil(14-elapsed)+'s':radius>5.5?Math.round(radius)+' m':elapsed<135?'Final cage':'Overtime')
   if(notice<=0){
     const inTunnel=passage(me.p.x,me.p.z)
@@ -595,8 +648,8 @@ const atlas=islandMap(scene,cam,()=>{
   state='map';$('cover').hidden=true;me.root.visible=false;fence.visible=false
 },()=>{
   state='menu';$('cover').hidden=false;me.root.visible=true;fence.visible=true
-},(spawn,zone,aim)=>{
-  drop={spawn,zone,aim};$('go').click()
+},(spawn,zone,aim,pair=false)=>{
+  drop={spawn,zone,aim,pair};$('go').click()
 })
 $('atlas').hidden=false
 reset()
