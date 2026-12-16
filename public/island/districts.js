@@ -1,3 +1,5 @@
+import {scale,region,shift} from './scale.js'
+import {placeDistrict,earth} from './field.js'
 import {courtyardStone} from './courtyard.js'
 import {quayCrane} from './quayCrane.js'
 import {airPlant} from './airPlant.js'
@@ -14,7 +16,12 @@ import {height,groundLevel,riverZ,fallsBridgeZ} from './world.js'
 
 const {sin,cos,PI}=Math
 const tau=PI*2
-export function districts(scene,blocks,surface,low,riverbed){
+export function districts(stage,blocks,surface,low,riverbed){
+  let area=0
+  const scene={add(o){
+    if(area!=='wild')placeDistrict(o,area)
+    stage.add(o)
+  }}
   const plaster=surface('damaged_plaster',1),wood=surface('brown_planks_03',1)
   const cement=surface('cracked_concrete',1),tiles=surface('clay_roof_tiles',1)
   const iron=new T.MeshStandardMaterial({roughness:.63,metalness:.28})
@@ -41,6 +48,14 @@ export function districts(scene,blocks,surface,low,riverbed){
   const rails=[]
   function part(geo,mat,c,x,y,z,w,h,d,ry=0,rz=0,rx=0){
     const side=crossing&&crossing(x,z)
+    if(area==='wild'){
+      if(Math.hypot(x-20,z+34)<13&&z< -20)return
+      const cliff=z< -35&&x< -6
+      x*=scale;z*=scale
+      w*=scale;d*=scale
+      if(cliff){y*=4;h*=4}
+      else if(!side&&!crossing)y=earth(x,z)-.12
+    }else [x,z]=shift(area??region(x,z),x,z)
     const key=geo.id+'-'+mat.id+(side?'_'+side.line+'_'+side.axis:'')
     if(!groups.has(key))groups.set(key,{geo,mat,rows:[],side})
     obj.position.set(x,y,z);obj.rotation.set(rx,ry,rz,'YXZ')
@@ -49,7 +64,7 @@ export function districts(scene,blocks,surface,low,riverbed){
   }
   const box=(...args)=>part(cube,...args)
   const post=(m,c,x,y,z,r,h)=>part(tube,m,c,x,y,z,r,h,r)
-  const solid=(x,z,w,d)=>blocks.push({x,z,w:w/2,d:d/2})
+  const solid=(x,z,w,d)=>blocks.push({x,z,w:w/2,d:d/2,area:area??region(x,z)})
   const rail=(x,z,w,d)=>blocks.push({x,z,w:w/2,d:d/2,rail:true})
   const dark=0x273236,cream=0xffeed0,gold=0xe89835,teal=0x4e9384,red=0xb44934
   function sign(text,x,y,z,w,color='#ffd79e',angle=0){
@@ -150,6 +165,7 @@ export function districts(scene,blocks,surface,low,riverbed){
     }
     sign('SHIREDEAN',x,y+6.36,3.61,4.8)
   }
+  area=null
   // Shaped canvas with a shallow sag between hoops and a scalloped hem.
   const fabric=new T.MeshStandardMaterial({roughness:.94,side:T.DoubleSide})
   const sail=new T.PlaneGeometry(1,1,8,10)
@@ -296,7 +312,9 @@ export function districts(scene,blocks,surface,low,riverbed){
     }
   }
   // Terraced gardens, distribution yard and port.
+  area=4
   gardens({box,part,post,wood,tiles,iron,cement,fabric,solid,sign,glow,citrus})
+  area=null
   const clad=freight(part,low)
   function cargo(x,z,c,stack=0){
     const y=height(x,z)+stack*2.56
@@ -359,7 +377,8 @@ export function districts(scene,blocks,surface,low,riverbed){
     }
     for(const h of [-.25,.144])part(guardRail,iron,0xd39947,x,top+h,-23,1,1,1,-.61,0,PI/2)
   }
-  const bob=launch(scene)
+  area=11
+  const bob=launch(stage)
   const dock=groundLevel(16,38)
   const fender=new T.TorusGeometry(.213,.071,8,24)
   const line=new T.CylinderGeometry(.025,.025,1,8)
@@ -396,8 +415,9 @@ export function districts(scene,blocks,surface,low,riverbed){
     box(wood,0xab8061,16,dock-.05,z,4,.16,.349)
     if(j%4===0)for(const s of [-1,1])post(wood,dark,16+s*1.94,dock-.5,z,.145,2)
   }
-  const hoist=quayCrane(scene,{box,post,iron,cement,glow,gold,dark})
+  const hoist=quayCrane(stage,{box,post,iron,cement,glow,gold,dark})
   // Squat concrete shelters and open-air training court.
+  area=10
   const passageLights=shelters(scene,{box,post,part,solid,sign,cement,iron,glow,dark})
   for(const [x,z] of [[37,15]]){
     const y=height(x,z)
@@ -421,6 +441,7 @@ export function districts(scene,blocks,surface,low,riverbed){
     }
   }
   const ventilate=airPlant(scene,{box,post,part,iron,glow,sign,solid})
+  area=9
   const bags=[]
   for(const x of [17.8,24.2]){
     const y=height(x,-4)
@@ -447,6 +468,7 @@ export function districts(scene,blocks,surface,low,riverbed){
     }
   }
   sign('RIPPED ROAD',21,4.32,-6.88,4.3)
+  area=1
   for(let j=-4;j<=4;j++){
     const x=-16+j*2.6,z=39+1.5*cos(j*.6)
     if(Math.abs(j)!==1){
@@ -454,6 +476,7 @@ export function districts(scene,blocks,surface,low,riverbed){
       solid(x,z,2.58,.48)
     }
   }
+  area='wild'
   // A shallow channel connects the falls to the eastern coast.
   const clock={value:0}
   const water=current(riverbed,clock)
@@ -464,7 +487,7 @@ export function districts(scene,blocks,surface,low,riverbed){
   }
   channel.computeVertexNormals()
   const river=new T.Mesh(channel,water)
-  river.position.set(10,.39,-23.5);river.receiveShadow=true
+  river.scale.set(scale,1,scale);river.position.set(65,.39,-152.75);river.receiveShadow=true
   // The curved western crossing follows the river bend above the pool.
   // Batch each handrail separately so only the one between the lens
   // and a fighter can be cut away. The planks remain in the main batch.
@@ -510,7 +533,7 @@ export function districts(scene,blocks,surface,low,riverbed){
     float billow(vec2 p){return .58*valueAt(p)+.28*valueAt(p*2.31)+.14*valueAt(p*5.71);}
   `
   const bounce=new T.PointLight(0xff4a0a,24,8)
-  bounce.position.set(20,height(20,-34)+1.2,-34);scene.add(bounce)
+  bounce.position.set(130,19,-221);scene.add(bounce)
   // Broken clinker at the rim leaves the approach from the south open.
   for(let i=0;i<68;i++){
     const a=i*2.4,r=2.53+.67*Math.sin(17*i)**2
@@ -596,7 +619,7 @@ export function districts(scene,blocks,surface,low,riverbed){
     }`,
     fragmentShader:`varying float alpha;void main(){vec2 uv=gl_PointCoord-.5;gl_FragColor=vec4(1.,.27,.03,alpha*exp(-11.*dot(uv,uv)));}`
   }))
-  sparks.frustumCulled=false;scene.add(sparks)
+  sparks.scale.set(scale,1,scale);sparks.frustumCulled=false;scene.add(sparks)
   for(const [x,z,w,h] of [[-18.54,-37.37,1.41,5.25],[-17.95,-37.49,.88,6.3],[-16.32,-37.59,1.84,6.82],[-14.46,-37.56,1.36,5.98],[-13.82,-37.32,.79,4.72]]){
     const geometry=new T.PlaneGeometry(w,h,low?22:42,28)
     // Equal time steps along the arc, with vertical acceleration.
@@ -604,7 +627,7 @@ export function districts(scene,blocks,surface,low,riverbed){
     for(let j=0;j<position.count;j++)position.setY(j,h*(.5-(1-uv.getY(j))**2))
     part(rock,stone,0x536052,x,h-.36,z-.39,w*.82,.49,.66,x,.045)
     const falls=new T.Mesh(geometry,stream)
-    falls.position.set(x,h*.5,z);scene.add(falls)
+    falls.scale.set(scale,4,scale);falls.position.set(x*scale,h*2,z*scale);scene.add(falls)
   }
   // Wind-driven ash and low mist share the same soft particle field.
   const clouds=new T.BufferGeometry(),seeds=[]
@@ -622,16 +645,18 @@ export function districts(scene,blocks,surface,low,riverbed){
         vec3 p=mix(vec3(21.+t*t*7.,7.75+t*13.,-34.),vec3(-17.6,.35+t*1.74,-35.8+t*1.43),fogBank);
         p.xz+=position.xz*(1.8+t*2.1);
         if(fogBank>.5)p.xz=vec2(-16.+sin(position.y*39.)*2.36+t*.71,-35.69+.43*position.z+t*.83);
+        p.xz*=6.5;
+        if(fogBank<.5)p.y=35.+t*82.;
         vec4 eye=modelViewMatrix*vec4(p,1.);
         opacity=mix(.39,.22,fogBank)*smoothstep(0.,.17,t)*(1.-smoothstep(.32,1.,t))*smoothstep(1.,5.,-eye.z);
         seed=position.y;
-        float size=(1.+t)*mix(1590.,640.,fogBank);
+        float size=(1.+t)*mix(13400.,3200.,fogBank);
         if(position.x< -10.){
           fogBank=.86;
           t=fract(position.y+time*.24);
           float curl=sin(position.y*8.+time*1.31);
           vec3 vent=vec3(position.x+t*t*3.5+.34*curl*t,position.z+5.6*t,-23.+t*.84*cos(seed*17.+time));
-          eye=modelViewMatrix*vec4(vent,1.);
+          eye=modelViewMatrix*vec4(vent+vec3(-115.5,0.,-99.),1.);
           float cycle=.58+.42*sin(.94*time+position.x);
           opacity=.195*cycle*smoothstep(0.,.1,t)*(1.-smoothstep(.17,1.,t))*smoothstep(2.,6.,-eye.z);
           size=465.+1030.*t;
@@ -655,12 +680,13 @@ export function districts(scene,blocks,surface,low,riverbed){
     transparent:true,depthWrite:false,uniforms:stream.uniforms,
     vertexShader:`uniform float time;varying float alpha;void main(){
       float a=fract(time*.68+position.y);
-      vec3 p=vec3(position.x,.38+sin(3.14159*a)*(.52+.34*cos(position.y)),position.z+a*1.2);
+      vec3 p=vec3(position.x*6.5,.38+sin(3.14159*a)*(1.82+cos(position.y)),(position.z+a*1.2)*6.5);
       vec4 eye=modelViewMatrix*vec4(p,1.);
       alpha=(1.-a)*.34;gl_PointSize=clamp(68./-eye.z,1.,23.);gl_Position=projectionMatrix*eye;
     }`,
     fragmentShader:`varying float alpha;void main(){vec2 uv=gl_PointCoord-.5;gl_FragColor=vec4(.85,.96,1.,alpha*exp(-14.*dot(uv,uv)));}`
   })))
+  area=null
   landmarks(scene,{part,post,box,iron,wood,glow,solid,sign,clock})
   for(const {geo,mat,rows,side} of groups.values()){
     const grid=new Map()
@@ -674,11 +700,11 @@ export function districts(scene,blocks,surface,low,riverbed){
       const set=new T.InstancedMesh(geo,mat,tile.length)
       tile.forEach(([matrix,tint],j)=>{set.setMatrixAt(j,matrix);set.setColorAt(j,tint)})
       set.castShadow=mat!==glow;set.receiveShadow=true
-      if(geo===rock&&tile.some(([m])=>m.elements[14]<-35&&Math.abs(m.elements[12]+16)<8))
+      if(geo===rock&&tile.some(([m])=>m.elements[14]<-227&&Math.abs(m.elements[12]+104)<52))
         set.userData.fallsRock=true
       set.computeBoundingSphere()
-      scene.add(set)
-      if(side)rails.push({set,...side})
+      stage.add(set)
+      if(side)rails.push({set,axis:side.axis,line:side.line*scale,centre:side.centre*scale,span:side.span*scale})
     }
   }
   return (time,eye,player,radius)=>{
@@ -690,7 +716,7 @@ export function districts(scene,blocks,surface,low,riverbed){
     bob(time)
     hoist(time)
     ventilate(time)
-    passageLights(time,eye,radius)
+    passageLights(time,eye,radius/scale)
     pumps(time,eye)
     clock.value=time;bounce.intensity=22+4*sin(time*6)+3*cos(time*11)
     for(const board of labels)board.visible=eye.distanceToSquared(board.position)<900

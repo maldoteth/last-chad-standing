@@ -1,13 +1,12 @@
 import {boundary} from './boundary.js'
-import {inGarden} from './gardens.js'
-import {underTruss} from './pumpHouse.js'
+import {garden as inGarden,plant as underTruss,bay as passage,bayLevel as section,coast,initialWall,warning,closing,pier,molten} from './scale.js'
+import {land as height,location as district} from './field.js'
 import {soundscape} from './soundscape.js'
-import {section,passage} from './shelters.js'
 import {impacts} from './impact.js'
 import {islandMap} from './islandMap.js'
 import {lens} from './lens.js'
 import * as T from 'three'
-import {build,V,cos,sin,PI,tau,clamp,height,gallery,district} from './world.js'
+import {build,V,cos,sin,PI,tau,clamp,gallery} from './world.js'
 import {fighter,loadRoster} from './fighters.js'
 import {makePortal} from './portal.js'
 
@@ -66,12 +65,12 @@ function select(step){
   me=roster[selection]
   $('fighter').textContent=portraits[selection]
   for(const f of roster)f.root.visible=f===me
-  place(me,-12,20)
+  place(me,-78,130)
   me.preview=true;me.root.rotation.y=-.27
 }
 const ctx=$('map').getContext('2d'),input=new Set(),stick=new V()
 let finish=null
-let state='menu',time=0,elapsed=0,radius=50,yaw=0,pitch=.27,ttl=0,cool=0,notice=0,ko=0
+let state='menu',time=0,elapsed=0,radius=initialWall,yaw=0,pitch=.27,ttl=0,cool=0,notice=0,ko=0
 let sound,mix,muted=false,impactTime=0,shake=0,alive=[],lastStep=0
 const facing=()=>new V(sin(yaw),0,-cos(yaw))
 function note(freq,len=.12,amp=.08,end=50){
@@ -100,8 +99,8 @@ function openGate(preview=false){
     const goal=me.p.clone().multiplyScalar(-.78)
     goal.y=0
     if(goal.length()<10)goal.copy(front).multiplyScalar(radius*.65)
-    goal.applyAxisAngle(new V(0,1,0),i*.43).clampLength(0,Math.min(38,radius-5))
-    if(free(goal,1.4)&&goal.distanceTo(me.p)>5){dest=goal;break}
+    goal.applyAxisAngle(new V(0,1,0),i*.43).clampLength(0,Math.min(coast-5,radius-5))
+    if(height(goal.x,goal.z)<9&&free(goal,1.4)&&goal.distanceTo(me.p)>5){dest=goal;break}
   }
   if(!dest||!free(start,.85)||normals.some(n=>start.dot(n)>radius-.5)){message('Turn toward open ground');return}
   dest.y=height(dest.x,dest.z)
@@ -115,7 +114,7 @@ function safePoint(x,z){
   for(let i=0;i<130;i++){
     const r=.52*Math.sqrt(i),a=i*2.4
     const p=new V(x+r*sin(a),0,z+r*cos(a))
-    if(p.length()<45&&free(p,.68))return [p.x,p.z]
+    if(Math.hypot(p.x,p.z)<coast&&!molten(p.x,p.z)&&free(p,.68))return [p.x,p.z]
   }
   return [0,0]
 }
@@ -133,7 +132,7 @@ function approach(distances){
         p.set(me.p.x+sin(angle)*distance*j/n,0,me.p.z-cos(angle)*distance*j/n)
         p.y=height(p.x,p.z)
         grade=Math.max(grade,Math.abs(y-p.y))
-        if(grade>.21||!free(p,.47)||Math.hypot(p.x,p.z)>45.6){clear=false;break}
+        if(grade>.21||!free(p,.47)||Math.hypot(p.x,p.z)>coast-.4){clear=false;break}
         y=p.y
       }
       if(!clear)continue
@@ -150,14 +149,14 @@ function approach(distances){
 let boom=Infinity,railLift=0,headroom=0
 function reset(){
   finish=null
-  elapsed=0;radius=50;ko=0;yaw=.36;pitch=.24;cool=ttl=impactTime=0;shake=0;lastStep=0
-  place(me,...(drop?safePoint(...drop.spawn):[-12,20]))
+  elapsed=0;radius=initialWall;ko=0;yaw=.36;pitch=.24;cool=ttl=impactTime=0;shake=0;lastStep=0
+  place(me,...(drop?safePoint(...drop.spawn):[-78,130]))
   if(drop){
     const [tx,tz]=drop.aim||drop.zone.slice(1)
     yaw=Math.atan2(tx-me.p.x,me.p.z-tz)
   }
   boom=Infinity;railLift=0;headroom=0;crowd=0;duel=0;kickView=0;handView=0;manualUntil=0;shot.set(0,0,0)
-  const spawns=[[-10.96,17.3],[-32,15],[-24,-12],[12,-28],[28,-10],[24,13],[12,27]]
+  const spawns=[[-76.96,127.3],[-212,83],[-136,-110],[-97,-202],[137,-20],[199,113],[104,250]]
   const others=roster.filter(f=>f!==me)
   const pair=drop?.pair
   const rival=roster[(selection+1)%portraits.length]
@@ -341,7 +340,7 @@ function resolve(f,a){
 function update(dt){
   elapsed+=dt
   const old=radius
-  radius=50-44.5*clamp((elapsed-14)/98)
+  radius=initialWall-(initialWall-5.5)*clamp((elapsed-warning)/closing)
   if(old>5.5&&radius<=5.5){message('Final octagon');note(920,1,.2,500)}
   cool-=dt;ttl-=dt;notice-=dt
   if(ttl<=0||radius<9||normals.some(n=>Math.max(portal.gate.position.dot(n),portal.destination.dot(n))>radius-.6))portal.gate.visible=false
@@ -374,6 +373,10 @@ function update(dt){
     }else{
       if(f.p.length()>radius-2)walk.copy(f.p).negate()
       else if(dist>(target.attack?.kind==='k'?1.24:1.04))walk.copy(target.p).sub(f.p)
+      if(dist>4&&Math.abs(f.p.x-130)<9&&f.p.z< -154&&f.p.z> -231){
+        const out=target.p.z> -154||f.p.length()>radius-2
+        if(out||target.p.z< -188||f.p.z< -188)walk.set(130-f.p.x,0,out?5:target.p.z-f.p.z)
+      }
       walk.y=0;walk.normalize().multiplyScalar(.66)
       if(dist<1.72&&Math.random()<dt*1.55)act(f,['j','j','k','f'][Math.floor(Math.random()*4)])
       f.block=!f.attack&&dist<2&&sin(elapsed*3+f.id)> .74
@@ -478,18 +481,35 @@ function update(dt){
     if(passage(f.p.x,f.p.z)){
       const limit=(radius-.38)*Math.SQRT2-f.p.x
       if(f.p.z>limit){
-        f.p.z=Math.max(11.73,limit)
+        f.p.z=Math.max(113.48,limit)
         f.hp-=dt*5
       }
     }
+    const crater=Math.hypot(oldX-130,oldZ+221)
+    if(crater<92){
+      const clear=(x,z)=>!molten(x,z)&&
+        !(z> -194&&z< -158&&Math.abs(x-130)>3.48&&Math.abs(x-130)<8)&&
+        Math.abs(height(x,z)-f.p.y)<.19+Math.hypot(x-oldX,z-oldZ)*1.09
+      if(!clear(f.p.x,f.p.z)){
+        if(clear(oldX,f.p.z))f.p.x=oldX
+        else if(clear(f.p.x,oldZ))f.p.z=oldZ
+        else {f.p.x=oldX;f.p.z=oldZ}
+      }
+    }
     const r=Math.hypot(f.p.x,f.p.z)
-    const onPier=Math.abs(f.p.x-16)<1.94&&f.p.z>38&&f.p.z<48
-    if(!onPier&&r>46.2){f.p.x*=46.2/r;f.p.z*=46.2/r}
+    const onPier=pier(f.p.x,f.p.z)
+    if(!onPier&&r>coast){f.p.x*=coast/r;f.p.z*=coast/r}
     for(const n of normals){
       let push=f.p.dot(n)-radius+.38
-      if(push>0){f.p.addScaledVector(n,-push);f.hp-=dt*15}
+      if(push>0){
+        if(crater<66&&Math.abs(f.p.x-130)<9){
+          f.p.x=T.MathUtils.lerp(f.p.x,130,Math.min(1,dt*5))
+          f.p.z+=dt*3
+        }else f.p.addScaledVector(n,-push)
+        f.hp-=dt*15
+      }
     }
-    if(elapsed>135)f.hp-=dt*5
+    if(elapsed>warning+closing+23)f.hp-=dt*5
     const deck=gallery(f.p.x,f.p.z)
     if(deck!==null&&deck-f.p.y>.43){
       if(gallery(oldX,f.p.z)==null)f.p.x=oldX
@@ -589,18 +609,18 @@ function finishShot(dt){
     // Track along the passage, below the crossbeams. A rising shot
     // through the roof hides the loser at the moment of the fall.
     const sign=cam.position.z<centre.z?-1:1
-    to.x=T.MathUtils.clamp(centre.x+side.x*.92,29.02,30.98)
+    to.x=T.MathUtils.clamp(centre.x+side.x*.92,194.02,195.98)
     to.z=centre.z+sign*(1.62+.38*rise)
     to.y=section(to.z)+1.56+rise*.53
-    centre.x=T.MathUtils.clamp(centre.x,29.12,30.88)
+    centre.x=T.MathUtils.clamp(centre.x,194.12,195.88)
   }
   if(inGarden(loser.p)){
-    to.x=T.MathUtils.clamp(centre.x+side.x,-37.43,-34.57)
+    to.x=T.MathUtils.clamp(centre.x+side.x,-235.43,-232.57)
     to.z=centre.z+(cam.position.z<centre.z?-1:1)*(1.9+.39*rise)
     to.y=2.61+rise*1.22
   }
   if(underTruss(loser.p)){
-    to.x=T.MathUtils.clamp(centre.x+side.x, -22.44,-19.56)
+    to.x=T.MathUtils.clamp(centre.x+side.x, -137.94,-135.06)
     to.z=centre.z+(cam.position.z<centre.z?-1:1)*(1.9+.39*rise)
     to.y=2.59+rise*1.44
   }
@@ -615,10 +635,10 @@ function finishShot(dt){
 
 function hud(){
   $('stats').textContent=drop?.pair?'1 VS 1   /   '+portraits[(selection+1)%portraits.length]:alive.length+' LEFT   /   '+ko+' KO'
-  $('status').textContent=district(me.p.x,me.p.z)[0]+' • '+(elapsed<14?'Cage in '+Math.ceil(14-elapsed)+'s':radius>5.5?Math.round(radius)+' m':elapsed<135?'Final cage':'Overtime')
+  $('status').textContent=district(me.p.x,me.p.z)[0]+' • '+(elapsed<warning?'Cage in '+Math.ceil(warning-elapsed)+'s':radius>5.5?Math.round(radius)+' m':elapsed<warning+closing+23?'Final cage':'Overtime')
   if(notice<=0){
     const inTunnel=passage(me.p.x,me.p.z)
-    $('notice').textContent=inTunnel&&radius<41.7?'Cage closing • Exit via Bay 01':''
+    $('notice').textContent=Math.abs(me.p.x-130)<9&&me.p.z< -154&&me.p.z> -231&&radius<284?'Exit south through the arch':inTunnel&&radius<246?'Cage closing • Exit via Bay 01':''
   }
   $('health').value=me.hp;$('energy').value=me.en
   $('power').textContent=radius<9?'Portals sealed':portal.gate.visible?'Portal open · '+Math.ceil(ttl)+'s':cool>0?'Portal · '+Math.ceil(cool)+'s':'Q  /  Portal ready'
@@ -627,10 +647,10 @@ function hud(){
   ctx.strokeStyle='#ff9059';ctx.lineWidth=4;ctx.beginPath()
   for(let i=0;i<=8;i++){
     const a=(i+.5)*PI/4
-    ctx.lineTo(150+radius*2.6*sin(a)/cos(PI/8),150+radius*2.6*cos(a)/cos(PI/8))
+    ctx.lineTo(150+radius*.413*sin(a)/cos(PI/8),150+radius*.413*cos(a)/cos(PI/8))
   }
   ctx.stroke()
-  const dot=(p,color,r)=>{ctx.fillStyle=color;ctx.beginPath();ctx.arc(150+p.x*2.6,150+p.z*2.6,r,0,tau);ctx.fill()}
+  const dot=(p,color,r)=>{ctx.fillStyle=color;ctx.beginPath();ctx.arc(150+p.x*.413,150+p.z*.413,r,0,tau);ctx.fill()}
   for(const b of world.blocks)if(b.w>.6)dot(b,'#b1a68c',4)
   for(const f of alive)dot(f.p,'#ff7061',5)
   if(portal.gate.visible)dot(portal.destination,'#53edff',9)
@@ -867,8 +887,8 @@ function render(now){
     atlas.render(time)
   }else if(state==='menu'){
     const distance=cam.aspect<1?2.6:1.53
-    cam.position.set(-12.36+sin(time*.24)*.16,me.p.y+1.28+sin(time*.42)*.055,20+distance)
-    cam.lookAt(-12-Math.min(.91,cam.aspect*.47),me.p.y+1.25,20)
+    cam.position.set(-78.36+sin(time*.24)*.16,me.p.y+1.28+sin(time*.42)*.055,130+distance)
+    cam.lookAt(-78-Math.min(.91,cam.aspect*.47),me.p.y+1.25,130)
     me.bar.visible=false;me.pose(time,0,cam)
   }
   for(const f of roster){
@@ -877,7 +897,7 @@ function render(now){
     const step=finalFall?dt*(.32+.68*T.MathUtils.smoothstep(finish.age,.09,.84)):dt
     if(f.down<.48&&f.v.lengthSq()>.001){
       const next=f.p.clone().addScaledVector(f.v,step*.56)
-      if(free(next,.31)&&Math.hypot(next.x,next.z)<46){
+      if(free(next,.31)&&Math.hypot(next.x,next.z)<coast&&!molten(next.x,next.z)){
         f.p.copy(next);f.p.y=height(next.x,next.z)
       }
       f.v.multiplyScalar(Math.exp(-step*9))
@@ -886,13 +906,13 @@ function render(now){
     if(f.down>3)f.root.visible=false
     else f.pose(elapsed+f.down,0,cam)
   }
-  world.animate(time,dt,cam.position,state==='menu',me,state==='fight'?radius:50,state==='fight'?alive:[])
+  world.animate(time,dt,cam.position,state==='menu',me,state==='fight'?radius:initialWall,state==='fight'?alive:[])
   for(const tree of canopy){
     const u=tree.material.userData
     u.flyover.value=state==='map'&&cam.near>1?cam.near*2:0
     u.sight.value.set(me.p.x,me.p.y+1.22,me.p.z,state==='fight'||state==='finish'?1:0)
   }
-  drawFence(state==='menu'?50:radius,cam.position,time,state==='menu'?0:elapsed)
+  drawFence(state==='menu'?initialWall:radius,cam.position,time,state==='menu'?0:elapsed)
   portal.draw(cam,time)
   const focus=state==='map'?250:state==='menu'?1.65:cam.position.distanceTo(me.p)+8*(1-duel)
   draw(scene,focus,time,state==='menu',state==='fight'?alive:[],dt)

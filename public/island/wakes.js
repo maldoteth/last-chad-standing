@@ -112,7 +112,7 @@ export function wakes(scene,low,bed,passage,fluid){
             item.power=Math.min(1.19,.49+.064*speed+.047*Math.abs(velocity.y))
             item.v.copy(velocity).multiplyScalar(.105).clampLength(0,1.07)
             prev.rest=time+.235
-            fluid.displace(point.x,point.z,.61,.036*item.power)
+            fluid.displace(point.x/6.5,point.z/6.5,.61,.036*item.power)
             for(let j=index*count;j<(index+1)*count;j++){
               g.attributes.source.setXYZW(j,point.x,point.z,time,item.power)
               g.attributes.drift.setXYZ(j,item.v.x,item.v.z,level)

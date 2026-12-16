@@ -91,7 +91,7 @@ export function quayCrane(scene,{box,post,iron,cement,glow,gold,dark}){
   car.add(set);scene.add(car)
   return time=>{
     const t=reduced.matches?0:time
-    car.position.set(15.07+1.75*Math.sin(t*.32),7.79,38.8)
+    car.position.set(103.07+1.75*Math.sin(t*.32),7.79,258.8)
     car.rotation.z=.019*Math.sin(t*.32)+.006*Math.sin(t*1.78)
   }
 }

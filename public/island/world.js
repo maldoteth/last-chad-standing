@@ -1,3 +1,6 @@
+import {landscape,earth,land} from './field.js'
+import {caldera} from './caldera.js'
+import {scale,shift,bay} from './scale.js'
 import {headlands} from './headlands.js'
 import {wakes} from './wakes.js'
 import {leafFloor} from './leafFloor.js'
@@ -141,7 +144,7 @@ export function build(scene,low){
     scene.environmentIntensity=.35
     skyFill.intensity=.68
   }).catch(e=>console.warn('Sky lighting unavailable',e.message))
-  scene.fog=new T.FogExp2(0x889790,.017)
+  scene.fog=new T.FogExp2(0x889790,.0049)
   const key=new T.DirectionalLight(0xffedcd,5.1)
   key.position.copy(sun).multiplyScalar(80)
   key.castShadow=true
@@ -149,8 +152,8 @@ export function build(scene,low){
   key.shadow.mapSize.setScalar(low?1024:2048);key.shadow.normalBias=.009;key.shadow.bias=-.00016
   scene.add(key,key.target)
   const portrait=new T.SpotLight(0xffe8cf,0,5,.68,.9)
-  portrait.position.set(-11.2,height(-12,20)+2.44,21.5)
-  portrait.target.position.set(-12,height(-12,20)+1.55,20)
+  portrait.position.set(-77.2,land(-78,130)+2.44,131.5)
+  portrait.target.position.set(-78,land(-78,130)+1.55,130)
   scene.add(portrait,portrait.target)
   const rim=new T.DirectionalLight(0xffe2be,1.25)
   rim.position.set(4,2,-3);scene.add(rim)
@@ -208,28 +211,31 @@ export function build(scene,low){
     }
     uniform float swell;uniform sampler2D footpaths,lawn,lawnN,litter,litterN,asphalt,roadN,lavaRock,basalt;\n`+s.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
+      vec2 metres=(vMapUv/17.-.5)*vec2(715.,-715.);
+      if(abs(metres.x-195.)<1.55&&abs(metres.y-120.25)<6.14)discard;
+      diffuseColor.rgb=texture2D(map,vMapUv*6.5).rgb;
       float radius=length(vMapUv/17.-.5)*110.;
       float woods=1.-smoothstep(12.,20.,length((vMapUv/17.-.5)*110.-vec2(-12.,-20.))+sin(vMapUv.x*4.));
       float inland=1.-smoothstep(29.,40.,radius+sin(vMapUv.x*3.)*2.+cos(vMapUv.y*3.));
-      diffuseColor.rgb=mix(diffuseColor.rgb,texture2D(lawn,vMapUv*.9).rgb*vec3(.75,1.12,.72),inland);
-      diffuseColor.rgb=mix(diffuseColor.rgb,texture2D(litter,vMapUv*2.5).rgb,woods);
+      diffuseColor.rgb=mix(diffuseColor.rgb,texture2D(lawn,vMapUv*5.85).rgb*vec3(.75,1.12,.72),inland);
+      diffuseColor.rgb=mix(diffuseColor.rgb,texture2D(litter,vMapUv*15.5).rgb,woods);
       vec2 site=(vMapUv/17.-.5)*vec2(110.,-110.);
       float variation=sin(site.x*.54+sin(site.y*.82))*cos(site.y*.45)+.43*sin(site.x*1.73+site.y*2.17);
-      vec3 grassland=texture2D(lawn,vMapUv*1.51+variation*.009).rgb;
+      vec3 grassland=texture2D(lawn,vMapUv*9.11+variation*.009).rgb;
       float grove=smoothstep(-.32,1.08,variation+2.*(1.-smoothstep(4.,12.,length(site-vec2(35.,-17.)))));
       diffuseColor.rgb=mix(diffuseColor.rgb,grassland*vec3(.38,.68,.35),grove*(1.-smoothstep(36.,44.,radius)));
       float trail=texture2D(footpaths,site/110.+.5).r*2.4;
-      vec3 pebbles=texture2D(map,vMapUv*1.37).rgb;
+      vec3 pebbles=texture2D(map,vMapUv*8.7).rgb;
       float grit=dot(pebbles,vec3(.24,.64,.12));
       float shoulder=trail+.15*variation+.37*(grit-.38);
       float worn=1.-smoothstep(.55,1.27,shoulder);
       float rut=1.-smoothstep(.04,.18,abs(trail-.42+.05*variation));
-      vec3 earth=mix(texture2D(litter,vMapUv*1.49).rgb,pebbles*vec3(.52,.417,.335),.76);
+      vec3 earth=mix(texture2D(litter,vMapUv*9.2).rgb,pebbles*vec3(.52,.417,.335),.76);
       diffuseColor.rgb=mix(diffuseColor.rgb,earth*(.95-.25*rut+.13*variation),worn);
       float crater=length(site-vec2(20.,-34.));
       float ash=1.-smoothstep(8.,15.,crater+sin(site.x)*cos(site.y));
-      vec3 basal=texture2D(lavaRock,site*.32).rgb;
-      vec3 fracture=texture2D(lavaRock,site*.93+basal.rg*.09).rgb;
+      vec3 basal=texture2D(lavaRock,site*1.27).rgb;
+      vec3 fracture=texture2D(lavaRock,site*4.88+basal.rg*.09).rgb;
       vec2 ridge=site-vec2(20.,-34.);
       float flow=atan(ridge.y,ridge.x)*4.+variation*.31+.29*sin(crater*1.8)+.83*fracture.r;
       float channel=abs(sin(flow));
@@ -252,6 +258,8 @@ export function build(scene,low){
         totalEmissiveRadiance=mix(totalEmissiveRadiance,melt,bank);
         diffuseColor.rgb=mix(diffuseColor.rgb,rockColor*.43,bank);
       }
+      vec2 mouth=metres-vec2(130.,-221.);
+      if(crater<4.2||mouth.y>0.&&mouth.y<73.&&abs(mouth.x)<6.4)totalEmissiveRadiance=vec3(0.);
       float roadDist=abs(length(site)-20.-1.2*sin(atan(site.y,site.x)*4.)+4.*(1.-smoothstep(0.,11.,length(site-vec2(-12.,20.)))));
       float spur=max(abs(site.y+9.),max(20.-site.x,site.x-26.));
       float route=min(roadDist,min(max(abs(site.x-16.),15.-site.y),spur));
@@ -259,9 +267,10 @@ export function build(scene,low){
       vec2 yard=abs(site-vec2(-21.,-19.55))-vec2(6.15,7.55);
       vec2 docks=abs(site-vec2(17.,34.65))-vec2(6.78,3.3);
       float concrete=1.-smoothstep(-.2,.85,min(max(yard.x,yard.y),max(docks.x,docks.y))+.1*variation);
-      diffuseColor.rgb=mix(diffuseColor.rgb,texture2D(asphalt,site*.21).rgb*vec3(1.12,1.05,.95),concrete);
+      diffuseColor.rgb=mix(diffuseColor.rgb,texture2D(asphalt,site*1.31).rgb*vec3(1.12,1.05,.95),concrete);
+      route*=2.57;
       float paved=(1.-smoothstep(1.22,1.57,route))*(1.-smoothstep(33.,36.,length(site)));
-      vec3 tar=texture2D(asphalt,site*.17).rgb*.56;
+      vec3 tar=texture2D(asphalt,site*1.02).rgb*.56;
       float tracks=1.-smoothstep(.03,.23,abs(route-.58+.04*variation));
       tar*=1.-.23*tracks+.085*variation;
       float gravel=1.-smoothstep(1.3,1.84,route+.15*variation+.18*grit);
@@ -269,15 +278,15 @@ export function build(scene,low){
       float stripe=(1.-smoothstep(.025,.06,abs(route-1.06)))*(1.-concrete);
       diffuseColor.rgb=mix(diffuseColor.rgb,tar+vec3(.39,.32,.21)*stripe*smoothstep(.03,.19,tar.r+.06*variation),paved);
 
-    `).replace('#include <normal_fragment_maps>',T.ShaderChunk.normal_fragment_maps.replace('texture2D( normalMap, vNormalMapUv ).xyz','mix(mix(mix(mix(mix(texture2D(normalMap,vNormalMapUv).xyz,texture2D(lawnN,vMapUv*.9).xyz,inland),texture2D(litterN,vMapUv*2.5).xyz,woods),texture2D(normalMap,vNormalMapUv*1.37).xyz,worn),texture2D(roadN,site*.17).xyz,max(paved,concrete)),texture2D(basalt,site*.32).xyz,ash)'))
+    `).replace('#include <normal_fragment_maps>',T.ShaderChunk.normal_fragment_maps.replace('texture2D( normalMap, vNormalMapUv ).xyz','mix(mix(mix(mix(mix(texture2D(normalMap,vNormalMapUv*6.5).xyz,texture2D(lawnN,vMapUv*5.85).xyz,inland),texture2D(litterN,vMapUv*15.5).xyz,woods),texture2D(normalMap,vNormalMapUv*1.37).xyz,worn),texture2D(roadN,site*1.02).xyz,max(paved,concrete)),texture2D(basalt,site*1.27).xyz,ash)'))
   }
   const ground=new T.PlaneGeometry(110,110,240,240).rotateX(-PI/2)
   const pos=ground.attributes.position
   for(let i=0;i<pos.count;i++)pos.setY(i,groundLevel(pos.getX(i),pos.getZ(i)))
   terrain=pos
   ground.computeVertexNormals()
-  function mesh(g,m){const o=new T.Mesh(g,m);scene.add(o);o.receiveShadow=true;return o}
-  mesh(ground,sand)
+  landscape(scene,sand)
+  const mountain=caldera(scene,rock,low)
   let blade
   const batches=new Map(),blocks=[],dummy=new T.Object3D()
   const box=new T.BoxGeometry(),stone=new T.DodecahedronGeometry(1,1),log=new T.CylinderGeometry(.65,1,1,low?8:12,low?12:30)
@@ -288,9 +297,21 @@ export function build(scene,low){
     rings.setXYZ(i,rings.getX(i)*flare,t-.5,rings.getZ(i)*flare)
   }
   log.computeVertexNormals()
+  let palmShift=null
   function add(g,c,x,y,z,w,h,d,ry=0,rz=0){
     if(g===blade&&nearPlanks(x,z))return
     if(!batches.has(g))batches.set(g,[])
+    if(palmShift){
+      x+=palmShift.x;y+=palmShift.y;z+=palmShift.z
+    }else{
+      const base=triangleFloor(x,z)
+      x*=scale;z*=scale
+      if(g===reef){w*=scale;d*=scale;h*=3}
+      else{
+        if(Math.hypot(x-130,z+221)<78)return
+        y+=earth(x,z)-base
+      }
+    }
     dummy.position.set(x,y,z);dummy.rotation.set(0,ry,rz);dummy.scale.set(w,h,d);dummy.updateMatrix()
     batches.get(g).push([dummy.matrix.clone(),new T.Color(c)])
   }
@@ -319,7 +340,8 @@ export function build(scene,low){
     // approach free of palm trunks. Preserve the seeded layout elsewhere.
     if(x> -26&&x< -16&&z< -26&&z> -27.5)return
     if(x>26&&x<40&&z>10&&z<25||paths.distance(x,z)<1.18)return
-    blocks.push({x,z,w:.16,d:.16})
+    palmShift=new V(x*(scale-1),earth(x*scale,z*scale)-y,z*(scale-1))
+    blocks.push({x,z,w:.16,d:.16,natural:true})
     // Anchor the lean at the collision footprint and bury the flared
     // base across the downhill side of the terrain triangle.
     const dx=-Math.tan(.11)*cos(r),dz=Math.tan(.11)*sin(r)
@@ -327,6 +349,7 @@ export function build(scene,low){
     const mid=(h-sink)*.5
     add(log,0xc1a98e,x+dx*mid,y+mid,z+dz*mid,.21,(h+sink)/cos(.11),.21,r,.11)
     for(let i=0;i<11;i++)add(frond,[0x416829,0x538029,0x799936][i%3],x+dx*h,y+h,z+dz*h,size,size,size,i*2.4+r,.62-i*.095)
+    palmShift=null
   }
   for(let i=0;i<98;i++){
     let a=i*2.4,r=31+random()*12
@@ -479,7 +502,7 @@ export function build(scene,low){
     const groups=new Map()
     for(const row of rows){
       const e=row[0].elements
-      const span=g===blade||g===reef?16:24
+      const span=g===blade||g===reef?69:100
       const key=Math.floor(e[12]/span)+','+Math.floor(e[14]/span)
       if(!groups.has(key))groups.set(key,[])
       groups.get(key).push(row)
@@ -495,42 +518,34 @@ export function build(scene,low){
   }
   const islands=headlands(scene,low,sun,rock.map)
   const sea=ocean(scene,low,islands.shoal)
-  const contacts=wakes(scene,low,triangleFloor,passage,sea.fluid)
-  const drift=leafFloor(scene,low,height,paths.distance)
+  const contacts=wakes(scene,low,earth,bay,sea.fluid)
+  const drift=leafFloor(scene,low,land,(x,z)=>paths.distance(x/scale,z/scale))
   const vegetation=woodland(scene,blocks,low,random,loadMap,wind,paths.distance)
   // The fern geometry loads asynchronously. Wait for textures that its
   // materials registered after the geometry request completed as well.
   const ready=Promise.all([environment,vegetation,dress(scene,blocks,low),...pending]).then(()=>{
-    // Bake the footprint of walls and trunks into the terrain once,
-    // including objects outside the moving sun shadow frustum.
-    const n=ground.parameters.widthSegments+1,step=110/(n-1)
-    const tint=new Float32Array(pos.count*3).fill(1)
-    for(const {x,z,w,d} of blocks){
-      const r=Math.min(2.6,.62+.53*Math.min(w,d))
-      const col=Math.round((x+55)/step),row=Math.round((z+55)/step)
-      const dx=Math.ceil((w+r)/step),dz=Math.ceil((d+r)/step)
-      for(let i=Math.max(0,row-dz);i<=Math.min(n-1,row+dz);i++){
-        for(let j=Math.max(0,col-dx);j<=Math.min(n-1,col+dx);j++){
-          const k=i*n+j
-          const dist=hypot(Math.max(0,Math.abs(pos.getX(k)-x)-w),Math.max(0,Math.abs(pos.getZ(k)-z)-d))
-          const shade=1-.58*clamp(1-dist/r)**2
-          for(let a=0;a<3;a++)tint[3*k+a]=Math.min(tint[3*k+a],shade)
-        }
+    for(const b of blocks){
+      if(b.metric)continue
+      if(b.tree){b.x+=b.tree.dx;b.z+=b.tree.dz;continue}
+      if(b.area!=null&&b.area!=='wild'){
+        const [x,z]=shift(b.area,b.x,b.z)
+        b.x=x;b.z=z
+      }else{
+        b.x*=scale;b.z*=scale
+        if(b.rail||b.area==='wild'){b.w*=scale;b.d*=scale}
       }
     }
-    ground.setAttribute('color',new T.BufferAttribute(tint,3))
-    sand.vertexColors=true
     return Promise.all(pending)
   })
   const lightRight=new V().crossVectors(new V(0,1,0),sun).normalize()
   const lightUp=new V().crossVectors(sun,lightRight).normalize()
   return {blocks,sea,ready,animate(t,dt,eye,menu,player,radius=50,fighters=[]){
-    weather(t);islands.update(t)
+    weather(t);islands.update(t);mountain(t,eye)
     scenery(t,eye,player,radius)
     drift(t,dt,eye,player,menu)
     portrait.intensity=menu?7:0
-    const overhead=eye.y>40
-    const span=overhead?54:eye.y>11?19:13
+    const overhead=eye.y>150
+    const span=overhead?360:eye.y>11?29:16
     if(key.shadow.camera.right!==span){
       Object.assign(key.shadow.camera,{left:-span,right:span,top:span,bottom:-span})
       key.shadow.camera.updateProjectionMatrix()
@@ -617,15 +632,15 @@ function ocean(scene,low,reefs){
       return h;
     }
     void main(){
-      vec2 p=wp.xz;
-      if(abs(p.x-30.)<2.13&&abs(p.y-18.5)<4.7)discard;
+      vec2 p=wp.xz/6.5;
+      if(abs(wp.x-195.)<2.13&&abs(wp.z-120.25)<4.7)discard;
       float footprint=length(fwidth(p));
       float h=wave(p,footprint);
       vec2 tap=vec2(.135,0.);
       vec3 N=normalize(vec3(wave(p-tap,footprint)-wave(p+tap,footprint),.39,
                             wave(p-tap.yx,footprint)-wave(p+tap.yx,footprint)));
       vec3 eye=normalize(cameraPosition-wp);
-      float distanceSea=length(p-cameraPosition.xz);
+      float distanceSea=length(p-cameraPosition.xz/6.5);
       float bed=(texture2D(shoals,p/110.+.5).r-.5)*2.5;
       float depth=mix(bed,max(1.,(length(p)-44.)*.21),smoothstep(49.,54.,length(p)));
       float roll=noiseSea(p*.86+vec2(t*.31,t*.16));

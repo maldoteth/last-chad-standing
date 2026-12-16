@@ -1,5 +1,6 @@
 import * as T from 'three'
-import {height} from './world.js'
+import {land as height} from './field.js'
+import {warning as delay} from './scale.js'
 
 // The physics planes use the apothem. Sample the same eight planes for
 // the fence, including the raised deck above the shoreline.
@@ -71,7 +72,7 @@ export function boundary(scene,normals){
   function update(r,eye,t,elapsed){
     if(!fence.visible)return
     radius.value=r;clock.value=still.matches?0:t
-    warning.value=T.MathUtils.smoothstep(elapsed,11,14)
+    warning.value=T.MathUtils.smoothstep(elapsed,delay-3,delay)
     for(let i=0;i<8;i++){
       const d=eye.dot(normals[i])-r
       panels[i].material.uniforms.cut.value=1-.95*T.MathUtils.smoothstep(d,-.56,.04)

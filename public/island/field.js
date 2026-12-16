@@ -1,0 +1,82 @@
+import * as T from 'three'
+import {height,groundLevel,gallery,zones,fallsBridgeZ,riverZ} from './world.js'
+import {scale,bay,bayLevel,bridge,pier,spawn,region} from './scale.js'
+import {profile} from './caldera.js'
+
+const N=512,width=110*scale
+const smooth=T.MathUtils.smoothstep
+let samples
+function relief(x,z){
+  const a=x/scale,b=z/scale
+  let h=groundLevel(a,b)
+  // Replace the original bunker cut and volcanic mound. Their new
+  // dimensions are independent of the atlas grid.
+  if(Math.abs(a-30)<3.08&&Math.abs(b-18.5)<7.92)h=1.1
+  if(Math.hypot(a-20,b+34)<14)h=Math.min(h,1.28)
+  const r=Math.hypot(x,z)
+  const undulation=2.8*Math.sin(.049*x)*Math.cos(z*.084)+1.31*Math.cos(x*.114+z*.082)
+  const hills=Math.max(0,undulation+2.2)*smooth(r,21,54)*(1-smooth(r,201,259))
+  const open=smooth(h,.53,1.08)*smooth(Math.abs(r-130),8,33)
+  h+=open*hills
+  // Local pads preserve the original scale of stair treads and doors.
+  for(const [cx,cz,rx,rz,y] of pads){
+    const d=Math.max(Math.abs(cx-x)-rx,Math.abs(cz-z)-rz)
+    if(d<8)h=T.MathUtils.lerp(y,h,smooth(d,0,8))
+  }
+  // The pier crosses the tide line on the south side.
+  if(Math.abs(x-104)<18&&z>255)h=Math.min(h,.71-1.29*smooth(z,255,261))
+  return profile(x,z,h)
+}
+const pads=[[0,0,19,13,1.1],[-156,173.5,9,5,1.96],[-214.5,76,7,5,1.03],
+  [-234,-20,7,10,1.15],[-136.5,-118,8,9,1.03],[136.5,-26,6,5,1.1],
+  [195,120.25,12,11,1.1],[104,254,10,4,.71],[-78,130,6,6,1.1]]
+
+export function landscape(scene,sand){
+  const g=new T.PlaneGeometry(width,width,N,N).rotateX(-Math.PI/2)
+  samples=g.attributes.position
+  for(let i=0;i<samples.count;i++){
+    const x=samples.getX(i),z=samples.getZ(i)
+    samples.setY(i,relief(x,z))
+  }
+  g.setAttribute('color',new T.BufferAttribute(new Float32Array(samples.count*3).fill(1),3))
+  g.computeVertexNormals()
+  const field=new T.Mesh(g,sand)
+  field.receiveShadow=true;field.castShadow=true
+  scene.add(field)
+}
+export function earth(x,z){
+  if(!samples)return groundLevel(x/scale,z/scale)
+  const u=(x/width+.5)*N,v=(z/width+.5)*N
+  const col=Math.floor(u),row=Math.floor(v),a=u-col,b=v-row
+  if(col<0||row<0||col>=N||row>=N)return -2
+  const i=row*(N+1)+col
+  const right=samples.getY(i+1),below=samples.getY(i+N+1)
+  if(a+b<=1)return samples.getY(i)*(1-a-b)+right*a+below*b
+  return samples.getY(i+N+2)*(a+b-1)+right*(1-b)+below*(1-a)
+}
+export function land(x,z){
+  if(bay(x,z))return bayLevel(z)
+  const stone=bridge(x,z)
+  if(stone!==null)return stone
+  if(pier(x,z))return groundLevel(16,38)+.03
+  const deck=gallery(x,z)
+  if(deck!==null)return deck
+  const a=x/scale,b=z/scale
+  if(Math.abs(b-fallsBridgeZ)<1.22&&Math.abs(a+12)<4.85||
+    Math.abs(a-13)<1.65&&Math.abs(b-riverZ(13))<3.5||
+    Math.abs(a-34)<1.55&&Math.abs(b+14)<3.71)return height(a,b)
+  return earth(x,z)
+}
+export function location(x,z){
+  let best=Infinity,id=0
+  zones.forEach(([,a,b],i)=>{
+    const d=Math.hypot(x-a*scale,z-b*scale)
+    if(d<best){best=d;id=i}
+  })
+  return zones[id]
+}
+export function placeDistrict(node,id){
+  const p=node.position
+  const [x,z]=spawn(id??region(p.x,p.z),p.x,p.z)
+  p.x=x;p.z=z
+}

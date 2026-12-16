@@ -1,3 +1,5 @@
+import {earth} from './field.js'
+import {scale,shift,region} from './scale.js'
 import {beds} from './gardens.js'
 import * as T from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
@@ -41,8 +43,29 @@ export async function woodland(scene,blocks,low,random,loadMap,wind,trail){
   const card=new T.PlaneGeometry(1,1)
   const plants=(await new GLTFLoader().loadAsync('/island/fern.gltf')).scene.children
   const batches=new Map(),dummy=new T.Object3D()
+  let origin=null,decor=false,metric=false
+  function treeOrigin(x,z,y){
+    const start=Math.hypot(x+12,z-20)<9
+    const dx=start?-66:x*(scale-1),dz=start?110:z*(scale-1)
+    origin={dx,dz,dy:earth(x+dx,z+dz)-y}
+  }
+  function treeBlock(x,z,w){
+    blocks.push({x,z,w,d:w,tree:origin})
+  }
   function add(g,m,x,y,z,w,h,d,ax,ay,az,tint){
-    if((m===moss||m===fern)&&(trail(x,z)<.83||nearPlanks(x,z)))return
+    if(!metric&&(m===moss||m===fern)&&(trail(x,z)<.83||nearPlanks(x,z)))return
+    if(!metric){
+      if(decor)[x,z]=shift(region(x,z),x,z)
+      else if(origin&&(m===leaf||m===bark)){
+        x+=origin.dx;y+=origin.dy;z+=origin.dz
+      }else{
+        const base=height(x,z)
+        if(Math.hypot(x+12,z-20)<8){x-=66;z+=110}
+        else{x*=scale;z*=scale}
+        if(Math.hypot(x-130,z+221)<86)return
+        y+=earth(x,z)-base
+      }
+    }
     dummy.position.set(x,y,z);dummy.rotation.set(ax,ay,az,'YXZ')
     dummy.scale.set(w,h,d);dummy.updateMatrix()
     if(!batches.has(g))batches.set(g,{m,items:[]})
@@ -62,6 +85,7 @@ export async function woodland(scene,blocks,low,random,loadMap,wind,trail){
   function rooted(x,y,z,w,h,angle,lean,tint){
     // Trace the downhill edge of the flare, including the shift from
     // leaning about the centre of a tall trunk.
+    treeOrigin(x,z,y)
     let base=y-.29
     for(let j=0;j<10;j++){
       const a=j*Math.PI/5,r=1.64*w+.52*h*lean
@@ -91,7 +115,7 @@ export async function woodland(scene,blocks,low,random,loadMap,wind,trail){
     if(blocks.some(b=>Math.abs(x-b.x)<b.w+1.4&&Math.abs(z-b.z)<b.d+1.4))continue
     const y=height(x,z),h=7+random()*9,w=.19+random()*.33
     rooted(x,y,z,w,h,turn(),.035,0xa49b85)
-    blocks.push({x,z,w,d:w})
+    treeBlock(x,z,w)
     if(i%3===0)fallen.push([x+.5,z-.5])
     for(let j=0;j<6;j++){
       const angle=turn(),dx=Math.cos(angle),dz=-Math.sin(angle),level=y+h*(.48+j*.075)
@@ -139,7 +163,7 @@ export async function woodland(scene,blocks,low,random,loadMap,wind,trail){
     if(blocks.some(b=>Math.abs(b.x-x)<b.w+1.12&&Math.abs(b.z-z)<b.d+1.12))continue
     const y=height(x,z),h=6+random()*7,w=.17+.25*random()
     rooted(x,y,z,w,h,turn(),.037,0x8f8768)
-    blocks.push({x,z,w,d:w})
+    treeBlock(x,z,w)
     for(let j=0;j<5;j++){
       const a=turn(),dx=Math.cos(a),dz=-Math.sin(a),cy=y+h*(.55+.085*j)
       add(trunk,bark,x+dx,cy,z+dz,.12,3,.12,0,a,-.98,0x847d64)
@@ -151,6 +175,7 @@ export async function woodland(scene,blocks,low,random,loadMap,wind,trail){
       add(plants[2+j%2].geometry,fern,px,height(px,pz)-.025,pz,2.1,2.75,2.1,0,a,0,0x81a96c)
     }
   }
+  decor=true
   // Climbing foliage, flowering borders and terraced crops.
   for(const [i,x] of beds.entries()){
     for(let j=0;j<13;j++){
@@ -186,20 +211,23 @@ export async function woodland(scene,blocks,low,random,loadMap,wind,trail){
       add(plants[j%2+2].geometry,fern,x,height(x,z)-.03,z,size,size*1.55,size,0,turn(),0,0x95ac67)
     }
   }
+  decor=false
   // Fill gaps below the tall canopy with a mid-storey along the
   // clearing. Keep the exits open to the beach and courtyard.
   for(let i=0;i<48;i++){
     const a=i*2.4,r=6.5+random()*4,x=-12+Math.sin(a)*r,z=20+Math.cos(a)*r
     if(trail(x,z)<1.07||gallery(x,z)!=null||Math.abs(x+12)<2.35||blocks.some(b=>Math.abs(b.x-x)<b.w+.67&&Math.abs(b.z-z)<b.d+.67))continue
     const y=height(x,z),h=2.7+random()*3.6
+    treeOrigin(x,z,y)
     add(trunk,bark,x,y+h*.46,z,.092,h,.092,0,a,.073,0x827864)
-    blocks.push({x,z,w:.095,d:.095})
+    treeBlock(x,z,.095)
     for(let j=0;j<8;j++){
       const b=j*2.4+a,s=1.41+random()*.63
       add(card,leaf,x+Math.sin(b)*.62,y+h*(.28+.091*j),z+Math.cos(b)*.62,s,s,1,random(),b,turn(),0x708749)
     }
     add(plants[3].geometry,fern,x,y-.04,z,2.2,3.16,2.2,0,a,0,0x768e55)
   }
+  treeOrigin(-12,20,height(-12,20))
   // A broken overhead canopy casts individual patches of light.
   for(let i=0;i<110;i++){
     const x=-16+random()*6,z=14+random()*7
@@ -234,7 +262,7 @@ export async function woodland(scene,blocks,low,random,loadMap,wind,trail){
       if(blocks.some(b=>Math.abs(b.x-x)<b.w+.78&&Math.abs(b.z-z)<b.d+.78))continue
       const y=height(x,z),h=3.55+scatter()*4.18,w=.11+.123*scatter()
       rooted(x,y,z,w,h,a,.022,0x786958)
-      blocks.push({x,z,w,d:w})
+      treeBlock(x,z,w)
       for(let j=0;j<4;j++){
         const angle=a+j*2.4,len=1.26+scatter()*1.02
         const dx=Math.cos(angle)*len*.81,dz=-Math.sin(angle)*len*.81
@@ -265,7 +293,7 @@ export async function woodland(scene,blocks,low,random,loadMap,wind,trail){
       if(blocks.some(b=>Math.abs(x-b.x)<b.w+1.39&&Math.abs(z-b.z)<b.d+1.39))continue
       const y=height(x,z),w=.12+scatter()*.19,h=4.4+scatter()*6.1
       rooted(x,y,z,w,h,a,.028,0x907e65)
-      blocks.push({x,z,w,d:w})
+      treeBlock(x,z,w)
       for(let j=0;j<5;j++){
         const b=a+j*2.4,l=(1.28+scatter()*1.28)*(1-j*.084)
         const dx=l*.84*Math.cos(b),dz=-l*.84*Math.sin(b),cy=y+h*(.45+j*.102)
@@ -379,8 +407,9 @@ export async function woodland(scene,blocks,low,random,loadMap,wind,trail){
   }
   // Root the hanging plants on the exposed surface of the falls,
   // including the overhangs that don't exist in the height field.
+  metric=true
   const cliffs=scene.children.filter(o=>o.userData.fallsRock)
-  const probe=new T.Raycaster(new T.Vector3(),new T.Vector3(0,-.31,-1).normalize(),0,8)
+  const probe=new T.Raycaster(new T.Vector3(),new T.Vector3(0,-.31,-1).normalize(),0,52)
   const runner=new T.BufferGeometry(),vertices=[],colors=[]
   function triangle(a,b,c,tint){
     for(const v of [a,b,c]){
@@ -416,19 +445,20 @@ export async function woodland(scene,blocks,low,random,loadMap,wind,trail){
     const x=-23.7+15.4*((i*.618034)%1)
     const y=1.72+(6.31-.42*Math.abs(x+16))*((i*.373)%1)
     if(Math.abs(x+16)<2.81&&y<6.47||low&&i%3===0)continue
-    probe.ray.origin.set(x,y+1.11,-33.7)
+    probe.ray.origin.set(x*scale,y*4+1.11,-213)
     const hit=probe.intersectObjects(cliffs,false)[0]
     if(!hit||hit.point.y<.82)continue
     const {y:h,z}=hit.point
     const size=.33+.54*Math.sin(i*3.32)**2
     const fan=size*(.53+.5*Math.cos(i*43)**2)
     const tint=i%4===0?0x94b562:i%3?0x518361:0x6a9541
-    add(rosette,wax,x,h-.06,z-.076,fan,fan,fan,.56+.42*Math.cos(i),.51*Math.sin(i),.43*Math.sin(i*3),tint)
+    add(rosette,wax,x*scale,h-.06,z-.076,fan,fan,fan,.56+.42*Math.cos(i),.51*Math.sin(i),.43*Math.sin(i*3),tint)
     for(let j=0;j<3;j++){
-      const scale=size*(1+.59*Math.cos(i+j*4))
-      add(runner,wax,x+.105*(j-1),h,z-.063,size,scale,size,0,.23*(j-1),.13*Math.sin(i+j),0xf2ffbc)
+      const length=size*(1+.59*Math.cos(i+j*4))
+      add(runner,wax,x*scale+.105*(j-1),h,z-.063,size,length,size,0,.23*(j-1),.13*Math.sin(i+j),0xf2ffbc)
     }
   }
+  metric=false;decor=true
   // Bougainvillea climbs the old pergola in broken clusters. Follow the
   // surviving beams, leaving the banners and gallery views unobstructed.
   for(const i of [0,1,4,5,7]){
@@ -452,12 +482,43 @@ export async function woodland(scene,blocks,low,random,loadMap,wind,trail){
       }
     }
   }
+  // Break the open ground into groves, with longer sight lines along
+  // the district roads. Group the crowns with their own trunk.
+  metric=true
+  for(let i=0;i<250;i++){
+    const angle=i*2.4,r=42+220*Math.sqrt(scatter())
+    const cx=Math.sin(angle)*r,cz=Math.cos(angle)*r
+    for(let j=0;j<(low?5:9);j++){
+      const a=j*2.4+i,d=scatter()*18
+      const x=cx+Math.cos(a)*d,z=cz+Math.sin(a)*d
+      if(Math.hypot(x-130,z+221)<91||trail(x/scale,z/scale)<.88)continue
+      if(Math.abs(Math.hypot(x,z)/scale-20-1.2*Math.sin(Math.atan2(z,x)*4))<1.45)continue
+      if(Math.abs(x-104)<7&&z>85||Math.abs(x+78)<12&&Math.abs(z-130)<13)continue
+      if(Math.hypot(x-195,z-120)<19||Math.hypot(x+136,z+118)<20||
+         Math.hypot(x-136,z+26)<15||Math.hypot(x+234,z+20)<17)continue
+      const y=earth(x,z)
+      if(y<.73)continue
+      const h=5+scatter()*12,w=.138+.24*scatter()
+      add(trunk,bark,x,y+h*.5-.42,z,w,h+1,w,0,a,.018,0x9f9477)
+      blocks.push({x,z,w,d:w,metric:true})
+      for(let k=0;k<(low?6:11);k++){
+        const u=2.4*k+a
+        const size=3.61+scatter()*2.43
+        add(card,leaf,x+Math.sin(u)*1.73,y+h*(.64+.047*(k%9)),z+Math.cos(u)*1.73,size,size,1,
+          .4+scatter()*1.18,u,a,k%2?0x829955:0xa1c273)
+      }
+      for(let k=0;k<4;k++){
+        const px=x+2*Math.sin(a+k*2),pz=z+2*Math.cos(a+k*2)
+        add(rosette,wax,px,earth(px,pz)-.05,pz,1.36,1.51,1.36,0,k,0,0x739047)
+      }
+    }
+  }
   for(const [g,{m,items}] of batches){
     // Keep foliage batches local so the camera and shadow frusta can
     // reject entire groves, especially the dense fern meshes.
     const grid=new Map()
     for(const item of items){
-      const e=item[0].elements,span=m===fern?12:24
+      const e=item[0].elements,span=m===fern?54:69
       const key=Math.floor(e[12]/span)+','+Math.floor(e[14]/span)
       if(!grid.has(key))grid.set(key,[])
       grid.get(key).push(item)

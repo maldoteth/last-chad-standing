@@ -3,7 +3,8 @@ import {bindMotion} from './motion.js'
 import * as T from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {clone} from 'three/addons/utils/SkeletonUtils.js'
-import {V,sin,cos,PI,clamp,height} from './world.js'
+import {V,sin,cos,PI,clamp} from './world.js'
+import {land as height} from './field.js'
 
 const names=['Luchador','BMF_Fighter','Dave','John','BMF_Fighter_Blue','Malik','Mike']
 const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)

@@ -23,7 +23,7 @@ export function headlands(scene,low,sun,stone){
     vertexShader:`attribute vec3 tint;
       varying vec3 site,norm,albedo;
       void main(){
-        site=position;norm=normal;albedo=tint;
+        site=position*vec3(6.5,3.,6.5);norm=normal;albedo=tint;
         gl_Position=projectionMatrix*viewMatrix*vec4(site,1.);
       }`,
     fragmentShader:`uniform sampler2D stone;
@@ -73,7 +73,7 @@ export function headlands(scene,low,sun,stone){
     }
     g.setAttribute('tint',new T.BufferAttribute(colors,3))
     const ridge=new T.Mesh(g,material)
-    ridge.name='Outer reef '+i;scene.add(ridge)
+    ridge.frustumCulled=false;ridge.name='Outer reef '+i;scene.add(ridge)
     const extent=Math.ceil(Math.max(rx,rz)*1.49)
     const scale=maskSize/288
     for(let row=Math.max(0,Math.floor((z+144-extent)*scale));row<Math.min(maskSize,(z+144+extent)*scale);row++){
@@ -110,9 +110,9 @@ export function headlands(scene,low,sun,stone){
   cast(new T.BoxGeometry(2.85,2.71,2.46),0xc1b197,1.97,1.04,0)
   cast(new T.BoxGeometry(3.14,.29,2.8),iron,1.97,2.5,0)
   const tower=new T.Mesh(mergeGeometries(pieces),new T.MeshStandardMaterial({vertexColors:true,fog:false}))
-  tower.position.set(-78,4.33,37);scene.add(tower)
+  tower.position.set(-507,12.99,240.5);scene.add(tower)
   const lamp=new T.Mesh(new T.SphereGeometry(.46,10,8),new T.MeshBasicMaterial({color:0xffd793,fog:false}))
-  lamp.position.set(-77.15,15.32,37);scene.add(lamp)
+  lamp.position.set(-506.15,23.98,240.5);scene.add(lamp)
   const still=matchMedia('(prefers-reduced-motion: reduce)')
   return {shoal,update(t){
     lamp.material.color.setHex(0xffd793).multiplyScalar(still.matches?1.3:1+6*Math.pow(.5+.5*cos(t*1.46),12))
