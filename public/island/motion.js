@@ -393,6 +393,39 @@ export function bindMotion(model,bones,get,cc){
       }
     }
   }
+  function catchStep(f){
+    const start=f.footing
+    if(!start||f.stun<=0||f.down!=null||f.heldBy||f.fall>0)return false
+    const u=1-f.stun/.25
+    const shift=f.p.clone().sub(start.origin)
+    shift.y=0
+    // A wall can absorb the entire shove. Only travel that's actually
+    // happened should move the ankle or raise the heel off the ground.
+    const travel=shift.length()
+    const load=T.MathUtils.smoothstep(travel,.018,.22)
+    for(let i=0;i<2;i++){
+      const [hip,knee,foot,sole]=legs[i]
+      const rear=i===1
+      const stride=rear?T.MathUtils.smoothstep(u,0,.595):T.MathUtils.smoothstep(u,.285,.97)
+      const target=foot.getWorldPosition(new V())
+      const launch=start.ankles[i]
+      const planted=launch.clone()
+      // Don't let the lead leg stretch past its reach on a heavy hit.
+      const limit=rear?.29:.185
+      if(travel>limit)planted.addScaledVector(shift,1-limit/travel)
+      planted.lerp(target,stride)
+      const y=f.p.y+T.MathUtils.clamp(ground(planted.x,planted.z)-f.p.y,-.23,.23)+sole
+      const high=Math.max(0,launch.y-start.origin.y-sole)
+      const lift=rear?(start.heavy?.136:.092):.066
+      planted.y=y+high*(1-T.MathUtils.smoothstep(u,0,.55))+lift*load*Math.sin(Math.PI*stride)
+      const pole=new V(i?-.086:.086,0,.39).applyQuaternion(f.root.quaternion)
+      solve(hip,knee,foot,planted.clone(),1,pole,true,false)
+      if(!soles[i])soles[i]=new V()
+      soles[i].copy(planted)
+    }
+    plantWeight=1
+    return true
+  }
   function stance(f,dt,moving,release,rearDrive){
     if(f.preview||f.down!=null||f.fall>0||moving>.06||f.evade>0||release>=1||dt<=0){
       plantWeight=0
@@ -582,7 +615,7 @@ export function bindMotion(model,bones,get,cc){
         model.rotation.z+=.042*breath*Math.cos(beat)
       }
       const release=kicking?ramp(.01,.155)*(1-ramp(.87,.99)):0
-      if(!shuffle(f,dt,moving))stance(f,dt,moving,release,f.attack?.kind==='j'?active:0)
+      if(!shuffle(f,dt,moving)&&!catchStep(f))stance(f,dt,moving,release,f.attack?.kind==='j'?active:0)
       if(name==='Jog_Fwd_Loop'||name==='Sprint_Loop')runContact(f,phase,name==='Sprint_Loop')
       else landings.fill(null)
 

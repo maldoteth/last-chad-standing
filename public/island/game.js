@@ -306,6 +306,11 @@ function resolve(f,a){
   b.hp-=guard?3:a.damage
   if(guard){b.en-=7;b.flinch=.18}
   else{
+    // Sample the defender before cancelling an interrupted stride.
+    b.footing=a.kind==='f'?null:{
+      origin:b.p.clone(),heavy:a.kind==='k',
+      ankles:b.targets.legs.map(chain=>chain[2].getWorldPosition(new V()))
+    }
     b.stun=.25;b.attack=null;b.combo=0
     b.reactionSide=a.kind==='k'?(a.round?1:-.23):(a.hook?-1.14:a.cross?.72:-.63)
     b.bodyHit=a.kind==='k'&&!a.round||a.hook
