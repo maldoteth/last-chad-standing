@@ -1,7 +1,7 @@
 import * as T from 'three'
 
 // Leave the centre lines open from the garden gate through the north loggia.
-export function resort({box,part,post,sign,solid,wood,cement,tiles,plaster,iron,glow}){
+export function resort({clock,box,part,post,sign,solid,wood,cement,tiles,plaster,iron,glow}){
   const cream=0xffe9c5,clay=0xda996e,ink=0x28343a,green=0x488880
   const arch=new T.Shape()
   arch.moveTo(-2.5,1.67)
@@ -11,7 +11,22 @@ export function resort({box,part,post,sign,solid,wood,cement,tiles,plaster,iron,
   arch.lineTo(2.5,1.67)
   arch.closePath()
   const span=new T.ExtrudeGeometry(arch,{depth:.54,bevelEnabled:false,curveSegments:9}).translate(0,0,-.27)
-  const basin=new T.MeshStandardMaterial({roughness:.21,metalness:.18})
+  const leaves=new T.MeshStandardMaterial({roughness:.91})
+  const basin=new T.MeshStandardMaterial({roughness:.48,metalness:.02})
+  basin.onBeforeCompile=shader=>{
+    shader.uniforms.poolTime=clock
+    shader.fragmentShader='uniform float poolTime;\n'+shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      vec2 p=((vec4(-vViewPosition,0.)*viewMatrix).xyz+cameraPosition).xz;
+      vec2 uv=vec2(abs(p.x)-10.,p.y-23.);
+      float r=length(uv);
+      float ripple=sin(19.*r-5.5*poolTime)*exp(-.51*r);
+      float caustic=sin(uv.x*8.+sin(uv.y*3.+poolTime))+sin(uv.y*7.+cos(uv.x*3.-poolTime));
+      vec2 cell=abs(fract(uv*2.+.035*caustic)-.5);
+      float edge=min(4.-abs(uv.x),7.-abs(uv.y));
+      diffuseColor.rgb*=.61+.37*smoothstep(0.,1.,edge)+.23*ripple+.23*pow(abs(caustic*.5),6.);
+      diffuseColor.rgb+=vec3(.04,.08,.065)*smoothstep(.46,.5,max(cell.x,cell.y));
+    `)
+  }
   const flower=new T.IcosahedronGeometry(1,0)
   function column(x,z,h=4.6){
     post(plaster,cream,x,1.1+h/2,z,.32,h)
@@ -35,7 +50,7 @@ export function resort({box,part,post,sign,solid,wood,cement,tiles,plaster,iron,
     for(let j=-5;j<=5;j++)box(wood,ink,x+j*.44,y-.84,z+1.78,.06,1,.07)
     for(let i=0;i<10;i++){
       const a=i*2.36+side
-      part(flower, i%3?0x38582a:0xd22b53,x+1.84*Math.sin(a),y-.49-i*.053,z+1.99,.56,.32,.39,a)
+      part(flower,leaves, i%3?0x38582a:0xd22b53,x+1.84*Math.sin(a),y-.49-i*.053,z+1.99,.56,.32,.39,a)
     }
   }
   for(const s of [-1,1]){
@@ -100,7 +115,7 @@ export function resort({box,part,post,sign,solid,wood,cement,tiles,plaster,iron,
       solid(s*20,z,2.75,2.75)
       for(let j=0;j<19;j++){
         const a=j*2.4
-        part(flower,j%5?0x587529:0xec4461,s*20+1.1*Math.cos(a),1.92,z+1.1*Math.sin(a),.59,.39,.57,a)
+        part(flower,leaves,j%5?0x587529:0xec4461,s*20+1.1*Math.cos(a),1.92,z+1.1*Math.sin(a),.59,.39,.57,a)
       }
     }
   }

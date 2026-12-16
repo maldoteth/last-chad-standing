@@ -1,3 +1,4 @@
+import {athletics} from './athletics.js'
 import {resort} from './resort.js'
 import {valley} from './valley.js'
 import {southern,palmyLift} from './southern.js'
@@ -697,7 +698,8 @@ export function districts(stage,blocks,surface,low,riverbed){
     fragmentShader:`varying float alpha;void main(){vec2 uv=gl_PointCoord-.5;gl_FragColor=vec4(.85,.96,1.,alpha*exp(-14.*dot(uv,uv)));}`
   })))
   area=0
-  resort({box,part,post,sign,solid,wood,cement,tiles,plaster,iron,glow})
+  athletics({box,part,post,solid,iron,cement,glow,wood,sign})
+  resort({clock,box,part,post,sign,solid,wood,cement,tiles,plaster,iron,glow})
   const irrigate=valley(stage,{box,part,post,sign,solid,cargo,wood,cement,tiles,plaster,iron,glow,low,earth})
   southern({box,post,part,sign,solid,rail,cargo,wood,iron,tiles,plaster,cement,glow,earth})
   area=null
