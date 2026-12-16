@@ -110,27 +110,22 @@ export function lens(renderer,camera,low){
       }
       void main(){
         float z=nearClip/max(.00001,1.-texture2D(depthMap,vUv).r);
-        float blur=smoothstep(focus+.64,focus+7.,z);
-        // Resolve thin silhouettes against the same focal plane as
-        // their surrounds. Keep near silhouettes on the combat plane sharp.
-        if(woods>.001&&z>focus-.2&&blur<.995){
-          vec2 stepUV=pixel*.89;
-          float farthest=max(max(distanceAt(vUv+stepUV),distanceAt(vUv-stepUV)),
-                             max(distanceAt(vUv+vec2(stepUV.x,-stepUV.y)),distanceAt(vUv+vec2(-stepUV.x,stepUV.y))));
-          float behind=smoothstep(focus-.2,focus+.82,z);
-          blur=max(blur,woods*behind*smoothstep(1.,4.,farthest-z)*.9);
-        }
-        vec3 c=texture2D(color,vUv).rgb;
+        // Use one focal falloff across a leaf. Looking through gaps at
+        // the sky to set edge sharpness produces bright moving outlines.
+        float woodlandFocus=woods*(1.-smoothstep(3.8,7.,focus));
+        float blur=smoothstep(focus+mix(.64,.39,woodlandFocus),focus+mix(7.,3.24,woodlandFocus),z);
+        float lod=${low?'0.':'1.52*blur'};
+        vec3 c=textureLod(color,vUv,lod).rgb;
         if(blur>.03){
           float angle=0.;
           for(int i=0;i<${low?6:12};i++){
             angle+=2.39996;
             vec2 offset=vec2(cos(angle),sin(angle))*sqrt(float(i)+1.)*pixel*blur;
-            c+=textureLod(color,vUv+offset,${low?'0.':'1.35*blur'}).rgb;
+            c+=textureLod(color,vUv+offset,lod).rgb;
           }
           c/=${low?'7.':'13.'};
         }
-        if(z<62.)c*=mix(cavity(z),1.,smoothstep(30.,62.,z));
+        if(z<62.&&blur<.99)c*=mix(cavity(z),1.,max(blur,smoothstep(30.,62.,z)));
         if(woods>.001||moving>0){
           float depth=texture2D(depthMap,vUv).r;
           vec4 point=inverseViewProjection*vec4(vUv*2.-1.,depth*2.-1.,1.);
