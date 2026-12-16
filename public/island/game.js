@@ -367,7 +367,7 @@ function update(dt){
           f.root.rotation.y=Math.atan2(b.p.x-f.p.x,b.p.z-f.p.z)
         }
       }
-      if(!a.done&&a.kind!=='k'&&u>=(a.kind==='f'?.67:.45)){
+      if(!a.done&&a.kind==='f'&&u>=.67){
         a.done=true;resolve(f,a)
         if(a.target.heldBy===f)a.target.heldBy=null
       }
@@ -453,16 +453,33 @@ function update(dt){
       mix?.step(f.p,wet,f.moving,stride%2?1:-1)
     }
   }
-  // Evaluate the extended boot after both fighters have moved. An
-  // opponent can step into range until the leg starts folding back.
+  if(alive.some(f=>f.hp<=0))eliminations()
+}
+
+// Preserve the actual contact pose for a frame. A hit applies velocity,
+// stun and reaction only after both skeletons have finished alignment.
+function impactFrame(){
   for(const f of alive){
     const a=f.attack
-    if(a?.kind!=='k'||a.done||f.hp<=0)continue
-    const u=a.age/a.duration
-    if(u<.475)continue
-    if(u<=.555)resolve(f,a)
-    a.done=!!a.landed||u>=.555||a.target.evade>0
+    if(!a||a.kind==='f'||a.done||f.hp<=0)continue
+    const kick=a.kind==='k',u=a.age/a.duration
+    if(u<(kick?.475:.45))continue
+    if(u>(kick?.555:.525)){a.done=true;continue}
+    const b=a.target
+    const joint=kick?f.targets.legs[a.round?1:0][2]:f.targets.arms[a.cross||a.hook?1:0][2]
+    const body=kick?!a.round:a.hook
+    const mark=body?b.targets.chest:b.targets.head
+    const tip=joint.getWorldPosition(new V())
+    const gap=tip.distanceTo(mark.getWorldPosition(new V()))
+    // Include both gloves when the defender has their guard up.
+    const blocked=b.block&&b.en>7&&b.targets.arms.some(arm=>tip.distanceTo(arm[2].getWorldPosition(new V()))<(kick?.32:.245))
+    if(blocked||gap<=(kick?body?.405:.34:body?.365:.302))resolve(f,a)
+    a.done=!!a.landed||u>=(kick?.555:.525)||b.evade>0
   }
+  if(alive.some(f=>f.hp<=0))eliminations()
+}
+
+function eliminations(){
   for(const f of alive)if(f.hp<=0){
     f.down=0;f.attack=null;f.bar.visible=false
   }
@@ -612,7 +629,18 @@ function render(now){
     const slowed=Math.min(dt,impactTime)
     impactTime-=slowed
     let left=dt-.84*slowed
-    while(left>0&&state==='fight'){const step=Math.min(left,1/60);update(step);left-=step}
+    while(left>0&&state==='fight'){
+      const step=Math.min(left,1/60)
+      update(step);left-=step
+      // Stop at extension even on a long display frame. Otherwise a
+      // short jab can pass through its entire contact window unseen.
+      if(alive.some(f=>{
+        const a=f.attack
+        if(!a||a.done||a.kind==='f'||f!==me&&a.target!==me)return false
+        const t=a.duration*(a.kind==='k'?.475:.45)
+        return a.age>=t&&a.age-step<t
+      }))break
+    }
     const rival=nearest(me)
     const range=rival?me.p.distanceTo(rival.p):Infinity
     const close=rival&&range<3.25&&elapsed>manualUntil&&!portal.gate.visible&&me.moving<.2
@@ -699,6 +727,7 @@ function render(now){
       f.pose(elapsed,f.moving||0,cam)
     }
     for(const f of alive)f.align()
+    if(state==='fight')impactFrame()
     if(state==='fight')hud()
   }else if(state==='finish'){
     finishShot(dt)
