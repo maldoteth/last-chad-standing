@@ -526,6 +526,7 @@ export function bindMotion(model,bones,get,cc){
     }
   }
   const ankle=side=>model.parent.worldToLocal(legs[side][2].getWorldPosition(new V()))
+  let guardPhase=0
   let last=-1,anchor=null,cycle=null,plant=null
   const previous=[null,null]
   return {
@@ -539,6 +540,12 @@ export function bindMotion(model,bones,get,cc){
       const rate=windup?20:f.attack||f.stun>0?44:f.fall>0?23:18
       const blend=last<0||dt<=0||dt>.16?1:1-Math.exp(-dt*rate)
       last=t
+      // Block input is immediate. Animate the hands and weight shift
+      // independently, including a reversal before the guard has settled.
+      const defending=f.block&&!f.attack&&!f.heldBy&&f.down==null&&!f.fall&&f.evade<=0
+      if(dt<0||dt>.16||f.preview||f.down!=null)guardPhase=0
+      else guardPhase=T.MathUtils.clamp(guardPhase+dt*(defending?9:-6.8),0,1)
+      const guard=T.MathUtils.smoothstep(guardPhase,0,1)
       let name='Punch_Jab',phase=0,weight=1,drive=0
       const kicking=f.attack?.kind==='k'&&f.down==null
       const support=f.attack?.round?0:1
@@ -583,9 +590,9 @@ export function bindMotion(model,bones,get,cc){
         const u=f.attack.age/f.attack.duration,impact=f.attack.hook?8/32:f.attack.cross?9/30:6/26
         phase=u<.45?u*impact/.45:impact+(u-.45)*(1-impact)/.55
         drive=f.attack.hook?.165*T.MathUtils.smoothstep(u,.14,.42)*(1-T.MathUtils.smoothstep(u,.49,.79)):.15*Math.sin(Math.PI*u)
-      }else if(f.attack||f.evade>0||f.block){
+      }else if(f.attack||f.evade>0){
         weight=0
-      }else if(moving>.05){
+      }else if(moving>.05&&!f.block){
         name=moving>1?'Sprint_Loop':'Jog_Fwd_Loop'
         phase=f.clock/(2*Math.PI)%1
       }
@@ -688,8 +695,8 @@ export function bindMotion(model,bones,get,cc){
       }
       model.rotation.y*=1-weight*.85
       model.rotation.z*=1-weight
-      const ready=(!f.attack||strike)&&!f.heldBy&&!f.block&&f.evade<=0&&!f.fall&&!f.preview&&f.down==null&&moving<.05&&f.stun<=0
-      const cover=(ready||approach)&&!f.block?f.alertness*(1-active):0
+      const ready=(!f.attack||strike)&&!f.heldBy&&f.evade<=0&&!f.fall&&!f.preview&&f.down==null&&(moving<.05||defending)&&f.stun<=0
+      const cover=ready||approach?T.MathUtils.lerp(f.alertness,1,guard)*(1-active):0
       // The chest rolls under the guard while the head counter-turns.
       // Offset the rhythms so two idle fighters don't bob in lockstep.
       const rhythm=t*(4.18+.19*(f.id%4))+f.id*2.19
@@ -702,8 +709,15 @@ export function bindMotion(model,bones,get,cc){
         neck.head.quaternion.premultiply(new Q().setFromAxisAngle(neck.turn,-.138*cover*lead))
         neck.head.quaternion.premultiply(new Q().setFromAxisAngle(neck.roll,.054*cover*Math.cos(rhythm)))
       }
+      if(guard&&cover){
+        const tuck=guard*cover
+        model.position.y-=.063*tuck
+        model.position.z-=.042*tuck
+        waist.quaternion.premultiply(new Q().setFromAxisAngle(hinge,.095*tuck))
+        neck.head.quaternion.premultiply(new Q().setFromAxisAngle(neck.pitch,.076*tuck))
+      }
       if(ready){
-        const beat=t*4.4+f.id,breath=1-active
+        const beat=t*4.4+f.id,breath=(1-active)*(1-.64*guard)
         model.position.y+=.021*breath*Math.sin(beat*2)
         model.position.x+=.039*breath*Math.cos(beat)
         model.position.z+=.031*breath*Math.sin(beat)
@@ -808,10 +822,12 @@ export function bindMotion(model,bones,get,cc){
           const side=i?-1:1
           const reach=i?.153:.256+.048*lead
           const lift=i?-.077+.016*lead:-.119+.032*Math.cos(rhythm)
-          const target=new V(side*(i?.163:.147),lift,reach).multiplyScalar(height)
+          const target=new V(side*(i?.163:.147),lift,reach)
+            .lerp(new V(side*.126,(i?-.036:-.018)+.009*lead,i?.179:.212),guard)
+            .multiplyScalar(height)
             .applyQuaternion(f.root.quaternion).add(chin)
           const pole=new V(side*.13,-.32,-.078).applyQuaternion(f.root.quaternion)
-          solve(...arms[i],target,cover*(i?.87:.78),pole,false,true)
+          solve(...arms[i],target,cover*T.MathUtils.lerp(i?.87:.78,.97,guard),pole,false,true)
         }
       }
       if(kicking&&!f.attack.round){
