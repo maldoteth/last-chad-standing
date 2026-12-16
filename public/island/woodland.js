@@ -1,3 +1,4 @@
+import {boughs} from './boughs.js'
 import {corridor} from './west.js'
 import {earth} from './field.js'
 import {scale,shift,region} from './scale.js'
@@ -8,7 +9,7 @@ import {height,groundLevel,gallery,fallsBridgeZ,riverZ,bank,nearPlanks} from './
 
 export async function woodland(scene,blocks,low,random,loadMap,wind,trail){
   function map(name,normal=false){
-    const t=loadMap(name)
+    const t=loadMap(name,name==='leaves.webp'?boughs:undefined)
     t.wrapS=t.wrapT=T.RepeatWrapping
     if(!normal)t.colorSpace=T.SRGBColorSpace
     return t
@@ -17,6 +18,8 @@ export async function woodland(scene,blocks,low,random,loadMap,wind,trail){
   for(const t of [bark.map,bark.normalMap])t.repeat.set(2,6)
   const foliage=path=>new T.MeshStandardMaterial({map:map(path),side:T.DoubleSide,alphaTest:.45,roughness:.86})
   const leaf=foliage('leaves.webp'),fern=foliage('fern.webp')
+  leaf.alphaTest=.315
+  leaf.map.anisotropy=4
   // Use the same wind phase for the canopy and its projected shadows.
   const leafDepth=new T.MeshDepthMaterial({
     depthPacking:T.RGBADepthPacking,map:leaf.map,alphaTest:leaf.alphaTest,side:T.DoubleSide
@@ -513,6 +516,34 @@ export async function woodland(scene,blocks,low,random,loadMap,wind,trail){
         const px=x+2*Math.sin(a+k*2),pz=z+2*Math.cos(a+k*2)
         add(rosette,wax,px,earth(px,pz)-.05,pz,1.36,1.51,1.36,0,k,0,0x739047)
       }
+    }
+  }
+  // Two bands of forest follow the bends above and below Sherwood.
+  // Keep the approach, the timber span and a clearing beyond it open.
+  let jungleSeed=214
+  const grove=()=> (jungleSeed=jungleSeed*16807%2147483647)/2147483647
+  for(let i=0;i<640;i++){
+    const x=174+grove()*92,z=-158+grove()*128
+    const u=Math.abs(x-221)
+    if(u<7.1||Math.hypot(x-221,z+65)<14||Math.hypot(x-221,z+136)<11)continue
+    if(Math.hypot(x-130,z+221)<93||Math.hypot(x,z)>284||corridor(x,z))continue
+    if(Math.abs(z-riverZ(x/scale)*scale)<12||earth(x,z)<.7)continue
+    if(Math.abs(Math.hypot(x,z)/scale-20-1.2*Math.sin(Math.atan2(z,x)*4))<1.46)continue
+    const y=earth(x,z),a=grove()*6.28,h=7+grove()*15,w=.17+grove()*.33
+    add(trunk,bark,x,y+h*.5-.61,z,w,h+1.32,w,0,a,.027,0xa69170)
+    blocks.push({x,z,w,d:w,metric:true})
+    for(let j=0;j<5;j++){
+      const t=a+j*2.4,dx=Math.cos(t),dz=-Math.sin(t)
+      const level=y+3.33+h*(.26+.092*j),r=1.95+grove()*1.35
+      add(trunk,bark,x+dx*r*.48,level,z+dz*r*.48,.102,r*1.22,.102,0,t,-.99,0x9e8663)
+      for(let k=0;k<2;k++){
+        const size=3.21+grove()*2.5
+        add(card,leaf,x+dx*r,y+h*(.51+.096*j)+1.6*k,z+dz*r,size,size,1,.61+.47*grove(),t+k*1.37,a*.27,j%2?0x91b16b:0xbed790)
+      }
+      const px=x+1.35*dx,pz=z+1.35*dz
+      const size=1.06+grove()*1.72
+      if(j<(low?1:3))add(plants[j].geometry,fern,px,earth(px,pz)-.08,pz,size,size*1.14,size,0,t,0,0x95ae56)
+      if(j===3)add(rock,moss,px,earth(px,pz)-.41,pz,size*.69,size*.58,size*.85,.37,a,.22,0x978b74)
     }
   }
   // Ground cover follows the two faces of the Palmy Row slope.

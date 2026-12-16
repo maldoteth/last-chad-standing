@@ -2,7 +2,7 @@ import {ridgePoint} from './rimTrail.js'
 import {zones as source,V,fallsBridgeZ} from './world.js'
 import {land as height} from './field.js'
 import {shift,spawn,across,scale} from './scale.js'
-const zones=source.map(([name,x,z],i)=>[name,...(i===11?[104,240]:i===3?[-224,92]:i===7?across(x,z):spawn(i,x,z))])
+const zones=source.map(([name,x,z],i)=>[name,...(i===8?[221,-91]:i===11?[104,240]:i===3?[-224,92]:i===7?across(x,z):spawn(i,x,z))])
 
 const entries=[
   [2,6],[-16,42],[-24,31],[-32,26],[-36,3.42],[-21,-11],[-16,-31],[20,-23.8],[34,-10],[21,2],[34,12],[16,30]
@@ -55,6 +55,7 @@ export function islandMap(scene,cam,open,back,start){
     4:['Farm track',-234,13,-234,-51],
     5:['Pump gallery',-136.5,-102,-136.5,-150],
     3:['Steel bridge',-110,92,-232,92],
+    8:['Canopy bridge',221,-62,221,-136],
     7:['Lava crossing',130,-196,130,-221],
     10:['Bay 01 tunnel',195,110.85,195,123.75],
     11:['Ferry pier',104,257.4,104,267],

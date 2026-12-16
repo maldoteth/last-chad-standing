@@ -161,10 +161,15 @@ export function build(scene,low){
   rim.position.set(4,2,-3);scene.add(rim)
   const loader=new T.TextureLoader()
   const pending=[]
-  function loadMap(name){
+  function loadMap(name,prepare){
     let texture
     pending.push(new Promise((resolve,reject)=>{
-      texture=loader.load('/island/'+name,resolve,undefined,reject)
+      texture=loader.load('/island/'+name,t=>{
+        try{
+          if(prepare){t.image=prepare(t.image);t.needsUpdate=true}
+          resolve(t)
+        }catch(err){reject(err)}
+      },undefined,reject)
     }))
     return texture
   }
