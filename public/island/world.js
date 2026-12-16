@@ -389,12 +389,39 @@ export function build(scene,low){
     const scale=.6+.35*sin(i*9.2)
     add(blade,i%3?0x687431:0xb6a358,x,y-.052,z,scale,1.08+scale,scale,i*2.4)
   }
+  // Trace the waterline on the rendered bed. Group gravel and sedge
+  // at the bends and leave the crossing decks and landing paths open.
+  const gravel=new T.IcosahedronGeometry(1,0)
+  const step=low?.29:.19
+  for(let i=0;i<61/step;i++){
+    const row=-20+i*step
+    const centre=riverZ(Math.max(row,-16))
+    const extent=row< -11?10:4.2
+    for(let j=0;j*step<extent*2;j++){
+      const x=row+.42*step*sin(i*19+j*27)
+      const z=centre-extent+step*(j+.4*cos(i*5-j*11))
+      if(z< -37.3||bank(x,z)>2.71||nearPlanks(x,z))continue
+      const y=triangleFloor(x,z)
+      const line=.39-.43*T.MathUtils.smoothstep(x,36,43)
+      if(y<line-.11||y>line+.43||paths.distance(x,z)<.66)continue
+      const clump=sin(x*1.68+z*.73)+cos(z*2.86-x*.5)+.47*sin(6*x+5*z)
+      if(clump<-.54)continue
+      const a=i*7.11+j*3.61
+      if(y>line+.04&&clump>.45){
+        const scale=.61+.43*clump
+        add(blade,i%3===0?0x918349:0x557132,x,y-.064,z,scale,scale*1.47,scale,a)
+      }else{
+        const size=.062+.135*cos(a*2.2)**4
+        add(gravel,y<line+.042?0x69645b:i%2?0xa49782:0x878573,x,y-.017,z,size*1.36,size*.78,size,a,.24*sin(a))
+      }
+    }
+  }
   const scenery=districts(scene,blocks,surface,low,triangleFloor)
   const bark=surface('bark_brown_02',1)
   for(const t of [bark.map,bark.normalMap])t.repeat.set(1,4)
   const wind={value:0},patches=[]
   for(const [g,rows] of batches){
-    const mat=g===log?bark:g===reef||g===stone||g===box?rock:new T.MeshStandardMaterial({side:T.DoubleSide,flatShading:true})
+    const mat=g===log?bark:g===reef||g===stone||g===gravel||g===box?rock:new T.MeshStandardMaterial({side:T.DoubleSide,flatShading:true})
     if(g===frond||g===blade)mat.onBeforeCompile=s=>{
       s.uniforms.windTime=wind
       s.vertexShader='uniform float windTime;\n'+s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
@@ -413,7 +440,7 @@ export function build(scene,low){
       batch.forEach(([matrix,color],i)=>{o.setMatrixAt(i,matrix);o.setColorAt(i,color)})
       if(g===frond||g===log)o.userData.canopy=true
       if(g===log)o.userData.palmTrunk=true
-      o.castShadow=g!==blade;o.receiveShadow=true;scene.add(o)
+      o.castShadow=g!==blade&&g!==gravel;o.receiveShadow=true;scene.add(o)
       if(g===blade){o.computeBoundingSphere();patches.push([o,batch.length])}
     }
   }

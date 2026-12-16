@@ -11,7 +11,7 @@ export function current(floor,time){
   const bed=new T.DataTexture(bytes,w,h,T.RedFormat)
   bed.magFilter=bed.minFilter=T.LinearFilter
   bed.needsUpdate=true
-  const water=new T.MeshStandardMaterial({color:0x295951,roughness:.36,metalness:.055})
+  const water=new T.MeshStandardMaterial({color:0x295951,roughness:.47,metalness:.014})
   water.onBeforeCompile=shader=>{
     shader.uniforms.flow=time
     shader.uniforms.bedLevel={value:bed}
@@ -46,7 +46,11 @@ export function current(floor,time){
       float chop=eddy(st*vec2(4.2,16.)+vec2(-flow*.54,2.3*swell));
       float grain=eddy(p.xz*24.-flow*tangent*3.);
       float pool=length(p.xz-vec2(-16.,-35.));
-      float band=sin(pool*13.-flow*6.+swell*3.);
+      // Interfering wakes spread out from separate impact points.
+      float west=length(p.xz-vec2(-17.83,-35.56));
+      float east=length(p.xz-vec2(-14.54,-35.64));
+      float band=.42*sin(west*11.-flow*5.+2.1*swell)+.32*sin(east*14.-flow*6.+chop)
+                 +.26*sin(pool*8.-flow*4.2+3.*chop);
       float surge=1.-smoothstep(.75,3.,pool);
       vec2 wave=tangent*(chop-.5)+vec2(-tangent.y,tangent.x)*(swell-.5);
       normal=normalize(normal+mat3(viewMatrix)*vec3(wave.x,0.,wave.y)*(.18+.17*surge));
@@ -56,8 +60,14 @@ export function current(floor,time){
       diffuseColor.rgb+=vec3(.16,.24,.29)*sky;
       float edge=1.-smoothstep(.008,.108,depth+.038*(.5-chop));
       float lace=smoothstep(.42,.76,.56*chop+.28*grain+.16*swell);
-      float bubbles=surge*(.32+.31*band+.44*grain)+edge*lace+.22*smoothstep(.73,.94,chop)*swell;
+      float bubbles=surge*(.19+.28*band+.27*grain+.26*lace)+edge*lace+.22*smoothstep(.73,.94,chop)*swell;
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.56,.7,.66),clamp(bubbles,0.,1.));
+    `).replace('#include <opaque_fragment>',`
+      // Compress the reflected sun on the shallow upstream bend.
+      vec3 spec=reflectedLight.directSpecular+reflectedLight.indirectSpecular;
+      outgoingLight-=spec;
+      outgoingLight+=spec/(1.+2.6*spec);
+      #include <opaque_fragment>
     `)
   }
   return water
