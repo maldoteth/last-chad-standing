@@ -51,6 +51,18 @@ export function leafFloor(scene,low,height,trail){
     return {cx,cz,mesh,leaves,write}
   })
   const reduce=matchMedia('(prefers-reduced-motion: reduce)')
+  reduce.addEventListener('change',()=>{
+    if(!reduce.matches)return
+    for(const {leaves,mesh,write} of clearings){
+      leaves.forEach((item,i)=>{
+        if(!item.active)return
+        item.active=false;item.roll=0
+        item.p.y=height(item.p.x,item.p.z)+.012
+        write(i,item)
+        mesh.instanceMatrix.needsUpdate=true
+      })
+    }
+  })
   return (time,dt,eye,player,menu)=>{
     const nearby=clearings.filter(({cx,cz,mesh})=>{
       mesh.visible=Math.hypot(eye.x-cx,eye.z-cz)<17&&eye.y<10

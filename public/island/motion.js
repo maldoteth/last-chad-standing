@@ -78,7 +78,7 @@ export function bindMotion(model,bones,get,cc){
     return [bone('upperarm','Upperarm')||fore.parent,fore,bone('hand','Hand')]
   })
   const targets={head:get('head','Head').o,chest:get('spine_03','Spine02').o,arms}
-  function solve(thigh,calf,foot,goal,amount){
+  function solve(thigh,calf,foot,goal,amount,pole){
     const hip=thigh.getWorldPosition(new V()),knee=calf.getWorldPosition(new V())
     const end=foot.getWorldPosition(new V()),rotation=foot.getWorldQuaternion(new Q())
     goal.lerp(end,1-amount)
@@ -87,6 +87,7 @@ export function bindMotion(model,bones,get,cc){
     axis.normalize()
     const projection=(a*a-b*b+d*d)/(2*d)
     const bend=knee.clone().sub(hip)
+    if(pole)bend.lerp(pole,amount)
     bend.addScaledVector(axis,-bend.dot(axis)).normalize()
     const joint=axis.multiplyScalar(projection).addScaledVector(bend,Math.sqrt(Math.max(0,a*a-projection*projection)))
     aim(thigh,knee.sub(hip),joint)
@@ -95,12 +96,50 @@ export function bindMotion(model,bones,get,cc){
     foot.quaternion.copy(foot.parent.getWorldQuaternion(new Q()).invert().multiply(rotation))
   }
   function align(f){
+    if(f.down!=null)return
+    function brace(other,amount,defending){
+      const front=new V(0,0,1).applyQuaternion(f.root.quaternion)
+      const side=new V(front.z,0,-front.x)
+      for(let i=0;i<2;i++){
+        const sign=i?-1:1
+        const shoulder=other.targets.arms[1-i][0].getWorldPosition(new V())
+        const goal=shoulder.addScaledVector(front,defending?-.22:-.088)
+        goal.addScaledVector(side,sign*(defending?.078:.023))
+        goal.y+=defending?-.105:i?-.056:.022
+        const pole=side.clone().multiplyScalar(sign*.15)
+        pole.y=-.28
+        if(!defending)f.attack.grips[i]=goal.clone()
+        solve(...arms[i],goal,amount,pole)
+      }
+    }
+    if(f.heldBy?.attack){
+      const a=f.heldBy.attack
+      brace(f.heldBy,T.MathUtils.smoothstep(a.age/a.duration,.28,.44),true)
+      return
+    }
     const attack=f.attack
-    if(!attack||f.down!=null)return
+    if(!attack)return
     const {target,kind,age,duration}=attack
     const phase=age/duration,grab=kind==='f'
     const ramp=(a,b)=>T.MathUtils.smoothstep(phase,a,b)
-    let weight=grab?ramp(.13,.29)*(1-ramp(.65,.79)):ramp(.25,.445)*(1-ramp(.54,.73))
+    if(grab){
+      // Keep the hands at the last contact through release, even as
+      // the opponent falls away. A miss recovers before the drive.
+      const release=attack.landed?ramp(.67,.81):ramp(.28,.42)
+      const amount=ramp(.08,.28)*(1-release)
+      if(!amount)return
+      if(attack.tried&&target.heldBy!==f){
+        attack.grips?.forEach((point,i)=>{
+          const pole=new V(i?-.15:.15,-.28,0).applyQuaternion(f.root.quaternion)
+          solve(...arms[i],point.clone(),amount,pole)
+        })
+      }else if(target.hp>0&&!target.fall&&target.evade<=0&&target.p.distanceTo(f.p)<attack.reach+.18){
+        attack.grips??=[]
+        brace(target,amount,false)
+      }
+      return
+    }
+    let weight=ramp(.25,.445)*(1-ramp(.54,.73))
     if(kind==='k'&&!attack.landed){
       // A missed kick stops tracking the rival. Finish folding the leg
       // even if the rival steps forward during the recovery.
@@ -147,11 +186,6 @@ export function bindMotion(model,bones,get,cc){
       if(depth<margin)destination.addScaledVector(forward,(depth-margin)*clear)
       else if(!weight)return
       solve(upper,lower,boot,destination,1)
-    }else if(grab){
-      for(let i=0;i<2;i++){
-        const goal=body.arms[1-i][0].getWorldPosition(new V()).addScaledVector(forward,-.095)
-        solve(...arms[i],goal,weight)
-      }
     }else{
       const goal=attack.hook?contact(body.chest,.233,.06):contact(body.head,.205,.025)
       if(attack.hook){
@@ -330,8 +364,8 @@ export function bindMotion(model,bones,get,cc){
         const a=f.heldBy.attack
         if(a){
           const pull=Math.sin(Math.PI*T.MathUtils.clamp((a.age/a.duration-.28)/.39,0,1))
-          model.rotation.x=.28*pull
-          model.position.y-=.16*pull
+          model.rotation.x=.105*pull
+          model.position.y-=.11*pull
         }
       }else if(kicking){
         name=f.attack.round?'RoundKick':'FrontKick'
