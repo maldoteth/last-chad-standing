@@ -1,3 +1,4 @@
+import {current} from './current.js'
 import {gardens} from './gardens.js'
 import {pumpHouse} from './pumpHouse.js'
 import {footbridge} from './trails.js'
@@ -8,7 +9,7 @@ import {height,groundLevel,riverZ,fallsBridgeZ} from './world.js'
 
 const {sin,cos,PI}=Math
 const tau=PI*2
-export function districts(scene,blocks,surface,low){
+export function districts(scene,blocks,surface,low,floor){
   const plaster=surface('damaged_plaster',1),wood=surface('brown_planks_03',1)
   const cement=surface('cracked_concrete',1),tiles=surface('clay_roof_tiles',1)
   const iron=new T.MeshStandardMaterial({roughness:.63,metalness:.28})
@@ -31,9 +32,12 @@ export function districts(scene,blocks,surface,low){
   }
   rock.computeVertexNormals()
   const groups=new Map(),obj=new T.Object3D(),labels=[]
+  let crossing=null
+  const rails=[]
   function part(geo,mat,c,x,y,z,w,h,d,ry=0,rz=0,rx=0){
-    const key=geo.id+'-'+mat.id
-    if(!groups.has(key))groups.set(key,{geo,mat,rows:[]})
+    const side=crossing&&crossing(x,z)
+    const key=geo.id+'-'+mat.id+(side?'_'+side.line+'_'+side.axis:'')
+    if(!groups.has(key))groups.set(key,{geo,mat,rows:[],side})
     obj.position.set(x,y,z);obj.rotation.set(rx,ry,rz,'YXZ')
     obj.scale.set(w,h,d);obj.updateMatrix()
     groups.get(key).rows.push([obj.matrix.clone(),new T.Color(c)])
@@ -388,24 +392,7 @@ export function districts(scene,blocks,surface,low){
     }
   }
   // A shallow channel connects the falls to the eastern coast.
-  const water=new T.MeshStandardMaterial({color:0x295951,roughness:.46,metalness:.08})
-  water.onBeforeCompile=shader=>{
-    shader.uniforms.flow=stream.uniforms.time
-    shader.fragmentShader='uniform float flow;\n'+shader.fragmentShader.replace('#include <normal_fragment_maps>',`
-      #include <normal_fragment_maps>
-      vec3 p=(vec4(-vViewPosition,0.)*viewMatrix).xyz+cameraPosition;
-      if(p.z< -38.7||length(p.xz)>46.)discard;
-      if(length(p.xz)>42.&&abs(p.z+14.)>2.25)discard;
-      float pool=length(p.xz-vec2(-16.,-35.));
-      float band=sin(pool*13.-flow*6.+cos(p.x*7.));
-      diffuseColor.rgb+=vec3(.4,.55,.54)*(1.-smoothstep(.75,3.,pool))*(.6+.4*band);
-      float ripple=.041*sin(p.x*8.-flow*3.+sin(p.z*9.))+.029*cos(p.z*13.+flow*2.);
-      normal=normalize(normal+vec3(ripple,ripple*.4,-ripple));
-      float ripples=sin(p.x*7.-p.z*4.-flow*1.3+cos(p.x*2.1)+sin(p.z*6.));
-      diffuseColor.rgb*=.68+.12*ripples;
-      diffuseColor.rgb+=vec3(.07,.12,.11)*smoothstep(.76,.99,ripples)*smoothstep(.32,.98,cos(p.z*15.+p.x*3.-flow*2.));
-    `)
-  }
+  const water=current(floor,stream.uniforms.time)
   const channel=new T.PlaneGeometry(68,33,68,1).rotateX(-PI/2)
   const bed=channel.attributes.position
   for(let i=0;i<bed.count;i++){
@@ -415,6 +402,9 @@ export function districts(scene,blocks,surface,low){
   const river=new T.Mesh(channel,water)
   river.position.set(10,.39,-23.5);river.receiveShadow=true
   // The curved western crossing follows the river bend above the pool.
+  // Batch each handrail separately so only the one between the lens
+  // and a fighter can be cut away. The planks remain in the main batch.
+  crossing=(x,z)=>Math.abs(z-fallsBridgeZ)>1&&{axis:'z',line:z,centre:-12,span:4.85}
   for(let i=-13;i<=13;i++){
     const x=-12+i*.358,y=height(x,fallsBridgeZ)
     box(wood,0xbb9065,x,y-.067,fallsBridgeZ,.349,.135,2.48)
@@ -425,8 +415,10 @@ export function districts(scene,blocks,surface,low){
     }
   }
   for(const side of [-1,1])rail(-12,fallsBridgeZ+side*1.19,9.58,.097)
+  crossing=x=>Math.abs(x-34)>1&&{axis:'x',line:x,centre:-14,span:3.8}
   footbridge({box,post,wood,iron,solid:rail})
   const zBridge=riverZ(13)
+  crossing=x=>Math.abs(x-13)>1&&{axis:'x',line:x,centre:zBridge,span:3.5}
   for(let i=-10;i<=10;i++){
     box(wood,0xaa8058,13,1.17,zBridge+i*.33,3.32,.15,.313)
     if(i%5===0)for(const side of [-1,1]){
@@ -435,6 +427,7 @@ export function districts(scene,blocks,surface,low){
   }
   for(const side of [-1,1])rail(13+side*1.57,zBridge,.123,6.82)
   for(const side of [-1,1])box(wood,0x825e41,13+side*1.57,2.13,zBridge,.12,.12,6.82)
+  crossing=null
   for(let i=0;i<80;i++){
     const x=-16+i*.72
     if(Math.abs(x-13)<2.2||Math.abs(x-34)<1.72)continue
@@ -551,7 +544,7 @@ export function districts(scene,blocks,surface,low){
     fragmentShader:`varying float alpha;void main(){vec2 uv=gl_PointCoord-.5;gl_FragColor=vec4(.85,.96,1.,alpha*exp(-14.*dot(uv,uv)));}`
   })))
   landmarks(scene,{part,post,box,iron,wood,glow,solid,sign,clock})
-  for(const {geo,mat,rows} of groups.values()){
+  for(const {geo,mat,rows,side} of groups.values()){
     const grid=new Map()
     for(const row of rows){
       const e=row[0].elements
@@ -565,9 +558,15 @@ export function districts(scene,blocks,surface,low){
       set.castShadow=mat!==glow;set.receiveShadow=true
       set.computeBoundingSphere()
       scene.add(set)
+      if(side)rails.push({set,...side})
     }
   }
   return (time,eye,player,radius)=>{
+    for(const {set,axis,line,centre,span} of rails){
+      const p=player?.p,along=axis==='x'?'z':'x'
+      set.visible=!(p&&Math.abs(p[along]-centre)<span+.35&&Math.abs(p[axis]-line)<2.26&&
+        (p[axis]-line)*(eye[axis]-line)<0&&eye.distanceToSquared(p)<12)
+    }
     passageLights(time,eye,radius)
     pumps(time,eye)
     clock.value=time;bounce.intensity=22+4*sin(time*6)+3*cos(time*11)
