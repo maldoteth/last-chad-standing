@@ -210,7 +210,7 @@ export function bindMotion(model,bones,get,cc){
       return goal
     }
     if(kind==='k'){
-      const goal=attack.round?contact(body.head,.235,-.018):contact(body.chest,.213,.06)
+      const goal=attack.round?contact(body.head,.235,-.018):contact(body.chest,.306,-.061)
       if(attack.round&&!locked){
         // At close range the instep travels around the near cheek.
         // Follow the circular surface instead of folding the shin back.
@@ -239,7 +239,8 @@ export function bindMotion(model,bones,get,cc){
       const clear=(1-T.MathUtils.smoothstep(lateral,.21,.49))*ramp(.28,.42)*(1-ramp(.69,.79))
       const wrap=attack.round&&weight?high*weight*ramp(.34,.45)*(1-ramp(.54,.63)):0
       const roundDepth=Math.sqrt(Math.max(.009,.229**2-lateral**2))
-      const margin=.34-.111*high-wrap*(.229-roundDepth)+(attack.done&&!attack.landed?.089:0)
+      const surface=attack.round?.34-.111*high-wrap*(.229-roundDepth):.307
+      const margin=surface+(attack.done&&!attack.landed?.089*ramp(.48,.61):0)
       if(depth<margin)destination.addScaledVector(forward,(depth-margin)*clear)
       else if(!weight)return
       solve(upper,lower,boot,destination,1,null,true)
@@ -269,6 +270,8 @@ export function bindMotion(model,bones,get,cc){
     [thigh,calf,foot,get('foot_r','R_Foot').p.y]
   ]
   targets.legs=legs
+  const supportLength=legs[1][0].getWorldPosition(new V()).distanceTo(legs[1][1].getWorldPosition(new V()))+
+    legs[1][1].getWorldPosition(new V()).distanceTo(legs[1][2].getWorldPosition(new V()))
   // In stance, keep each boot on its own patch of terrain. Blend in
   // over the last step and release the rear foot for forward drive.
   const soles=[null,null]
@@ -562,8 +565,18 @@ export function bindMotion(model,bones,get,cc){
         const correction=target.sub(ankle(support))
         model.position.addScaledVector(correction,pin)
         const limit=T.MathUtils.clamp(model.position.z,-.2,.22)
-        if(limit!==model.position.z){
-          model.position.z=limit
+        // Drive the pelvis toward the body on extension. Lower the
+        // support hip along the arc of the planted leg to keep the heel
+        // on the floor even on a shorter rig.
+        const push=f.attack.round?0:.115*ramp(.22,.465)*(1-ramp(.54,.78))
+        if(push||limit!==model.position.z){
+          model.position.z=limit+push
+          if(push){
+            const hip=legs[support][0].getWorldPosition(new V())
+            const lateral=(hip.x-at.x)**2+(hip.z-at.z)**2
+            const maxRise=Math.sqrt(Math.max(0,(supportLength-.003)**2-lateral))
+            model.position.y-=T.MathUtils.clamp(hip.y-at.y-maxRise,0,.112)
+          }
           solve(...legs[support].slice(0,3),at,pin)
         }
       }
