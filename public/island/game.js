@@ -58,7 +58,7 @@ for(const o of canopy){
   }
 }
 const roster=models.map((model,id)=>fighter(scene,id,model))
-let me=roster[0],selection=0,crowd=0,duel=0,manualUntil=0,kickView=0
+let me=roster[0],selection=0,crowd=0,duel=0,manualUntil=0,kickView=0,handView=0
 const shot=new V()
 const portraits=['Luchador','BMF Fighter','Dave','John','BMF Blue','Malik','Mike']
 function select(step){
@@ -156,7 +156,7 @@ function reset(){
     const [tx,tz]=drop.aim||drop.zone.slice(1)
     yaw=Math.atan2(tx-me.p.x,me.p.z-tz)
   }
-  boom=Infinity;railLift=0;headroom=0;crowd=0;duel=0;kickView=0;manualUntil=0;shot.set(0,0,0)
+  boom=Infinity;railLift=0;headroom=0;crowd=0;duel=0;kickView=0;handView=0;manualUntil=0;shot.set(0,0,0)
   const spawns=[[-10.96,17.3],[-32,15],[-24,-12],[12,-28],[28,-10],[24,13],[12,27]]
   const others=roster.filter(f=>f!==me)
   const pair=drop?.pair
@@ -718,6 +718,16 @@ function render(now){
     crowd=T.MathUtils.lerp(crowd,pressure,1-Math.exp(-dt*(pressure>crowd?11:3)))
     const desired=close?clamp((3.25-range)/1.6):0
     duel=mixShot(duel,desired,dt)
+    const falling=me.fall>0||rival?.fall>0
+    const kicking=falling||['k','f'].includes(me.attack?.kind)||['k','f'].includes(rival?.attack?.kind)
+    kickView=mixShot(kickView,kicking?1:0,dt)
+    // Ride through the gaps between punches. Release the close-up as
+    // the knee chambers, before the leg has crossed the frame.
+    const boxing=close&&!kicking&&!reducedCamera.matches&&
+      (me.attack?.kind==='j'||rival.attack?.kind==='j')
+    handView=T.MathUtils.lerp(handView,boxing?1:0,1-Math.exp(-dt*(boxing?6:kicking?12:2)))
+    const inside=handView*(1-kickView)*(1-crowd)*T.MathUtils.smoothstep(duel,.55,.92)*
+      T.MathUtils.smoothstep(cam.aspect,1.38,1.75)*(1-T.MathUtils.smoothstep(range,1.18,1.68))
     const head=me.p.clone();head.y+=1.37
     const aim=head.clone().addScaledVector(facing(),1.7)
     if(rival&&duel>.001){
@@ -747,7 +757,7 @@ function render(now){
       }
       shot.lerp(side,1-Math.exp(-dt*7)).normalize()
       const rise=Math.min(.14,.32*Math.abs(rival.p.y-me.p.y))
-      head.lerp(me.p.clone().lerp(rival.p,.5).add(new V(0,1.345+rise-.295*kickView,0)),duel)
+      head.lerp(me.p.clone().lerp(rival.p,.5).add(new V(0,1.345+rise-.295*kickView-.086*inside,0)),duel)
       aim.lerp(head,duel)
     }
     const back=facing().negate().multiplyScalar(Math.cos(pitch));back.y=Math.sin(pitch)
@@ -756,15 +766,12 @@ function render(now){
       back.y+=crowd*1.22
       back.normalize()
     }
-    const falling=me.fall>0||rival?.fall>0
-    const kicking=falling||['k','f'].includes(me.attack?.kind)||['k','f'].includes(rival?.attack?.kind)
     if(falling){
       const lower=duel*.33*sin(PI*Math.max(me.fall,rival?.fall||0)/1.88)
       head.y-=lower;aim.y-=lower
     }
-    kickView=mixShot(kickView,kicking?1:0,dt)
-    const framing=1.32+.61*kickView+.21*clamp(range-1)
-    const distance=T.MathUtils.lerp(cam.aspect<1?3.9:3.05,Math.max(framing,2.02/cam.aspect),duel)+crowd*duel*1.57
+    const framing=1.32-.227*inside+.61*kickView+.21*clamp(range-1)
+    const distance=T.MathUtils.lerp(cam.aspect<1?3.9:3.05,Math.max(framing,(2.02-.12*inside)/cam.aspect),duel)+crowd*duel*1.57
     // Look across the rope instead of treating it as a full-height wall.
     // Ramp in as the camera comes around to the side of the bridge.
     const bridge=duel>.001&&world.blocks.some(b=>b.rail&&
