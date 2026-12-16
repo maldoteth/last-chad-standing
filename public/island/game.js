@@ -501,7 +501,7 @@ function update(dt){
     if(crater<92){
       const clear=(x,z)=>!molten(x,z)&&
         !(z> -194&&z< -158&&Math.abs(x-130)>3.48&&Math.abs(x-130)<8)&&
-        Math.abs(height(x,z)-f.p.y)<.19+Math.hypot(x-oldX,z-oldZ)*1.09
+        Math.abs(height(x,z)-f.p.y)<.008+Math.hypot(x-oldX,z-oldZ)*1.09
       if(!clear(f.p.x,f.p.z)){
         if(clear(oldX,f.p.z))f.p.x=oldX
         else if(clear(f.p.x,oldZ))f.p.z=oldZ
