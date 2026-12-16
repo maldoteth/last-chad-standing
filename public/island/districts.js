@@ -463,23 +463,18 @@ export function districts(scene,blocks,surface,low){
     }
     float billow(vec2 p){return .58*valueAt(p)+.28*valueAt(p*2.31)+.14*valueAt(p*5.71);}
   `
-  const hot=new T.ShaderMaterial({
-    uniforms:{time:clock},
-    vertexShader:`varying vec3 p;void main(){p=position;gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);}`,
-    fragmentShader:`uniform float time;varying vec3 p;${turbulence}
-      void main(){
-        vec2 uv=p.xz*5.;
-        float v=billow(uv+billow(uv*.82-time*.27)*1.7);
-        float heat=1.-smoothstep(.018,.13,abs(v-.48));
-        vec3 crust=vec3(.031,.016,.013)*(.42+valueAt(uv*14.));
-        gl_FragColor=vec4(crust+vec3(4.,.31,.008)*heat*heat+vec3(1.3,.72,.08)*pow(heat,9.),1.);
-      }`
-  })
   const bounce=new T.PointLight(0xff4a0a,24,8)
   bounce.position.set(20,height(20,-34)+1.2,-34);scene.add(bounce)
-  post(hot,0xff9630,20,height(20,-34)+.19,-34,2.22,.12)
+  // Broken clinker at the rim leaves the approach from the south open.
+  for(let i=0;i<68;i++){
+    const a=i*2.4,r=2.53+.67*Math.sin(17*i)**2
+    const x=20+r*cos(a),z=-34+r*sin(a)
+    if(z> -34&&Math.abs(x-20)<1.22)continue
+    const size=.085+.21*cos(i*43)**4
+    part(rock,stone,0x433a37,x,groundLevel(x,z)-size*.48,z,size*1.41,size,size*.97,a,.32)
+  }
   const cinders=new T.BufferGeometry(),ember=[]
-  for(let i=0;i<(low?72:180);i++)ember.push(20+sin(i*2.4)*1.6,i*.217,-34+cos(i*2.4)*1.6)
+  for(let i=0;i<(low?72:180);i++)ember.push(20+sin(i*2.4)*1.84*Math.sqrt((i*.618)%1),i*.217,-34+cos(i*2.4)*1.84*Math.sqrt((i*.618)%1))
   cinders.setAttribute('position',new T.Float32BufferAttribute(ember,3))
   for(let j=-6;j<=6;j++){
     const x=-16+j*1.49,z=-39+.08*j*j,h=6.8-.61*Math.abs(j)
@@ -514,7 +509,7 @@ export function districts(scene,blocks,surface,low){
     transparent:true,depthWrite:false,blending:T.AdditiveBlending,uniforms:stream.uniforms,
     vertexShader:`uniform float time;varying float alpha;void main(){
       float a=fract(time*.41+position.y);
-      vec3 p=vec3(position.x+a*.86,7.56+4.*a,position.z+sin(position.y*8.+time)*a);
+      vec3 p=vec3(position.x+a*.86,7.37+4.*a,position.z+sin(position.y*8.+time)*a);
       vec4 eye=modelViewMatrix*vec4(p,1.);
       alpha=1.-a;gl_PointSize=clamp(54./-eye.z,1.,14.);gl_Position=projectionMatrix*eye;
     }`,

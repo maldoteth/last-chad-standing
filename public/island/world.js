@@ -37,6 +37,11 @@ export const groundLevel=(x,z)=>{
   const bluff=T.MathUtils.smoothstep(d,35,43)*(1-T.MathUtils.smoothstep(d,43,48))
   const relief=clamp((d-10)/9)*(.081*sin(x*.93)*cos(z*1.2)+.044*cos(x*2.6+z*1.9))
   let site=shore+edge*(peak+terrace+ridge+relief+bluff*headland*1.36)
+  // A level vent joins the uneven lip through a band of cooled rock.
+  if(volcano<3.75){
+    const rim=T.MathUtils.smoothstep(volcano,1.66,3.75)
+    site=T.MathUtils.lerp(7.36,site,rim)+.26*Math.sin(PI*rim)
+  }
   // Grade the building pads before sampling the river. The terrain mesh,
   // character soles, foundations and grass all read the same elevations.
   const pad=(cx,cz,w,d,y)=>{
@@ -146,6 +151,26 @@ export function build(scene,low){
     s.fragmentShader=`float pathDistance(vec2 p,vec2 a,vec2 b){
       vec2 d=b-a;return length(p-a-d*clamp(dot(p-a,d)/dot(d,d),0.,1.));
     }
+    vec2 plateSeed(vec2 cell){
+      vec3 q=fract(cell.xyx*vec3(.1031,.11369,.13787));
+      q+=dot(q,q.yzx+19.19);
+      return fract((q.xx+q.yz)*q.zy);
+    }
+    // Track the two nearest crust plates. Their shared border is the
+    // exposed seam, with a slower moving dark interior on either side.
+    float plateGap(vec2 uv,float t){
+      vec2 cell=floor(uv),p=fract(uv);
+      float first=8.,second=8.;
+      for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){
+        vec2 d=vec2(float(x),float(y));
+        vec2 seed=plateSeed(cell+d);
+        vec2 q=d+.5+.34*sin(seed*6.283+t*.36)-p;
+        float w=dot(q,q);
+        second=min(second,max(w,first));
+        first=min(first,w);
+      }
+      return sqrt(second)-sqrt(first);
+    }
     uniform float swell;uniform sampler2D footpaths,lawn,lawnN,litter,litterN,asphalt,roadN,lavaRock,basalt;\n`+s.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
       float radius=length(vMapUv/17.-.5)*110.;
@@ -181,6 +206,17 @@ export function build(scene,low){
       vec3 rockColor=basal*vec3(.35,.34,.37)*(.59+1.64*fracture.r);
       diffuseColor.rgb=mix(diffuseColor.rgb,rockColor,ash);
       totalEmissiveRadiance+=cooling*vec3(.31,.022,.003)+core*core*vec3(4.8,.55,.022);
+      if(crater<3.){
+        float bank=1.-smoothstep(1.63,2.43,crater+.16*variation+.34*(fracture.r-.24));
+        vec2 drift=vec2(sin(1.63*ridge.y+swell*.51),cos(2.17*ridge.x+swell*.39));
+        float gap=plateGap(ridge*1.95+.139*drift+.27*fracture.rg,swell);
+        float vent=1.-smoothstep(.008,.126,gap);
+        float pulse=.79+.21*sin(swell*2.3+ridge.x*4.+ridge.y*6.+fracture.r*14.);
+        vec3 melt=vec3(4.9,.57,.025)*vent*vent*pulse+vec3(2.,1.28,.22)*pow(vent,7.);
+        melt+=vec3(.46,.042,.004)*(1.-smoothstep(.03,.43,gap))*pulse;
+        totalEmissiveRadiance=mix(totalEmissiveRadiance,melt,bank);
+        diffuseColor.rgb=mix(diffuseColor.rgb,rockColor*.43,bank);
+      }
       float roadDist=abs(length(site)-20.-1.2*sin(atan(site.y,site.x)*4.)+4.*(1.-smoothstep(0.,11.,length(site-vec2(-12.,20.)))));
       float spur=max(abs(site.y+9.),max(20.-site.x,site.x-26.));
       float route=min(roadDist,min(max(abs(site.x-16.),15.-site.y),spur));
