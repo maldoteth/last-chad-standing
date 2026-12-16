@@ -132,6 +132,7 @@ function safePoint(x,z){
   }
   return [0,0]
 }
+let boom=Infinity
 function reset(){
   finish=null
   elapsed=0;radius=50;ko=0;yaw=.36;pitch=.24;cool=ttl=impactTime=0;shake=0;lastStep=0
@@ -140,7 +141,7 @@ function reset(){
     const [tx,tz]=drop.aim||drop.zone.slice(1)
     yaw=Math.atan2(tx-me.p.x,me.p.z-tz)
   }
-  crowd=0;duel=0;kickView=0;manualUntil=0;shot.set(0,0,0)
+  boom=Infinity;crowd=0;duel=0;kickView=0;manualUntil=0;shot.set(0,0,0)
   const spawns=[[-10.96,17.3],[-32,15],[-24,-12],[12,-28],[28,-10],[24,13],[12,27]]
   const others=roster.filter(f=>f!==me)
   spawns.forEach(([x,z],i)=>{
@@ -656,19 +657,34 @@ function render(now){
     kickView=mixShot(kickView,kicking?1:0,dt)
     const framing=1.32+.52*kickView+.21*clamp(range-1)
     const distance=T.MathUtils.lerp(cam.aspect<1?3.9:3.05,Math.max(framing,2.02/cam.aspect),duel)+crowd*duel*1.57
-    cam.position.copy(head)
-    for(let s=.16;s<distance;s+=.16){
-      const test=head.clone().addScaledVector(back,s)
+    // Search for an obstruction, then refine only the last interval.
+    // The sampling step must never quantise a clear camera move.
+    const test=new V()
+    function clearAt(s){
+      test.copy(head).addScaledVector(back,s)
       if(passage(test.x,test.z)){
         test.y=T.MathUtils.clamp(test.y,section(test.z)+.39,section(test.z)+2.21)
       }
-      if(!free(test,.22)||test.y<height(test.x,test.z)+.16)break
-      cam.position.copy(test)
+      return free(test,.22)&&test.y>=height(test.x,test.z)+.16
     }
-    if(duel>.3&&cam.position.distanceTo(head)<1.06){
-      // A wall behind the pair can leave the camera inside a shoulder.
-      // Recover the missing distance vertically in narrow passages.
-      cam.position.y+=Math.min(2.1,distance-cam.position.distanceTo(head))
+    let room=0
+    while(room<distance){
+      let end=Math.min(distance,room+.16)
+      if(clearAt(end)){room=end;continue}
+      for(let i=0;i<5;i++){
+        const mid=(room+end)*.5
+        if(clearAt(mid))room=mid
+        else end=mid
+      }
+      break
+    }
+    // Retract immediately at a wall. Dampen the return after passing it.
+    boom=room<=boom?room:T.MathUtils.lerp(boom,room,1-Math.exp(-dt*14))
+    clearAt(boom)
+    cam.position.copy(test)
+    if(duel>.15){
+      const lift=(1-T.MathUtils.smoothstep(boom,.57,1.39))*T.MathUtils.smoothstep(duel,.15,.55)
+      cam.position.y+=lift*Math.min(2.1,distance-boom)
     }
     if(passage(cam.position.x,cam.position.z)){
       cam.position.y=Math.min(cam.position.y,section(cam.position.z)+2.21)
