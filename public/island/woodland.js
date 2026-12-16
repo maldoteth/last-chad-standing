@@ -1,3 +1,4 @@
+import {clearings} from './clearings.js'
 import {boughs} from './boughs.js'
 import {corridor} from './west.js'
 import {earth} from './field.js'
@@ -558,7 +559,7 @@ export async function woodland(scene,blocks,low,random,loadMap,wind,trail){
   // Retain close woods around both sides of the fighting lane.
   // Stagger the understory between the trunks instead of filling
   // the sightline between the camera and the fighters.
-  for(const [cx,cz,spread] of [[-78,130,1],[221,-65,1.16]]){
+  for(const [cx,cz,spread] of clearings){
     for(let i=0;i<(low?73:118);i++){
       const a=i*2.39996+.47*scatter(),r=(6.4+Math.sqrt(scatter())*21)*spread
       const x=cx+Math.sin(a)*r,z=cz+Math.cos(a)*r
