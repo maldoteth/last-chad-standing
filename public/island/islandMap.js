@@ -11,6 +11,7 @@ export function islandMap(scene,cam,open,back,start){
   const routes={
     0:['Gallery stairs',14.5,11.31,14.5,0],
     10:['Bay 01 tunnel',30,9.1,30,22],
+    11:['Ferry pier',16,37.4,16,47],
     6:['High bridge',-16.07,fallsBridgeZ,-6,fallsBridgeZ]
   }
   const route=document.createElement('button')

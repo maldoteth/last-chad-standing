@@ -92,7 +92,7 @@ export function gallery(x,z){
 }
 export const fallsBridgeZ=riverZ(-12)
 export function nearPlanks(x,z){
-  return Math.abs(x+12)<5.24&&Math.abs(z-fallsBridgeZ)<1.68||
+  return Math.abs(x-16)<2.32&&z>37.8||Math.abs(x+12)<5.24&&Math.abs(z-fallsBridgeZ)<1.68||
     Math.abs(x-13)<2.05&&Math.abs(z-riverZ(13))<3.96||
     Math.abs(x-34)<1.55&&Math.abs(z-spanZ)<4.16
 }
@@ -117,7 +117,7 @@ export const height=(x,z)=>{
   if(Math.abs(z-fallsBridgeZ)<1.22&&Math.abs(x+12)<4.85){
     return Math.max(triangleFloor(x,z),1.52-.54*(Math.abs(x+12)/4.85)**2)
   }
-  if(x>=13.99&&x<=18.01&&z>38&&z<46.5)return groundLevel(16,38)+.03
+  if(x>=13.99&&x<=18.01&&z>=37.82&&z<48)return groundLevel(16,38)+.03
   if(Math.abs(x-13)<1.65&&Math.abs(z-riverZ(13))<3.5)return Math.max(1.24,triangleFloor(x,z))
   return triangleFloor(x,z)
 }
@@ -369,6 +369,7 @@ export function build(scene,low){
     for(let i=0;i<(low?7:15);i++){
       const a=angle+(random()-.5)*.19,r=45.8+reach*(random()-.1)
       const scale=(.35+2*random()**2)*exposure
+      if(r*sin(a)>12&&r*sin(a)<22&&r*cos(a)>41){random();random();random();continue}
       add(reef,[0x96897b,0x777477,0xa09d90][i%3],r*sin(a),-.32,r*cos(a),1.5*scale,scale*(.8+random()*2),scale*1.18,a+random(),random()-.5)
     }
   }
