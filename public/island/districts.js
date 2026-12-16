@@ -41,6 +41,7 @@ export function districts(scene,blocks,surface,low){
   const box=(...args)=>part(cube,...args)
   const post=(m,c,x,y,z,r,h)=>part(tube,m,c,x,y,z,r,h,r)
   const solid=(x,z,w,d)=>blocks.push({x,z,w:w/2,d:d/2})
+  const rail=(x,z,w,d)=>blocks.push({x,z,w:w/2,d:d/2,rail:true})
   const dark=0x273236,cream=0xffeed0,gold=0xe89835,teal=0x4e9384,red=0xb44934
   function sign(text,x,y,z,w,color='#ffd79e',angle=0){
     const canvas=document.createElement('canvas')
@@ -423,8 +424,8 @@ export function districts(scene,blocks,surface,low){
       for(const level of [.52,.94])box(wood,0xc8ab7a,x,y+level,z,.37,.061,.064,0,-.046*(x+12))
     }
   }
-  for(const side of [-1,1])solid(-12,fallsBridgeZ+side*1.19,9.58,.097)
-  footbridge({box,post,wood,iron,solid})
+  for(const side of [-1,1])rail(-12,fallsBridgeZ+side*1.19,9.58,.097)
+  footbridge({box,post,wood,iron,solid:rail})
   const zBridge=riverZ(13)
   for(let i=-10;i<=10;i++){
     box(wood,0xaa8058,13,1.17,zBridge+i*.33,3.32,.15,.313)
@@ -432,7 +433,7 @@ export function districts(scene,blocks,surface,low){
       post(wood,dark,13+side*1.57,1.13,zBridge+i*.33,.082,2.1)
     }
   }
-  for(const side of [-1,1])solid(13+side*1.57,zBridge,.123,6.82)
+  for(const side of [-1,1])rail(13+side*1.57,zBridge,.123,6.82)
   for(const side of [-1,1])box(wood,0x825e41,13+side*1.57,2.13,zBridge,.12,.12,6.82)
   for(let i=0;i<80;i++){
     const x=-16+i*.72
