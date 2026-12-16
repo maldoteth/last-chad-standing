@@ -9,7 +9,7 @@ import {height,groundLevel,riverZ,fallsBridgeZ} from './world.js'
 
 const {sin,cos,PI}=Math
 const tau=PI*2
-export function districts(scene,blocks,surface,low,floor){
+export function districts(scene,blocks,surface,low,riverbed){
   const plaster=surface('damaged_plaster',1),wood=surface('brown_planks_03',1)
   const cement=surface('cracked_concrete',1),tiles=surface('clay_roof_tiles',1)
   const iron=new T.MeshStandardMaterial({roughness:.63,metalness:.28})
@@ -393,7 +393,7 @@ export function districts(scene,blocks,surface,low,floor){
   }
   // A shallow channel connects the falls to the eastern coast.
   const clock={value:0}
-  const water=current(floor,clock)
+  const water=current(riverbed,clock)
   const channel=new T.PlaneGeometry(68,33,68,1).rotateX(-PI/2)
   const bed=channel.attributes.position
   for(let i=0;i<bed.count;i++){
