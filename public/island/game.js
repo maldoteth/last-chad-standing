@@ -84,7 +84,7 @@ const pen=wire.getContext('2d');pen.strokeStyle='#bad8de';pen.lineWidth=3
 pen.moveTo(0,0);pen.lineTo(64,64);pen.moveTo(64,0);pen.lineTo(0,64);pen.stroke()
 const net=new T.CanvasTexture(wire);net.wrapS=net.wrapT=T.RepeatWrapping
 const steel=new T.MeshStandardMaterial({color:0x17242c}),strip=new T.MeshBasicMaterial({color:0xff4c1e})
-const panels=[]
+const panels=[],uprights=[]
 const fabric=new T.MeshBasicMaterial({map:net,transparent:true,opacity:.48,side:T.DoubleSide,depthWrite:false})
 for(let i=0;i<8;i++){
   let side=new T.Group();side.rotation.y=i*PI/4;fence.add(side)
@@ -93,8 +93,9 @@ for(let i=0;i<8;i++){
     if(m===fabric){obj.material=m.clone();panels.push(obj.material)}
     obj.position.set(0,y,1);side.add(obj)
   }
-  const post=new T.Mesh(new T.BoxGeometry(.018,5,.018),steel)
-  post.position.set(Math.tan(PI/8),1.5,1);side.add(post)
+  const post=new T.Mesh(new T.CylinderGeometry(.091,.128,6,10),steel)
+  post.position.set(Math.tan(PI/8),1,1);side.add(post)
+  uprights.push(post)
 }
 function free(p,pad=.65){
   return !world.blocks.some(b=>(!b.deck||p.y<4.59)&&Math.abs(p.x-b.x)<b.w+pad&&Math.abs(p.z-b.z)<b.d+pad)
@@ -716,6 +717,9 @@ function render(now){
   }
   // Fade the section of mesh between the camera and the action.
   for(let i=0;i<panels.length;i++){
+    // Compensate for the shrinking parent so the steelwork stays
+    // the same gauge from the offshore perimeter to the final ring.
+    uprights[i].scale.set(1/radius,1,1/radius)
     const outside=cam.position.dot(normals[i])-radius+.36
     panels[i].opacity=.48-.39*T.MathUtils.smoothstep(outside,0,.46)
   }

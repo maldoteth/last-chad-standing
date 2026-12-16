@@ -207,7 +207,14 @@ export function build(scene,low){
   function mesh(g,m){const o=new T.Mesh(g,m);scene.add(o);o.receiveShadow=true;return o}
   mesh(ground,sand)
   const batches=new Map(),blocks=[],dummy=new T.Object3D()
-  const box=new T.BoxGeometry(),stone=new T.DodecahedronGeometry(1,1),log=new T.CylinderGeometry(.65,1,1,9)
+  const box=new T.BoxGeometry(),stone=new T.DodecahedronGeometry(1,1),log=new T.CylinderGeometry(.65,1,1,low?8:12,low?12:30)
+  const rings=log.attributes.position
+  for(let i=0;i<rings.count;i++){
+    const t=rings.getY(i)+.5
+    const flare=1+.68*(1-T.MathUtils.smoothstep(t,.06,.21))+.043*cos(t*15*tau)
+    rings.setXYZ(i,rings.getX(i)*flare,t-.5,rings.getZ(i)*flare)
+  }
+  log.computeVertexNormals()
   function add(g,c,x,y,z,w,h,d,ry=0,rz=0){
     if(!batches.has(g))batches.set(g,[])
     dummy.position.set(x,y,z);dummy.rotation.set(0,ry,rz);dummy.scale.set(w,h,d);dummy.updateMatrix()
@@ -239,8 +246,13 @@ export function build(scene,low){
     if(x> -26&&x< -16&&z< -26&&z> -27.5)return
     if(x>26&&x<40&&z>10&&z<25||paths.distance(x,z)<1.18)return
     blocks.push({x,z,w:.16,d:.16})
-    add(log,0xc1a98e,x,y+h*.5,z,.21,h,.21,r,.11)
-    for(let i=0;i<11;i++)add(frond,[0x416829,0x538029,0x799936][i%3],x-.3*size*cos(r),y+h,z+.3*size*sin(r),size,size,size,i*2.4+r,.62-i*.095)
+    // Anchor the lean at the collision footprint and bury the flared
+    // base across the downhill side of the terrain triangle.
+    const dx=-.11*cos(r),dz=.11*sin(r)
+    const sink=.49+Math.max(0,y-Math.min(height(x-.33,z),height(x+.33,z),height(x,z-.33),height(x,z+.33)))
+    const mid=(h-sink)*.5
+    add(log,0xc1a98e,x+dx*mid,y+mid,z+dz*mid,.21,(h+sink)/cos(.11),.21,r,.11)
+    for(let i=0;i<11;i++)add(frond,[0x416829,0x538029,0x799936][i%3],x+dx*h,y+h,z+dz*h,size,size,size,i*2.4+r,.62-i*.095)
   }
   for(let i=0;i<98;i++){
     let a=i*2.4,r=31+random()*12
