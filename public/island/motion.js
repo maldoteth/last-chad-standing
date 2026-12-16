@@ -601,6 +601,7 @@ export function bindMotion(model,bones,get,cc){
     const shift=T.MathUtils.smoothstep(distance,0,.17)
     const pivot=ramp(.11,.41)*(1-ramp(.57,.9))
     model.updateMatrixWorld(true)
+    let supportGap=Infinity
     for(let i=0;i<2;i++){
       const [hip,knee,boot]=legs[i]
       const mark=feet[i]
@@ -625,7 +626,16 @@ export function bindMotion(model,bones,get,cc){
       const blend=mark.airborne?1-ramp(0,.27):0
       target.lerp(end,blend)
       solve(hip,knee,boot,target,1,null,true,false)
-      soles[i]=boot.getWorldPosition(new V())
+      const landed=soles[i]=boot.getWorldPosition(new V())
+      const surface=f.p.y+T.MathUtils.clamp(ground(landed.x,landed.z)-f.p.y,-.22,.22)
+      supportGap=Math.min(supportGap,floorPoints[i]()-surface)
+    }
+    // A straight knee can run out of reach during entry. Settle the
+    // shared root by the remaining gap without stretching either leg.
+    if(Number.isFinite(supportGap)){
+      const settle=T.MathUtils.clamp(supportGap,-.025,.068)
+      model.position.y-=settle
+      for(const sole of soles)if(sole)sole.y-=settle
     }
     plantWeight=1
   }
