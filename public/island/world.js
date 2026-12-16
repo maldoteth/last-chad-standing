@@ -234,8 +234,14 @@ export function build(scene,low){
       vec3 earth=mix(texture2D(litter,vMapUv*9.2).rgb,pebbles*vec3(.52,.417,.335),.76);
       diffuseColor.rgb=mix(diffuseColor.rgb,earth*(.95-.25*rut+.13*variation),worn);
       float crater=length(site-vec2(20.,-34.));
-      float ash=1.-smoothstep(8.,15.,crater+sin(site.x)*cos(site.y));
-      vec3 basal=texture2D(lavaRock,site*1.27).rgb;
+      float ash=1.-smoothstep(10.,14.,crater+.42*sin(site.x)*cos(site.y));
+      vec3 rockAxis=abs(normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition)))*mat3(viewMatrix));
+      rockAxis=pow(rockAxis,vec3(3.));
+      rockAxis/=max(.0001,dot(rockAxis,vec3(1.)));
+      float altitude=cameraPosition.y-(vec4(vViewPosition,0.)*viewMatrix).y;
+      vec3 basal=texture2D(lavaRock,site*1.27).rgb*rockAxis.y;
+      basal+=texture2D(lavaRock,vec2(metres.x,altitude)*.148).rgb*rockAxis.z;
+      basal+=texture2D(lavaRock,vec2(metres.y,altitude)*.148).rgb*rockAxis.x;
       vec3 fracture=texture2D(lavaRock,site*4.88+basal.rg*.09).rgb;
       vec2 ridge=site-vec2(20.,-34.);
       float flow=atan(ridge.y,ridge.x)*4.+variation*.31+.29*sin(crater*1.8)+.83*fracture.r;

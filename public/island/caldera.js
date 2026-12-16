@@ -2,12 +2,23 @@ import * as T from 'three'
 import {ridgeX,ridgeZ} from './scale.js'
 const {sin,cos,hypot,abs,PI}=Math
 const smooth=T.MathUtils.smoothstep
+function flank(u,v){
+  const r=hypot(u,v),a=Math.atan2(u,v)
+  // Wind the radial gullies down the slope. Widen their fans as
+  // they leave the steep upper cone and meet the ash field.
+  const phi=a+.031*sin(r*.19+3*a)+.043*sin(a*7)
+  const channel=abs(sin(17*phi+.31*cos(9*a)))
+  const ledge=abs(sin(36*phi+.13*r+sin(a*5)))
+  const ridge=61+7*sin(7*a)+3*cos(13*a)+6*(channel-.5)+2.7*ledge+
+    1.65*cos(1.26*u)*sin(.63*v)+.91*sin(.62*u+1.3*v)
+  const toe=87+4*cos(11*a)
+  const crest=39+1.6*sin(5*a)+1.2*cos(12*a)
+  return 2+ridge*smooth(r,24,crest)*Math.pow(1-smooth(r,crest,toe),1.45)
+}
 export function profile(x,z,y){
   const u=x-ridgeX,v=z-ridgeZ,r=hypot(u,v)
   if(r>=91)return y
-  const a=Math.atan2(u,v)
-  const ridge=64+6*sin(7*a)+3*cos(13*a)+2*sin(r*.51+5*a)+1.42*cos(1.4*u)*sin(.8*v)
-  const shell=2+ridge*smooth(r,24,39)*(1-smooth(r,39,91))
+  const shell=flank(u,v)
   const ramp=12-9*smooth(v,48,77)
   const road=T.MathUtils.lerp(ramp,shell,smooth(abs(u),5.7,12.4))
   const gap=smooth(v,23,28)*(1-smooth(v,76,89))
@@ -50,8 +61,8 @@ export function caldera(scene,stone,low){
       crag(s*(9.3+rnd()),15.5,z,5.22,9+rnd()*4,3.34,.13*s,.18*s)
       crag(s*6.48,25.4,z,5.2,8,3.9,.21*s,.51*s)
     }
-    crag(0,27+rnd()*2,z,11,6.1,4.5,0,.12*sin(j))
-    if(z<54)crag(0,38,z,14.8,12+rnd()*6,5.2,0,.07*sin(j))
+    crag(0,26+rnd()*2,z,10,5.6,3.41,0,.12*sin(j))
+    if(z<50)crag(0,36,z,10.8,9+rnd()*3,4.8,0,.07*sin(j))
   }
   for(let i=0;i<98;i++){
     const a=(i+.5)*PI*2/98
@@ -71,21 +82,26 @@ export function caldera(scene,stone,low){
     if(abs(sin(a))*r<5&&cos(a)>0)continue
     crag(sin(a)*r,1.9,cos(a)*r,.7+rnd()*2,1.3+rnd()**3*8,.94+rnd(),a,.22)
   }
-  // An irregular continuous cap ties the exposed arch to the rim.
-  // Keep the underside above the vaulted passage and its camera.
-  for(let j=0;j<52;j++){
-    const z=29+31*rnd(),x=22*rnd()-11
-    const y=30+25*(1-smooth(z,37,61))+5*rnd()
-    crag(x,y,z,5+rnd()*7,6+6*rnd(),5+5*rnd(),rnd()*2,.52*sin(j))
+  // Carry the same ridges over the tunnel as a separate surface.
+  // Fold its front edge down into a lintel, leaving the path below.
+  const roof=new T.PlaneGeometry(31,37,44,58).rotateX(-PI/2)
+  const verts=roof.attributes.position
+  for(let i=0;i<verts.count;i++){
+    const x=verts.getX(i),v=verts.getZ(i)+46.5
+    const z=v+.87*sin(.63*x)+.58*cos(.29*x)
+    const bottom=19.4-6.7*smooth(abs(x),1,8)+.62*sin(x*2.2)
+    const top=Math.max(27,flank(x,z)-3.8*smooth(abs(x),11,15))
+    const h=T.MathUtils.lerp(top,bottom,smooth(v,58,65))
+    verts.setXYZ(i,x,h,z)
   }
-  for(let i=0;i<(low?260:560);i++){
-    const a=i*2.39996,r=39+38*rnd()
-    const x=r*sin(a),z=r*cos(a)
-    if(z>0&&abs(x)<17)continue
-    const y=profile(ridgeX+x,ridgeZ+z,1)
-    const w=(.6+3.9*rnd())*(1-.68*smooth(r,59,77))
-    crag(x,y-w*.54,z,w,w*(1.6+rnd()),w*1.5,a,.36*sin(5*a))
-  }
+  roof.computeVertexNormals()
+  const crownMat=basalt.clone()
+  crownMat.onBeforeCompile=basalt.onBeforeCompile
+  crownMat.color.set(0x564947)
+  crownMat.side=T.DoubleSide
+  const crown=new T.Mesh(roof,crownMat)
+  crown.castShadow=crown.receiveShadow=true
+  root.add(crown)
   // Splintered basalt at the raised edges above the pool.
   for(const s of [-1,1])for(let j=0;j<53;j++){
     const z=8.2+.443*j,x=s*(2.86+.13*sin(j))
