@@ -33,13 +33,20 @@ export async function loadRoster(progress){
           // Warm diffuse bounce around shadow terminators. The two
           // single-atlas fighters also carry their trunks and boots on Body.
           s.fragmentShader=s.fragmentShader.replace('#include <opaque_fragment>',`
-            float facing=max(dot(normal,normalize(vViewPosition)),0.);
+            float facing=clamp(dot(normal,normalize(vViewPosition)),0.,1.);
             vec3 tint=diffuseColor.rgb;
             float skin=smoothstep(.011,.064,tint.r-tint.b)*smoothstep(.14,.34,tint.g/max(.001,tint.r));
             vec3 fillDirection=mat3(viewMatrix)*normalize(vec3(.58,.43,-.62));
             float wrap=max(.0,dot(fillDirection,normal)*.55+.45);
             float rim=pow(1.-facing,3.)*wrap;
             outgoingLight+=skin*(tint*vec3(.24,.119,.075)*wrap+vec3(.162,.115,.083)*rim);
+            // Sky bounce on the shaded side of the face and torso.
+            // Weight it by existing illumination so sunlit skin keeps
+            // its contrast, including in moving patches of canopy light.
+            float shade=1.-smoothstep(.19,.93,dot(outgoingLight,vec3(.24,.67,.09))/max(.04,dot(tint,vec3(.24,.67,.09))));
+            float softKey=max(0.,dot(normal,normalize(vec3(-.48,.74,.51)))*.65+.35);
+            outgoingLight+=shade*skin*(tint*vec3(.41,.47,.54)*softKey+
+              vec3(.052,.059,.068)*pow(1.-facing,2.)*smoothstep(-.33,.87,normal.y));
             #include <opaque_fragment>
           `)
         }

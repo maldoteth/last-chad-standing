@@ -91,6 +91,11 @@ export function gallery(x,z){
   return null
 }
 export const fallsBridgeZ=riverZ(-12)
+export function nearPlanks(x,z){
+  return Math.abs(x+12)<5.24&&Math.abs(z-fallsBridgeZ)<1.68||
+    Math.abs(x-13)<2.05&&Math.abs(z-riverZ(13))<3.96||
+    Math.abs(x-34)<1.55&&Math.abs(z-spanZ)<4.16
+}
 // Match the diagonal split in PlaneGeometry. Near steep banks sampling
 // the analytic surface between vertices could put soles in empty space.
 let terrain
@@ -272,6 +277,7 @@ export function build(scene,low){
   ground.computeVertexNormals()
   function mesh(g,m){const o=new T.Mesh(g,m);scene.add(o);o.receiveShadow=true;return o}
   mesh(ground,sand)
+  let blade
   const batches=new Map(),blocks=[],dummy=new T.Object3D()
   const box=new T.BoxGeometry(),stone=new T.DodecahedronGeometry(1,1),log=new T.CylinderGeometry(.65,1,1,low?8:12,low?12:30)
   const rings=log.attributes.position
@@ -282,6 +288,7 @@ export function build(scene,low){
   }
   log.computeVertexNormals()
   function add(g,c,x,y,z,w,h,d,ry=0,rz=0){
+    if(g===blade&&nearPlanks(x,z))return
     if(!batches.has(g))batches.set(g,[])
     dummy.position.set(x,y,z);dummy.rotation.set(0,ry,rz);dummy.scale.set(w,h,d);dummy.updateMatrix()
     batches.get(g).push([dummy.matrix.clone(),new T.Color(c)])
@@ -336,7 +343,7 @@ export function build(scene,low){
     const ml=m.clone().add(new V(-dx*.54,0,-dz*.54)),mr=m.clone().add(new V(dx*.54,0,dz*.54))
     blades.push(l,r,ml,r,mr,ml,ml,mr,new V(2*x,h,2*z))
   }
-  const blade=new T.BufferGeometry().setFromPoints(blades)
+  blade=new T.BufferGeometry().setFromPoints(blades)
   blade.computeVertexNormals()
   for(let i=0;i<(low?3200:10500);i++){
     const a=random()*tau,r=10+random()*25,x=r*sin(a),z=r*cos(a)
