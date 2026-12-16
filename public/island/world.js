@@ -1,3 +1,4 @@
+import {trails,catwalk,spanZ} from './trails.js'
 import {section,passage} from './shelters.js'
 import {HDRLoader} from 'three/addons/loaders/HDRLoader.js'
 import {scenery as dress} from './scenery.js'
@@ -55,6 +56,7 @@ export const groundLevel=(x,z)=>{
       site=section(z)-.184*Math.min(1,depth*1.6)
     }
   }
+  if(Math.abs(x-34)<4&&Math.abs(z-spanZ)<7)pad(34,spanZ,1.53,4.32,1.18)
   const water=T.MathUtils.smoothstep(bank(x,z),.79,2.82)
   return Math.min(site,T.MathUtils.lerp(.06-.3*T.MathUtils.smoothstep(x,36,43),site,water))
 }
@@ -67,6 +69,8 @@ export function gallery(x,z){
 }
 export const fallsBridgeZ=riverZ(-12)
 export const height=(x,z)=>{
+  const walk=catwalk(x,z)
+  if(walk!==null)return walk
   if(passage(x,z))return section(z)
   const deck=gallery(x,z)
   if(deck!=null)return deck
@@ -131,7 +135,9 @@ export function build(scene,low){
   const sand=surface('coast_sand_01',17),rock=surface('rock_face_03',3)
   const grass=texture('grass_ground',1),grassNormal=texture('grass_ground',1,true)
   const litter=texture('forest_leaves_03',1),litterN=texture('forest_leaves_03',1,true)
+  const paths=trails()
   sand.onBeforeCompile=s=>{
+    s.uniforms.footpaths={value:paths.map}
     s.uniforms.asphalt={value:asphalt};s.uniforms.roadN={value:roadN}
     s.uniforms.lavaRock={value:rock.map};s.uniforms.basalt={value:rock.normalMap};s.uniforms.swell=wind
     s.uniforms.litter={value:litter};s.uniforms.litterN={value:litterN}
@@ -139,7 +145,7 @@ export function build(scene,low){
     s.fragmentShader=`float pathDistance(vec2 p,vec2 a,vec2 b){
       vec2 d=b-a;return length(p-a-d*clamp(dot(p-a,d)/dot(d,d),0.,1.));
     }
-    uniform float swell;uniform sampler2D lawn,lawnN,litter,litterN,asphalt,roadN,lavaRock,basalt;\n`+s.fragmentShader.replace('#include <map_fragment>',`
+    uniform float swell;uniform sampler2D footpaths,lawn,lawnN,litter,litterN,asphalt,roadN,lavaRock,basalt;\n`+s.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
       float radius=length(vMapUv/17.-.5)*110.;
       float woods=1.-smoothstep(12.,20.,length((vMapUv/17.-.5)*110.-vec2(-12.,-20.))+sin(vMapUv.x*4.));
@@ -151,10 +157,14 @@ export function build(scene,low){
       vec3 grassland=texture2D(lawn,vMapUv*1.51+variation*.009).rgb;
       float grove=smoothstep(-.32,1.08,variation+2.*(1.-smoothstep(4.,12.,length(site-vec2(35.,-17.)))));
       diffuseColor.rgb=mix(diffuseColor.rgb,grassland*vec3(.38,.68,.35),grove*(1.-smoothstep(36.,44.,radius)));
-      float trail=min(min(pathDistance(site,vec2(-18.,-5.),vec2(-34.,-3.)),pathDistance(site,vec2(-8.,18.),vec2(-15.,39.))),
-        min(pathDistance(site,vec2(-18.,8.),vec2(-32.,11.)),pathDistance(site,vec2(17.,9.),vec2(34.,17.))));
-      trail=min(trail,pathDistance(site,vec2(-1.,0.),vec2(-1.,18.)));
-      diffuseColor.rgb=mix(diffuseColor.rgb,texture2D(map,vMapUv*1.37).rgb*.51,(1.-smoothstep(.77,1.74,trail+.32*variation)));
+      float trail=texture2D(footpaths,site/110.+.5).r*2.4;
+      vec3 pebbles=texture2D(map,vMapUv*1.37).rgb;
+      float grit=dot(pebbles,vec3(.24,.64,.12));
+      float shoulder=trail+.15*variation+.37*(grit-.38);
+      float worn=1.-smoothstep(.55,1.27,shoulder);
+      float rut=1.-smoothstep(.04,.18,abs(trail-.42+.05*variation));
+      vec3 earth=mix(texture2D(litter,vMapUv*1.49).rgb,pebbles*vec3(.52,.417,.335),.76);
+      diffuseColor.rgb=mix(diffuseColor.rgb,earth*(.95-.25*rut+.13*variation),worn);
       float crater=length(site-vec2(20.,-34.));
       float ash=1.-smoothstep(8.,15.,crater+sin(site.x)*cos(site.y));
       vec3 basal=texture2D(lavaRock,site*.32).rgb;
@@ -171,19 +181,23 @@ export function build(scene,low){
       diffuseColor.rgb=mix(diffuseColor.rgb,rockColor,ash);
       totalEmissiveRadiance+=cooling*vec3(.31,.022,.003)+core*core*vec3(4.8,.55,.022);
       float roadDist=abs(length(site)-20.-1.2*sin(atan(site.y,site.x)*4.)+4.*(1.-smoothstep(0.,11.,length(site-vec2(-12.,20.)))));
-      float spur=max(abs(site.y+16.),17.-site.x);
+      float spur=max(abs(site.y+9.),max(20.-site.x,site.x-26.));
       float route=min(roadDist,min(max(abs(site.x-16.),15.-site.y),spur));
-      route=min(route,min(pathDistance(site,vec2(-16.,-11.),vec2(-27.,-18.)),pathDistance(site,vec2(-1.,-19.),vec2(-14.,-29.))));
+      route=min(route,min(pathDistance(site,vec2(-16.,-11.),vec2(-27.,-18.)),pathDistance(site,vec2(2.,-20.),vec2(13.,-20.))));
       vec2 yard=abs(site-vec2(-21.,-18.75))-vec2(6.15,6.75);
       vec2 docks=abs(site-vec2(17.,34.65))-vec2(6.78,3.3);
       float concrete=1.-smoothstep(-.2,.85,min(max(yard.x,yard.y),max(docks.x,docks.y))+.1*variation);
       diffuseColor.rgb=mix(diffuseColor.rgb,texture2D(asphalt,site*.21).rgb*vec3(1.12,1.05,.95),concrete);
       float paved=(1.-smoothstep(1.22,1.57,route))*(1.-smoothstep(33.,36.,length(site)));
       vec3 tar=texture2D(asphalt,site*.17).rgb*.56;
+      float tracks=1.-smoothstep(.03,.23,abs(route-.58+.04*variation));
+      tar*=1.-.23*tracks+.085*variation;
+      float gravel=1.-smoothstep(1.3,1.84,route+.15*variation+.18*grit);
+      diffuseColor.rgb=mix(diffuseColor.rgb,earth*.68,gravel*(1.-concrete)*(1.-smoothstep(33.,36.,radius)));
       float stripe=(1.-smoothstep(.025,.06,abs(route-1.06)))*(1.-concrete);
       diffuseColor.rgb=mix(diffuseColor.rgb,tar+vec3(.39,.32,.21)*stripe*smoothstep(.03,.19,tar.r+.06*variation),paved);
 
-    `).replace('#include <normal_fragment_maps>',T.ShaderChunk.normal_fragment_maps.replace('texture2D( normalMap, vNormalMapUv ).xyz','mix(mix(mix(mix(texture2D(normalMap,vNormalMapUv).xyz,texture2D(lawnN,vMapUv*.9).xyz,inland),texture2D(litterN,vMapUv*2.5).xyz,woods),texture2D(roadN,site*.17).xyz,max(paved,concrete)),texture2D(basalt,site*.32).xyz,ash)'))
+    `).replace('#include <normal_fragment_maps>',T.ShaderChunk.normal_fragment_maps.replace('texture2D( normalMap, vNormalMapUv ).xyz','mix(mix(mix(mix(mix(texture2D(normalMap,vNormalMapUv).xyz,texture2D(lawnN,vMapUv*.9).xyz,inland),texture2D(litterN,vMapUv*2.5).xyz,woods),texture2D(normalMap,vNormalMapUv*1.37).xyz,worn),texture2D(roadN,site*.17).xyz,max(paved,concrete)),texture2D(basalt,site*.32).xyz,ash)'))
   }
   const ground=new T.PlaneGeometry(110,110,240,240).rotateX(-PI/2)
   const pos=ground.attributes.position
@@ -221,7 +235,7 @@ export function build(scene,low){
     const y=height(x,z),r=random()*tau,h=5.6*size
     // Keep the clear corridor between the bunker doors and their
     // approach free of palm trunks. Preserve the seeded layout elsewhere.
-    if(x>26&&x<40&&z>10&&z<25)return
+    if(x>26&&x<40&&z>10&&z<25||paths.distance(x,z)<1.18)return
     blocks.push({x,z,w:.16,d:.16})
     add(log,0xc1a98e,x,y+h*.5,z,.21,h,.21,r,.11)
     for(let i=0;i<11;i++)add(frond,[0x416829,0x538029,0x799936][i%3],x-.3*size*cos(r),y+h,z+.3*size*sin(r),size,size,size,i*2.4+r,.62-i*.095)
@@ -249,6 +263,7 @@ export function build(scene,low){
     if(gallery(x,z)!=null)continue
     if(Math.abs(x+21)<6.7&&Math.abs(z+18.75)<7.2||Math.abs(x-17)<7&&z>31)continue
     if(Math.abs(x-30)<2.85&&Math.abs(z-18.5)<6.9)continue
+    if(paths.distance(x,z)<.87)continue
     if(Math.abs(x-21)<3.25&&Math.abs(z+4)<3.1)continue
     if(bank(x,z)>1.65&&absRoad(x,z)>1.55&&hypot(x-20,z+34)>12&&hypot(x+12,z-20)>4&&sin(x*.5)+cos(z*.55)>-.5)add(blade,random()<.5?0x58622a:0x85833e,x,height(x,z)-.04,z,1,random()+.25,1,random()*tau)
   }
@@ -302,7 +317,7 @@ export function build(scene,low){
     }
   }
   const sea=ocean(scene,low)
-  const vegetation=woodland(scene,blocks,low,random,loadMap,wind)
+  const vegetation=woodland(scene,blocks,low,random,loadMap,wind,paths.distance)
   // The fern geometry loads asynchronously. Wait for textures that its
   // materials registered after the geometry request completed as well.
   const ready=Promise.all([environment,vegetation,dress(scene,blocks,low),...pending]).then(()=>{

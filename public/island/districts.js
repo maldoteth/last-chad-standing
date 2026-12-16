@@ -1,3 +1,4 @@
+import {footbridge} from './trails.js'
 import {shelters} from './shelters.js'
 import {landmarks} from './landmarks.js'
 import * as T from 'three'
@@ -385,6 +386,7 @@ export function districts(scene,blocks,surface,low){
       for(const level of [.52,.94])box(wood,0xc8ab7a,x,y+level,z,.37,.061,.064,0,-.046*(x+12))
     }
   }
+  footbridge({box,post,wood,iron,solid})
   const zBridge=riverZ(13)
   for(let i=-10;i<=10;i++){
     box(wood,0xaa8058,13,1.17,zBridge+i*.33,3.32,.15,.313)
@@ -395,7 +397,7 @@ export function districts(scene,blocks,surface,low){
   for(const side of [-1,1])box(wood,0x825e41,13+side*1.57,2.13,zBridge,.12,.12,6.82)
   for(let i=0;i<80;i++){
     const x=-16+i*.72
-    if(Math.abs(x-13)<2.2)continue
+    if(Math.abs(x-13)<2.2||Math.abs(x-34)<1.72)continue
     const z=riverZ(x)+(i%2?1:-1)*(1.46+.45*sin(i*6.1))
     if(Math.abs(z-fallsBridgeZ)<1.55&&Math.abs(x+12)<5)continue
     const size=.17+.14*(1+sin(i*5.3))

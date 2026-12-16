@@ -2,7 +2,7 @@ import * as T from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {height,groundLevel,gallery,fallsBridgeZ,riverZ,bank} from './world.js'
 
-export async function woodland(scene,blocks,low,random,loadMap,wind){
+export async function woodland(scene,blocks,low,random,loadMap,wind,trail){
   function map(name,normal=false){
     const t=loadMap(name)
     t.wrapS=t.wrapT=T.RepeatWrapping
@@ -41,6 +41,7 @@ export async function woodland(scene,blocks,low,random,loadMap,wind){
   const plants=(await new GLTFLoader().loadAsync('/island/fern.gltf')).scene.children
   const batches=new Map(),dummy=new T.Object3D()
   function add(g,m,x,y,z,w,h,d,ax,ay,az,tint){
+    if((m===moss||m===fern)&&trail(x,z)<.83)return
     dummy.position.set(x,y,z);dummy.rotation.set(ax,ay,az,'YXZ')
     dummy.scale.set(w,h,d);dummy.updateMatrix()
     if(!batches.has(g))batches.set(g,{m,items:[]})
@@ -63,7 +64,7 @@ export async function woodland(scene,blocks,low,random,loadMap,wind){
   }
   for(let i=0;i<85;i++){
     const a=i*2.4,r=4+Math.sqrt(random())*16,x=-12+r*Math.sin(a),z=20+r*Math.cos(a)
-    if(gallery(x,z)!=null||Math.hypot(x,z)>37||Math.hypot(x,z)<12||Math.abs(x+12)<2.4&&Math.abs(z-20)<7)continue
+    if(trail(x,z)<1.07||gallery(x,z)!=null||Math.hypot(x,z)>37||Math.hypot(x,z)<12||Math.abs(x+12)<2.4&&Math.abs(z-20)<7)continue
     if(blocks.some(b=>Math.abs(x-b.x)<b.w+1.4&&Math.abs(z-b.z)<b.d+1.4))continue
     const y=height(x,z),h=7+random()*9,w=.19+random()*.33
     add(trunk,bark,x,y+h*.5-.35,z,w,h,w,0,turn(),.035,0xa49b85)
@@ -108,14 +109,14 @@ export async function woodland(scene,blocks,low,random,loadMap,wind){
   // the clearing. Leave the landing, bridge and training yard unobstructed.
   for(let i=0;i<(low?85:162);i++){
     const x=-16+random()*56,z=riverZ(x)+(i%2?-1:1)*(1.45+random()*1.76)
-    if(Math.abs(x+12)<4.98&&Math.abs(z-fallsBridgeZ)<1.4||Math.abs(x-13)<2.3||Math.hypot(x,z)>43)continue
+    if(trail(x,z)<1.4||Math.abs(x+12)<4.98&&Math.abs(z-fallsBridgeZ)<1.4||Math.abs(x-13)<2.3||Math.hypot(x,z)>43)continue
     const y=height(x,z),size=.55+random()*1.1
     add(plants[2+i%2].geometry,fern,x,y-.05,z,size,size*1.45,size,0,turn(),0,0x8bac69)
     if(i%3===0)add(rock,moss,x,y-.09,z,size*.43,size*.22,size*.34,.3,turn(),.25,0xb2b794)
   }
   for(let i=0;i<58;i++){
     const x=27+random()*14,z=-25+random()*17
-    if(Math.hypot(x,z)>43||bank(x,z)<2||Math.abs(x-34)<2.2&&z> -17)continue
+    if(trail(x,z)<1.27||Math.hypot(x,z)>43||bank(x,z)<2||Math.abs(x-34)<2.2&&z> -17)continue
     if(blocks.some(b=>Math.abs(b.x-x)<b.w+1.12&&Math.abs(b.z-z)<b.d+1.12))continue
     const y=height(x,z),h=6+random()*7,w=.17+.25*random()
     add(trunk,bark,x,y+h*.5-.27,z,w,h,w,0,turn(),.037,0x8f8768)
@@ -169,7 +170,7 @@ export async function woodland(scene,blocks,low,random,loadMap,wind){
   // clearing. Keep the exits open to the beach and courtyard.
   for(let i=0;i<48;i++){
     const a=i*2.4,r=6.5+random()*4,x=-12+Math.sin(a)*r,z=20+Math.cos(a)*r
-    if(gallery(x,z)!=null||Math.abs(x+12)<2.35||blocks.some(b=>Math.abs(b.x-x)<b.w+.67&&Math.abs(b.z-z)<b.d+.67))continue
+    if(trail(x,z)<1.07||gallery(x,z)!=null||Math.abs(x+12)<2.35||blocks.some(b=>Math.abs(b.x-x)<b.w+.67&&Math.abs(b.z-z)<b.d+.67))continue
     const y=height(x,z),h=2.7+random()*3.6
     add(trunk,bark,x,y+h*.46,z,.092,h,.092,0,a,.073,0x827864)
     blocks.push({x,z,w:.095,d:.095})
@@ -183,6 +184,24 @@ export async function woodland(scene,blocks,low,random,loadMap,wind){
   for(let i=0;i<110;i++){
     const x=-16+random()*6,z=14+random()*7
     add(card,leaf,x,6+random()*2,z,1.6,1.6,1,1.38,turn(),turn(),0x81935b)
+  }
+  // Plants grow in pockets beside the worn edge, leaving the tread
+  // clear. Shared centres keep the largest clumps on both detail levels.
+  let seed=17391
+  const scatter=()=> (seed=seed*16807%2147483647)/2147483647
+  for(let i=0;i<2200;i++){
+    const x=scatter()*80-40,z=scatter()*72-36
+    if(trail(x,z)<1.13||trail(x,z)>1.74||Math.hypot(x,z)>40||bank(x,z)<1.58)continue
+    if(Math.hypot(x-20,z+34)<10||gallery(x,z)!=null||Math.hypot(x,z)<12)continue
+    if(x>26&&x<40&&z>10&&z<25||x>10&&z>29||x< -15&&z< -11)continue
+    if(blocks.some(b=>Math.abs(x-b.x)<b.w+.48&&Math.abs(z-b.z)<b.d+.48))continue
+    const size=.53+.74*scatter(),a=scatter()*6.28
+    for(let j=0;j<(low?2:4);j++){
+      const px=x+.21*j*Math.cos(a+j),pz=z+.21*j*Math.sin(a+j)
+      const scale=size*(1-.14*j)
+      add(plants[2+(i+j)%2].geometry,fern,px,height(px,pz)-.027,pz,scale,scale*1.36,scale,0,a+j*2.4,0,j%2?0x8a9942:0x649154)
+    }
+    if(i%3===0)add(rock,moss,x,height(x,z)-.03,z,size*.23,size*.19,size*.31,.13,a,.28,0x968568)
   }
   for(const [g,{m,items}] of batches){
     // Keep foliage batches local so the camera and shadow frusta can
