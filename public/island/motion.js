@@ -169,7 +169,7 @@ export function bindMotion(model,bones,get,cc){
       const front=new V(0,0,1).applyQuaternion(f.root.quaternion)
       const side=new V(front.z,0,-front.x)
       const guard=ramp(.08,.32)*(1-ramp(.64,.92))
-      const swing=ramp(.21,.51)*(1-ramp(.54,.85))
+      const swing=ramp(.14,.33)*(1-ramp(.7,.91))
       const face=targets.head.getWorldPosition(new V())
       const near=face.addScaledVector(front,.236).addScaledVector(side,.117)
       near.y-=.048
@@ -177,11 +177,22 @@ export function bindMotion(model,bones,get,cc){
       pole.y=-.3
       if(guard)solve(...arms[0],near,guard,pole)
       if(swing){
-        const far=arms[1][0].getWorldPosition(new V())
-        far.addScaledVector(front,-.225).addScaledVector(side,-.348)
-        far.y-=.297
-        pole.addScaledVector(side,-.31).addScaledVector(front,-.25)
-        solve(...arms[1],far,swing,pole)
+        // Let the elbow lead out of guard. The hand passes below it,
+        // carries through the strike and folds back inside on recovery.
+        const [shoulder,elbow,wrist]=arms[1].map(o=>o.getWorldPosition(new V()))
+        const span=shoulder.distanceTo(elbow)+elbow.distanceTo(wrist)
+        const throwBack=ramp(.222,.581)*(1-ramp(.6,.858))
+        const open=ramp(.27,.55)*(1-ramp(.58,.775))
+        const pass=ramp(.215,.409)*(1-ramp(.442,.64))
+        const fold=ramp(.574,.752)*(1-ramp(.79,.925))
+        const far=shoulder.clone()
+        far.addScaledVector(front,span*(.48-.97*throwBack))
+        far.addScaledVector(side,-span*(.16+.49*open+.13*pass-.06*fold))
+        far.y-=span*(.09+.24*throwBack+.35*pass+.26*fold)
+        pole.copy(front).multiplyScalar(-.19-.13*pass)
+        pole.addScaledVector(side,-.11+.17*throwBack)
+        pole.y=-.33+.08*pass
+        solve(...arms[1],far,swing,pole,false,true)
       }
     }
     if(kind==='k'&&!attack.round){
