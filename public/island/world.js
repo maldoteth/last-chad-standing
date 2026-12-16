@@ -20,7 +20,17 @@ export const riverZ=x=>-14-21*Math.exp(-.145*(x+16))+1.05*sin((x+16)*.31)
 export function bank(x,z){
   if(x<-21||z<-41||z> -7)return 50
   const pool=hypot(x+16,z+35)-1.9
-  if(x<-16)return pool
+  // Continue the tangent across the western bank, with a rounded cap
+  // at the pool. Switching abruptly at x=-16 made a one-metre step.
+  if(x< -12){
+    const u=clamp(x,-16,-12)
+    const tangent=3.045*Math.exp(-.145*(u+16))+.3255*cos((u+16)*.31)
+    const dx=x-u,dz=z-riverZ(u)
+    const along=(dx+tangent*dz)/Math.sqrt(1+tangent*tangent)
+    const across=(dz-tangent*dx)/Math.sqrt(1+tangent*tangent)
+    const channel=hypot(across,Math.min(0,along+u+16))
+    return Math.min(pool,channel)
+  }
   const slope=3.045*Math.exp(-.145*(x+16))+.3255*cos((x+16)*.31)
   return Math.min(pool,Math.abs(z-riverZ(x))/Math.sqrt(1+slope*slope))
 }
@@ -38,6 +48,12 @@ export const groundLevel=(x,z)=>{
   const bluff=T.MathUtils.smoothstep(d,35,43)*(1-T.MathUtils.smoothstep(d,43,48))
   const relief=clamp((d-10)/9)*(.081*sin(x*.93)*cos(z*1.2)+.044*cos(x*2.6+z*1.9))
   let site=shore+edge*(peak+terrace+ridge+relief+bluff*headland*1.36)
+  // A broad shelf at the base of the ascent gives both fighters a
+  // common plane before the path climbs onto the crater rim.
+  if(z> -28.5&&z< -19&&Math.abs(x-20)<5.5){
+    const ledge=hypot((x-20)*.8,z+23.8)
+    site=T.MathUtils.lerp(2.79+.041*(x-20)-.108*(z+23.8),site,T.MathUtils.smoothstep(ledge,1.84,4.37))
+  }
   // A level vent joins the uneven lip through a band of cooled rock.
   if(volcano<3.75){
     const rim=T.MathUtils.smoothstep(volcano,1.66,3.75)
@@ -75,6 +91,18 @@ export function gallery(x,z){
   return null
 }
 export const fallsBridgeZ=riverZ(-12)
+// Match the diagonal split in PlaneGeometry. Near steep banks sampling
+// the analytic surface between vertices could put soles in empty space.
+let terrain
+function triangleFloor(x,z){
+  if(!terrain||Math.abs(x)>=55||Math.abs(z)>=55)return groundLevel(x,z)
+  const u=(x+55)*240/110,v=(z+55)*240/110
+  const col=Math.floor(u),row=Math.floor(v),a=u-col,b=v-row
+  const i=row*241+col
+  const right=terrain.getY(i+1),below=terrain.getY(i+241)
+  if(a+b<=1)return terrain.getY(i)*(1-a-b)+right*a+below*b
+  return terrain.getY(i+242)*(a+b-1)+right*(1-b)+below*(1-a)
+}
 export const height=(x,z)=>{
   const walk=catwalk(x,z)
   if(walk!==null)return walk
@@ -82,11 +110,11 @@ export const height=(x,z)=>{
   const deck=gallery(x,z)
   if(deck!=null)return deck
   if(Math.abs(z-fallsBridgeZ)<1.22&&Math.abs(x+12)<4.85){
-    return Math.max(groundLevel(x,z),1.52-.54*(Math.abs(x+12)/4.85)**2)
+    return Math.max(triangleFloor(x,z),1.52-.54*(Math.abs(x+12)/4.85)**2)
   }
   if(x>=13.99&&x<=18.01&&z>38&&z<46.5)return groundLevel(16,38)+.03
-  if(Math.abs(x-13)<1.65&&Math.abs(z-riverZ(13))<3.5)return Math.max(1.24,groundLevel(x,z))
-  return groundLevel(x,z)
+  if(Math.abs(x-13)<1.65&&Math.abs(z-riverZ(13))<3.5)return Math.max(1.24,triangleFloor(x,z))
+  return triangleFloor(x,z)
 }
 export function build(scene,low){
   let seed=47
@@ -240,6 +268,7 @@ export function build(scene,low){
   const ground=new T.PlaneGeometry(110,110,240,240).rotateX(-PI/2)
   const pos=ground.attributes.position
   for(let i=0;i<pos.count;i++)pos.setY(i,groundLevel(pos.getX(i),pos.getZ(i)))
+  terrain=pos
   ground.computeVertexNormals()
   function mesh(g,m){const o=new T.Mesh(g,m);scene.add(o);o.receiveShadow=true;return o}
   mesh(ground,sand)
@@ -368,7 +397,7 @@ export function build(scene,low){
     }
   }
   const sea=ocean(scene,low)
-  const contacts=wakes(scene,low,groundLevel,passage,sea.fluid)
+  const contacts=wakes(scene,low,triangleFloor,passage,sea.fluid)
   const drift=leafFloor(scene,low,height,paths.distance)
   const vegetation=woodland(scene,blocks,low,random,loadMap,wind,paths.distance)
   // The fern geometry loads asynchronously. Wait for textures that its

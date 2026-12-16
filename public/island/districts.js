@@ -423,6 +423,7 @@ export function districts(scene,blocks,surface,low){
       for(const level of [.52,.94])box(wood,0xc8ab7a,x,y+level,z,.37,.061,.064,0,-.046*(x+12))
     }
   }
+  for(const side of [-1,1])solid(-12,fallsBridgeZ+side*1.19,9.58,.097)
   footbridge({box,post,wood,iron,solid})
   const zBridge=riverZ(13)
   for(let i=-10;i<=10;i++){
@@ -431,6 +432,7 @@ export function districts(scene,blocks,surface,low){
       post(wood,dark,13+side*1.57,1.13,zBridge+i*.33,.082,2.1)
     }
   }
+  for(const side of [-1,1])solid(13+side*1.57,zBridge,.123,6.82)
   for(const side of [-1,1])box(wood,0x825e41,13+side*1.57,2.13,zBridge,.12,.12,6.82)
   for(let i=0;i<80;i++){
     const x=-16+i*.72

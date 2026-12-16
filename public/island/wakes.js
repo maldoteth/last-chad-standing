@@ -1,7 +1,7 @@
 import * as T from 'three'
 
 // Follow the final pose so a high kick, a missed swing or an idle boot
-// above the water cannot leave a disturbance. The sea plane is at y=0.
+// above the water cannot leave a disturbance.
 export function wakes(scene,low,bed,passage,fluid){
   const limit=low?8:16,count=low?18:38
   const reduced=matchMedia('(prefers-reduced-motion: reduce)')
@@ -40,7 +40,7 @@ export function wakes(scene,low,bed,passage,fluid){
   scene.add(rings)
   const transform=new T.Object3D(),state=new T.Color()
   function stamp(p,w,d,yaw,age,power,contact){
-    transform.position.set(p.x,.012,p.z);transform.rotation.y=yaw
+    transform.position.set(p.x,p.y+.012,p.z);transform.rotation.y=yaw
     transform.scale.set(w,1,d);transform.updateMatrix()
     rings.setMatrixAt(rings.count,transform.matrix)
     rings.setColorAt(rings.count++,state.setRGB(age,power,contact))
@@ -49,22 +49,22 @@ export function wakes(scene,low,bed,passage,fluid){
   for(let j=0;j<limit;j++)for(let i=0;i<count;i++){
     const a=i*2.4+j,r=.29+.95*((i*.618)%1)
     seeds.push(Math.cos(a)*r,.56+1.86*((i*.377)%1),Math.sin(a)*r)
-    birth.push(0,0,-5,0);speed.push(0,0)
+    birth.push(0,0,-5,0);speed.push(0,0,0)
   }
   g.setAttribute('position',new T.Float32BufferAttribute(seeds,3))
   g.setAttribute('source',new T.Float32BufferAttribute(birth,4))
-  g.setAttribute('drift',new T.Float32BufferAttribute(speed,2))
+  g.setAttribute('drift',new T.Float32BufferAttribute(speed,3))
   const clock={value:0}
   const spray=new T.Points(g,new T.ShaderMaterial({
     uniforms:{clock},transparent:true,depthWrite:false,
-    vertexShader:`attribute vec4 source;attribute vec2 drift;uniform float clock;
+    vertexShader:`attribute vec4 source;attribute vec3 drift;uniform float clock;
       varying float alpha;
       void main(){
         float age=clock-source.z;
-        vec3 p=vec3(source.x,.018,source.y)+position*age*source.w;
-        p.xz+=drift*age;
+        vec3 p=vec3(source.x,drift.z+.018,source.y)+position*age*source.w;
+        p.xz+=drift.xy*age;
         p.y-=4.91*age*age;
-        alpha=.94*(1.-smoothstep(.33,.64,age))*smoothstep(0.,.035,p.y);
+        alpha=.94*(1.-smoothstep(.33,.64,age))*smoothstep(0.,.035,p.y-drift.z);
         vec4 eye=modelViewMatrix*vec4(p,1.);
         gl_Position=projectionMatrix*eye;
         gl_PointSize=clamp((6.+position.y*3.)/max(.1,-eye.z),1.,9.);
@@ -96,21 +96,25 @@ export function wakes(scene,low,bed,passage,fluid){
           prev={p:point.clone(),frame:-1,rest:0}
           tracks.set(boot,prev)
         }
-        const wet=bed(point.x,point.z)<.018&&point.y<.045
-        if(wet)stamp(point,.24,.39,f.root.rotation.y,0,.72,1)
+        const {x,z}=point
+        const river=x> -24&&x<44&&z> -38.7&&z< -7&&Math.hypot(x,z)<46&&
+          (Math.hypot(x,z)<=42||Math.abs(z+14)<2.25)
+        const level=river?Math.max(0,.39-.43*T.MathUtils.smoothstep(x,36,43)):0
+        const wet=bed(x,z)<level+.018&&point.y<level+.045
+        if(wet)stamp({x,y:level,z},.24,.39,f.root.rotation.y,0,.72,1)
         if(prev.frame===frame-1&&wet&&!reduced.matches&&time>=prev.rest){
           velocity.subVectors(point,prev.p).multiplyScalar(1/dt)
           const speed=velocity.length()
-          if(speed>1.1&&speed<25&&(prev.p.y>.035||velocity.y<-.61||speed>2.4)){
+          if(speed>1.1&&speed<25&&(prev.p.y>level+.035||velocity.y<-.61||speed>2.4)){
             const index=cursor++%limit,item=pool[index]
-            item.age=0;item.p.copy(point)
+            item.age=0;item.p.set(x,level,z)
             item.power=Math.min(1.19,.49+.064*speed+.047*Math.abs(velocity.y))
             item.v.copy(velocity).multiplyScalar(.105).clampLength(0,1.07)
             prev.rest=time+.235
             fluid.displace(point.x,point.z,.61,.036*item.power)
             for(let j=index*count;j<(index+1)*count;j++){
               g.attributes.source.setXYZW(j,point.x,point.z,time,item.power)
-              g.attributes.drift.setXY(j,item.v.x,item.v.z)
+              g.attributes.drift.setXYZ(j,item.v.x,item.v.z,level)
             }
             dirty=true
           }
