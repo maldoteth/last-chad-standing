@@ -8,7 +8,7 @@ function point(x,y,z,roll=0){
   const axis=new Vector3(x,y,z).normalize()
   return new Quaternion().setFromAxisAngle(axis,roll).multiply(new Quaternion().setFromUnitVectors(down,axis))
 }
-export function kickClip(guard,round){
+export function kickClip(guard,round,rib=false){
   const result=Object.fromEntries(Object.keys(guard).map(key=>[key,[]]))
   const restChest=new Quaternion().fromArray(guard.spine_03[0]).invert()
   for(let i=0;i<=40;i++){
@@ -19,21 +19,21 @@ export function kickClip(guard,round){
     const snap=ramp(.32,.475)*(1-ramp(.541,.73))
     const load=ramp(0,.14)*(1-ramp(.14,.32))
     const pivot=(round?1.23:.46)*ramp(.13,.49)*(1-ramp(.57,.93))
-    const arc=round?-1.12+1.27*ramp(.22,.54)-.83*ramp(.56,.76):-.12
+    const arc=rib?-1.34+1.51*ramp(.19,.53)-.98*ramp(.56,.77):round?-1.12+1.27*ramp(.22,.54)-.83*ramp(.56,.76):-.12
     const bank=ramp(.14,.415)*(1-ramp(.57,.855))
-    const lean=round?.18+.31*bank:.12
+    const lean=rib?.12+.17*bank:round?.18+.31*bank:.12
     const pose={
       pelvis:turn(-.11,pivot,lean*.5),
       spine_01:turn(-.16,pivot*.78,-lean*.6),
       spine_02:turn(-.26,pivot*.55,-lean),
-      spine_03:turn(-.3,pivot*.38,-lean),
+      spine_03:turn(rib?-.105:-.3,pivot*(rib?.57:.38),-lean),
       Head:turn(.16,-.07,-lean*.3),
       thigh_l:point(.085,-1,.11+.3*load,-pivot*.6),
       calf_l:point(.09,-1,-.24-.38*load,-pivot*.64),
       foot_l:turn(0,.18+pivot,0)
     }
-    const pitch=.48+chamber*1.18+snap*(round?.62:.24)
-    const knee=.96+.84*chamber-1.62*snap
+    const pitch=rib?.48+chamber*.995+snap*.43:.48+chamber*1.18+snap*(round?.62:.24)
+    const knee=.96+.84*chamber-(rib?1.48:1.62)*snap
     const leg=a=>point(Math.sin(arc)*Math.sin(a),-Math.cos(a),Math.cos(arc)*Math.sin(a),round?-.85*snap:0)
     pose.thigh_r=leg(pitch)
     // Fold the heel behind the knee, then turn the bent leg into
