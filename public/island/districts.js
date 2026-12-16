@@ -672,6 +672,8 @@ export function districts(scene,blocks,surface,low,riverbed){
       const set=new T.InstancedMesh(geo,mat,tile.length)
       tile.forEach(([matrix,tint],j)=>{set.setMatrixAt(j,matrix);set.setColorAt(j,tint)})
       set.castShadow=mat!==glow;set.receiveShadow=true
+      if(geo===rock&&tile.some(([m])=>m.elements[14]<-35&&Math.abs(m.elements[12]+16)<8))
+        set.userData.fallsRock=true
       set.computeBoundingSphere()
       scene.add(set)
       if(side)rails.push({set,...side})

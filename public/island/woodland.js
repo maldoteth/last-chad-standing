@@ -377,6 +377,56 @@ export async function woodland(scene,blocks,low,random,loadMap,wind,trail){
       }
     }
   }
+  // Root the hanging plants on the exposed surface of the falls,
+  // including the overhangs that don't exist in the height field.
+  const cliffs=scene.children.filter(o=>o.userData.fallsRock)
+  const probe=new T.Raycaster(new T.Vector3(),new T.Vector3(0,-.31,-1).normalize(),0,8)
+  const runner=new T.BufferGeometry(),vertices=[],colors=[]
+  function triangle(a,b,c,tint){
+    for(const v of [a,b,c]){
+      vertices.push(...v)
+      colors.push(tint.r,tint.g,tint.b)
+    }
+  }
+  const stem=new T.Color(0x596b31)
+  for(let i=0;i<16;i++){
+    const a=i*.76
+    let start=[0,0,0]
+    const end=[.043*Math.sin(a),-.084*(i+1),.28*(1-Math.exp(-a))]
+    if(i)start=[.043*Math.sin(a-.76),-.084*i,.28*(1-Math.exp(.76-a))]
+    const offset=([x,y,z])=>[x+.014,y,z]
+    triangle(start,offset(start),end,stem)
+    triangle(offset(start),offset(end),end,stem)
+    const size=.145-.004*i+.027*Math.cos(5*i)
+    const dx=(i%2?-1:1)*size,dz=size*(.52+.41*Math.sin(4*i))
+    const [x,y,z]=end
+    const tip=[x+dx,y-size,z+dz],mid=[x+dx*.5,y-size*.5,z+dz*.5+.029]
+    const upper=[x+dx*.77,y+size*.12,z+dz*.32],lower=[x+dx*.03,y-size*.89,z+dz*.37]
+    const tint=new T.Color(i%3?0xa3ba59:0x739945)
+    triangle(end,upper,mid,tint)
+    triangle(upper,tip,mid,tint)
+    tint.multiplyScalar(.67)
+    triangle(tip,lower,mid,tint)
+    triangle(lower,end,mid,tint)
+  }
+  runner.setAttribute('position',new T.Float32BufferAttribute(vertices,3))
+  runner.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+  runner.computeVertexNormals()
+  for(let i=0;i<86;i++){
+    const x=-23.7+15.4*((i*.618034)%1)
+    const y=1.72+(6.31-.42*Math.abs(x+16))*((i*.373)%1)
+    if(Math.abs(x+16)<2.81&&y<6.47||low&&i%3===0)continue
+    probe.ray.origin.set(x,y+1.11,-33.7)
+    const hit=probe.intersectObjects(cliffs,false)[0]
+    if(!hit||hit.point.y<.82)continue
+    const {y:h,z}=hit.point
+    const size=.46+.45*Math.sin(i*3.32)**2
+    add(rosette,wax,x,h-.06,z-.076,size,size,size,.71,.18*Math.sin(i),.21,0xbadf78)
+    for(let j=0;j<3;j++){
+      const scale=size*(1+.59*Math.cos(i+j*4))
+      add(runner,wax,x+.105*(j-1),h,z-.063,size,scale,size,0,.23*(j-1),.13*Math.sin(i+j),0xf2ffbc)
+    }
+  }
   for(const [g,{m,items}] of batches){
     // Keep foliage batches local so the camera and shadow frusta can
     // reject entire groves, especially the dense fern meshes.
