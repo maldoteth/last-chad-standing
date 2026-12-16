@@ -298,6 +298,45 @@ export async function woodland(scene,blocks,low,random,loadMap,wind,trail){
     add(rock,moss,x,y-.15,z,r*1.35,r,r*.95,.28,i*2.4,.31,0x968e79)
     if(i%3===0)add(plants[2].geometry,fern,x,y-.08,z,1.17,1.92,1.17,0,i,0,0xacc37d)
   }
+  // Low banks of salt-tolerant shrubs follow the sheltered shoulders
+  // of the island. Grow outward from a woody centre over uneven sand.
+  const borders=[
+    [-41,-4,1.6,8.7],[-39.7,8,2.1,6],[-30,5,2.8,4.7],
+    [-27,-3,3.1,6.5],[-28,-21,3.4,6],[-23,-31,4.3,3],
+    [-9,-34,4,4],[-3,-39,6.8,3.1],[-33,21,3.5,4.1],
+    [-6,37,5,3.8],[6,36,3.6,5],[8,23,3.1,4.8],
+    [23,26,3,5.3],[24,16,3.2,5.1],[37,8,4.1,4.3],
+    [31,1,5,4.5],[29,-6,3.2,3.3],[33,-24,4.8,3.1]
+  ]
+  for(const [cx,cz,rx,rz] of borders){
+    for(let i=0;i<31;i++){
+      const a=i*2.4,r=Math.sqrt(scatter())
+      const x=cx+rx*r*Math.cos(a),z=cz+rz*r*Math.sin(a)
+      if(trail(x,z)<1.09||bank(x,z)<2.1||nearPlanks(x,z)||gallery(x,z)!=null)continue
+      const shore=Math.hypot(x,z)
+      const road=shore-20-1.2*Math.sin(Math.atan2(z,x)*4)
+      if(shore>44||Math.abs(road)<1.85||Math.abs(x-16)<2.5&&z>25)continue
+      if(z>8&&z<26&&x>26&&x<36||x< -31&&x> -40&&z> -10&&z<4)continue
+      if(Math.abs(x+16)<4.3&&z>37||Math.abs(x+24)<7.5&&z>22&&z<31)continue
+      if(blocks.some(b=>Math.abs(b.x-x)<b.w+.53&&Math.abs(b.z-z)<b.d+.53))continue
+      const y=groundLevel(x,z)
+      if(y<.32||y>3.6)continue
+      const size=.42+.36*(1-r)+.41*scatter()
+      const tone=i%3===0?0x96ae56:i%3===1?0x6f953f:0x598549
+      if(i%3===0){
+        add(rock,moss,x,y-size*.18,z,size*.56,size*.42,size*.63,.17,a,.31,0x9a9574)
+      }
+      for(let j=0;j<(low?4:7);j++){
+        const b=j*2.4+a,spread=size*(j? .41:0)
+        const px=x+Math.cos(b)*spread,pz=z+Math.sin(b)*spread
+        const floor=groundLevel(px,pz)
+        if(Math.abs(floor-y)>.36||floor<.21||trail(px,pz)<.84)continue
+        const h=size*(j?.6:.88)
+        add(card,leaf,px,floor+h*.31,pz,h*1.6,h,1,.62+.39*Math.cos(b),b,.27*Math.sin(j),tone)
+        if(j===1)add(plants[2+i%2].geometry,fern,px,floor-.07,pz,size*1.37,size*2.1,size*1.37,0,b,0,0x98b462)
+      }
+    }
+  }
   for(const [g,{m,items}] of batches){
     // Keep foliage batches local so the camera and shadow frusta can
     // reject entire groves, especially the dense fern meshes.
