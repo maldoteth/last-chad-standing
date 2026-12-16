@@ -287,6 +287,7 @@ export function build(scene,low){
   ground.computeVertexNormals()
   landscape(scene,sand)
   const mountain=caldera(scene,rock,low)
+  const reef=new T.IcosahedronGeometry(1,low?2:4)
   let blade
   const batches=new Map(),blocks=[],dummy=new T.Object3D()
   const box=new T.BoxGeometry(),stone=new T.DodecahedronGeometry(1,1),log=new T.CylinderGeometry(.65,1,1,low?8:12,low?12:30)
@@ -379,7 +380,7 @@ export function build(scene,low){
     if(bank(x,z)>1.65&&absRoad(x,z)>1.55&&hypot(x-20,z+34)>12&&hypot(x+12,z-20)>4&&sin(x*.5)+cos(z*.55)>-.5)add(blade,random()<.5?0x58622a:0x85833e,x,height(x,z)-.04,z,1,random()+.25,1,random()*tau)
   }
   // Broken basalt reefs with scattered talus on the exposed slopes.
-  const reef=new T.IcosahedronGeometry(1,low?2:4),verts=reef.attributes.position
+  const verts=reef.attributes.position
   for(let i=0;i<verts.count;i++){
     const x=verts.getX(i),y=verts.getY(i),z=verts.getZ(i)
     // Round the exposed corners while retaining bedding planes.
