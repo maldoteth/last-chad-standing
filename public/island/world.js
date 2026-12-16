@@ -534,6 +534,7 @@ export function build(scene,low){
     palmShift=null
   }
   for(const side of [-1,1]){
+    for(const z of [-12,13,21,29])coastalPalm(side*20,z,1.61+.34*sin(z*side),z*.4)
     for(let i=0;i<18;i++){
       const dx=6.7+(i*9.31)%18.4,z=188.1+(i*7.21)%22
       coastalPalm(-156+side*dx,z,.88+.76*sin(i*9+side)**2,side*1.58+i*2.4)

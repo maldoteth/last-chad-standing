@@ -1,0 +1,118 @@
+import * as T from 'three'
+
+// Leave the centre lines open from the garden gate through the north loggia.
+export function resort({box,part,post,sign,solid,wood,cement,tiles,plaster,iron,glow}){
+  const cream=0xffe9c5,clay=0xda996e,ink=0x28343a,green=0x488880
+  const arch=new T.Shape()
+  arch.moveTo(-2.5,1.67)
+  arch.lineTo(-2.5,0)
+  arch.absellipse(0,0,2.24,1.49,Math.PI,0,true)
+  arch.lineTo(2.5,0)
+  arch.lineTo(2.5,1.67)
+  arch.closePath()
+  const span=new T.ExtrudeGeometry(arch,{depth:.54,bevelEnabled:false,curveSegments:9}).translate(0,0,-.27)
+  const basin=new T.MeshStandardMaterial({roughness:.21,metalness:.18})
+  const flower=new T.IcosahedronGeometry(1,0)
+  function column(x,z,h=4.6){
+    post(plaster,cream,x,1.1+h/2,z,.32,h)
+    for(const y of [1.25,1.57,h+.84,h+1])box(cement,cream,x,y,z,.91,.21,.91)
+    solid(x,z,.84,.84)
+  }
+  function roof(x,z,w,d,y){
+    for(const s of [-1,1])box(tiles,cream,x,y,z+s*d/4,w,.23,d*.53,0,0,s*.29)
+    box(tiles,clay,x,y+d*.075,z,w+.2,.32,.36)
+  }
+  function opening(x,z,y,side,ruined){
+    box(wood,ink,x,y,z,1.84,2.63,.18)
+    box(iron,0x677773,x,y+.42,z+.107,1.58,1.51,.07)
+    for(const s of [-1,1]){
+      box(wood,green,x+s*1.34,y,z+.19,.74,2.5,.14,s*.27)
+      box(wood,cream,x+s*.38,y+.35,z+.19,.07,1.8,.1)
+    }
+    box(cement,cream,x,y+1.4,z+.12,2.24,.22,.48)
+    if(ruined)return
+    box(wood,ink,x,y-.33,z+1.78,4.97,.11,.12)
+    for(let j=-5;j<=5;j++)box(wood,ink,x+j*.44,y-.84,z+1.78,.06,1,.07)
+    for(let i=0;i<10;i++){
+      const a=i*2.36+side
+      part(flower, i%3?0x38582a:0xd22b53,x+1.84*Math.sin(a),y-.49-i*.053,z+1.99,.56,.32,.39,a)
+    }
+  }
+  for(const s of [-1,1]){
+    const x=20*s
+    // Eight metre deep guest blocks behind a walkable arcade.
+    box(plaster,clay,x,5.47,-26,30,9,8)
+    solid(x,-26,30,8)
+    for(const y of [1.13,5.79,9.99]){
+      box(cement,cream,x,y,-24.2,30.5,.29,12)
+      box(wood,ink,x,y+.18,-18.27,30.6,.11,.18)
+    }
+    roof(x,-24,31,13,11.09)
+    for(let j=0;j<=6;j++){
+      const u=s*(5+j*5)
+      column(u,-18.7)
+      if(j!==2+(s+1))columnTop(u)
+      if(j===6)break
+      const cx=u+s*2.5
+      part(span,plaster,cream,cx,4.02,-18.7,1,1,1)
+      opening(cx,-21.98,2.66,s,true)
+      opening(cx,-20.17,7.28,s,j===2||j===4&&s<0)
+      box(plaster,j%2?clay:0xedc69a,cx,7.91,-21.07,5,4.03,1.86)
+      box(glow,0xffdb90,u,3.32,-18.3,.17,.37,.23)
+    }
+    // Tower above each corner and a partly collapsed east cloister.
+    const tx=s*30
+    box(plaster,cream,tx,13.04,-24,8.4,4.93,8.4)
+    for(let j=-1;j<=1;j++){
+      box(wood,ink,tx+j*2.31,13.84,-19.76,1.49,2.46,.17)
+      box(wood,ink,s*34.22,13.84,-24+j*2.31,.17,2.46,1.49)
+    }
+    roof(tx,-24,9.94,10,16.17)
+    for(let j=0;j<8;j++){
+      const z=-17+j*5,broken=s>0&&j>=4&&j<=6
+      for(const d of [26,32])column(s*d,z,broken?1.37+.86*Math.sin(j*d):4.6)
+      if(j===7||s>0&&j>=3&&j<=6)continue
+      for(const d of [26,32])part(span,plaster,cream,s*d,4.02,z+2.5,1,1,1,Math.PI/2)
+      box(wood,ink,s*29,5.79,z,7,.31,.29)
+      for(const k of [-1,1]){
+        box(tiles,cream,s*29+k*1.76,6.32,z+2.5,3.86,.19,5.06,0,-k*.29)
+      }
+    }
+    box(cement,0xcfbca0,s*29,1.085,.5,7,.11,36)
+    // Twin reflecting pools with stepped coping and raised fountains.
+    const px=10*s
+    box(basin,0x289f99,px,1.39,23,8,.24,14)
+    solid(px,23,8.8,14.8)
+    for(const k of [-1,1]){
+      box(cement,cream,px+k*4.19,1.33,23,.46,.58,14.85)
+      box(cement,cream,px,1.33,23+k*7.19,8,.58,.46)
+      box(iron,green,px+k*4.43,1.42,23,.06,.13,14.86)
+    }
+    for(const [r,y,h] of [[1.2,1.59,.32],[.37,2.04,.73],[.89,2.49,.19],[.18,2.81,.55],[.44,3.1,.17]])
+      post(cement,cream,px,y,23,r,h)
+    for(let j=0;j<12;j++){
+      const a=j*Math.PI/6
+      post(basin,0x9ddedd,px+.85*Math.cos(a),1.98,23+.85*Math.sin(a),.034,.96)
+    }
+    for(const z of [-12,13,21,29]){
+      post(cement,cream,s*20,1.41,z,1.5,.69)
+      post(wood,ink,s*20,1.77,z,1.42,.09)
+      solid(s*20,z,2.75,2.75)
+      for(let j=0;j<19;j++){
+        const a=j*2.4
+        part(flower,j%5?0x587529:0xec4461,s*20+1.1*Math.cos(a),1.92,z+1.1*Math.sin(a),.59,.39,.57,a)
+      }
+    }
+  }
+  function columnTop(x){
+    box(plaster,cream,x,7.9,-18.7,.42,4,.42)
+    box(cement,cream,x,9.71,-18.7,.72,.27,.72)
+  }
+  for(let j=-15;j<=15;j++){
+    if(Math.abs(j)<5)continue
+    for(const s of [-1,1])box(cement,j%3?0xd2bfa4:0xc8b99d,s*2.48,1.068,j*2.18,4.93,.13,2.16)
+  }
+  box(plaster,cream,0,9.27,-18.7,10.3,1.76,.8)
+  box(cement,cream,0,10.27,-18.7,11,.32,1.23)
+  sign('SHIREDEAN   •   GRAND HOTEL',0,9.29,-18.27,9.41)
+}
