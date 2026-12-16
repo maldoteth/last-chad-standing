@@ -23,6 +23,12 @@ export function caldera(scene,stone,low){
     s.fragmentShader=s.fragmentShader.replace('#include <emissivemap_fragment>',`
       #include <emissivemap_fragment>
       vec3 p=(vec4(-vViewPosition,0.)*viewMatrix).xyz+cameraPosition-vec3(130.,0.,-221.);
+      vec3 rockMix=abs(normalize(cross(dFdx(p),dFdy(p))));
+      rockMix=pow(rockMix,vec3(4.));rockMix/=max(.001,rockMix.x+rockMix.y+rockMix.z);
+      vec3 shale=texture2D(map,p.yz*.24).rgb*rockMix.x+texture2D(map,p.xz*.24).rgb*rockMix.y+texture2D(map,p.xy*.24).rgb*rockMix.z;
+      float seam=sin(p.y*4.2+p.x*.69+shale.r*8.+sin(p.z*.8));
+      diffuseColor.rgb*=vec3(.51)+shale*2.7;
+      diffuseColor.rgb*=.74+.26*smoothstep(-1.,-.7,seam);
       float heat=(1.-smoothstep(3.,21.,p.y))*(1.-smoothstep(21.,41.,length(p.xz)));
       totalEmissiveRadiance+=vec3(1.,.086,.008)*heat*heat*(.15+.85*diffuseColor.r);
     `)
@@ -64,6 +70,31 @@ export function caldera(scene,stone,low){
     const a=2*PI*rnd(),r=12+11*rnd()
     if(abs(sin(a))*r<5&&cos(a)>0)continue
     crag(sin(a)*r,1.9,cos(a)*r,.7+rnd()*2,1.3+rnd()**3*8,.94+rnd(),a,.22)
+  }
+  // An irregular continuous cap ties the exposed arch to the rim.
+  // Keep the underside above the vaulted passage and its camera.
+  for(let j=0;j<52;j++){
+    const z=29+31*rnd(),x=22*rnd()-11
+    const y=30+25*(1-smooth(z,37,61))+5*rnd()
+    crag(x,y,z,5+rnd()*7,6+6*rnd(),5+5*rnd(),rnd()*2,.52*sin(j))
+  }
+  for(let i=0;i<(low?260:560);i++){
+    const a=i*2.39996,r=39+38*rnd()
+    const x=r*sin(a),z=r*cos(a)
+    if(z>0&&abs(x)<17)continue
+    const y=profile(ridgeX+x,ridgeZ+z,1)
+    const w=(.6+3.9*rnd())*(1-.68*smooth(r,59,77))
+    crag(x,y-w*.54,z,w,w*(1.6+rnd()),w*1.5,a,.36*sin(5*a))
+  }
+  // Splintered basalt at the raised edges above the pool.
+  for(const s of [-1,1])for(let j=0;j<53;j++){
+    const z=8.2+.443*j,x=s*(2.86+.13*sin(j))
+    crag(x,11.39,z,.36+rnd()*.33,.44+.44*rnd(),.39+.22*rnd(),j,.22*sin(j))
+  }
+  for(let j=0;j<91;j++){
+    const a=j*2*PI/91
+    if(cos(a)>.93)continue
+    crag(8.47*sin(a),10.86,8.47*cos(a),.64,1.01+.36*rnd(),.59+rnd()*.65,a,.23*sin(j))
   }
   const mesh=new T.InstancedMesh(rock,basalt,rows.length)
   rows.forEach(([m,c],i)=>{mesh.setMatrixAt(i,m);mesh.setColorAt(i,c)})
@@ -113,10 +144,11 @@ export function caldera(scene,stone,low){
         float t=clock*.29;
         float n=texture2D(stone,vec2(q.x*1.4,q.y*2.+t)).r;
         float f=texture2D(stone,vec2(q.x*3.1,q.y+t*.7)).r;
-        float edge=abs(q.x-.5+.16*sin(q.y*7.)+.15*n);
+        float ribbon=.1*sin(q.y*13.+q.x)+.04*sin(q.y*39.+t*1.6);
+        float edge=abs(q.x-.5+ribbon+.43*(n-.2)+.28*f);
         float hot=1.-smoothstep(.04,.25+.31*n,edge);
         if(hot<.04)discard;
-        gl_FragColor=vec4(vec3(5.,.46,.013)*hot*(.27+f+n)+vec3(2.,1.1,.21)*pow(hot,5.)*f,1.);
+        gl_FragColor=vec4(vec3(3.3,.31,.012)*hot*(.12+f+n)+vec3(2.,1.1,.21)*pow(hot,5.)*f,1.);
       }`
   })
   for(const [a,w,h] of [[-2.48,4,29],[-2.32,1.7,24],[2.04,3,27],[2.93,2.3,36],[-1.3,2,22]]){
