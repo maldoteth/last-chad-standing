@@ -32,7 +32,7 @@ export function lens(renderer,camera,low){
     nearClip:{value:camera.near},focus:{value:2},pixel:{value:new T.Vector2()}
   }
   const material=new T.ShaderMaterial({
-    uniforms,depthTest:false,depthWrite:false,
+    defines:low?{}:{LIGHT_SCATTER:1},uniforms,depthTest:false,depthWrite:false,
     vertexShader:`varying vec2 vUv;
       void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}`,
     fragmentShader:`varying vec2 vUv;
@@ -114,6 +114,9 @@ export function lens(renderer,camera,low){
         // the sky to set edge sharpness produces bright moving outlines.
         float woodlandFocus=woods*(1.-smoothstep(3.8,7.,focus));
         float blur=smoothstep(focus+mix(.64,.39,woodlandFocus),focus+mix(7.,3.24,woodlandFocus),z);
+        // A moving fighter needs to read routes beyond the next turn.
+        float travel=smoothstep(4.,9.,focus);
+        blur=mix(blur,.34*smoothstep(12.,39.,z),travel*(1.-smoothstep(60.,100.,focus)));
         float lod=${low?'0.':'1.52*blur'};
         vec3 c=textureLod(color,vUv,lod).rgb;
         if(blur>.03){
@@ -126,11 +129,18 @@ export function lens(renderer,camera,low){
           c/=${low?'7.':'13.'};
         }
         if(z<62.&&blur<.99)c*=mix(cavity(z),1.,max(blur,smoothstep(30.,62.,z)));
-        if(woods>.001||moving>0){
+        {
           float depth=texture2D(depthMap,vUv).r;
           vec4 point=inverseViewProjection*vec4(vUv*2.-1.,depth*2.-1.,1.);
           vec3 world=point.xyz/point.w;
           if(moving>0&&z<5.5)c=integrate(world,c,z);
+          if(z<68.&&focus<60.){
+            // Project wind-driven cloud cover along the key light.
+            vec2 deck=(world.xz+world.y*vec2(.598,.506))*.075+vec2(-.038,.016)*clock;
+            float vapor=.69*pattern(deck)+.23*pattern(deck*2.34)+.08*pattern(deck*5.1);
+            float cover=smoothstep(.36,.72,vapor)*(1.-smoothstep(35.,68.,z))*(1.-woods);
+            c*=mix(vec3(1.045,1.03,1.),vec3(.62,.71,.82),cover);
+          }
           if(woods>.001){
             vec2 uv=sunPlane(world);
             float shade=.74*clearing(uv)+.19*pattern(uv*9.)+.07*pattern(uv*22.);
@@ -147,8 +157,23 @@ export function lens(renderer,camera,low){
             c=mix(c,mix(lit,soft,smoothstep(.28,.91,blur)*.84),woods);
           }
         }
+        // Scatter only the brighter light around the focal subject.
+        // The scene pyramid already exists for the depth-of-field pass.
+        #ifdef LIGHT_SCATTER
+        if(focus<60.){
+          vec3 halo=vec3(0.);
+          for(int i=0;i<3;i++){
+            float level=2.25+float(i)*1.48;
+            vec3 light=textureLod(color,vUv,level).rgb;
+            float peak=max(light.r,max(light.g,light.b));
+            halo+=light*(smoothstep(.56,1.69,peak)/max(1.,peak*.31));
+          }
+          c+=halo*vec3(.035,.032,.028)*(1.-.58*woods);
+        }
+        #endif
         float luma=dot(c,vec3(.2126,.7152,.0722));
-        c=mix(vec3(luma),c,1.09);
+        c=mix(vec3(luma),c,1.035);
+        c*=mix(vec3(.925,.987,1.055),vec3(1.057,1.016,.954),smoothstep(.035,.86,luma));
         vec2 edge=vUv-.5;
         c*=1.16-.91*dot(edge,edge);
         gl_FragColor=vec4(max(c,vec3(0.)),1.);
