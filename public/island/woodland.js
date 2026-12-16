@@ -429,6 +429,29 @@ export async function woodland(scene,blocks,low,random,loadMap,wind,trail){
       add(runner,wax,x+.105*(j-1),h,z-.063,size,scale,size,0,.23*(j-1),.13*Math.sin(i+j),0xf2ffbc)
     }
   }
+  // Bougainvillea climbs the old pergola in broken clusters. Follow the
+  // surviving beams, leaving the banners and gallery views unobstructed.
+  for(const i of [0,1,4,5,7]){
+    const b=(i+.5)*Math.PI/4,s=Math.sin(b),c=Math.cos(b)
+    for(let j=0;j<(low?14:24);j++){
+      const offset=j*2.4+i
+      const u=(j%3?1:-1)*(2.12+.94*Math.sin(offset))
+      const r=9.17+.68*Math.cos(offset*3.74)
+      const x=s*r+c*u,z=c*r-s*u
+      const size=.47+.37*Math.sin(j*17+i)**2
+      add(card,leaf,x,6.61,z,size*1.72,size*1.39,1,1.32,b,offset,0x6a933e)
+      if(j%2===0){
+        const side=r<9.17?-1:1
+        const px=s*(9.24+.91*side)+c*u,pz=c*(9.24+.91*side)-s*u
+        add(runner,wax,px,6.63,pz,.89,.51+.73*Math.sin(j*36)**2,.87,0,b+(side<0?Math.PI:0),.14*Math.sin(j),0xc2e598)
+      }
+      if(j%4!==0)for(let k=0;k<4;k++){
+        const angle=offset+k*1.62
+        add(bud,bloom,x+.143*Math.sin(angle),6.74+.074*Math.sin(k*2),z+.115*Math.cos(angle),
+          .116,.12,.107,k,angle,i,k%2?0xcd3b50:0x9c254a)
+      }
+    }
+  }
   for(const [g,{m,items}] of batches){
     // Keep foliage batches local so the camera and shadow frusta can
     // reject entire groves, especially the dense fern meshes.
