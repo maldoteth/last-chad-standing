@@ -136,7 +136,7 @@ export function islandMap(scene,cam,open,back,start){
       cam.updateMatrixWorld()
       plot(left,margin)
     }else{
-      scene.fog.density=current===3?.0034:current===7?.0026:current===6||current===8?.004:.0105
+      scene.fog.density=[1,2,11].includes(current)?.0042:current===3?.0034:current===7?.0026:current===6||current===8?.004:.0105
       const [,x,z]=zones[current],y=height(x,z)
       const angle=[.54,.23,.19,1.12,-.62,.43,.365,.18,1.1,.34,-2.79,.58][current]+Math.sin(time*.18)*.14
       const dist=[21,42,45,71,12,16,85,147,48,10,15,59][current]*(narrow?1.48:1)

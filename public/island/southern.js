@@ -145,6 +145,18 @@ export function southern({box,post,part,sign,solid,rail,cargo,wood,iron,tiles,pl
   for(const h of [4.2,4.88])box(iron,cream,lx,ly+h,lz+2.53,5.4,.09,.09)
   for(let j=-4;j<=4;j++)post(iron,cream,lx+j*.65,ly+4.29,lz+2.53,.034,1.26)
   sign('WITTERINGS',lx,ly+4.58,lz+2.63,4.69)
+  // Reinforced harbour edge and battered pilings below the apron.
+  const tyre=new T.TorusGeometry(.47,.147,8,20)
+  for(const side of sides)for(let i=0;i<10;i++){
+    const x=104+side*(3.5+3*i)
+    box(cement,slate,x,-.7,256.93,3.02,2.82,1.28)
+    box(iron,navy,x,.49,257.61,3.01,.36,.19)
+    for(let j=0;j<4;j++)box(iron,ochre,x-1.12+.75*j,.49,257.72,.34,.31,.036,0,.48)
+    post(wood,oak,x,.06,258,.237,2.17)
+    if(i%2===0)part(tyre,iron,0x242528,x,.32,258.27,1,1,1)
+    post(iron,ochre,x,1.09,258,.29,.14)
+    solid(x,258,.56,.54)
+  }
   // Two inland freight lanes with two transverse passages to the pier.
   for(let j=0;j<8;j++)for(let i=0;i<8;i++){
     const x=74+8*i,z=215.75+5.5*j
