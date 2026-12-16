@@ -1,3 +1,4 @@
+import {riverZ,fallsBridgeZ} from './crossings.js'
 import {waystones} from './rimTrail.js'
 import {west,corridor} from './west.js'
 import {landscape,earth,land} from './field.js'
@@ -22,7 +23,6 @@ export const clamp=(n,a=0,b=1)=>Math.min(b,Math.max(a,n))
 export const zones=[['Shiredean Resort',0,0],['Witterings',-16,39],['Palmy Row',-25,27],['Lee’s Park',-33,12],['Princess Gardens',-39,-3],['Watt’s Alley',-21,-18],['Jon Loch Falls',-16,-36],['Tidy Mountain',20,-34],['Sherwood Jungle',36,-16],['Ripped Road',21,-4],['Boomsday Bunkers',34,17],['The Quay',16,36]]
 export const district=(x,z)=>gallery(x,z)!=null||Math.abs(Math.abs(x)-14.5)<1.6&&Math.abs(z)<11.8?zones[0]:
   Math.abs(z-fallsBridgeZ)<1.4&&Math.abs(x+12)<5?zones[6]:zones.reduce((a,b)=>hypot(b[1]-x,b[2]-z)<hypot(a[1]-x,a[2]-z)?b:a)
-export const riverZ=x=>-14-21*Math.exp(-.145*(x+16))+1.05*sin((x+16)*.31)
 export function bank(x,z){
   if(x<-21||z<-41||z> -7)return 50
   const pool=hypot(x+16,z+35)-1.9
@@ -96,7 +96,7 @@ export function gallery(x,z){
   if(dx<=1.38&&dz>3.53&&dz<=10.91)return 1.1+3.535*(10.91-dz)/7.38
   return null
 }
-export const fallsBridgeZ=riverZ(-12)
+export {riverZ,fallsBridgeZ}
 export function nearPlanks(x,z){
   return Math.abs(x-16)<2.32&&z>37.8||Math.abs(x+12)<5.24&&Math.abs(z-fallsBridgeZ)<1.68||
     Math.abs(x-13)<2.05&&Math.abs(z-riverZ(13))<3.96||

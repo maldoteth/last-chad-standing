@@ -7,7 +7,7 @@ const zones=source.map(([name,x,z],i)=>[name,...(i===8?[221,-91]:i===11?[104,240
 const entries=[
   [2,6],[-16,42],[-24,31],[-32,26],[-36,3.42],[-21,-11],[-16,-31],[20,-23.8],[34,-10],[21,2],[34,12],[16,30]
 ]
-const descriptions=['Hotel arcades and garden court','Lifeguard tower and seawalls','Hillside bars and beach stairs','Foundry yard and steel arches','Irrigation lanes and seed barn','Loading yard and river passage','Waterfall ledge','South entrance · 1 vs 1 inside crater','Canopy trail','Athletic club and sprint lanes','Underground passage','Freight lanes and ferry pier']
+const descriptions=['Hotel arcades and garden court','Lifeguard tower and seawalls','Hillside bars and beach stairs','Foundry yard and steel arches','Irrigation lanes and seed barn','Loading yard and river passage','Plunge pool and high bridge','South entrance · 1 vs 1 inside crater','Canopy trail','Athletic club and sprint lanes','Underground passage','Freight lanes and ferry pier']
 export function islandMap(scene,cam,open,back,start){
   const el=id=>document.getElementById(id)
   const buttons=[],pins=[]
@@ -60,7 +60,7 @@ export function islandMap(scene,cam,open,back,start){
     9:['Ring walk',136.5,6,136.5,-58],
     10:['Bay 01 tunnel',195,110.85,195,123.75],
     11:['Ferry pier',104,257.4,104,267],
-    6:['High bridge',...across(-16.07,fallsBridgeZ),...across(-6,fallsBridgeZ)]
+    6:['High bridge',...across(-17.5,fallsBridgeZ),...across(-6,fallsBridgeZ)]
   }
   const route=document.createElement('button')
   route.hidden=true
