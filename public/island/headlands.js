@@ -1,0 +1,117 @@
+import * as T from 'three'
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
+
+const {sin,cos,PI,hypot}=Math
+
+// Separate rock shelves beyond the cage. The camera can move almost
+// 100 metres across the island, so these need real parallax.
+export function headlands(scene,low,sun,stone){
+  const stacks=[
+    [-78,37,11,8,6,.3],[-91,15,19,12,19,.6],[-74,6,6,4,9,.35],
+    [-47,92,26,13,17,-.16],[9,101,14,9,11,.48],[36,87,9,7,6,-.38],
+    [89,46,22,14,22,.69],[73,58,6,5,9,.3],[91,-31,14,8,12,.36],
+    [23,-106,34,16,15,-.24],[-63,-87,28,10,11,.57],[-98,-39,17,12,17,-.7]
+  ]
+  const res=low?32:56
+  const maskSize=low?256:512
+  const mask=new Uint8Array(maskSize*maskSize)
+  const clamp=x=>T.MathUtils.clamp(x,0,1)
+  const smooth=T.MathUtils.smoothstep
+  const colour=new T.Color()
+  const material=new T.ShaderMaterial({
+    uniforms:{stone:{value:stone},sun:{value:sun}},
+    vertexShader:`attribute vec3 tint;
+      varying vec3 site,norm,albedo;
+      void main(){
+        site=position;norm=normal;albedo=tint;
+        gl_Position=projectionMatrix*viewMatrix*vec4(site,1.);
+      }`,
+    fragmentShader:`uniform sampler2D stone;
+      uniform vec3 sun;
+      varying vec3 site,norm,albedo;
+      void main(){
+        vec3 n=normalize(norm);
+        vec2 face=vec2(site.x*.81+site.z*.62,site.y+.16*site.z);
+        vec3 strata=texture2D(stone,face*.16).rgb;
+        float mottling=.65+1.6*strata.g+.5*texture2D(stone,site.xz*.38).g;
+        vec3 light=vec3(.45,.59,.64)*(.58+.42*n.y)+vec3(1.12,1.,.79)*max(0.,dot(n,sun));
+        vec3 c=albedo*light*mottling;
+        float fog=1.-exp(-.0074*max(0.,distance(cameraPosition,site)-26.));
+        float salt=.19*exp(-max(0.,site.y)*.39);
+        c=mix(c,vec3(.31,.436,.494),fog+salt*(1.-fog));
+        gl_FragColor=vec4(c,1.);
+      }`
+  })
+  stacks.forEach(([x,z,rx,rz,h,angle],i)=>{
+    const ca=cos(angle),sa=sin(angle)
+    function level(u,v){
+      const rough=.078*sin(7*u+i)*cos(8*v+2*u)+.048*sin(16*v+5*u+i)+.037*cos(21*u-13*v)
+      const r=hypot(u+.14*sin(v*4+i),v+.09*sin(u*6))+rough
+      const spine=.79+.19*sin(u*4+i)+.12*cos(5*v+i*.74)+rough
+      const shelf=1-smooth(r,.48,1.01)
+      const top=i===0?1-.32*smooth(r,.12,.54):spine
+      return h*top*shelf-1.23+.21*sin(18*u+13*v)*smooth(r,.17,.42)
+    }
+    const g=new T.PlaneGeometry(2.84,2.84,res,res)
+    const p=g.attributes.position
+    for(let j=0;j<p.count;j++){
+      const u=p.getX(j),v=-p.getY(j)
+      p.setXYZ(j,x+rx*u*ca-rz*v*sa,level(u,v),z+rx*u*sa+rz*v*ca)
+    }
+    g.computeVertexNormals()
+    const colors=new Float32Array(p.count*3)
+    for(let j=0;j<p.count;j++){
+      const y=p.getY(j),slope=g.attributes.normal.getY(j)
+      const variation=sin(p.getX(j)*2.3)*cos(p.getZ(j)*3.7)
+      const grass=smooth(slope+.12*variation,.45,.79)*smooth(y,.55,2.4)
+      colour.setRGB(.165,.133,.105).lerp(new T.Color(.044,.098,.037),grass)
+      colour.multiplyScalar((.78+.22*variation)*(.46+.54*smooth(y,0,1.65)))
+      colour.toArray(colors,j*3)
+    }
+    g.setAttribute('tint',new T.BufferAttribute(colors,3))
+    const ridge=new T.Mesh(g,material)
+    ridge.name='Outer reef '+i;scene.add(ridge)
+    const extent=Math.ceil(Math.max(rx,rz)*1.49)
+    const scale=maskSize/288
+    for(let row=Math.max(0,Math.floor((z+144-extent)*scale));row<Math.min(maskSize,(z+144+extent)*scale);row++){
+      for(let col=Math.max(0,Math.floor((x+144-extent)*scale));col<Math.min(maskSize,(x+144+extent)*scale);col++){
+        const dx=(col+.5)/scale-144-x,dz=(row+.5)/scale-144-z
+        const y=level((dx*ca+dz*sa)/rx,(dz*ca-dx*sa)/rz)
+        const at=row*maskSize+col
+        mask[at]=Math.max(mask[at],Math.round(255*clamp((y+1.52)/4)))
+      }
+    }
+  })
+  const shoal=new T.DataTexture(mask,maskSize,maskSize,T.RedFormat)
+  shoal.magFilter=shoal.minFilter=T.LinearFilter;shoal.needsUpdate=true
+  const pieces=[]
+  function cast(g,c,x,y,z){
+    g.translate(x,y,z)
+    const tint=new Float32Array(g.attributes.position.count*3)
+    colour.setHex(c)
+    for(let j=0;j<tint.length;j+=3)colour.toArray(tint,j)
+    g.setAttribute('color',new T.BufferAttribute(tint,3))
+    pieces.push(g)
+  }
+  const iron=0x253438
+  for(let j=0;j<5;j++)cast(new T.CylinderGeometry(1.44-j*.115,1.555-j*.115,1.93,20),j%2?0xab3525:0xe7ddbd,0,1+j*1.93,0)
+  cast(new T.CylinderGeometry(1.73,1.12,.57,20),iron,0,9.91,0)
+  cast(new T.CylinderGeometry(.89,.89,1.46,16),0x648b91,0,10.95,0)
+  cast(new T.ConeGeometry(1.28,1.03,16),iron,0,12.16,0)
+  for(let j=0;j<12;j++){
+    const a=j*PI/6
+    cast(new T.CylinderGeometry(.048,.048,1.03,6),iron,sin(a)*1.62,10.69,cos(a)*1.62)
+    cast(new T.CylinderGeometry(.057,.057,1.53,6),iron,sin(a)*.9,10.94,cos(a)*.9)
+  }
+  cast(new T.TorusGeometry(1.62,.064,6,24).rotateX(PI/2),iron,0,11.19,0)
+  cast(new T.BoxGeometry(2.85,2.71,2.46),0xc1b197,1.97,1.04,0)
+  cast(new T.BoxGeometry(3.14,.29,2.8),iron,1.97,2.5,0)
+  const tower=new T.Mesh(mergeGeometries(pieces),new T.MeshStandardMaterial({vertexColors:true,fog:false}))
+  tower.position.set(-78,4.33,37);scene.add(tower)
+  const lamp=new T.Mesh(new T.SphereGeometry(.46,10,8),new T.MeshBasicMaterial({color:0xffd793,fog:false}))
+  lamp.position.set(-77.15,15.32,37);scene.add(lamp)
+  const still=matchMedia('(prefers-reduced-motion: reduce)')
+  return {shoal,update(t){
+    lamp.material.color.setHex(0xffd793).multiplyScalar(still.matches?1.3:1+6*Math.pow(.5+.5*cos(t*1.46),12))
+  }}
+}
