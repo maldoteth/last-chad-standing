@@ -256,6 +256,16 @@ function act(f,k){
       }
     }
     f.attack={kind:k,round:f.round,rib,cross:combo===1,hook,age:0,duration:f.cd,damage,reach,target,done:false}
+    if(k==='j'){
+      f.attack.start=f.p.clone()
+      f.attack.feet=f.targets.legs.map(([, ,boot,sole])=>{
+        const at=boot.getWorldPosition(new V())
+        const toe=boot.children.find(o=>o.isBone)
+        const lever=toe?.getWorldPosition(new V()).sub(at)
+        const airborne=at.y-height(at.x,at.z)-sole>.085
+        return {at,toe,lever,airborne}
+      })
+    }
   }
 }
 function press(k){
