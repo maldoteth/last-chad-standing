@@ -1,3 +1,4 @@
+import {freight} from './freight.js'
 import {current} from './current.js'
 import {gardens} from './gardens.js'
 import {pumpHouse} from './pumpHouse.js'
@@ -284,10 +285,12 @@ export function districts(scene,blocks,surface,low,riverbed){
   }
   // Terraced gardens, distribution yard and port.
   gardens({box,part,post,wood,tiles,iron,cement,fabric,solid,sign,glow,citrus})
+  const clad=freight(part,low)
   function cargo(x,z,c,stack=0){
     const y=height(x,z)+stack*2.56
     if(!stack)solid(x,z,2.5,5.5)
     box(iron,c,x,y+1.27,z,2.46,2.52,5.49)
+    clad(x,y,z,c)
     if(!stack)box(cement,0x908671,x,y-.21,z,2.63,.48,5.74)
     for(const side of [-1,1]){
       for(const dx of [-1.1,-.89,-.68,-.31,-.1,.1,.31,.68,.89,1.1]){
@@ -306,7 +309,13 @@ export function districts(scene,blocks,surface,low,riverbed){
       for(const dx of [-.5,.5])box(iron,dark,x+dx,y+1.1,z+side*2.87,.36,.052,.056)
     }
     for(const s of [-1,1]){
-      for(let i=-11;i<=11;i++)box(iron,c,x+s*1.245,y+1.29,z+i*.23,.094,2.38,.095)
+      for(const end of [-1,1]){
+        box(iron,c,x+s*1.25,y+1.28,z+end*2.71,.124,2.46,.136)
+        for(const h of [.12,2.43]){
+          box(iron,0x635849,x+s*1.25,y+h,z+end*2.69,.165,.2,.19)
+          box(iron,0x1d2320,x+s*1.335,y+h,z+end*2.69,.012,.068,.104)
+        }
+      }
       for(const h of [.1,2.49])box(iron,dark,x+s*1.23,y+h,z,.14,.12,5.6)
       for(let i=-2;i<=2;i++)box(iron,cream,x+i*.5,y+1.25,z+s*2.79,.049,2.41,.06)
       box(iron,cream,x+.7,y+1.82,z+s*2.82,.48,.3,.04)
