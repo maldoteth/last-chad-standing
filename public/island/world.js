@@ -1,3 +1,4 @@
+import {leafFloor} from './leafFloor.js'
 import {trails,catwalk,spanZ} from './trails.js'
 import {section,passage} from './shelters.js'
 import {HDRLoader} from 'three/addons/loaders/HDRLoader.js'
@@ -318,6 +319,7 @@ export function build(scene,low){
     }
   }
   const sea=ocean(scene,low)
+  const drift=leafFloor(scene,low,height,paths.distance)
   const vegetation=woodland(scene,blocks,low,random,loadMap,wind,paths.distance)
   // The fern geometry loads asynchronously. Wait for textures that its
   // materials registered after the geometry request completed as well.
@@ -348,6 +350,7 @@ export function build(scene,low){
   return {blocks,sea,ready,animate(t,dt,eye,menu,player,radius=50){
     weather(t)
     scenery(t,eye,player,radius)
+    drift(t,dt,eye,player,menu)
     portrait.intensity=menu?7:0
     const overhead=eye.y>40
     const span=overhead?54:eye.y>11?19:13

@@ -148,7 +148,7 @@ export function lens(renderer,camera,low){
             lit+=skylight(world)*vec3(1.,.96,.76);
             // Dilute the projected shadow on heavily defocused pixels.
             // The sky beyond a leaf has a different depth than its edge.
-            vec3 soft=c*vec3(.34,.4,.34)+vec3(.009,.01,.007);
+            vec3 soft=c*vec3(.243,.307,.251)+vec3(.003,.005,.003);
             c=mix(c,mix(lit,soft,smoothstep(.28,.91,blur)*.84),woods);
           }
         }
@@ -169,7 +169,10 @@ export function lens(renderer,camera,low){
     uniforms.moving.value=low||reduce.matches?0:exposure.sample(fighters,dt)
     uniforms.inverseViewProjection.value.multiplyMatrices(camera.matrixWorld,camera.projectionMatrixInverse)
     uniforms.clock.value=time
-    uniforms.woods.value=focus>100?0:(menu?.26:1)*(1-T.MathUtils.smoothstep(Math.hypot(camera.position.x+12,camera.position.z-20),6,17))
+    const {x,z}=camera.position
+    const grove=1-T.MathUtils.smoothstep(Math.hypot(x+12,z-20),6,17)
+    const jungle=1-T.MathUtils.smoothstep(Math.hypot(x-34,z+16),4,12)
+    uniforms.woods.value=focus>100?0:(menu?.26:1)*Math.max(grove,.81*jungle)
     renderer.getDrawingBufferSize(size)
     target.setSize(warm?160:size.x,warm?90:size.y)
     uniforms.pixel.value.set(size.y/size.x,1).multiplyScalar(low?.0022:.0029)

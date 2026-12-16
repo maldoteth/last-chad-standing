@@ -203,6 +203,36 @@ export async function woodland(scene,blocks,low,random,loadMap,wind,trail){
     }
     if(i%3===0)add(rock,moss,x,height(x,z)-.03,z,size*.23,size*.19,size*.31,.13,a,.28,0x968568)
   }
+  // Frame the clearings with forked younger growth beneath the crowns.
+  // A separate seed keeps the paths and existing trunk layout stable.
+  for(const [cx,cz] of [[-12,20],[34,-15]]){
+    for(let i=0;i<56;i++){
+      const a=i*2.4,r=4.95+scatter()*5.25
+      const x=cx+r*Math.sin(a),z=cz+r*Math.cos(a)
+      if(Math.hypot(x,z)>42||bank(x,z)<2.1||gallery(x,z)!=null||trail(x,z)<1.39)continue
+      if(cx<0&&Math.abs(x+12)<2.65||cx>0&&Math.abs(x-34)<1.83)continue
+      if(blocks.some(b=>Math.abs(b.x-x)<b.w+.78&&Math.abs(b.z-z)<b.d+.78))continue
+      const y=height(x,z),h=3.55+scatter()*4.18,w=.11+.123*scatter()
+      add(trunk,bark,x,y+h*.48,z,w,h,w,0,a,.022,0x786958)
+      blocks.push({x,z,w,d:w})
+      for(let j=0;j<4;j++){
+        const angle=a+j*2.4,len=1.26+scatter()*1.02
+        const dx=Math.cos(angle)*len*.81,dz=-Math.sin(angle)*len*.81
+        const base=y+h*(.27+j*.137)
+        add(trunk,bark,x+dx*.5,base+len*.295,z+dz*.5,.064,len,.064,0,angle,-.945,0x635742)
+        for(let k=0;k<6;k++){
+          const b=k*2.4,s=1.45+.55*Math.cos(i+k)
+          if(low&&k%2)continue
+          add(card,leaf,x+dx+.54*Math.sin(b),base+len*.59+Math.sin(k)*.67,z+dz+.54*Math.cos(b),
+            s,s,1,.5+.51*Math.cos(k),angle+b,k, j%2?0x637845:0x778c59)
+        }
+      }
+      for(let j=0;j<3;j++){
+        const b=a+j*2.1
+        add(plants[2+j%2].geometry,fern,x+.37*Math.cos(b),y-.036,z+.37*Math.sin(b),1.7,2.42,1.7,0,b,0,0x91a451)
+      }
+    }
+  }
   for(const [g,{m,items}] of batches){
     // Keep foliage batches local so the camera and shadow frusta can
     // reject entire groves, especially the dense fern meshes.
