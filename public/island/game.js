@@ -312,7 +312,7 @@ function resolve(f,a){
   b.heldBy=null
   const guard=b.block&&a.kind!=='f'&&b.en>7
   b.hp-=guard?3:a.damage
-  if(guard){b.en-=7;b.flinch=.18}
+  if(guard){a.guarded=true;b.en-=7;b.flinch=.18}
   else{
     // Sample the defender before cancelling an interrupted stride.
     b.footing=a.kind==='f'?null:{

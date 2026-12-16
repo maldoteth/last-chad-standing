@@ -277,6 +277,13 @@ export function bindMotion(model,bones,get,cc){
       goal.addScaledVector(forward,-release*.14)
       const [upper,lower,boot]=legs[attack.round?1:0]
       const destination=boot.getWorldPosition(new V()).lerp(goal,weight)
+      if(attack.guarded&&attack.round&&!attack.rib){
+        // Rebound outward before the leg folds. A straight blend back
+        // to the original arc sweeps the toes through the forearm.
+        const bounce=ramp(.505,.602)*(1-ramp(.63,.742))
+        destination.addScaledVector(new V(-forward.z,0,forward.x),.169*bounce)
+        destination.addScaledVector(forward,-.085*bounce)
+      }
       // Test against the current silhouette as the boot descends,
       // independently of the fixed impact point or damage decision.
       const chest=body.chest.getWorldPosition(new V())
