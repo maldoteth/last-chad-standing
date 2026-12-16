@@ -435,8 +435,12 @@ export function bindMotion(model,bones,get,cc){
       }else if(kicking){
         name=f.attack.round?'RoundKick':'FrontKick'
         phase=f.attack.age/f.attack.duration
+      }else if(f.stun>0&&f.bodyHit){
+        // Keep the feet and shoulders in the guard while compressing
+        // the torso. The chest clip throws the chin back on a rib hit.
+        name='Punch_Jab';phase=0
       }else if(f.stun>0){
-        name=f.bodyHit?'Hit_Chest':'Hit_Head';phase=(1-f.stun/.25)*.72;weight=Math.sin(Math.PI*(1-f.stun/.25))
+        name='Hit_Head';phase=(1-f.stun/.25)*.72;weight=Math.sin(Math.PI*(1-f.stun/.25))
       }else if(f.attack?.kind==='j'){
         name=f.attack.hook?'Hook':f.attack.cross?'Punch_Cross':'Punch_Jab'
         const u=f.attack.age/f.attack.duration,impact=f.attack.hook?8/32:f.attack.cross?9/30:6/26
@@ -496,6 +500,15 @@ export function bindMotion(model,bones,get,cc){
         const progress=1-f.stun/.25
         const swing=(f.reactionSide||0)*Math.sin(Math.PI*Math.sqrt(progress))
         const recoil=swing*(f.bodyHit?.23:1)
+        if(f.bodyHit){
+          const drive=T.MathUtils.smoothstep(progress,0,.24)*(1-T.MathUtils.smoothstep(progress,.4,1))
+          const fold=T.MathUtils.smoothstep(progress,.06,.39)*(1-T.MathUtils.smoothstep(progress,.54,1))
+          const kick=Math.abs(f.reactionSide)<.5
+          model.position.z-=(kick?.146:.09)*drive
+          model.position.y-=(kick?.122:.085)*fold
+          waist.quaternion.premultiply(new Q().setFromAxisAngle(hinge,.26+(kick?.41:.34)*fold))
+          waist.quaternion.premultiply(new Q().setFromAxisAngle(swivel,.19*swing))
+        }
         neck.head.quaternion.premultiply(new Q().setFromAxisAngle(neck.turn,.43*recoil))
         neck.head.quaternion.premultiply(new Q().setFromAxisAngle(neck.roll,-.16*recoil))
         waist.quaternion.premultiply(new Q().setFromAxisAngle(neck.torso,-.12*swing))
@@ -540,6 +553,20 @@ export function bindMotion(model,bones,get,cc){
         if(limit!==model.position.z){
           model.position.z=limit
           solve(...legs[support].slice(0,3),at,pin)
+        }
+      }
+      if(f.bodyHit&&f.stun>0&&!f.heldBy&&f.down==null){
+        // Draw both elbows in after the first shock. Keep the far hand
+        // higher on a hook, and bring both down on a straight body kick.
+        const progress=1-f.stun/.25
+        const tuck=T.MathUtils.smoothstep(progress,.1,.4)*(1-T.MathUtils.smoothstep(progress,.54,1))
+        const ribs=targets.chest.getWorldPosition(new V())
+        for(let i=0;i<2;i++){
+          const side=i?-1:1
+          const high=!i&&Math.abs(f.reactionSide)>.5
+          const glove=new V(side*.133,high?.22:.087,.283).multiplyScalar(height).applyQuaternion(f.root.quaternion).add(ribs)
+          const pole=new V(side*.109,-.31,-.075).applyQuaternion(f.root.quaternion)
+          solve(...arms[i],glove,.89*tuck,pole)
         }
       }
       if(kicking&&!f.attack.round){
