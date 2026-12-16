@@ -309,7 +309,10 @@ export function bindMotion(model,bones,get,cc){
           const arm=body.arms[0]
           const shoulder=arm[0].getWorldPosition(new V())
           const span=shoulder.distanceTo(arm[1].getWorldPosition(new V()))
-          const cuff=new V(.15,-.04,.55).multiplyScalar(span)
+          // Let the glove dip under the rising instep before it
+          // returns to cheek height, especially on longer forearms.
+          const dip=1-ramp(.409,.522)
+          const cuff=new V(.29,-.19-.26*dip,.52-.15*dip).multiplyScalar(span)
             .applyQuaternion(target.root.quaternion).add(shoulder)
           const hinge=new V(.11,-.29,.046).applyQuaternion(target.root.quaternion)
           solve(...arm,cuff,.94*fold,hinge,false,true)
@@ -744,6 +747,22 @@ export function bindMotion(model,bones,get,cc){
             f.attack.hipDrive=T.MathUtils.clamp(needed,-.081,.123)
           }
           push=f.attack.hipDrive*ramp(.22,.465)*(1-ramp(.54,.78))
+        }
+        if(f.attack.round&&!f.attack.rib&&phase>.205&&phase<.79){
+          // A long femur can fold the knee against the chest when a
+          // shorter opponent closes in. Settle back over the support
+          // leg during the chamber and keep that span through contact.
+          if(phase<.385||f.attack.settle==null){
+            const hip=legs[1][0].getWorldPosition(new V())
+            const mark=f.attack.target.targets.head.getWorldPosition(new V())
+            const forward=new V(0,0,1).applyQuaternion(f.root.quaternion)
+            hip.addScaledVector(forward,limit-model.position.z)
+            mark.addScaledVector(forward,-.18)
+            mark.y+=.015
+            const slack=.966*supportLength-hip.distanceTo(mark)
+            f.attack.settle=T.MathUtils.clamp(slack*1.15,0,.149)
+          }
+          push=-f.attack.settle*ramp(.205,.452)*(1-ramp(.545,.79))
         }
         if(push||limit!==model.position.z){
           model.position.z=limit+push
