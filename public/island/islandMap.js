@@ -5,9 +5,9 @@ import {shift,spawn,across,scale} from './scale.js'
 const zones=source.map(([name,x,z],i)=>[name,...(i===8?[221,-91]:i===11?[104,240]:i===3?[-224,92]:i===7?across(x,z):spawn(i,x,z))])
 
 const entries=[
-  [2,6],[-16,42],[-24,31],[-32,26],[-36,3.42],[-21,-11],[-16,-31],[20,-23.8],[34,-10],[21,2],[34,12],[16,30]
+  [2,6],[-16,42],[-24,31],[-32,26],[-36,3.42],[-21,-11],[-18,-31],[20,-23.8],[34,-10],[21,2],[34,12],[16,30]
 ]
-const descriptions=['Hotel arcades and garden court','Lifeguard tower and seawalls','Hillside bars and beach stairs','Foundry yard and steel arches','Irrigation lanes and seed barn','Loading yard and river passage','Plunge pool and high bridge','South entrance · 1 vs 1 inside crater','Canopy trail','Athletic club and sprint lanes','Underground passage','Freight lanes and ferry pier']
+const descriptions=['Hotel arcades and garden court','Lifeguard tower and seawalls','Hillside bars and beach stairs','Foundry yard and steel arches','Irrigation lanes and seed barn','Loading yard and river passage','Plunge pool and high bridge','South entrance · 1 vs 1 inside crater','Canopy trail','Athletic club and sprint lanes','Containment yard and passage','Freight lanes and ferry pier']
 export function islandMap(scene,cam,open,back,start){
   const el=id=>document.getElementById(id)
   const buttons=[],pins=[]
@@ -148,10 +148,10 @@ export function islandMap(scene,cam,open,back,start){
       cam.updateMatrixWorld()
       plot(left,margin)
     }else{
-      scene.fog.density=[0,1,2,4,5,9,11].includes(current)?.0042:current===3?.0034:current===7?.0026:current===6||current===8?.004:.0105
+      scene.fog.density=[0,1,2,4,5,9,10,11].includes(current)?.0042:current===3?.0034:current===7?.0026:current===6||current===8?.004:.0105
       const [,x,z]=zones[current],y=height(x,z)
       const angle=[.36,.23,.19,1.12,-.62,.43,.365,.18,1.1,.34,-2.79,.58][current]+Math.sin(time*.18)*.14
-      const dist=[56,42,45,71,64,56,85,147,48,49,15,59][current]*(narrow?1.48:1)
+      const dist=[56,42,45,71,64,56,85,147,48,49,47,59][current]*(narrow?1.48:1)
       cam.up.set(0,1,0)
       cam.position.set(x+Math.sin(angle)*dist,y+dist*(current===0?.84:current===7?.64:.78),z+Math.cos(angle)*dist)
       cam.lookAt(x,y+(current===3?7:current===7?17:current===6?2.45:1.2),z)

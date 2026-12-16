@@ -1,3 +1,4 @@
+import {compound} from './compound.js'
 import {spans,spanDeck} from './crossings.js'
 import {athletics} from './athletics.js'
 import {resort} from './resort.js'
@@ -509,8 +510,8 @@ export function districts(stage,blocks,surface,low,riverbed){
   }
   // Fractured stone shelves mark the shallow end of the plunge pool.
   for(let j=0;j<34;j++){
-    const a=j*2.4,x=-104+cos(a)*(10.6+1.42*sin(j)),z=-201.5+sin(a)*(9.35+1.5*cos(j))
-    if(Math.abs(x+104)<3.25||Math.abs(z+201.5)<2.66)continue
+    const a=j*2.4,x=-117+cos(a)*(10.6+1.42*sin(j)),z=-201.5+sin(a)*(9.35+1.5*cos(j))
+    if(Math.abs(x+117)<3.25||Math.abs(z+201.5)<2.66)continue
     const r=.69+.49*sin(j*.78)**2
     part(rock,stone,j%3?0x44524a:0x666354,x,earth(x,z)-.24,z,r*1.59,r*.77,r,a,.16)
     solid(x,z,r*1.53,r*1.6)
@@ -691,6 +692,7 @@ export function districts(stage,blocks,surface,low,riverbed){
     fragmentShader:`varying float alpha;void main(){vec2 uv=gl_PointCoord-.5;gl_FragColor=vec4(.85,.96,1.,alpha*exp(-14.*dot(uv,uv)));}`
   })))
   area=0
+  compound({box,post,solid,sign,iron,glow,cement})
   athletics({box,part,post,solid,iron,cement,glow,wood,sign})
   resort({clock,box,part,post,sign,solid,wood,cement,tiles,plaster,iron,glow})
   const irrigate=valley(stage,{box,part,post,sign,solid,cargo,wood,cement,tiles,plaster,iron,glow,low,earth})
