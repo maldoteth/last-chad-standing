@@ -83,7 +83,7 @@ const wire=document.createElement('canvas');wire.width=wire.height=64
 const pen=wire.getContext('2d');pen.strokeStyle='#bad8de';pen.lineWidth=3
 pen.moveTo(0,0);pen.lineTo(64,64);pen.moveTo(64,0);pen.lineTo(0,64);pen.stroke()
 const net=new T.CanvasTexture(wire);net.wrapS=net.wrapT=T.RepeatWrapping
-const steel=new T.MeshStandardMaterial({color:0x17242c}),strip=new T.MeshBasicMaterial({color:0xff4c1e})
+const steel=new T.MeshStandardMaterial({color:0x17242c,side:T.DoubleSide}),strip=new T.MeshBasicMaterial({color:0xff4c1e,side:T.DoubleSide})
 const panels=[],uprights=[]
 const fabric=new T.MeshBasicMaterial({map:net,transparent:true,opacity:.48,side:T.DoubleSide,depthWrite:false})
 for(let i=0;i<8;i++){

@@ -445,8 +445,10 @@ function ocean(scene,low){
   shoals.wrapS=shoals.wrapT=T.RepeatWrapping
   shoals.needsUpdate=true
   const surface=new T.PlaneGeometry(2800,2800,1,1).rotateX(-PI/2)
-  const n=64,data=new Float32Array(n*n)
-  const field=new T.DataTexture(data,n,n,T.RedFormat,T.FloatType)
+  const n=64,data=new Uint8Array(n*n)
+  // UNORM keeps linear filtering available on mobile WebGL as well.
+  const field=new T.DataTexture(data,n,n,T.RedFormat)
+  field.magFilter=field.minFilter=T.LinearFilter
   const mat=new T.ShaderMaterial({
     uniforms:{t:{value:0},field:{value:field},shoals:{value:shoals}},
     vertexShader:`varying vec3 wp;void main(){wp=position;gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);}`,
@@ -455,12 +457,19 @@ function ocean(scene,low){
     float wave(vec2 p,float footprint){
       vec2 uv=(p-vec2(-29.,31.))/vec2(28.,22.);
       float h=0.;
-      if(all(greaterThan(uv,vec2(0.)))&&all(lessThan(uv,vec2(1.)))) h=texture2D(field,uv).r;
+      vec2 edgeDist=min(uv,1.-uv);
+      float attenuation=smoothstep(.0,.105,min(edgeDist.x,edgeDist.y));
+      if(attenuation>0.){
+        vec2 tap=vec2(.47/64.,0.);
+        float bedWave=texture2D(field,uv+tap).r+texture2D(field,uv-tap).r
+          +texture2D(field,uv+tap.yx).r+texture2D(field,uv-tap.yx).r;
+        h=(bedWave*.25-.5)*.57*attenuation;
+      }
       // Fade frequencies before they alias into stripes near the horizon.
       vec2 drift=p*.43+vec2(.19,-.31)*t;
-      float shift=noiseSea(drift)*1.6;
+      float shift=noiseSea(drift)*2.2+noiseSea(drift*.37+3.14)*3.1;
       h+=.135*sin(dot(p,vec2(.46,.69))+t*1.32+shift*.44)*(1.-smoothstep(1.,4.,footprint));
-      h+=(.064*sin(p.y*2.2+t*1.8+sin(p.x*.8)+shift)+.034*sin(dot(p,vec2(2.5,2.9))-t*1.5))*(1.-smoothstep(.23,1.35,footprint));
+      h+=(.064*sin(dot(p,vec2(-.91,2.2))+t*1.8+sin(p.x*.8)+shift)+.034*sin(dot(p,vec2(2.5,2.9))-t*1.5+shift*.65))*(1.-smoothstep(.23,1.35,footprint));
       h+=.016*cos(p.y*7.+sin(4.*p.x+t)+t*3.+shift)*(1.-smoothstep(.06,.44,footprint));
       return h;
     }
@@ -469,7 +478,9 @@ function ocean(scene,low){
       if(abs(p.x-30.)<2.13&&abs(p.y-18.5)<4.7)discard;
       float footprint=length(fwidth(p));
       float h=wave(p,footprint);
-      vec3 N=normalize(vec3(h-wave(p+vec2(.15,0),footprint),.18,h-wave(p+vec2(0,.15),footprint)));
+      vec2 tap=vec2(.135,0.);
+      vec3 N=normalize(vec3(wave(p-tap,footprint)-wave(p+tap,footprint),.39,
+                            wave(p-tap.yx,footprint)-wave(p+tap.yx,footprint)));
       vec3 eye=normalize(cameraPosition-wp);
       float distanceSea=length(p-cameraPosition.xz);
       float bed=(texture2D(shoals,p/110.+.5).r-.5)*2.5;
@@ -481,7 +492,7 @@ function ocean(scene,low){
       float wash=(1.-smoothstep(.04,.57,edge))*smoothstep(.31,.78,chop+.37*roll);
       vec3 sky=vec3(.55,.74,.86);
       vec3 col=mix(vec3(.034,.265,.209),vec3(.006,.046,.087),smoothstep(.08,1.82,depth+.24*roll));
-      col=mix(col,sky,.82*pow(1.-clamp(dot(N,eye),0.,1.),4.));
+      col=mix(col,sky,.82*pow(1.-clamp(dot(N,eye),.035,1.),4.));
       float spec=pow(max(0.,dot(reflect(-eye,N),normalize(vec3(-.52,.87,-.44)))),118.);
       col+=vec3(2.63,2.31,1.89)*spec;
       col=mix(col,vec3(.83,.96,.97),clamp(.72*wash+breaker*(.39+.58*chop),0.,1.));
@@ -511,10 +522,10 @@ function ocean(scene,low){
         p.xz+=normalize(p.xz)*(.4*foam-.12);
         p.y+=foam*foam*.09;
         vec4 eye=modelViewMatrix*vec4(p,1.);
-        gl_Position=projectionMatrix*eye;gl_PointSize=clamp(92./-eye.z,1.,50.);
+        gl_Position=projectionMatrix*eye;gl_PointSize=clamp(48./-eye.z,1.,21.);
       }`,
     fragmentShader:`varying float foam;
-      void main(){vec2 d=gl_PointCoord-.5;gl_FragColor=vec4(.93,1.,1.,(.24+.6*foam)*exp(-13.*dot(d,d)));}`
+      void main(){vec2 d=gl_PointCoord-.5;gl_FragColor=vec4(.93,1.,1.,(.13+.35*foam)*exp(-10.*dot(d,d)));}`
   })))
   let next=0
   return {fluid,update(t,dt){
@@ -522,7 +533,7 @@ function ocean(scene,low){
     if(t<next||!dt)return
     next=t+.05
     fluid.step(.05,null,{swell:{x:.12,z:-.7,length:4}})
-    for(let i=0;i<n*n;i++)data[i]=clamp(fluid.surfaceHeight(-29+(i%n+.5)*28/n,31+(Math.floor(i/n)+.5)*22/n),-.3,.3)
+    for(let i=0;i<n*n;i++)data[i]=Math.round(255*clamp(.5+fluid.surfaceHeight(-29+(i%n+.5)*28/n,31+(Math.floor(i/n)+.5)*22/n)/.6))
     field.needsUpdate=true
   }}
 }
