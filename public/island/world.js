@@ -429,33 +429,64 @@ export function build(scene,low){
 
 function ocean(scene,low){
   const fluid=createFluid({bounds:{min:{x:-29,y:31},max:{x:-1,y:53}},bed:height,level:0,cell:low?.65:.45})
-  const surface=new T.PlaneGeometry(620,620,1,1).rotateX(-PI/2)
+  // Sample the actual bed, including inlets and headlands. Store the
+  // shoreline band in one channel and a seamless wind field in the other.
+  const shoreSize=low?256:512
+  const texels=new Uint8Array(shoreSize*shoreSize*2)
+  let phase=373
+  for(let i=0;i<shoreSize*shoreSize;i++){
+    const x=((i%shoreSize+.5)/shoreSize-.5)*110
+    const z=((Math.floor(i/shoreSize)+.5)/shoreSize-.5)*110
+    texels[i*2]=Math.round(255*clamp(.5-.4*groundLevel(x,z)))
+    texels[i*2+1]=(phase=phase*16807%2147483647)%256
+  }
+  const shoals=new T.DataTexture(texels,shoreSize,shoreSize,T.RGFormat)
+  shoals.magFilter=shoals.minFilter=T.LinearFilter
+  shoals.wrapS=shoals.wrapT=T.RepeatWrapping
+  shoals.needsUpdate=true
+  const surface=new T.PlaneGeometry(2800,2800,1,1).rotateX(-PI/2)
   const n=64,data=new Float32Array(n*n)
   const field=new T.DataTexture(data,n,n,T.RedFormat,T.FloatType)
   const mat=new T.ShaderMaterial({
-    uniforms:{t:{value:0},field:{value:field}},
+    uniforms:{t:{value:0},field:{value:field},shoals:{value:shoals}},
     vertexShader:`varying vec3 wp;void main(){wp=position;gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);}`,
-    fragmentShader:`varying vec3 wp;uniform float t;uniform sampler2D field;
-    float wave(vec2 p){
+    fragmentShader:`varying vec3 wp;uniform float t;uniform sampler2D field,shoals;
+    float noiseSea(vec2 p){return texture2D(shoals,p/float(${shoreSize})).g;}
+    float wave(vec2 p,float footprint){
       vec2 uv=(p-vec2(-29.,31.))/vec2(28.,22.);
       float h=0.;
       if(all(greaterThan(uv,vec2(0.)))&&all(lessThan(uv,vec2(1.)))) h=texture2D(field,uv).r;
-      return h+.076*sin(p.y*2.2+t*1.8+sin(p.x*.8))+.04*sin(dot(p,vec2(2.5,2.9))-t*1.5)+.019*cos(p.y*7.+sin(4.*p.x+t)+t*3.);
+      // Fade frequencies before they alias into stripes near the horizon.
+      vec2 drift=p*.43+vec2(.19,-.31)*t;
+      float shift=noiseSea(drift)*1.6;
+      h+=.135*sin(dot(p,vec2(.46,.69))+t*1.32+shift*.44)*(1.-smoothstep(1.,4.,footprint));
+      h+=(.064*sin(p.y*2.2+t*1.8+sin(p.x*.8)+shift)+.034*sin(dot(p,vec2(2.5,2.9))-t*1.5))*(1.-smoothstep(.23,1.35,footprint));
+      h+=.016*cos(p.y*7.+sin(4.*p.x+t)+t*3.+shift)*(1.-smoothstep(.06,.44,footprint));
+      return h;
     }
     void main(){
       vec2 p=wp.xz;
       if(abs(p.x-30.)<2.13&&abs(p.y-18.5)<4.7)discard;
-      float h=wave(p);
-      vec3 N=normalize(vec3(h-wave(p+vec2(.15,0)),.18,h-wave(p+vec2(0,.15))));
+      float footprint=length(fwidth(p));
+      float h=wave(p,footprint);
+      vec3 N=normalize(vec3(h-wave(p+vec2(.15,0),footprint),.18,h-wave(p+vec2(0,.15),footprint)));
       vec3 eye=normalize(cameraPosition-wp);
-      float d=length(p)-45.-.85*sin(p.x*.36)-.7*cos(p.y*.46);
-      float edge=1.-smoothstep(.08,1.75,abs(d-.55+3.*h));
-      float spec=pow(max(0.,dot(reflect(-eye,N),normalize(vec3(-.52,.87,-.44)))),90.);
-      vec3 col=mix(vec3(.028,.245,.198),vec3(.005,.027,.062),smoothstep(-1.,10.,d+sin(p.x*.6)*cos(p.y*.34)*2.));
-      col=mix(col,vec3(.68,.87,1.),pow(1.-max(0.,dot(N,eye)),3.));
-      float froth=sin(p.x*34.+sin(p.y*17.+t)*4.)*cos(p.y*32.-t*3.+h*32.);
-      col+=vec3(1.,.86,.61)*spec*.77+edge*(.55+.48*froth+.28*sin(h*38.));
-      gl_FragColor=vec4(mix(col,vec3(.228,.327,.332),smoothstep(70.,220.,length(cameraPosition.xz-wp.xz))),1.);
+      float distanceSea=length(p-cameraPosition.xz);
+      float bed=(texture2D(shoals,p/110.+.5).r-.5)*2.5;
+      float depth=mix(bed,max(1.,(length(p)-44.)*.21),smoothstep(49.,54.,length(p)));
+      float roll=noiseSea(p*.86+vec2(t*.31,t*.16));
+      float chop=noiseSea(p*4.7+N.xz*1.36+vec2(-t*.4,t*.66));
+      float edge=depth+.52*h+.064*(roll-.5);
+      float breaker=1.-smoothstep(.015,.115,abs(edge-.09-.055*sin(t*1.82+roll)));
+      float wash=(1.-smoothstep(.04,.57,edge))*smoothstep(.31,.78,chop+.37*roll);
+      vec3 sky=vec3(.55,.74,.86);
+      vec3 col=mix(vec3(.034,.265,.209),vec3(.006,.046,.087),smoothstep(.08,1.82,depth+.24*roll));
+      col=mix(col,sky,.82*pow(1.-clamp(dot(N,eye),0.,1.),4.));
+      float spec=pow(max(0.,dot(reflect(-eye,N),normalize(vec3(-.52,.87,-.44)))),118.);
+      col+=vec3(2.63,2.31,1.89)*spec;
+      col=mix(col,vec3(.83,.96,.97),clamp(.72*wash+breaker*(.39+.58*chop),0.,1.));
+      float haze=smoothstep(32.,235.,distanceSea);
+      gl_FragColor=vec4(mix(col,vec3(.34,.472,.516),haze),1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }`
