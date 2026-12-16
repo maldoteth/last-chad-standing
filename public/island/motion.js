@@ -102,11 +102,13 @@ export function bindMotion(model,bones,get,cc){
     const ramp=(a,b)=>T.MathUtils.smoothstep(phase,a,b)
     let weight=grab?ramp(.13,.29)*(1-ramp(.65,.79)):ramp(.25,.445)*(1-ramp(.54,.73))
     if(kind==='k'&&!attack.landed){
-      if(attack.done)return
+      // A missed kick stops tracking the rival. Finish folding the leg
+      // even if the rival steps forward during the recovery.
+      if(attack.done)weight=0
       // Approach the constraint gradually at the boundary of reach.
       weight*=1-T.MathUtils.smoothstep(target.p.distanceTo(f.p),attack.reach,attack.reach+.16)
     }
-    if(!weight)return
+    if(!weight&&(kind!=='k'||!attack.done||phase>.79))return
     const forward=new V(0,0,1).applyQuaternion(f.root.quaternion)
     const locked=attack.landed&&attack.contact
     const delta=target.p.clone().sub(f.p)
@@ -125,17 +127,25 @@ export function bindMotion(model,bones,get,cc){
       return goal
     }
     if(kind==='k'){
-      const goal=attack.round?contact(body.head,.23,-.015):contact(body.chest,.19,.08)
+      const goal=attack.round?contact(body.head,.235,-.018):contact(body.chest,.213,.06)
       const release=ramp(.555,.69)
       goal.y-=release*(attack.round?.23:.105)
       goal.addScaledVector(forward,-release*.14)
-      // Never extend the boot through the rival during the release.
-      // The ankle stays behind the instep on a roundhouse.
       const [upper,lower,boot]=legs[attack.round?1:0]
-      const end=boot.getWorldPosition(new V())
-      const penetration=end.clone().sub(goal).dot(forward)
-      const destination=end.clone().lerp(goal,weight)
-      if(penetration>0)destination.addScaledVector(forward,-penetration*(1-weight)*(1-release))
+      const destination=boot.getWorldPosition(new V()).lerp(goal,weight)
+      // Test against the current silhouette as the boot descends,
+      // independently of the fixed impact point or damage decision.
+      const chest=body.chest.getWorldPosition(new V())
+      const head=body.head.getWorldPosition(new V())
+      const high=T.MathUtils.smoothstep(destination.y,chest.y,Math.max(chest.y+.02,head.y))
+      const centre=chest.lerp(head,high)
+      const relative=centre.sub(destination)
+      const depth=relative.dot(forward)
+      const lateral=Math.abs(relative.x*forward.z-relative.z*forward.x)
+      const clear=(1-T.MathUtils.smoothstep(lateral,.21,.49))*ramp(.28,.42)*(1-ramp(.69,.79))
+      const margin=.34-.111*high+(attack.done&&!attack.landed?.089:0)
+      if(depth<margin)destination.addScaledVector(forward,(depth-margin)*clear)
+      else if(!weight)return
       solve(upper,lower,boot,destination,1)
     }else if(grab){
       for(let i=0;i<2;i++){
@@ -407,6 +417,14 @@ export function bindMotion(model,bones,get,cc){
           model.position.z=limit
           solve(...legs[support].slice(0,3),f.root.localToWorld(anchor.clone()),pin)
         }
+      }
+      if(kicking){
+        // Keep the balancing arm free, the other glove by the jaw.
+        const i=f.attack.round?0:1
+        const cover=targets.head.getWorldPosition(new V()).add(
+          new V(i?-.17:.17,-.11,.205).multiplyScalar(height).applyQuaternion(f.root.quaternion))
+        const mask=T.MathUtils.smoothstep(phase,.05,.32)*(1-T.MathUtils.smoothstep(phase,.67,.94))
+        if(mask>0)solve(...arms[i],cover,.78*mask)
       }
       if(f.attack?.kind==='j'&&f.down==null){
         const a=f.attack,u=a.age/a.duration
