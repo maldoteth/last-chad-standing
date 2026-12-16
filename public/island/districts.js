@@ -1,3 +1,4 @@
+import {airPlant} from './airPlant.js'
 import {launch} from './launch.js'
 import {freight} from './freight.js'
 import {current} from './current.js'
@@ -399,6 +400,7 @@ export function districts(scene,blocks,surface,low,riverbed){
       for(let j=0;j<6;j++)box(iron,0x435550,x,y+.21+j*.34,z+s*2.51,1.34,.29,.048)
     }
   }
+  const ventilate=airPlant(scene,{box,post,part,iron,glow,sign,solid})
   const bags=[]
   for(const x of [17.8,24.2]){
     const y=height(x,-4)
@@ -609,6 +611,7 @@ export function districts(scene,blocks,surface,low,riverbed){
         (p[axis]-line)*(eye[axis]-line)<0&&eye.distanceToSquared(p)<12)
     }
     bob(time)
+    ventilate(time)
     passageLights(time,eye,radius)
     pumps(time,eye)
     clock.value=time;bounce.intensity=22+4*sin(time*6)+3*cos(time*11)
