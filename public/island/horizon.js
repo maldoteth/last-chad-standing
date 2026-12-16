@@ -42,8 +42,13 @@ export function horizon(scene,sun){
           float v=cloud(coast*(1.+.28*j)+j*9.);
           float ridge=(v-.32)*(.39-.075*j)+.008*n(coast*42.);
           vec3 mist=mix(vec3(.34,.47,.53),vec3(.106,.217,.252),j*.45);
-          sky=mix(sky,mist+vec3(.12,.11,.08)*(1.-smoothstep(.0,.063,h)),1.-smoothstep(ridge-.001,ridge+.001,h));
+          float veil=1.-smoothstep(.0,.075,h);
+          float slope=cloud(coast*(1.+.28*j)+j*9.+vec2(.024,-.016))-v;
+          mist*=1.+clamp(slope*2.4,-.18,.19);
+          mist=mix(mist,vec3(.34,.472,.516),veil);
+          sky=mix(sky,mist,1.-smoothstep(ridge-.001,ridge+.001,h));
         }
+        sky=mix(vec3(.34,.472,.516),sky,smoothstep(.0,.026,h));
         gl_FragColor=vec4(sky,1.);
       }`
   }))
