@@ -356,13 +356,43 @@ export function build(scene,low){
     if(bank(x,z)>1.65&&absRoad(x,z)>1.55&&hypot(x-20,z+34)>12&&hypot(x+12,z-20)>4&&sin(x*.5)+cos(z*.55)>-.5)add(blade,random()<.5?0x58622a:0x85833e,x,height(x,z)-.04,z,1,random()+.25,1,random()*tau)
   }
   // Broken basalt reefs with scattered talus on the exposed slopes.
-  const reef=new T.IcosahedronGeometry(1,1),verts=reef.attributes.position
+  const reef=new T.IcosahedronGeometry(1,low?2:4),verts=reef.attributes.position
   for(let i=0;i<verts.count;i++){
     const x=verts.getX(i),y=verts.getY(i),z=verts.getZ(i)
-    const k=1+.19*cos(4*x-6*z)+.13*sin(9*y+3*z)
-    verts.setXYZ(i,x*k+.26*y,Math.min(y,.63+.16*x)*k,z*k)
+    // Round the exposed corners while retaining bedding planes.
+    const seam=y+.18*x-.11*z
+    const k=1+.135*cos(4*x-6*z)+.09*sin(9*y+3*z)+.044*cos(21*seam+3*x)
+    const cap=.69+.12*x+.053*sin(8*z+2*x)
+    verts.setXYZ(i,x*k+.21*y,Math.min(y,cap)*(.74+.26*k),z*k)
   }
   reef.computeVertexNormals()
+  const tidal=rock.clone()
+  tidal.onBeforeCompile=shader=>{
+    // Keep strata and tidal staining at the same scale on everything
+    // from loose stones to the large outcrops at the western shore.
+    shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
+      vec3 site=(vec4(-vViewPosition,0.)*viewMatrix).xyz+cameraPosition;
+      vec3 face=normalize((vec4(normalize(vNormal),0.)*viewMatrix).xyz);
+      vec3 weights=pow(abs(face),vec3(4.));
+      weights/=max(.001,weights.x+weights.y+weights.z);
+      vec3 stone=texture2D(map,site.zy*.47).rgb*weights.x+
+                 texture2D(map,site.xz*.47).rgb*weights.y+
+                 texture2D(map,site.xy*.47).rgb*weights.z;
+      vec3 grain=texture2D(map,site.xz*1.12+site.y*vec2(.31,.78)).rgb;
+      float bed=site.y+.17*site.x-.066*site.z+.13*grain.g+.047*sin(site.x*2.4);
+      float vein=1.-smoothstep(.015,.091,abs(fract(bed*2.4)-.5));
+      float wet=1.-smoothstep(.16,.83,site.y+.21*grain.g);
+      float moss=smoothstep(.23,.62,grain.g+.18*stone.g)*smoothstep(.21,.82,face.y);
+      vec3 base=stone*(.91+1.31*grain.g)*vec3(1.19,1.28,1.36);
+      base=mix(base,vec3(.117,.158,.053)*(.51+grain.g),moss*.78);
+      base*=1.-.26*vein;
+      base*=mix(vec3(1.),vec3(.39,.58,.61),wet);
+      diffuseColor.rgb*=base;
+    `).replace('#include <roughnessmap_fragment>',`
+      #include <roughnessmap_fragment>
+      roughnessFactor=mix(.91,.36,wet);
+    `)
+  }
   for(let j=0;j<85;j++){
     const angle=j*2.4,exposure=clamp(.62-.9*cos(angle)+.41*sin(angle*9))
     if(exposure<.18||Math.abs(sin(angle)-.94)<.06&&cos(angle)<0)continue
@@ -416,12 +446,31 @@ export function build(scene,low){
       }
     }
   }
+  // Patchy dune grass and shingle just above the tide. Use the
+  // rendered ground to keep the small stones buried on steep banks.
+  for(let i=0;i<(low?1540:3960);i++){
+    const a=i*2.39996,r=39.3+5.7*((i*.317811)%1)
+    const x=r*sin(a),z=r*cos(a)
+    if(bank(x,z)<3||nearPlanks(x,z)||paths.distance(x,z)<.95)continue
+    if(Math.abs(x-20)<11&&z< -26||Math.abs(x+36)<5&&Math.abs(z)<7)continue
+    const y=triangleFloor(x,z)
+    const bed=sin(x*1.13+.43*z)+cos(z*1.67-x*.29)+.57*sin(z*3.2+x)
+    if(y<.06||y>2.2||bed<.24)continue
+    const w=sin(37*i)**2
+    if(y<.39||bed<.78){
+      const scale=.045+.22*w*w
+      add(gravel,i%2?0x998a71:0xc2b79a,x,y-.026,z,scale,scale*.66,scale*1.29,a,.27)
+    }else{
+      const h=.41+.68*w+.32*bed
+      add(blade,i%3?0x777632:0xb3984d,x,y-.061,z,h,h,h,i*1.4)
+    }
+  }
   const scenery=districts(scene,blocks,surface,low,triangleFloor)
   const bark=surface('bark_brown_02',1)
   for(const t of [bark.map,bark.normalMap])t.repeat.set(1,4)
   const wind={value:0},patches=[]
   for(const [g,rows] of batches){
-    const mat=g===log?bark:g===reef||g===stone||g===gravel||g===box?rock:new T.MeshStandardMaterial({side:T.DoubleSide,flatShading:true})
+    const mat=g===log?bark:g===reef||g===stone?tidal:g===gravel||g===box?rock:new T.MeshStandardMaterial({side:T.DoubleSide,flatShading:true})
     if(g===frond||g===blade)mat.onBeforeCompile=s=>{
       s.uniforms.windTime=wind
       s.vertexShader='uniform float windTime;\n'+s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
