@@ -1,3 +1,4 @@
+import {courtyardStone} from './courtyard.js'
 import {quayCrane} from './quayCrane.js'
 import {airPlant} from './airPlant.js'
 import {launch} from './launch.js'
@@ -85,7 +86,7 @@ export function districts(scene,blocks,surface,low,riverbed){
   }
   // Octagonal courtyard, broken double colonnade and two gallery wings.
   const floor=new T.CylinderGeometry(7.7,7.7,.09,8)
-  part(floor,cement,0xd8d4be,0,1.071,0,1,1,1,PI/8)
+  part(floor,courtyardStone(cement),0xd8d4be,0,1.071,0,1,1,1,PI/8)
   for(let i=0;i<8;i++){
     const a=i*PI/4,x=sin(a)*10,z=cos(a)*10,y=1.1
     const h=[5,4.7,5,3.7,5,5,4.1,5][i]
@@ -102,6 +103,14 @@ export function districts(scene,blocks,surface,low,riverbed){
       const b=a+PI/8,cx=sin(b)*9.24,cz=cos(b)*9.24
       for(const [level,w,t,d,m] of [[4.88,7.81,.59,1.15,plaster],[5.26,8.16,.22,1.63,cement],[4.49,7.92,.16,1.39,cement]]){
         box(m,cream,cx,y+level,cz,w,t,d,b)
+      }
+      // A narrow glazed frieze runs along the inside of each lintel.
+      const trim=(c,u,h,w,d,angle=0)=>box(iron,c,sin(b)*8.647+u*cos(b),h,cos(b)*8.647-u*sin(b),w,d,.058,b,angle)
+      trim(0x205453,0,5.97,7.15,.41)
+      for(const h of [5.756,6.184])trim(0xbb874a,0,h,7.19,.046)
+      for(let k=-7;k<=7;k++){
+        const u=k*.451
+        box(iron,k%3?0xba925b:0xe4c07c,8.601*sin(b)+u*cos(b),5.97,8.601*cos(b)-u*sin(b),.165,.165,.052,b,PI/4)
       }
       for(let j=-7;j<=7;j++)box(wood,0x997450,cx+j*.51*cos(b),y+5.48,cz-j*.51*sin(b),.19,.17,1.97,b)
       for(const side of [-1,1]){
