@@ -28,9 +28,10 @@ export function wakes(scene,low,bed,passage,fluid){
           float d=r+chop;
           float crest=exp(-pow(abs(d-.78)*22.,2.))+.46*exp(-pow(abs(d-.57)*32.,2.));
           float trough=exp(-pow(abs(d-.7)*12.,2.));
-          float broken=.75+.25*sin(a*7.+age*6.);
+          float streak=.47+.26*sin(a*7.+age*6.)+.24*sin(a*13.+r*12.)+.18*sin(a*27.-age*9.);
+          float broken=.16+.84*smoothstep(.27,.87,streak);
           vec3 tint=mix(vec3(.012,.087,.096),vec3(.86,.99,1.),min(1.,crest*1.4));
-          gl_FragColor=vec4(tint,(.53*trough+.85*crest)*power*broken*(1.-smoothstep(.08,.92,age)));
+          gl_FragColor=vec4(tint,(.43*trough+.58*crest)*power*broken*(1.-smoothstep(.08,.92,age)));
         }
       }`
   }),limit+16)
@@ -64,10 +65,10 @@ export function wakes(scene,low,bed,passage,fluid){
         vec3 p=vec3(source.x,drift.z+.018,source.y)+position*age*source.w;
         p.xz+=drift.xy*age;
         p.y-=4.91*age*age;
-        alpha=.94*(1.-smoothstep(.33,.64,age))*smoothstep(0.,.035,p.y-drift.z);
+        alpha=(.38+.34*fract(19.*position.y))*(1.-smoothstep(.33,.64,age))*smoothstep(0.,.035,p.y-drift.z);
         vec4 eye=modelViewMatrix*vec4(p,1.);
         gl_Position=projectionMatrix*eye;
-        gl_PointSize=clamp((6.+position.y*3.)/max(.1,-eye.z),1.,9.);
+        gl_PointSize=clamp((1.6+position.y*2.1)/max(.1,-eye.z),.7,4.5);
       }`,
     fragmentShader:`varying float alpha;
       void main(){vec2 d=gl_PointCoord-.5;
@@ -129,6 +130,12 @@ export function wakes(scene,low,bed,passage,fluid){
       const r=.15+item.age*(1.13-.37*item.age)
       stamp(item.p,r,r*1.09,0,item.age,item.power,0)
       if(item.age<.63)spray.visible=true
+      if(item.p.y>.02){
+        const u=Math.max(0,item.p.x+16)
+        const grade=3.045*Math.exp(-.145*u)+.3255*Math.cos(u*.31)
+        const dx=.29*dt/Math.hypot(1,grade)
+        item.p.x+=dx;item.p.z+=grade*dx
+      }
       item.age+=dt
     }
     if(rings.count){

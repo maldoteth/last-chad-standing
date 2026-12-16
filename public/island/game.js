@@ -188,7 +188,7 @@ function reset(){
     })
     // Remote drops can leave a lone fighter waiting for the cage.
     // Redirect a distant entrant to an open lane near that start.
-    if(drop&&others.every(f=>f.p.distanceTo(me.p)>8)){
+    if(drop&&!drop.route&&others.every(f=>f.p.distanceTo(me.p)>8)){
       const p=approach([6.8,5.7,4.65])
       if(p&&others.every(f=>f.p.distanceTo(p)>2.6)){
         const far=others.reduce((a,b)=>a.p.distanceToSquared(me.p)>b.p.distanceToSquared(me.p)?a:b)
@@ -648,8 +648,8 @@ const atlas=islandMap(scene,cam,()=>{
   state='map';$('cover').hidden=true;me.root.visible=false;fence.visible=false
 },()=>{
   state='menu';$('cover').hidden=false;me.root.visible=true;fence.visible=true
-},(spawn,zone,aim,pair=false)=>{
-  drop={spawn,zone,aim,pair};$('go').click()
+},(spawn,zone,aim,pair=false,route=false)=>{
+  drop={spawn,zone,aim,pair,route};$('go').click()
 })
 $('atlas').hidden=false
 reset()
@@ -718,7 +718,22 @@ function render(now){
       const axis=rival.p.clone().sub(me.p);axis.y=0;axis.normalize()
       const side=new V(-axis.z,0,axis.x)
       if(shot.lengthSq()>.1&&shot.dot(side)<0)side.negate()
-      if(shot.lengthSq()<.1)shot.copy(side)
+      if(shot.lengthSq()<.1){
+        // Pick a clear side before the first exchange. Never cut across
+        // the fighters to find more room in the middle of a combination.
+        const centre=me.p.clone().lerp(rival.p,.5)
+        centre.y+=1.23
+        const sample=new V()
+        function roomOn(sign){
+          for(let i=1;i<=11;i++){
+            sample.copy(centre).addScaledVector(side,sign*i*.2)
+            if(!free(sample,.28,true)||sample.y<height(sample.x,sample.z)+.23)return i
+          }
+          return 12
+        }
+        if(roomOn(1)+1<roomOn(-1))side.negate()
+        shot.copy(side)
+      }
       // Show the near shoulder and the opponent's face during hand
       // exchanges. Widen back toward profile as a kick develops.
       if(!passage(me.p.x,me.p.z)&&cam.aspect>1.1&&!reducedCamera.matches){

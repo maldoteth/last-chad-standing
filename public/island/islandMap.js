@@ -18,7 +18,7 @@ export function islandMap(scene,cam,open,back,start){
   el('starts').before(route)
   route.onclick=()=>{
     const [,x,z,tx,tz]=routes[current]
-    exit();start([x,z],zones[current],[tx,tz])
+    exit();start([x,z],zones[current],[tx,tz],false,true)
   }
   let current=-1,overview=true
   function pick(i){
