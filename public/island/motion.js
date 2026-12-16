@@ -88,7 +88,7 @@ export function bindMotion(model,bones,get,cc){
     return [bone('upperarm','Upperarm')||fore.parent,fore,bone('hand','Hand')]
   })
   const targets={head:get('head','Head').o,chest:get('spine_03','Spine02').o,arms}
-  function solve(thigh,calf,foot,goal,amount,pole,carry=false){
+  function solve(thigh,calf,foot,goal,amount,pole,carry=false,rotateTip=carry){
     const hip=thigh.getWorldPosition(new V()),knee=calf.getWorldPosition(new V())
     const end=foot.getWorldPosition(new V()),rotation=foot.getWorldQuaternion(new Q())
     goal.lerp(end,1-amount)
@@ -111,7 +111,7 @@ export function bindMotion(model,bones,get,cc){
     aim(thigh,knee.clone().sub(hip),joint)
     const now=calf.getWorldPosition(new V())
     aim(calf,foot.getWorldPosition(new V()).sub(now),goal.sub(now))
-    if(carry){
+    if(rotateTip){
       const shin=end.sub(knee).normalize()
       const aimed=foot.getWorldPosition(new V()).sub(now).normalize()
       rotation.premultiply(new Q().setFromUnitVectors(shin,aimed))
@@ -184,6 +184,14 @@ export function bindMotion(model,bones,get,cc){
         solve(...arms[1],far,swing,pole)
       }
     }
+    if(kind==='k'&&!attack.round){
+      const boot=legs[0][2]
+      // A push kick presents the sole. Derive the ankle from the
+      // original foot frame, independent of the solved shin angle.
+      const sole=f.root.quaternion.clone().multiply(new Q().setFromAxisAngle(axisX,-1.24)).multiply(soleRest)
+      const local=boot.parent.getWorldQuaternion(new Q()).invert().multiply(sole)
+      boot.quaternion.slerp(local,ramp(.23,.435)*(1-ramp(.56,.73)))
+    }
     if(kind==='k'&&!attack.landed){
       // A missed kick stops tracking the rival. Finish folding the leg
       // even if the rival steps forward during the recovery.
@@ -243,7 +251,7 @@ export function bindMotion(model,bones,get,cc){
       const margin=surface+(attack.done&&!attack.landed?.089*ramp(.48,.61):0)
       if(depth<margin)destination.addScaledVector(forward,(depth-margin)*clear)
       else if(!weight)return
-      solve(upper,lower,boot,destination,1,null,true)
+      solve(upper,lower,boot,destination,1,null,true,attack.round)
     }else{
       const goal=attack.hook?contact(body.chest,.249,-.037):contact(body.head,.205,.025)
       let pole
@@ -264,6 +272,7 @@ export function bindMotion(model,bones,get,cc){
       solve(...arms[attack.cross?1:0],goal,weight,pole,attack.hook)
     }
   }
+  const soleRest=get('foot_l','L_Foot').q
   const planted=get('foot_l','L_Foot').o
   const legs=[
     [get('thigh_l','L_Thigh').o,get('calf_l','L_Calf').o,planted,get('foot_l','L_Foot').p.y],
@@ -568,7 +577,20 @@ export function bindMotion(model,bones,get,cc){
         // Drive the pelvis toward the body on extension. Lower the
         // support hip along the arc of the planted leg to keep the heel
         // on the floor even on a shorter rig.
-        const push=f.attack.round?0:.115*ramp(.22,.465)*(1-ramp(.54,.78))
+        let push=0
+        if(!f.attack.round&&phase>.22&&phase<.78){
+          // Measure the gap as the knee lifts. Freeze the drive before
+          // impact so the opponent's recoil cannot drag the hip forward.
+          if(phase<.41||f.attack.hipDrive==null){
+            const hip=legs[0][0].getWorldPosition(new V())
+            const mark=f.attack.target.targets.chest.getWorldPosition(new V())
+            mark.addScaledVector(new V(0,0,1).applyQuaternion(f.root.quaternion),-.307)
+            mark.y-=.061
+            const needed=hip.distanceTo(mark)-supportLength*.947
+            f.attack.hipDrive=T.MathUtils.clamp(needed,-.081,.123)
+          }
+          push=f.attack.hipDrive*ramp(.22,.465)*(1-ramp(.54,.78))
+        }
         if(push||limit!==model.position.z){
           model.position.z=limit+push
           if(push){
