@@ -215,6 +215,51 @@ export function bindMotion(model,bones,get,cc){
     }
     return true
   }
+  // The two feet land half a turn apart. Around mid-stance lock
+  // the supporting sole to a world point, then roll off onto the toe.
+  const landings=[null,null]
+  const axisX=new V(1,0,0)
+  function runContact(f,phase,sprinting){
+    const angle=phase*Math.PI*2
+    const forward=new V(0,0,1).applyQuaternion(f.root.quaternion)
+    for(let i=0;i<2;i++){
+      const [hip,knee,boot,sole]=legs[i]
+      const end=boot.getWorldPosition(new V())
+      const original=end.clone()
+      const u=(angle+i*Math.PI)%(Math.PI*2)
+      const load=T.MathUtils.smoothstep(u,.2,.72)*(1-T.MathUtils.smoothstep(u,1.3,1.88))
+      if(load>0){
+        // Anchor ahead of mid-stance when entering at the heel.
+        const key=Math.floor((f.clock+i*Math.PI)/(2*Math.PI))
+        let foot=landings[i]
+        if(!foot||foot.key!==key||foot.p.distanceTo(f.p)>1.1){
+          const p=f.p.clone().addScaledVector(forward,(1.03-u)*.5)
+          const right=new V(forward.z,0,-forward.x)
+          const offset=T.MathUtils.clamp(end.clone().sub(f.p).dot(right),-.19,.19)
+          p.addScaledVector(right,offset)
+          foot=landings[i]={key,p}
+        }
+        end.lerp(foot.p,load*(sprinting?.72:.91))
+        end.y=original.y
+      }else landings[i]=null
+      const groundY=ground(end.x,end.z)
+      const slope=T.MathUtils.clamp(groundY-f.p.y,-.26,.26)
+      const toe=T.MathUtils.smoothstep(u,1.04,1.77)*.093*height
+      const contactY=f.p.y+slope+sole+toe
+      const clearance=f.p.y+slope+sole
+      end.y=Math.max(clearance,T.MathUtils.lerp(end.y,contactY,load))
+      const correction=end.distanceTo(original)
+      if(correction>.001)solve(hip,knee,boot,end.clone(),1)
+      if(load>.01){
+        const ahead=ground(end.x+forward.x*.17,end.z+forward.z*.17)
+        const pitch=T.MathUtils.clamp(Math.atan2(groundY-ahead,.17),-.47,.47)
+        const axis=axisX.clone().applyQuaternion(f.root.quaternion)
+        const rotation=new Q().setFromAxisAngle(axis,pitch*load)
+        const parent=boot.parent.getWorldQuaternion(new Q())
+        boot.quaternion.premultiply(parent.clone().invert().multiply(rotation).multiply(parent))
+      }
+    }
+  }
   function stance(f,dt,moving,kicking){
     if(f.preview||f.down!=null||f.fall>0||moving>.06||f.evade>0||kicking||dt<=0){
       plantWeight=0
@@ -350,6 +395,8 @@ export function bindMotion(model,bones,get,cc){
         model.rotation.z+=.042*Math.cos(beat)
       }
       if(!shuffle(f,dt,moving))stance(f,dt,moving,kicking)
+      if(name==='Jog_Fwd_Loop'||name==='Sprint_Loop')runContact(f,phase,name==='Sprint_Loop')
+      else landings.fill(null)
 
       if(anchor){
         const pin=1-T.MathUtils.smoothstep(phase,.76,1)
