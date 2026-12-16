@@ -1,3 +1,4 @@
+import {followRim} from './rimTrail.js'
 import {boundary} from './boundary.js'
 import {garden as inGarden,plant as underTruss,bay as passage,bayLevel as section,coast,initialWall,warning,closing,pier,molten} from './scale.js'
 import {land as height,location as district} from './field.js'
@@ -154,6 +155,7 @@ function reset(){
   if(drop){
     const [tx,tz]=drop.aim||drop.zone.slice(1)
     yaw=Math.atan2(tx-me.p.x,me.p.z-tz)
+    if(drop.route==='rim')pitch=.095
   }
   boom=Infinity;railLift=0;headroom=0;crowd=0;duel=0;kickView=0;handView=0;manualUntil=0;shot.set(0,0,0)
   const spawns=[[-76.96,127.3],[-212,83],[-136,-110],[-97,-202],[137,-20],[199,113],[104,250]]
@@ -366,6 +368,16 @@ function update(dt){
     if(f===me){
       const x=Number(input.has('d'))-Number(input.has('a'))+stick.x
       const z=Number(input.has('w'))-Number(input.has('s'))-stick.z
+      // Follow bends on the marked trail only while the player is
+      // pressing straight ahead or backing down the route. A manual
+      // turn, sidestep or nearby opponent always takes priority.
+      if(drop?.route==='rim'&&z&&Math.abs(x)<.15&&elapsed>manualUntil&&dist>4&&!reducedCamera.matches){
+        const desired=followRim(f.p,Math.sign(z))
+        if(desired!==undefined){
+          const turn=Math.atan2(sin(desired-yaw),cos(desired-yaw))
+          if(Math.abs(turn)<1.08)yaw+=turn*(1-Math.exp(-dt*12))
+        }
+      }
       walk.copy(facing()).multiplyScalar(z).addScaledVector(new V(cos(yaw),0,sin(yaw)),x).clampLength(0,1)
       f.block=input.has('c')&&!f.attack&&f.en>0
       for(const k of ['j','k','f'])if(input.has(k))act(f,k)
@@ -638,7 +650,8 @@ function hud(){
   $('status').textContent=district(me.p.x,me.p.z)[0]+' • '+(elapsed<warning?'Cage in '+Math.ceil(warning-elapsed)+'s':radius>5.5?Math.round(radius)+' m':elapsed<warning+closing+23?'Final cage':'Overtime')
   if(notice<=0){
     const inTunnel=passage(me.p.x,me.p.z)
-    $('notice').textContent=Math.abs(me.p.x-130)<9&&me.p.z< -154&&me.p.z> -231&&radius<284?'Exit south through the arch':inTunnel&&radius<246?'Cage closing • Exit via Bay 01':''
+    const trail=drop?.route==='rim'&&followRim(me.p,1)!==undefined
+    $('notice').textContent=trail&&me.p.y>65.4?'Tidy Mountain • 66 m summit':trail&&elapsed<5?'Follow the lights uphill':Math.abs(me.p.x-130)<9&&me.p.z< -154&&me.p.z> -231&&radius<284?'Exit south through the arch':inTunnel&&radius<246?'Cage closing • Exit via Bay 01':''
   }
   $('health').value=me.hp;$('energy').value=me.en
   $('power').textContent=radius<9?'Portals sealed':portal.gate.visible?'Portal open · '+Math.ceil(ttl)+'s':cool>0?'Portal · '+Math.ceil(cool)+'s':'Q  /  Portal ready'

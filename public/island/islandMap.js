@@ -1,3 +1,4 @@
+import {ridgePoint} from './rimTrail.js'
 import {zones as source,V,fallsBridgeZ} from './world.js'
 import {land as height} from './field.js'
 import {shift,spawn,across,scale} from './scale.js'
@@ -59,7 +60,13 @@ export function islandMap(scene,cam,open,back,start){
   }
   const route=document.createElement('button')
   route.hidden=true
-  el('starts').before(route)
+  const summit=document.createElement('button')
+  summit.textContent='Rim trail ↗'
+  summit.hidden=true
+  summit.onclick=()=>{
+    exit();start(ridgePoint(0),zones[7],ridgePoint(.02),false,'rim')
+  }
+  el('starts').before(route,summit)
   route.onclick=()=>{
     const [,x,z,tx,tz]=routes[current]
     exit();start([x,z],zones[current],[tx,tz],false,true)
@@ -69,6 +76,7 @@ export function islandMap(scene,cam,open,back,start){
     current=i;overview=false
     el('landing').textContent=zones[i][0]
     el('terrain').textContent=descriptions[i]
+    summit.hidden=i!==7
     route.hidden=!routes[i]
     if(routes[i])route.textContent=routes[i][0]+' ↗'
     el('confirm').disabled=el('faceoff').disabled=false
@@ -96,7 +104,7 @@ export function islandMap(scene,cam,open,back,start){
     el('districts').append(row);el('pins').append(pin)
   })
   function atlas(){
-    route.hidden=true
+    route.hidden=summit.hidden=true
     overview=true;layout=''
     buttons.forEach((b,i)=>{b.setAttribute('aria-pressed','false');highlight(i,false)})
     el('island').classList.remove('tour')
