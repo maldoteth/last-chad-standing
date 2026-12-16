@@ -268,7 +268,24 @@ export function bindMotion(model,bones,get,cc){
       const margin=surface+(attack.done&&!attack.landed?.089*ramp(.48,.61):0)
       if(depth<margin)destination.addScaledVector(forward,(depth-margin)*clear)
       else if(!weight)return
-      solve(upper,lower,boot,destination,1,null,true,attack.round)
+      let pole=null
+      if(attack.rib&&weight){
+        // Shorter targets can leave a tall fighter with a deeply bent
+        // knee. Guide the hinge outwards as the shin turns across the
+        // ribs, then restore the sampled bend during retraction.
+        const hip=upper.getWorldPosition(new V())
+        const knee=lower.getWorldPosition(new V())
+        const axis=destination.clone().sub(hip).normalize()
+        const source=boot.getWorldPosition(new V()).sub(hip).normalize()
+        const hinge=knee.sub(hip)
+        hinge.addScaledVector(source,-hinge.dot(source)).normalize()
+        hinge.applyQuaternion(new Q().setFromUnitVectors(source,axis))
+        const side=new V(-forward.z,.18,forward.x)
+        side.addScaledVector(axis,-side.dot(axis)).normalize()
+        const open=ramp(.283,.436)*(1-ramp(.53,.708))
+        pole=hinge.lerp(side,.86*weight*open)
+      }
+      solve(upper,lower,boot,destination,1,pole,true,attack.round)
     }else{
       const goal=attack.hook?contact(body.chest,.249,-.037):contact(body.head,.205,.025)
       let pole
