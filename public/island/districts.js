@@ -207,7 +207,11 @@ export function districts(scene,blocks,surface,low){
     sign(name,x,y+2.995,z+1.99,3.68,c===teal?'#7affd2':'#ffd99b')
     box(wood,0x785239,x,y+.53,z+1.99,3.96,1.04,.65)
     box(wood,cream,x,y+1.09,z+2,4.1,.1,.8)
-    solid(x,z+2,4,.68)
+    // The stools are closer together than a fighter's stance. Use
+    // one continuous front edge so a slide cannot catch between seats.
+    if(market)solid(x,z+2,4.1,.8)
+    else solid(x,z+2.38,4.1,1.56)
+    for(const side of [-1,1])solid(x+side*2.16,z+(market?3.42:3.08),.084,.084)
   }
   // Market counters, fruit trays and shaded seating.
   for(const x of [-36,-31,-29,-24,-19]){
