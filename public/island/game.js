@@ -309,6 +309,10 @@ function resolve(f,a){
   const direction=b.p.clone().sub(f.p).normalize()
   if(direction.dot(new V(sin(f.root.rotation.y),0,cos(f.root.rotation.y)))<.35)return
   if(a.kind==='f'&&b.heldBy!==f)return
+  if(a.kind==='f'){
+    direction.y=0
+    direction.normalize().applyAxisAngle(new V(0,1,0),-.32)
+  }
   a.landed=true
   b.heldBy=null
   const guard=b.block&&a.kind!=='f'&&b.en>7
@@ -407,9 +411,9 @@ function update(dt){
     if(f.heldBy){
       const grip=f.heldBy
       f.block=false
-      f.root.rotation.y=grip.root.rotation.y+PI
       const gap=grip.p.clone().sub(f.p);gap.y=0
       const u=grip.attack.age/grip.attack.duration
+      f.root.rotation.y=grip.root.rotation.y+PI-.32*T.MathUtils.smoothstep(u,.49,.67)
       const separation=.78-.145*sin(PI*clamp((u-.28)/.39))
       f.v.copy(gap).normalize().multiplyScalar((gap.length()-separation)*22)
     }
@@ -461,7 +465,9 @@ function update(dt){
     }
     const oldX=f.p.x,oldZ=f.p.z
     f.p.addScaledVector(walk,dt*(f.block?2:5)*(f.p.y<.36&&!passage(f.p.x,f.p.z)?.72:1)).addScaledVector(f.v,dt)
-    f.v.multiplyScalar(Math.exp(-dt*(f.evade>0?3:12)))
+    // Carry momentum until the back touches down, then brake on the ground.
+    const drag=f.fall>1.59?6.4:f.fall>0?21:f.evade>0?3:12
+    f.v.multiplyScalar(Math.exp(-dt*drag))
     for(const b of alive)if(b!==f){
       const diff=f.p.clone().sub(b.p);diff.y=0
       if(f.heldBy||b.heldBy)continue

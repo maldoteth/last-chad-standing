@@ -608,7 +608,7 @@ export function bindMotion(model,bones,get,cc){
       if(dt<0||dt>.16||f.preview||f.down!=null)guardPhase=0
       else guardPhase=T.MathUtils.clamp(guardPhase+dt*(defending?9:-6.8),0,1)
       const guard=T.MathUtils.smoothstep(guardPhase,0,1)
-      let name='Punch_Jab',phase=0,weight=1,drive=0
+      let name='Punch_Jab',phase=0,weight=1,drive=0,heave=0,carry=0
       const kicking=f.attack?.kind==='k'&&f.down==null
       const support=f.attack?.round?0:1
       if(kicking&&cycle!==f.attack){
@@ -625,6 +625,9 @@ export function bindMotion(model,bones,get,cc){
         name='Death01';phase=Math.min(1,f.down/1.5)
       }else if(f.fall>0){
         const age=1.88-f.fall
+        // Continue the lift through release, fading into the back landing.
+        carry=1-T.MathUtils.smoothstep(age,0,.27)
+        heave=Math.max(0,1+3.1*age-22.3*age*age)
         name=age<.73?'Hit_Knockback':'LayToIdle'
         phase=age<.73?age/.73:(age-.73)/1.15
         weight=T.MathUtils.smoothstep(age,0,.085)*T.MathUtils.smoothstep(f.fall,0,.19)
@@ -633,9 +636,12 @@ export function bindMotion(model,bones,get,cc){
         phase=.11;weight=.42
         const a=f.heldBy.attack
         if(a){
-          const pull=Math.sin(Math.PI*T.MathUtils.clamp((a.age/a.duration-.28)/.39,0,1))
-          model.rotation.x=.105*pull
-          model.position.y-=.11*pull
+          const u=a.age/a.duration
+          const pull=T.MathUtils.smoothstep(u,.28,.48)*(1-T.MathUtils.smoothstep(u,.49,.65))
+          heave=T.MathUtils.smoothstep(u,.48,.67)
+          carry=heave
+          model.rotation.x=.092*pull
+          model.position.y-=.129*pull
         }
       }else if(kicking){
         name=f.attack.rib?'RibKick':f.attack.round?'RoundKick':'FrontKick'
@@ -786,8 +792,14 @@ export function bindMotion(model,bones,get,cc){
         model.rotation.y+=.086*breath*Math.sin(beat)
         model.rotation.z+=.042*breath*Math.cos(beat)
       }
+      if(heave>0){
+        model.position.y+=.178*heave
+        model.rotation.z+=.092*carry
+        waist.quaternion.premultiply(new Q().setFromAxisAngle(swivel,-.28*carry))
+        waist.quaternion.premultiply(new Q().setFromAxisAngle(hinge,.15*carry))
+      }
       const release=kicking?ramp(.01,.155)*(1-ramp(.87,.99)):0
-      if(!shuffle(f,dt,moving)&&!catchStep(f))stance(f,dt,moving,release,f.attack?.kind==='j'?active:0)
+      if(!shuffle(f,dt,moving)&&!catchStep(f))stance(f,dt,moving,Math.max(release,carry),f.attack?.kind==='j'?active:0)
       if(name==='Jog_Fwd_Loop'||name==='Sprint_Loop')runContact(f,phase,name==='Sprint_Loop')
       else landings.fill(null)
 
