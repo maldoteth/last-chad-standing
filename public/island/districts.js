@@ -526,9 +526,9 @@ export function districts(scene,blocks,surface,low,riverbed){
     if(Math.abs(x-20)<2.62&&z> -34||Math.hypot(x,z)>44.6)continue
     const band=cos(a*7.9+.52*sin(r*1.7))
     if(band<-.47)continue
-    const size=.065+(.14+.19*band)*sin(i*1.46)**2
-    part(slag,stone,i%3?0x493837:0x332c2b,x,riverbed(x,z)-size*.26,z,
-      size*1.35,size*.87,size*.83,a,.44*sin(i))
+    const size=.045+(.12+.15*band)*sin(i*1.46)**2
+    part(slag,stone,i%3?0x493837:0x332c2b,x,riverbed(x,z)-size*.34,z,
+      size*1.54,size*.73,size*.86,a,.38*sin(i))
   }
   const cinders=new T.BufferGeometry(),ember=[]
   for(let i=0;i<(low?72:180);i++)ember.push(20+sin(i*2.4)*1.84*Math.sqrt((i*.618)%1),i*.217,-34+cos(i*2.4)*1.84*Math.sqrt((i*.618)%1))
