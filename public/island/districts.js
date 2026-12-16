@@ -1,3 +1,4 @@
+import {spans,spanDeck} from './crossings.js'
 import {athletics} from './athletics.js'
 import {resort} from './resort.js'
 import {valley} from './valley.js'
@@ -497,34 +498,26 @@ export function districts(stage,blocks,surface,low,riverbed){
   channel.computeVertexNormals()
   const river=new T.Mesh(channel,water)
   river.scale.set(scale,1,scale);river.position.set(65,.39,-152.75);river.receiveShadow=true
-  // The curved western crossing follows the river bend above the pool.
-  // Batch each handrail separately so only the one between the lens
-  // and a fighter can be cut away. The planks remain in the main batch.
-  crossing=(x,z)=>Math.abs(z-fallsBridgeZ)>1&&{axis:'z',line:z,centre:-12,span:4.85}
-  for(let i=-13;i<=13;i++){
-    const x=-12+i*.358,y=height(x,fallsBridgeZ)
-    box(wood,0xbb9065,x,y-.067,fallsBridgeZ,.349,.135,2.48)
-    for(const side of [-1,1]){
-      const z=fallsBridgeZ+side*1.19
-      if(i%3===0)post(wood,dark,x,y-.02,z,.071,2.23)
-      for(const level of [.52,.94])box(wood,0xc8ab7a,x,y+level,z,.37,.061,.064,0,-.046*(x+12))
-    }
-  }
-  for(const side of [-1,1])rail(-12,fallsBridgeZ+side*1.19,9.58,.097)
   area=0
+  for(const b of spans){
+    const axis=b.across?'z':'x',along=b.across?'x':'z'
+    crossing=(x,z)=>{
+      const line=b.across?z:x
+      return Math.abs(line-b[axis])>4&&{axis,line:line/scale,centre:b[along]/scale,span:b.half/scale}
+    }
+    spanDeck(b,{box,post,wood,iron,glow,rail})
+  }
+  // Fractured stone shelves mark the shallow end of the plunge pool.
+  for(let j=0;j<34;j++){
+    const a=j*2.4,x=-104+cos(a)*(10.6+1.42*sin(j)),z=-201.5+sin(a)*(9.35+1.5*cos(j))
+    if(Math.abs(x+104)<3.25||Math.abs(z+201.5)<2.66)continue
+    const r=.69+.49*sin(j*.78)**2
+    part(rock,stone,j%3?0x44524a:0x666354,x,earth(x,z)-.24,z,r*1.59,r*.77,r,a,.16)
+    solid(x,z,r*1.53,r*1.6)
+  }
   crossing=x=>Math.abs(x-221)>3.78&&{axis:'x',line:x/scale,centre:-14,span:3.8}
   footbridge({box,post,wood,iron,solid:rail,glow})
   area='wild'
-  const zBridge=riverZ(13)
-  crossing=x=>Math.abs(x-13)>1&&{axis:'x',line:x,centre:zBridge,span:3.5}
-  for(let i=-10;i<=10;i++){
-    box(wood,0xaa8058,13,1.17,zBridge+i*.33,3.32,.15,.313)
-    if(i%5===0)for(const side of [-1,1]){
-      post(wood,dark,13+side*1.57,1.13,zBridge+i*.33,.082,2.1)
-    }
-  }
-  for(const side of [-1,1])rail(13+side*1.57,zBridge,.123,6.82)
-  for(const side of [-1,1])box(wood,0x825e41,13+side*1.57,2.13,zBridge,.12,.12,6.82)
   crossing=null
   for(let i=0;i<80;i++){
     const x=-16+i*.72
@@ -605,7 +598,7 @@ export function districts(stage,blocks,surface,low,riverbed){
       void main(){
         float t=1.-v.y;
         float d=t*t;
-        float advect=t-.84*time;
+        float advect=t-.48*time;
         float ridge=billow(vec2(v.x*5.+phase,t*.87));
         float roll=billow(vec2(13.*v.x+phase+ridge,advect*8.));
         float spray=billow(vec2(46.*v.x+ridge*2.+phase,advect*18.));
@@ -613,10 +606,10 @@ export function districts(stage,blocks,surface,low,riverbed){
         float mask=smoothstep(.015,.16,edge)*smoothstep(.0,.12,t);
         float froth=smoothstep(.27,.85,.43*spray+.32*roll+.27*ridge+.22*d);
         float aeration=smoothstep(.22,.64,ridge+.25*roll-.15*spray);
-        vec3 c=mix(vec3(.028,.112,.106),vec3(.66,.8,.78),froth);
+        vec3 c=mix(vec3(.028,.112,.106),vec3(.56,.74,.72),froth*froth);
         c*=.63+.37*ridge+.19*spray;
         c+=vec3(.11,.13,.125)*smoothstep(.65,.94,d);
-        gl_FragColor=vec4(c,mask*(.13+.61*aeration+.13*froth));
+        gl_FragColor=vec4(c,mask*(.12+.55*aeration+.19*froth));
       }`
   })
   scene.add(river)

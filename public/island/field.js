@@ -1,7 +1,8 @@
+import {abutments,crossingHeight} from './crossings.js'
 import {coastalGround,promenade,palmyLift} from './southern.js'
 import {grade,road} from './west.js'
 import * as T from 'three'
-import {height,groundLevel,gallery,zones,fallsBridgeZ,riverZ} from './world.js'
+import {height,groundLevel,gallery,zones} from './world.js'
 import {scale,bay,bayLevel,bridge,pier,spawn,region} from './scale.js'
 import {profile} from './caldera.js'
 
@@ -38,9 +39,10 @@ function relief(x,z){
     const basin=.68-2.3*smooth(z,256,262)
     h=T.MathUtils.lerp(Math.min(h,basin),h,smooth(bank,26,38))
   }
+  h=abutments(x,z,h)
   return profile(x,z,grade(x,z,coastalGround(x,z,h)))
 }
-const pads=[[0,0,38,36,1.1],[-156,173.5,9,5,1.96],[-214.5,76,7,5,1.03],
+const pads=[[-104,-201.5,7.8,6.3,.95],[0,0,38,36,1.1],[-156,173.5,9,5,1.96],[-214.5,76,7,5,1.03],
   [-234,-20,27,32,1.15],[-136.5,-124,24,27,1.03],[136.5,-26,26,34,1.1],
   [195,120.25,12,11,1.1],[104,254,10,4,.71],[-78,130,6,6,1.1]]
 
@@ -78,9 +80,9 @@ export function land(x,z){
   const deck=gallery(x,z)
   if(deck!==null)return deck
   const a=x/scale,b=z/scale
-  if(Math.abs(b-fallsBridgeZ)<1.22&&Math.abs(a+12)<4.85||
-    Math.abs(a-13)<1.65&&Math.abs(b-riverZ(13))<3.5||
-    Math.abs(x-221)<4.2&&Math.abs(z+91)<24.05)return height(a,b)
+  const crossing=crossingHeight(x,z)
+  if(crossing!==null)return crossing
+  if(Math.abs(x-221)<4.2&&Math.abs(z+91)<24.05)return height(a,b)
   return earth(x,z)
 }
 export function location(x,z){
