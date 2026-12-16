@@ -36,7 +36,10 @@ export function headlands(scene,low,sun,stone){
         float mottling=.65+1.6*strata.g+.5*texture2D(stone,site.xz*.38).g;
         vec3 light=vec3(.45,.59,.64)*(.58+.42*n.y)+vec3(1.12,1.,.79)*max(0.,dot(n,sun));
         vec3 c=albedo*light*mottling;
-        float fog=1.-exp(-.0074*max(0.,distance(cameraPosition,site)-26.));
+        float air=max(0.,length(cameraPosition.xz-site.xz)-26.);
+        float mist=exp(-.075*max(site.y,0.));
+        float slopeView=smoothstep(14.,77.,cameraPosition.y);
+        float fog=1.-exp(-mix(.0074,.0021,slopeView)*air*(.72+.44*mist));
         float salt=.19*exp(-max(0.,site.y)*.39);
         c=mix(c,vec3(.31,.436,.494),fog+salt*(1.-fog));
         gl_FragColor=vec4(c,1.);
