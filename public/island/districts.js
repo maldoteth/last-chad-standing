@@ -392,7 +392,8 @@ export function districts(scene,blocks,surface,low,floor){
     }
   }
   // A shallow channel connects the falls to the eastern coast.
-  const water=current(floor,stream.uniforms.time)
+  const clock={value:0}
+  const water=current(floor,clock)
   const channel=new T.PlaneGeometry(68,33,68,1).rotateX(-PI/2)
   const bed=channel.attributes.position
   for(let i=0;i<bed.count;i++){
@@ -437,7 +438,6 @@ export function districts(scene,blocks,surface,low,floor){
     part(rock,stone,0x766e5b,x,height(x,z)-.18,z,size*1.6,size,size,i)
   }
   // Basalt, glowing caldera fissures and the falls.
-  const clock={value:0}
   const turbulence=`
     float hash(vec2 p){vec3 q=fract(p.xyx*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
     float valueAt(vec2 p){
