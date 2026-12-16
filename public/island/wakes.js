@@ -1,0 +1,135 @@
+import * as T from 'three'
+
+// Follow the final pose so a high kick, a missed swing or an idle boot
+// above the water cannot leave a disturbance. The sea plane is at y=0.
+export function wakes(scene,low,bed,passage,fluid){
+  const limit=low?8:16,count=low?18:38
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)')
+  const tracks=new WeakMap(),point=new T.Vector3(),velocity=new T.Vector3()
+  const pool=Array.from({length:limit},()=>({p:new T.Vector3(),age:2,v:new T.Vector3(),power:0}))
+  let cursor=0,frame=0
+  const quad=new T.PlaneGeometry(2,2).rotateX(-Math.PI/2)
+  const rings=new T.InstancedMesh(quad,new T.ShaderMaterial({
+    transparent:true,depthWrite:false,
+    vertexShader:`varying vec2 coord;varying vec3 state;
+      void main(){
+        coord=position.xz;state=instanceColor;
+        gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);
+      }`,
+    fragmentShader:`varying vec2 coord;varying vec3 state;
+      void main(){
+        float age=state.x,power=state.y;
+        float r=length(coord),a=atan(coord.y,coord.x);
+        if(state.z>.5){
+          float contact=exp(-r*r*5.);
+          gl_FragColor=vec4(.007,.049,.057,power*contact);
+        }else{
+          float chop=.025*sin(11.*a+age*5.)+.018*sin(17.*a-age*3.);
+          float d=r+chop;
+          float crest=exp(-pow(abs(d-.78)*22.,2.))+.46*exp(-pow(abs(d-.57)*32.,2.));
+          float trough=exp(-pow(abs(d-.7)*12.,2.));
+          float broken=.75+.25*sin(a*7.+age*6.);
+          vec3 tint=mix(vec3(.012,.087,.096),vec3(.86,.99,1.),min(1.,crest*1.4));
+          gl_FragColor=vec4(tint,(.53*trough+.85*crest)*power*broken*(1.-smoothstep(.08,.92,age)));
+        }
+      }`
+  }),limit+16)
+  rings.name='Sole wakes'
+  rings.frustumCulled=false;rings.visible=false
+  rings.instanceMatrix.setUsage(T.DynamicDrawUsage)
+  scene.add(rings)
+  const transform=new T.Object3D(),state=new T.Color()
+  function stamp(p,w,d,yaw,age,power,contact){
+    transform.position.set(p.x,.012,p.z);transform.rotation.y=yaw
+    transform.scale.set(w,1,d);transform.updateMatrix()
+    rings.setMatrixAt(rings.count,transform.matrix)
+    rings.setColorAt(rings.count++,state.setRGB(age,power,contact))
+  }
+  const g=new T.BufferGeometry(),seeds=[],birth=[],speed=[]
+  for(let j=0;j<limit;j++)for(let i=0;i<count;i++){
+    const a=i*2.4+j,r=.29+.95*((i*.618)%1)
+    seeds.push(Math.cos(a)*r,.56+1.86*((i*.377)%1),Math.sin(a)*r)
+    birth.push(0,0,-5,0);speed.push(0,0)
+  }
+  g.setAttribute('position',new T.Float32BufferAttribute(seeds,3))
+  g.setAttribute('source',new T.Float32BufferAttribute(birth,4))
+  g.setAttribute('drift',new T.Float32BufferAttribute(speed,2))
+  const clock={value:0}
+  const spray=new T.Points(g,new T.ShaderMaterial({
+    uniforms:{clock},transparent:true,depthWrite:false,
+    vertexShader:`attribute vec4 source;attribute vec2 drift;uniform float clock;
+      varying float alpha;
+      void main(){
+        float age=clock-source.z;
+        vec3 p=vec3(source.x,.018,source.y)+position*age*source.w;
+        p.xz+=drift*age;
+        p.y-=4.91*age*age;
+        alpha=.94*(1.-smoothstep(.33,.64,age))*smoothstep(0.,.035,p.y);
+        vec4 eye=modelViewMatrix*vec4(p,1.);
+        gl_Position=projectionMatrix*eye;
+        gl_PointSize=clamp((6.+position.y*3.)/max(.1,-eye.z),1.,9.);
+      }`,
+    fragmentShader:`varying float alpha;
+      void main(){vec2 d=gl_PointCoord-.5;
+        gl_FragColor=vec4(.91,.98,1.,alpha*(1.-smoothstep(.04,.25,dot(d,d))));}`
+  }))
+  spray.name='Boot spray';spray.frustumCulled=false;spray.visible=false;scene.add(spray)
+  return (time,dt,eye,fighters)=>{
+    frame++;clock.value=time
+    rings.count=0;spray.visible=false;rings.visible=false
+    if(!fighters.length||dt<=0){
+      if(pool.some(item=>item.age<.92)){
+        g.attributes.source.array.fill(0)
+        g.attributes.source.needsUpdate=true
+        for(const item of pool)item.age=2
+      }
+      return
+    }
+    let dirty=false
+    for(const f of fighters){
+      if(f.p.y>.62||f.p.distanceToSquared(eye)>196||passage(f.p.x,f.p.z))continue
+      for(const [, ,boot,sole] of f.targets.legs){
+        boot.getWorldPosition(point)
+        point.y-=sole
+        let prev=tracks.get(boot)
+        if(!prev){
+          prev={p:point.clone(),frame:-1,rest:0}
+          tracks.set(boot,prev)
+        }
+        const wet=bed(point.x,point.z)<.018&&point.y<.045
+        if(wet)stamp(point,.24,.39,f.root.rotation.y,0,.72,1)
+        if(prev.frame===frame-1&&wet&&!reduced.matches&&time>=prev.rest){
+          velocity.subVectors(point,prev.p).multiplyScalar(1/dt)
+          const speed=velocity.length()
+          if(speed>1.1&&speed<25&&(prev.p.y>.035||velocity.y<-.61||speed>2.4)){
+            const index=cursor++%limit,item=pool[index]
+            item.age=0;item.p.copy(point)
+            item.power=Math.min(1.19,.49+.064*speed+.047*Math.abs(velocity.y))
+            item.v.copy(velocity).multiplyScalar(.105).clampLength(0,1.07)
+            prev.rest=time+.235
+            fluid.displace(point.x,point.z,.61,.036*item.power)
+            for(let j=index*count;j<(index+1)*count;j++){
+              g.attributes.source.setXYZW(j,point.x,point.z,time,item.power)
+              g.attributes.drift.setXY(j,item.v.x,item.v.z)
+            }
+            dirty=true
+          }
+        }
+        prev.frame=frame;prev.p.copy(point)
+      }
+    }
+    if(dirty)g.attributes.source.needsUpdate=g.attributes.drift.needsUpdate=true
+    for(const item of pool){
+      if(reduced.matches)item.age=2
+      if(item.age>=.92)continue
+      const r=.15+item.age*(1.13-.37*item.age)
+      stamp(item.p,r,r*1.09,0,item.age,item.power,0)
+      if(item.age<.63)spray.visible=true
+      item.age+=dt
+    }
+    if(rings.count){
+      rings.visible=true
+      rings.instanceMatrix.needsUpdate=rings.instanceColor.needsUpdate=true
+    }
+  }
+}
