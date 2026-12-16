@@ -43,7 +43,7 @@ export const groundLevel=(x,z)=>{
     site=T.MathUtils.lerp(y,site,T.MathUtils.smoothstep(outer,0,1.84))
   }
   if(Math.abs(z)<14&&Math.abs(x)>8)pad(Math.sign(x)*14.5,0,3.16,10.89,1.1)
-  if(x< -12&&z< -8)pad(-21,-18.75,6.15,6.75,1.03)
+  if(x< -12&&z< -8)pad(-21,-19.55,6.15,7.55,1.03)
   if(x>7&&z>27)pad(17,34.65,6.78,3.3,.71)
   if(x< -29&&Math.abs(z)<12)pad(-36.4,-3,4.59,6.5,1.15)
   if(x< -15&&z>19)pad(-24,25.75,7.7,2.78,1.96)
@@ -184,7 +184,7 @@ export function build(scene,low){
       float spur=max(abs(site.y+9.),max(20.-site.x,site.x-26.));
       float route=min(roadDist,min(max(abs(site.x-16.),15.-site.y),spur));
       route=min(route,min(pathDistance(site,vec2(-16.,-11.),vec2(-27.,-18.)),pathDistance(site,vec2(2.,-20.),vec2(13.,-20.))));
-      vec2 yard=abs(site-vec2(-21.,-18.75))-vec2(6.15,6.75);
+      vec2 yard=abs(site-vec2(-21.,-19.55))-vec2(6.15,7.55);
       vec2 docks=abs(site-vec2(17.,34.65))-vec2(6.78,3.3);
       float concrete=1.-smoothstep(-.2,.85,min(max(yard.x,yard.y),max(docks.x,docks.y))+.1*variation);
       diffuseColor.rgb=mix(diffuseColor.rgb,texture2D(asphalt,site*.21).rgb*vec3(1.12,1.05,.95),concrete);
@@ -235,6 +235,7 @@ export function build(scene,low){
     const y=height(x,z),r=random()*tau,h=5.6*size
     // Keep the clear corridor between the bunker doors and their
     // approach free of palm trunks. Preserve the seeded layout elsewhere.
+    if(x> -26&&x< -16&&z< -26&&z> -27.5)return
     if(x>26&&x<40&&z>10&&z<25||paths.distance(x,z)<1.18)return
     blocks.push({x,z,w:.16,d:.16})
     add(log,0xc1a98e,x,y+h*.5,z,.21,h,.21,r,.11)

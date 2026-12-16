@@ -1,3 +1,4 @@
+import {pumpHouse} from './pumpHouse.js'
 import {footbridge} from './trails.js'
 import {shelters} from './shelters.js'
 import {landmarks} from './landmarks.js'
@@ -272,7 +273,7 @@ export function districts(scene,blocks,surface,low){
   }
   cargo(12,35,red);cargo(12,35,teal,1);cargo(19,35,teal);cargo(22,35,gold)
   cargo(-25,-16,teal);cargo(-17,-18,gold)
-  facade(-21,-23,8,4,4.4,0x948074,false)
+  const pumps=pumpHouse(scene,{box,post,part,cement,plaster,iron,glow,solid,sign})
   for(const x of [-25,-17]){
     const y=height(x,-23)
     post(iron,0x714539,x,y+3.5,-23,.66,7.9)
@@ -534,6 +535,7 @@ export function districts(scene,blocks,surface,low){
   }
   return (time,eye,player,radius)=>{
     passageLights(time,eye,radius)
+    pumps(time,eye)
     clock.value=time;bounce.intensity=22+4*sin(time*6)+3*cos(time*11)
     for(const board of labels)board.visible=eye.distanceToSquared(board.position)<900
     for(const bag of bags){
