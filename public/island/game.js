@@ -321,7 +321,7 @@ function resolve(f,a){
   if(guard){b.en-=7;b.flinch=.18}
   else{
     b.stun=.25;b.attack=null;b.combo=0
-    b.reactionSide=a.kind==='k'?(a.round?1:-.23):(a.hook?1.14:a.cross?.72:-.63)
+    b.reactionSide=a.kind==='k'?(a.round?1:-.23):(a.hook?-1.14:a.cross?.72:-.63)
     b.bodyHit=a.kind==='k'&&!a.round||a.hook
     if(a.kind==='f'){
       b.fall=1.88;b.stun=0
@@ -519,7 +519,7 @@ function impactFrame(){
     if(u<(kick?.475:.45))continue
     if(u>(kick?.555:.525)){a.done=true;continue}
     const b=a.target
-    const joint=kick?f.targets.legs[a.round?1:0][2]:f.targets.arms[a.cross||a.hook?1:0][2]
+    const joint=kick?f.targets.legs[a.round?1:0][2]:f.targets.arms[a.cross?1:0][2]
     const body=kick?!a.round:a.hook
     const mark=body?b.targets.chest:b.targets.head
     const tip=joint.getWorldPosition(new V())

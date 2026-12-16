@@ -584,7 +584,7 @@ export function districts(scene,blocks,surface,low,riverbed){
       const range=Math.hypot(dx,dz),phase=strike.age/strike.duration
       if(range>1.86||phase<.29||phase>.68)continue
       const kick=strike.kind==='k'
-      const joint=kick?player.targets.legs[strike.round?1:0][2]:player.targets.arms[strike.cross||strike.hook?1:0][2]
+      const joint=kick?player.targets.legs[strike.round?1:0][2]:player.targets.arms[strike.cross?1:0][2]
       const local=bag.worldToLocal(joint.getWorldPosition(new T.Vector3()))
       if(local.y< -2.28||local.y>-.78||Math.hypot(local.x,local.z)>(kick?.5:.39))continue
       const power=(kick?.67:.41)/Math.max(.1,range)
