@@ -296,6 +296,25 @@ export function bindMotion(model,bones,get,cc){
         pole=hinge.lerp(side,.86*weight*open)
       }
       solve(upper,lower,boot,destination,1,pole,true,attack.round)
+      // The relaxed lead glove sits in the path of a high roundhouse.
+      // Fold it back to the collar as the shin comes across, then hand
+      // the arm back to the recoil pose. Never steer a block or counter.
+      if(attack.round&&!attack.rib&&!target.block&&!target.attack&&!target.heldBy&&
+        target.down==null&&target.evade<=0&&!target.fall&&(!attack.committed||attack.landed)){
+        const facing=new V(0,0,1).applyQuaternion(target.root.quaternion)
+        const front=T.MathUtils.smoothstep(-facing.dot(forward),.64,.95)
+        const near=1-T.MathUtils.smoothstep(delta.length(),attack.reach,attack.reach+.16)
+        const fold=ramp(.246,.405)*(1-ramp(.49,.625))*front*(attack.landed?1:near)
+        if(fold>0){
+          const arm=body.arms[0]
+          const shoulder=arm[0].getWorldPosition(new V())
+          const span=shoulder.distanceTo(arm[1].getWorldPosition(new V()))
+          const cuff=new V(.15,-.04,.55).multiplyScalar(span)
+            .applyQuaternion(target.root.quaternion).add(shoulder)
+          const hinge=new V(.11,-.29,.046).applyQuaternion(target.root.quaternion)
+          solve(...arm,cuff,.94*fold,hinge,false,true)
+        }
+      }
     }else{
       const goal=attack.hook?contact(body.chest,.249,-.037):contact(body.head,.205,.025)
       let pole
