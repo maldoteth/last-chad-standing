@@ -13,6 +13,13 @@ export async function scenery(scene,blocks,low){
       const y=groundLevel(x,z)
       obj.position.set(x,y+dy,z)
       obj.rotation.set(tilt,ry,0,'YXZ')
+      if(name==='sand_rocks_small_01'){
+        // The scan has a flat sand bed. Fit that plane to the local
+        // bank before rotating it onto the terrain.
+        const normal=new T.Vector3(groundLevel(x-.84,z)-groundLevel(x+.84,z),
+          1.68,groundLevel(x,z-.84)-groundLevel(x,z+.84)).normalize()
+        obj.quaternion.premultiply(new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),normal))
+      }
       obj.scale.set(size,size*stretch,size)
       obj.updateMatrix()
       return obj.matrix.clone()
@@ -21,18 +28,6 @@ export async function scenery(scene,blocks,low){
       root.updateMatrixWorld(true)
       root.traverse(o=>{
         if(!o.isMesh)return
-        if(name==='boulder_01'){
-          // The pale sediment skirt on the scanned boulder belongs
-          // under ash on the volcanic slope.
-          o.material=o.material.clone()
-          o.material.onBeforeCompile=shader=>{
-            shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`
-              #include <color_fragment>
-              float dust=smoothstep(.058,.18,dot(diffuseColor.rgb,vec3(.24,.65,.11)));
-              diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.039,.029,.025)+diffuseColor.rgb*.09,dust);
-            `)
-          }
-        }
         // A single island-wide bound submits every boulder to both
         // the light and the camera even when only one beach is visible.
         const groups=new Map()
@@ -97,7 +92,7 @@ export async function scenery(scene,blocks,low){
   place('coast_land_rocks_02',shelves,null,[0xcebca2,0xb3b3a1])
   const rubble=[]
   for(const [x,z] of [[-19,40],[-12,41],[-23,36],[-30,29],[-40,6],[-38,-12],[-18,-34],[-14,-33],
-    [10,38],[24,34],[26,25],[38,18],[41,-8],[33,-23],[14,-28],[25,-28],[-6,8],[6,-8]]){
+    [10,38],[24,34],[26,25],[38,18],[41,-8],[33,-23],[-6,8],[6,-8]]){
     rubble.push([x,z,x+z,.62+.19*sin(x),-.065])
   }
   place('sand_rocks_small_01',low?rubble.filter((_,i)=>i%2===0):rubble)
