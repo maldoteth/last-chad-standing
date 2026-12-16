@@ -78,10 +78,12 @@ function paint(color,code,port,low){
 }
 
 export function freight(part,low){
-  const panel=sheet()
+  const panel=sheet(),finishes=new Map()
   return (x,y,z,color)=>{
     const code=100000+Math.abs(1921*x+7919*z+Math.round(y*4167))
-    const mat=paint(color,code,x>0,low)
+    const key=[color,x>0,code%3].join('/')
+    if(!finishes.has(key))finishes.set(key,paint(color,code,x>0,low))
+    const mat=finishes.get(key)
     for(const s of [-1,1])part(panel,mat,0xffffff,x+1.234*s,y+1.29,z,1,1,1,s*Math.PI/2)
   }
 }

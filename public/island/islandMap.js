@@ -1,12 +1,12 @@
 import {zones as source,V,fallsBridgeZ} from './world.js'
 import {land as height} from './field.js'
 import {shift,spawn,across,scale} from './scale.js'
-const zones=source.map(([name,x,z],i)=>[name,...(i===3?[-224,92]:i===7?across(x,z):spawn(i,x,z))])
+const zones=source.map(([name,x,z],i)=>[name,...(i===11?[104,240]:i===3?[-224,92]:i===7?across(x,z):spawn(i,x,z))])
 
 const entries=[
   [2,6],[-16,42],[-24,31],[-32,26],[-36,3.42],[-21,-11],[-16,-31],[20,-23.8],[34,-10],[21,2],[34,12],[16,30]
 ]
-const descriptions=['The old courtyard','Surf and seawalls','Hillside bars','Foundry yard and steel arches','Terraces and potting shed','Loading yard and pump house','Waterfall ledge','South entrance · 1 vs 1 inside crater','Canopy trail','Training yard','Underground passage','Cargo terminal']
+const descriptions=['The old courtyard','Lifeguard tower and seawalls','Hillside bars and beach stairs','Foundry yard and steel arches','Terraces and potting shed','Loading yard and pump house','Waterfall ledge','South entrance · 1 vs 1 inside crater','Canopy trail','Training yard','Underground passage','Freight lanes and ferry pier']
 export function islandMap(scene,cam,open,back,start){
   const el=id=>document.getElementById(id)
   const buttons=[],pins=[]
@@ -50,6 +50,7 @@ export function islandMap(scene,cam,open,back,start){
   }
   const routes={
     0:['Gallery stairs',14.5,11.31,14.5,0],
+    2:['Beach stairs',-156,214,-156,172],
     3:['Steel bridge',-110,92,-232,92],
     7:['Lava crossing',130,-196,130,-221],
     10:['Bay 01 tunnel',195,110.85,195,123.75],
@@ -137,8 +138,8 @@ export function islandMap(scene,cam,open,back,start){
     }else{
       scene.fog.density=current===3?.0034:current===7?.0026:current===6||current===8?.004:.0105
       const [,x,z]=zones[current],y=height(x,z)
-      const angle=[.54,.23,.19,1.12,-.62,.43,.365,.18,1.1,.34,-2.79,-2.65][current]+Math.sin(time*.18)*.14
-      const dist=[21,15,14,71,12,16,85,147,48,10,15,16][current]*(narrow?1.48:1)
+      const angle=[.54,.23,.19,1.12,-.62,.43,.365,.18,1.1,.34,-2.79,.58][current]+Math.sin(time*.18)*.14
+      const dist=[21,42,45,71,12,16,85,147,48,10,15,59][current]*(narrow?1.48:1)
       cam.up.set(0,1,0)
       cam.position.set(x+Math.sin(angle)*dist,y+dist*(current===0?.84:current===7?.64:.78),z+Math.cos(angle)*dist)
       cam.lookAt(x,y+(current===3?7:current===7?17:current===6?2.45:1.2),z)
