@@ -294,7 +294,7 @@ export function bindMotion(model,bones,get,cc){
       if(depth<margin)destination.addScaledVector(forward,(depth-margin)*clear)
       else if(!weight)return
       let pole=null
-      if(attack.rib&&weight){
+      if(attack.round&&weight){
         // Shorter targets can leave a tall fighter with a deeply bent
         // knee. Guide the hinge outwards as the shin turns across the
         // ribs, then restore the sampled bend during retraction.
@@ -308,7 +308,15 @@ export function bindMotion(model,bones,get,cc){
         const side=new V(-forward.z,.18,forward.x)
         side.addScaledVector(axis,-side.dot(axis)).normalize()
         const open=ramp(.283,.436)*(1-ramp(.53,.708))
-        pole=hinge.lerp(side,.86*weight*open)
+        if(attack.rib) pole=hinge.lerp(side,.86*weight*open)
+        else{
+          // On a short arc the thigh must open to the side before the
+          // instep reaches a high guard. Roll the hinge around the leg
+          // axis without shifting either endpoint of the kick.
+          const tight=1-T.MathUtils.smoothstep(hip.distanceTo(destination)/supportLength,.72,.966)
+          const turn=axis.dot(hinge.clone().cross(side))
+          pole=hinge.applyAxisAngle(axis,1.28*turn*tight*weight*open)
+        }
       }
       solve(upper,lower,boot,destination,1,pole,true,attack.round)
       // The relaxed lead glove sits in the path of a high roundhouse.
@@ -783,13 +791,16 @@ export function bindMotion(model,bones,get,cc){
           // leg during the chamber and keep that span through contact.
           if(phase<.385||f.attack.settle==null){
             const hip=legs[1][0].getWorldPosition(new V())
-            const mark=f.attack.target.targets.head.getWorldPosition(new V())
+            const other=f.attack.target
+            const guarded=other.block&&other.en>7
+            const mark=(guarded?other.targets.arms[0][2]:other.targets.head).getWorldPosition(new V())
             const forward=new V(0,0,1).applyQuaternion(f.root.quaternion)
             hip.addScaledVector(forward,limit-model.position.z)
             mark.addScaledVector(forward,-.18)
             mark.y+=.015
             const slack=.966*supportLength-hip.distanceTo(mark)
-            f.attack.settle=T.MathUtils.clamp(slack*1.15,0,.149)
+            const shift=T.MathUtils.clamp(slack*1.15,0,guarded?.204:.149)
+            f.attack.settle=T.MathUtils.lerp(f.attack.settle??shift,shift,1-Math.exp(-dt*28))
           }
           push=-f.attack.settle*ramp(.205,.452)*(1-ramp(.545,.79))
         }
