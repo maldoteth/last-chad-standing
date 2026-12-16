@@ -98,8 +98,8 @@ for(let i=0;i<8;i++){
   post.position.set(Math.tan(PI/8),1,1);side.add(post)
   uprights.push(post)
 }
-function free(p,pad=.65){
-  return !world.blocks.some(b=>(!b.deck||p.y<4.59)&&Math.abs(p.x-b.x)<b.w+pad&&Math.abs(p.z-b.z)<b.d+pad)
+function free(p,pad=.65,overRail=false){
+  return !world.blocks.some(b=>!(overRail&&b.rail)&&(!b.deck||p.y<4.59)&&Math.abs(p.x-b.x)<b.w+pad&&Math.abs(p.z-b.z)<b.d+pad)
 }
 function place(f,x,z){
   f.p.set(x,height(x,z),z)
@@ -161,7 +161,7 @@ function approach(distances){
   return best
 }
 
-let boom=Infinity
+let boom=Infinity,railLift=0
 function reset(){
   finish=null
   elapsed=0;radius=50;ko=0;yaw=.36;pitch=.24;cool=ttl=impactTime=0;shake=0;lastStep=0
@@ -170,7 +170,7 @@ function reset(){
     const [tx,tz]=drop.aim||drop.zone.slice(1)
     yaw=Math.atan2(tx-me.p.x,me.p.z-tz)
   }
-  boom=Infinity;crowd=0;duel=0;kickView=0;manualUntil=0;shot.set(0,0,0)
+  boom=Infinity;railLift=0;crowd=0;duel=0;kickView=0;manualUntil=0;shot.set(0,0,0)
   const spawns=[[-10.96,17.3],[-32,15],[-24,-12],[12,-28],[28,-10],[24,13],[12,27]]
   const others=roster.filter(f=>f!==me)
   const pair=drop?.pair
@@ -725,7 +725,7 @@ function render(now){
         side.addScaledVector(axis,(.37+.14*sin(elapsed*1.16))*(1-kickView)*(1-crowd)).normalize()
       }
       shot.lerp(side,1-Math.exp(-dt*7)).normalize()
-      head.lerp(me.p.clone().lerp(rival.p,.5).add(new V(0,1.24,0)),duel)
+      head.lerp(me.p.clone().lerp(rival.p,.5).add(new V(0,1.24-.19*kickView,0)),duel)
       aim.lerp(head,duel)
     }
     const back=facing().negate().multiplyScalar(Math.cos(pitch));back.y=Math.sin(pitch)
@@ -741,8 +741,17 @@ function render(now){
       head.y-=lower;aim.y-=lower
     }
     kickView=mixShot(kickView,kicking?1:0,dt)
-    const framing=1.32+.52*kickView+.21*clamp(range-1)
+    const framing=1.32+.61*kickView+.21*clamp(range-1)
     const distance=T.MathUtils.lerp(cam.aspect<1?3.9:3.05,Math.max(framing,2.02/cam.aspect),duel)+crowd*duel*1.57
+    // Look across the rope instead of treating it as a full-height wall.
+    // Ramp in as the camera comes around to the side of the bridge.
+    const bridge=duel>.001&&world.blocks.some(b=>b.rail&&
+      Math.abs(head.x-b.x)<b.w+1.96&&Math.abs(head.z-b.z)<b.d+1.96)
+    railLift=T.MathUtils.lerp(railLift,bridge?duel:0,1-Math.exp(-dt*12))
+    if(railLift>.001){
+      back.y=Math.max(back.y,.55*railLift)
+      back.normalize()
+    }
     // Search for an obstruction, then refine only the last interval.
     // The sampling step must never quantise a clear camera move.
     const test=new V()
@@ -751,7 +760,7 @@ function render(now){
       if(passage(test.x,test.z)){
         test.y=T.MathUtils.clamp(test.y,section(test.z)+.39,section(test.z)+2.21)
       }
-      return free(test,.22)&&test.y>=height(test.x,test.z)+.16
+      return free(test,.22,railLift>.12)&&test.y>=height(test.x,test.z)+.16
     }
     let room=0
     while(room<distance){
