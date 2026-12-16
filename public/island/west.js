@@ -1,8 +1,9 @@
+import {valleyLane} from './valley.js'
 import {reserved} from './southern.js'
 import * as T from 'three'
 
 // Southbound arterial, westbound exit and the foundry yard.
-export const corridor=(x,z)=>reserved(x,z)||Math.abs(x+108)<10&&z> -64&&z<247||
+export const corridor=(x,z)=>valleyLane(x,z)||reserved(x,z)||Math.abs(x+108)<10&&z> -64&&z<247||
   x< -108&&x> -209&&Math.abs(z-92)<10||
   x< -204&&x> -267&&z>61&&z<124
 

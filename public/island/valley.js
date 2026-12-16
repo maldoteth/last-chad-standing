@@ -1,0 +1,192 @@
+import * as T from 'three'
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
+
+const {sin,cos,PI,abs}=Math
+const sides=[-1,1]
+const cream=0xf3deb3,oak=0xb3814b,red=0xb05239,ink=0x283337,brass=0xe99932,green=0x38746c
+export const valleyLane=(x,z)=>x< -200&&x> -268&&z> -56&&z<16||
+  x< -109&&x> -165&&z> -157&&z< -95||
+  abs(x+234)<4&&z>8&&z<63||
+  x>=-238&&x<=-149&&abs(z+51+(x+234)*.64)<4.6||
+  z< -149&&z> -199&&abs(x+136.5+(z+153)*.72)<4.3
+
+function leaves(){
+  // A fluted blade with a folded central vein and a drooping tip.
+  const vertices=[],indices=[]
+  for(let j=0;j<8;j++){
+    const a=j*2.4,r=.24+.12*cos(j*4),h=.46+.19*sin(j*5)
+    for(let i=0;i<=4;i++){
+      const t=i/4,w=.088*sin(PI*t)+.002,d=r*t
+      for(const k of [-1,0,1]){
+        vertices.push(d*cos(a)-w*k*sin(a),h*sin(t*1.96)-abs(k)*w*.58,d*sin(a)+w*k*cos(a))
+        if(i&&k<1){
+          const b=vertices.length/3-1
+          indices.push(b-3,b,b+1,b-3,b+1,b-2)
+        }
+      }
+    }
+  }
+  const g=new T.BufferGeometry()
+  g.setAttribute('position',new T.Float32BufferAttribute(vertices,3))
+  g.setIndex(indices);g.computeVertexNormals()
+  return g
+}
+
+export function valley(scene,{box,part,post,sign,solid,cargo,wood,cement,tiles,plaster,iron,glow,low,earth}){
+  let seed=9141
+  const random=()=> (seed=seed*16807%2147483647)/2147483647
+  const leaf=leaves(),greens=new T.MeshStandardMaterial({side:T.DoubleSide,roughness:.89})
+  const fruit=new T.IcosahedronGeometry(1,0)
+  const water=new T.MeshStandardMaterial({color:0x48796d,roughness:.19,metalness:.32})
+  const tube=new T.CylinderGeometry(1,1,1,12)
+  const drum=(c,x,y,z,r,d)=>part(tube,iron,c,x,y,z,r,d,r,0,0,PI/2)
+  // Keep bare lateral furrows between plots and a continuous footpath
+  // down the centre through the original potting shed.
+  for(const s of sides)for(let j=0;j<4;j++)for(let i=0;i<6;i++){
+    if(j===0&&s===1&&i>=2||j===1&&s===1&&i>=3)continue
+    const x=-234+s*(7.6+3.47*i),z=2.5-j*13.7
+    const y=earth(x,z)
+    const kind=(i+2*j+(s>0?1:0))%4
+    box(wood,0x49311d,x,y+.021,z,1.58,.21,10.36)
+    for(const side of sides)box(wood,oak,x+side*.8,y+.096,z,.084,.22,10.39)
+    solid(x,z,1.61,10.4)
+    if(i%2===0){
+      const ditch=x+s*1.66
+      box(cement,0x9d906b,ditch,y+.021,z,.55,.075,10.49)
+      box(water,0xffffff,ditch,y+.064,z,.456,.014,10.36)
+    }
+    for(let k=0;k<(low?13:19);k++)for(const side of sides){
+      const px=x+side*.37+.13*(random()-.5),pz=z-4.86+9.72*k/(low?12:18)
+      const size=.88+.43*random(),h=size*[1.05,1.48,.75,1.93][kind]
+      part(leaf,greens,[0x6e932f,0x42682a,0x909e3e,0x647733][kind],px,y+.119,pz,size,h,size,random()*PI)
+      if(kind===0||kind===2){
+        part(fruit,plaster,kind===0?0xe78020:0xa63223,px+.14,y+.19+h*.15,pz,.137,.124,.134,random())
+      }
+    }
+  }
+  // An open threshing barn with sliding doors, ridge vents and braces.
+  for(const s of sides){
+    const x=-234+s*4.78
+    box(wood,red,x,3.39,-41,.22,4.86,14.3)
+    solid(x,-41,.26,14.3)
+    box(tiles,0xa25a41,-234+s*2.65,7.04,-41,6.02,.21,15.49,0,-s*.45)
+    for(let k=0;k<=7;k++){
+      const z=-48+k*2
+      box(wood,cream,x,3.59,z,.4,5.26,.24)
+      box(wood,oak,-234+s*2.47,6.71,z,5.48,.21,.22,0,-s*.45)
+      box(wood,oak,-234+s*3.71,5.04,z,2.75,.19,.19,0,-s*.71)
+      box(wood,cream,-234,5.94,z,9.68,.18,.21)
+    }
+    for(const z of [-48,-34]){
+      const side=z===-48?-1:1
+      const px=-234+s*3.51
+      box(wood,red,px,3.49,z,2.65,4.83,.26)
+      solid(px,z,2.65,.26)
+      for(const y of [1.4,5.55])box(wood,cream,px,y,z+side*.16,2.64,.19,.12)
+      box(wood,cream,px,3.46,z+side*.16,4.86,.16,.11,0,s*1.05)
+      for(let k=0;k<8;k++)box(wood,red,-234,6.11+k*.242,z,9.6-k*1.09,.26,.24)
+      box(wood,cream,-234+s*2.61,7.09,z+side*.61,5.91,.212,.2,0,-s*.45)
+    }
+    for(let k=0;k<3;k++){
+      const px=-234+s*3.63,pz=-37.1-2.2*k
+      for(let layer=0;layer<=k%2;layer++){
+        const py=1.62+layer*.99
+        box(wood,0xe6ba65,px,py,pz,1.55,.98,1.96)
+        for(const t of sides)box(iron,0x60492e,px,py,pz+t*.57,1.58,1,.054)
+      }
+      solid(px,pz,1.55,1.96)
+    }
+  }
+  for(const z of [-34,-48])sign('SEED HOUSE',-234,6.19,z+(z===-34?.22:-.22),4.95,'#f6dc9c',z===-34?0:PI)
+  // Wind pump and elevated header tank feed the southern furrows.
+  const mx=-212,mz=-4
+  for(const s of sides)for(const t of sides){
+    box(iron,green,mx+s*1.07,6.88,mz+t*1.07,.22,12.15,.22,0,s*.096,-t*.096)
+  }
+  solid(mx,mz,3.3,3.3)
+  for(let k=0;k<5;k++){
+    const y=1.69+2.23*k,w=3.16-k*.41
+    box(wood,oak,mx,y,mz,w,.16,w)
+    for(const s of sides)box(iron,green,mx,y+1.12,mz+s*(w-.29)*.5,Math.hypot(w,2.26),.138,.12,0,s*Math.atan2(2.26,w))
+  }
+  const vanes=[]
+  for(let k=0;k<18;k++){
+    const a=k*PI/9
+    vanes.push(new T.BoxGeometry(.161,3.69,.14).translate(0,1.91,0).rotateZ(a))
+    vanes.push(new T.BoxGeometry(.77,2.11,.079).rotateY(.34).translate(0,2.91,0).rotateZ(a))
+  }
+  const rotor=new T.Mesh(mergeGeometries(vanes),new T.MeshStandardMaterial({color:0xc1bc9d,metalness:.38,roughness:.65}))
+  rotor.position.set(mx,12.55,mz+1.06);rotor.castShadow=true;scene.add(rotor)
+  drum(red,mx,12.55,mz+.71,.49,1.39)
+  post(wood,oak,-212,3.48,-13,2.89,4.78)
+  solid(-212,-13,5.81,5.81)
+  for(let k=0;k<5;k++)post(iron,ink,-212,1.41+k*1.08,-13,2.95,.138)
+  post(water,0xffffff,-212,5.89,-13,2.82,.035)
+  for(const s of sides)for(let i=0;i<6;i++){
+    const x=-234+s*(5.4+i*4.2)
+    for(const z of [10,-30.6]){
+      post(wood,oak,x,1.72,z,.13,1.5)
+      if(i<5){
+        for(const h of [1.56,2.17])box(wood,cream,x+s*2.1,h,z,4.23,.146,.104)
+        solid(x+s*2.1,z,4.23,.18)
+      }
+    }
+  }
+  // Twin engine halls share a covered service lane with the pump house.
+  for(const s of sides){
+    const x=-136.5+16*s
+    const wall=x-5.56*s
+    box(plaster,s<0?0x95543c:0x9c9176,x,4.15,-130,11.1,6.74,29)
+    solid(x,-130,11.1,29)
+    for(const t of sides){
+      box(iron,green,x+2.97*t,8.32,-130,6.39,.19,30.95,0,-t*.29)
+      for(let j=0;j<30;j++)box(iron,ink,x+2.97*t,8.41,-144.5+j,6.41,.079,.084,0,-t*.29)
+    }
+    for(let k=0;k<5;k++){
+      const z=-142+k*6
+      box(iron,ink,wall,3.47,z,.34,4.92,4.52)
+      for(let j=0;j<18;j++)box(iron,0x606865,wall-.22*s,1.24+j*.222,z,.18,.168,4.22)
+      box(iron,brass,wall-.39*s,5.42,z,.58,.15,4.73)
+      box(glow,cream,wall-.58*s,5.29,z,.21,.078,3.76)
+      for(const t of sides)post(iron,brass,wall-.65*s,1.65,z+2.23*t,.092,1.19)
+    }
+    for(const t of sides){
+      const z=-130+14.55*t
+      for(let k=0;k<6;k++){
+        const px=x-4.24+k*1.68
+        box(iron,ink,px,5.87,z,1.44,2.12,.12)
+        for(let j=0;j<4;j++)box(iron,0x939584,px,5.12+j*.48,z+.084*t,1.44,.051,.068)
+      }
+      box(iron,green,x,3.3,z,7.2,3.71,.16)
+      sign(s===1?'TURBINE   02':'INTAKE   01',x,3.29,z+t*.16,6.54,'#ffcf62',t<0?PI:0)
+    }
+    for(let i=0;i<3;i++){
+      const px=-136.5+s*(4.35+i*.78)
+      drum(i===1?brass:green,px,6.2,-136,.31,22)
+      for(let k=0;k<8;k++)drum(ink,px,6.2,-146+3*k,.364,.12)
+    }
+    for(let i=0;i<4;i++){
+      const z=-128-i*6
+      const px=-136.5+s*4.76
+      post(iron,ink,px,3.45,z,.17,5.48)
+      solid(px,z,.37,.37)
+      box(iron,green,px,5.72,z,3.2,.28,.42)
+      for(let k=0;k<6;k++)post(iron,k%2?ink:brass,px,1.3+.27*k,z,.182,.29)
+    }
+    for(let i=0;i<3;i++)cargo(-136.5+s*(15+i*3.2),-110,s===1?red:green,0,1.03)
+    cargo(-136.5+s*18.2,-110,brass,1,1.03)
+  }
+  for(let j=0;j<18;j++){
+    const z=-128.5-j
+    box(iron,0x4b6664,-136.5,6.81,z,11.11,.15,1.01)
+    box(iron,ink,-136.5,6.61,z,11.24,.26,.093)
+    if(j%3===0)box(glow,cream,-136.5,6.44,z,2.87,.084,.21)
+    for(const s of sides)box(iron,brass,-136.5+s*1.64,1.041,z,.103,.018,.71)
+  }
+  for(const z of [-127.92,-146.08]){
+    box(iron,ink,-136.5,5.88,z,10.33,1.47,.29)
+    sign(z> -130?'JON LOCH   ↑':'WATT’S ALLEY',-136.5,5.84,z+(z> -130?.17:-.17),7.68,'#ffd28f',z> -130?0:PI)
+  }
+  const still=matchMedia('(prefers-reduced-motion: reduce)')
+  return time=>{if(!still.matches)rotor.rotation.z=-time*.41}
+}

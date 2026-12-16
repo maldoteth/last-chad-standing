@@ -1,3 +1,4 @@
+import {valley} from './valley.js'
 import {southern,palmyLift} from './southern.js'
 import {scale,region,shift} from './scale.js'
 import {placeDistrict,earth} from './field.js'
@@ -693,6 +694,7 @@ export function districts(stage,blocks,surface,low,riverbed){
     fragmentShader:`varying float alpha;void main(){vec2 uv=gl_PointCoord-.5;gl_FragColor=vec4(.85,.96,1.,alpha*exp(-14.*dot(uv,uv)));}`
   })))
   area=0
+  const irrigate=valley(stage,{box,part,post,sign,solid,cargo,wood,cement,tiles,plaster,iron,glow,low,earth})
   southern({box,post,part,sign,solid,rail,cargo,wood,iron,tiles,plaster,cement,glow,earth})
   area=null
   landmarks(scene,{part,post,box,iron,wood,glow,solid,sign,clock})
@@ -721,6 +723,7 @@ export function districts(stage,blocks,surface,low,riverbed){
       set.visible=!(p&&Math.abs(p[along]-centre)<span+.35&&Math.abs(p[axis]-line)<2.26&&
         (p[axis]-line)*(eye[axis]-line)<0&&eye.distanceToSquared(p)<12)
     }
+    irrigate(time)
     bob(time)
     hoist(time)
     ventilate(time)
