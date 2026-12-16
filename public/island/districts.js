@@ -151,9 +151,34 @@ export function districts(scene,blocks,surface,low){
     post(fabric,index%3?cream:gold,px,py+.124*h,pz,.056,.092*h)
     post(iron,gold,px,py+.36*h,pz,.026,.027)
   }
+  function chalk(x,y,z,w,h,title,lines,tilt=0){
+    const canvas=document.createElement('canvas')
+    canvas.width=384;canvas.height=Math.round(384*h/w)
+    const ctx=canvas.getContext('2d'),bottom=canvas.height
+    ctx.fillStyle='#1a2d2b';ctx.fillRect(0,0,384,bottom)
+    for(let i=0;i<3100;i++){
+      ctx.fillStyle=i%2?'#d5dec318':'#10141330'
+      ctx.fillRect(192+192*sin(i*73),bottom*(.5+.5*cos(i*7)),3,2)
+    }
+    ctx.strokeStyle='#e2d89c';ctx.lineWidth=3
+    ctx.strokeRect(8,8,368,bottom-16)
+    ctx.fillStyle='#ffd485';ctx.textAlign='center'
+    ctx.font='italic bold 60px Georgia';ctx.fillText(title,192,69,319)
+    ctx.fillStyle='#fff5d5'
+    ctx.font=lines.length===1?'bold 52px Georgia':'italic 40px Georgia'
+    lines.forEach((line,i)=>ctx.fillText(line,192,133+i*55,330))
+    const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace
+    const face=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map}))
+    face.position.set(x,y,z);face.rotation.z=tilt
+    scene.add(face);labels.push(face)
+  }
   function bar(x,y,z,c){
     // A full-width pass with a dark recess and two backlit bottle shelves.
     box(iron,0x142328,x,y+1.69,z+1.71,4.2,1.96,.18)
+    const menu=x===-29?['Palm Cooler','Pineapple','Fresh lime','Mint & ice']:
+      x===-24?['House Punch','Guava','Passion fruit','Ginger fizz']:['Sundowner','Mango','Blood orange','Sea salt']
+    box(wood,0xe1be83,x,y+1.84,z+2.082,.98,1.02,.04)
+    chalk(x,y+1.84,z+2.106,.92,.96,'Special',menu)
     for(const level of [1.16,1.68]){
       box(wood,0x97664a,x,y+level,z+1.91,3.94,.062,.3)
       box(glow,c===teal?0x77efdb:0xffb054,x,y+level+.062,z+1.815,3.88,.046,.021)
@@ -195,15 +220,35 @@ export function districts(scene,blocks,surface,low){
           box(wood,cream,px+side*.475,y+1.29,z+2,.038,.215,.57)
           for(const level of [1.22,1.31])box(wood,0xd7965e,px,y+level,z+2+side*.28,.96,.071,.04)
         }
-        const fruit=[0xbad24b,0xffab17,0xef4725][x===-31?1-j:1+j]
+        const type=x===-31?1-j:1+j
+        const fruit=[0xa7c839,0xffaa12,0xdf3619][type]
+        for(let row=0;row<2;row++){
+          const level=y+1.74+row*.405
+          box(wood,0x895731,px,level,z+1.8,1.19,.07,.35)
+          for(let n=0;n<5;n++){
+            const tx=px+(n-2)*.205
+            post(glass,[0xa55225,0x6d371c,0xb28027][(n+row+type)%3],tx,level+.144,z+1.82,.076,.212)
+            post(fabric,cream,tx,level+.133,z+1.82,.078,.081)
+            post(iron,gold,tx,level+.256,z+1.82,.08,.024)
+          }
+        }
         for(let k=0;k<16;k++){
           const top=k>=10
           const dx=top?(k-12.5)*.148:(k%5-2)*.174
           const dz=top?.085*sin(k*3.7):k<5?-.121:.121
-          part(citrus,fabric,fruit,px+dx,y+(top?1.464:1.32),z+2+dz,.095,.098,.102,k)
+          const a=k*3.17+j*2.7+x
+          const tint=new T.Color(fruit).offsetHSL(.017*sin(a),-.04,.046*cos(a*3))
+          const cy=y+(top?1.464:1.32)+.012*cos(a)
+          const cx=px+dx+.015*sin(a),cz=z+2+dz+.016*cos(a)
+          const r=.091+.007*sin(a*7)
+          part(citrus,fabric,tint,cx,cy,cz,r,r*(type===0?1.19:.99),r,k)
+          if(top){
+            part(tube,wood,0x70452a,cx,cy+r,cz,.006,.046,.006,a,.26)
+            part(citrus,fabric,0x40672a,cx+.032*cos(a),cy+r+.014,cz-.032*sin(a),.048,.009,.022,a,.28)
+          }
         }
         box(iron,dark,px,y+1.17,z+2.38,.39,.19,.032,0,.07*j)
-        for(const dy of [1.14,1.2])box(glow,cream,px,y+dy,z+2.399,dy>1.16?.24:.14,.018,.01,0,.07*j)
+        chalk(px,y+1.17,z+2.401,.38,.175,['Limes','Oranges','Apples'][type],[['3 for $2','$1 each','2 for $3'][type]],.07*j)
       }else{
         const base=groundLevel(px,z+2.79)
         post(iron,dark,px,(base+y+.72)*.5,z+2.79,.074,y+.72-base)
