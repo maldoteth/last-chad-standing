@@ -78,7 +78,7 @@ export function bindMotion(model,bones,get,cc){
     return [bone('upperarm','Upperarm')||fore.parent,fore,bone('hand','Hand')]
   })
   const targets={head:get('head','Head').o,chest:get('spine_03','Spine02').o,arms}
-  function solve(thigh,calf,foot,goal,amount,pole){
+  function solve(thigh,calf,foot,goal,amount,pole,carry=false){
     const hip=thigh.getWorldPosition(new V()),knee=calf.getWorldPosition(new V())
     const end=foot.getWorldPosition(new V()),rotation=foot.getWorldQuaternion(new Q())
     goal.lerp(end,1-amount)
@@ -87,12 +87,25 @@ export function bindMotion(model,bones,get,cc){
     axis.normalize()
     const projection=(a*a-b*b+d*d)/(2*d)
     const bend=knee.clone().sub(hip)
+    if(carry){
+      // Transfer the animated hinge plane to the new leg axis. Using
+      // the old knee position as the pole can flip the bend when the
+      // target crosses in front of an almost straight leg.
+      const source=end.clone().sub(hip).normalize()
+      bend.addScaledVector(source,-bend.dot(source))
+      bend.applyQuaternion(new Q().setFromUnitVectors(source,axis))
+    }
     if(pole)bend.lerp(pole,amount)
     bend.addScaledVector(axis,-bend.dot(axis)).normalize()
     const joint=axis.multiplyScalar(projection).addScaledVector(bend,Math.sqrt(Math.max(0,a*a-projection*projection)))
-    aim(thigh,knee.sub(hip),joint)
+    aim(thigh,knee.clone().sub(hip),joint)
     const now=calf.getWorldPosition(new V())
     aim(calf,foot.getWorldPosition(new V()).sub(now),goal.sub(now))
+    if(carry){
+      const shin=end.sub(knee).normalize()
+      const aimed=foot.getWorldPosition(new V()).sub(now).normalize()
+      rotation.premultiply(new Q().setFromUnitVectors(shin,aimed))
+    }
     foot.quaternion.copy(foot.parent.getWorldQuaternion(new Q()).invert().multiply(rotation))
   }
   function align(f){
@@ -188,6 +201,17 @@ export function bindMotion(model,bones,get,cc){
     }
     if(kind==='k'){
       const goal=attack.round?contact(body.head,.235,-.018):contact(body.chest,.213,.06)
+      if(attack.round&&!locked){
+        // At close range the instep travels around the near cheek.
+        // Follow the circular surface instead of folding the shin back.
+        const hip=legs[1][0].getWorldPosition(new V())
+        const tight=1-T.MathUtils.smoothstep(hip.distanceTo(goal)/height,.56,.89)
+        const arc=tight*1.14
+        goal.addScaledVector(forward,.235*(1-Math.cos(arc)))
+        goal.addScaledVector(new V(-forward.z,0,forward.x),.235*Math.sin(arc))
+        goal.y+=tight*.046
+        attack.contact=goal.clone()
+      }
       const release=ramp(.555,.69)
       goal.y-=release*(attack.round?.23:.105)
       goal.addScaledVector(forward,-release*.14)
@@ -203,10 +227,12 @@ export function bindMotion(model,bones,get,cc){
       const depth=relative.dot(forward)
       const lateral=Math.abs(relative.x*forward.z-relative.z*forward.x)
       const clear=(1-T.MathUtils.smoothstep(lateral,.21,.49))*ramp(.28,.42)*(1-ramp(.69,.79))
-      const margin=.34-.111*high+(attack.done&&!attack.landed?.089:0)
+      const wrap=attack.round&&weight?high*weight*ramp(.34,.45)*(1-ramp(.54,.63)):0
+      const roundDepth=Math.sqrt(Math.max(.009,.229**2-lateral**2))
+      const margin=.34-.111*high-wrap*(.229-roundDepth)+(attack.done&&!attack.landed?.089:0)
       if(depth<margin)destination.addScaledVector(forward,(depth-margin)*clear)
       else if(!weight)return
-      solve(upper,lower,boot,destination,1)
+      solve(upper,lower,boot,destination,1,null,true)
     }else{
       const goal=attack.hook?contact(body.chest,.233,.06):contact(body.head,.205,.025)
       if(attack.hook){
