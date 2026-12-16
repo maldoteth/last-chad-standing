@@ -507,27 +507,48 @@ export function districts(scene,blocks,surface,low,riverbed){
     part(rock,stone,0x75807b,x,h*.35,z,2,h*.81,1.95,j*.43,.15)
     solid(x,z,2.5,2.4)
   }
+  // Fractured shelves break the flow into separate channels. Keep the
+  // ledges inside the existing rock wall along the path to the bridge.
+  for(let i=0;i<49;i++){
+    const u=i*.618034%1,x=-16+12*(u-.5),y=.73+5.39*(i*.3717%1)*(1-.061*Math.abs(x+16))
+    const ridge=Math.abs(x+16)
+    const z=-37.91+.038*ridge*ridge+.22*sin(i*17.)
+    part(rock,stone,y<1.65?0x384645:0x625e4d,x,y,z,.57+.66*u,.38+.41*cos(i)**2,.68+.29*sin(i),i,.12*sin(i))
+    if(i%3===0)part(rock,stone,0x5e793e,x,y+.41,z+.15,.64,.29,.61,i,.24)
+  }
+  for(const [x,y,z,w] of [[-19.3,5.43,-37.37,.72],[-17.17,6.84,-37.59,.53],[-15.39,5.94,-37.58,.48],[-13.28,5.32,-37.29,.82]]){
+    part(rock,stone,0x687451,x,y,z,w,1.47,.83,x,.12)
+  }
   const stream=new T.ShaderMaterial({
     transparent:true,side:T.DoubleSide,depthWrite:false,uniforms:{time:clock},
-    vertexShader:`varying vec2 v;uniform float time;
+    vertexShader:`varying vec2 v;varying float phase;uniform float time;
       void main(){
         v=uv;vec3 p=position;
-        float d=1.-uv.y;
-        p.z+=1.44*sqrt(d)+.22*sin(uv.x*21.)+.08*sin(uv.x*67.+time+6.*d);
-        p.x+=(uv.x-.5)*d*1.27;
-        p.y+=.28*sin(uv.x*12.)+.13*cos(uv.x*38.);
+        phase=modelMatrix[3].x*5.71;
+        float t=1.-uv.y;
+        float lane=uv.x*9.+phase;
+        float drop=t*t;
+        p.z+=1.94*t+.155*sin(lane)+.093*cos(lane*3.+t)+.054*sin(lane*5.+time-5.*t)*t;
+        p.x+=(uv.x-.5)*drop*.74+.18*cos(phase)*t;
+        p.y+=(.12*sin(lane)+.076*cos(lane*3.))*(1.-drop);
         gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
       }`,
-    fragmentShader:`varying vec2 v;uniform float time;${turbulence}
+    fragmentShader:`varying vec2 v;varying float phase;uniform float time;${turbulence}
       void main(){
-        float h=sqrt(max(0.,1.-v.y));
-        float lanes=billow(vec2(v.x*12.,h*.98));
-        float foam=billow(vec2(74.*v.x+lanes*2.,h*10.-time*8.));
-        float mist=1.-smoothstep(0.,.32,v.y);
-        float density=smoothstep(.31,.66,lanes+foam*.21);
-        float edge=smoothstep(.012,.18,min(v.x,1.-v.x));
-        vec3 c=mix(vec3(.048,.145,.117),vec3(.81,.94,.93),smoothstep(.22,.87,foam*.65+lanes*.41+mist*.56));
-        gl_FragColor=vec4(c,edge*(.09+.89*density));
+        float t=1.-v.y;
+        float d=t*t;
+        float advect=t-.84*time;
+        float ridge=billow(vec2(v.x*5.+phase,t*.87));
+        float roll=billow(vec2(13.*v.x+phase+ridge,advect*8.));
+        float spray=billow(vec2(46.*v.x+ridge*2.+phase,advect*18.));
+        float edge=min(v.x,1.-v.x)+.13*(roll-.57)+.1*(ridge-.45);
+        float mask=smoothstep(.015,.16,edge)*smoothstep(.0,.12,t);
+        float froth=smoothstep(.27,.85,.43*spray+.32*roll+.27*ridge+.22*d);
+        float aeration=smoothstep(.22,.64,ridge+.25*roll-.15*spray);
+        vec3 c=mix(vec3(.028,.112,.106),vec3(.66,.8,.78),froth);
+        c*=.63+.37*ridge+.19*spray;
+        c+=vec3(.11,.13,.125)*smoothstep(.65,.94,d);
+        gl_FragColor=vec4(c,mask*(.21+.66*aeration+.1*froth));
       }`
   })
   scene.add(river)
@@ -542,8 +563,13 @@ export function districts(scene,blocks,surface,low,riverbed){
     fragmentShader:`varying float alpha;void main(){vec2 uv=gl_PointCoord-.5;gl_FragColor=vec4(1.,.27,.03,alpha*exp(-11.*dot(uv,uv)));}`
   }))
   sparks.frustumCulled=false;scene.add(sparks)
-  for(const [x,z,w,h] of [[-16,-37.35,6.3,7.6],[-18.57,-36.85,1.45,6.3],[-14.24,-37.03,1.92,7.2]]){
-    const falls=new T.Mesh(new T.PlaneGeometry(w,h,48,20),stream)
+  for(const [x,z,w,h] of [[-18.54,-37.37,1.41,5.25],[-17.72,-37.49,1.27,6.3],[-16.32,-37.59,2.02,6.82],[-14.59,-37.56,1.82,5.98],[-13.82,-37.32,.79,4.72]]){
+    const geometry=new T.PlaneGeometry(w,h,low?22:42,28)
+    // Equal time steps along the arc, with vertical acceleration.
+    const {position,uv}=geometry.attributes
+    for(let j=0;j<position.count;j++)position.setY(j,h*(.5-(1-uv.getY(j))**2))
+    part(rock,stone,0x536052,x,h-.36,z-.39,w*.82,.49,.66,x,.045)
+    const falls=new T.Mesh(geometry,stream)
     falls.position.set(x,h*.5,z);scene.add(falls)
   }
   // Wind-driven ash and low mist share the same soft particle field.
@@ -558,8 +584,9 @@ export function districts(scene,blocks,surface,low,riverbed){
         float t=fract(position.y+time*mix(.106,.34,fogBank));
         vec3 p=mix(vec3(21.+t*t*7.,7.75+t*13.,-34.),vec3(-17.6,.35+t*1.74,-35.8+t*1.43),fogBank);
         p.xz+=position.xz*(1.8+t*2.1);
+        if(fogBank>.5)p.xz=vec2(-16.+sin(position.y*39.)*2.36+t*.71,-35.69+.43*position.z+t*.83);
         vec4 eye=modelViewMatrix*vec4(p,1.);
-        opacity=.39*smoothstep(0.,.17,t)*(1.-smoothstep(.32,1.,t))*smoothstep(1.,5.,-eye.z);
+        opacity=mix(.39,.22,fogBank)*smoothstep(0.,.17,t)*(1.-smoothstep(.32,1.,t))*smoothstep(1.,5.,-eye.z);
         seed=position.y;
         gl_PointSize=clamp((1.+t)*mix(1590.,640.,fogBank)/-eye.z,1.,230.);
         gl_Position=projectionMatrix*eye;
