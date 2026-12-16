@@ -370,8 +370,8 @@ export function bindMotion(model,bones,get,cc){
       }
     }
   }
-  function stance(f,dt,moving,kicking){
-    if(f.preview||f.down!=null||f.fall>0||moving>.06||f.evade>0||kicking||dt<=0){
+  function stance(f,dt,moving,release,rearDrive){
+    if(f.preview||f.down!=null||f.fall>0||moving>.06||f.evade>0||release>=1||dt<=0){
       plantWeight=0
       soles.fill(null)
       return
@@ -385,8 +385,10 @@ export function bindMotion(model,bones,get,cc){
         anchor=soles[i]=p.clone()
       }
       anchor.y=ground(anchor.x,anchor.z)+sole
-      const drive=i&&f.attack?.kind==='j'?.54:1
-      solve(hip,knee,boot,anchor.clone(),plantWeight*drive)
+      // Shift the rear heel into the punch progressively, preserving
+      // the lead sole as the pivot. The kick takes over at full load.
+      const drive=i?1-.46*rearDrive:1
+      solve(hip,knee,boot,anchor.clone(),plantWeight*drive*(1-release))
     }
   }
   const ankle=side=>model.parent.worldToLocal(legs[side][2].getWorldPosition(new V()))
@@ -539,7 +541,8 @@ export function bindMotion(model,bones,get,cc){
         model.rotation.y+=.086*breath*Math.sin(beat)
         model.rotation.z+=.042*breath*Math.cos(beat)
       }
-      if(!shuffle(f,dt,moving))stance(f,dt,moving,kicking)
+      const release=kicking?ramp(.01,.155)*(1-ramp(.87,.99)):0
+      if(!shuffle(f,dt,moving))stance(f,dt,moving,release,f.attack?.kind==='j'?active:0)
       if(name==='Jog_Fwd_Loop'||name==='Sprint_Loop')runContact(f,phase,name==='Sprint_Loop')
       else landings.fill(null)
 
