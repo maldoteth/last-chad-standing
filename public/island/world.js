@@ -551,7 +551,7 @@ export function build(scene,low){
     if(Math.abs(x+108)<8)continue
     coastalPalm(x,241+2.1*cos(i*3.21),1.45+.36*sin(i*4.42),i*2.34)
   }
-  const scenery=districts(scene,blocks,surface,low,triangleFloor)
+  const scenery=districts(scene,blocks,surface,low,(x,z)=>earth(x*scale,z*scale))
   const bark=surface('bark_brown_02',1)
   for(const t of [bark.map,bark.normalMap])t.repeat.set(1,4)
   const wind={value:0},patches=[]

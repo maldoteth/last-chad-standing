@@ -12,9 +12,9 @@ function local(x,z,b){
 }
 export function abutments(x,z,y){
   for(const b of spans){
-    if(Math.abs(x-b.x)>39||Math.abs(z-b.z)>39)continue
+    if(Math.abs(x-b.x)>48||Math.abs(z-b.z)>48)continue
     const [u,v]=local(x,z,b),end=Math.abs(u)-b.half
-    const t=Math.min(1,Math.max(0,Math.max(end,Math.abs(v)-4.55)/5))
+    const t=Math.min(1,Math.max(0,Math.max((end-2)/12,(Math.abs(v)-4.55)/6)))
     const level=1.12+Math.min(0,end*.15)
     const h=level+(Math.min(y,.82)-level)*Math.max(0,Math.min(1,(-end-2)/3))
     return h+(y-h)*t*t*(3-2*t)
