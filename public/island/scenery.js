@@ -21,6 +21,18 @@ export async function scenery(scene,blocks,low){
       root.updateMatrixWorld(true)
       root.traverse(o=>{
         if(!o.isMesh)return
+        if(name==='boulder_01'){
+          // The pale sediment skirt on the scanned boulder belongs
+          // under ash on the volcanic slope.
+          o.material=o.material.clone()
+          o.material.onBeforeCompile=shader=>{
+            shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`
+              #include <color_fragment>
+              float dust=smoothstep(.058,.18,dot(diffuseColor.rgb,vec3(.24,.65,.11)));
+              diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.039,.029,.025)+diffuseColor.rgb*.09,dust);
+            `)
+          }
+        }
         // A single island-wide bound submits every boulder to both
         // the light and the camera even when only one beach is visible.
         const groups=new Map()
