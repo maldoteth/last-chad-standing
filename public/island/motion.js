@@ -163,7 +163,7 @@ export function bindMotion(model,bones,get,cc){
       }
       return
     }
-    let weight=ramp(.25,.445)*(1-ramp(.54,.73))
+    let weight=kind==='k'?ramp(.238,.474)*(1-ramp(.507,.722)):ramp(.25,.445)*(1-ramp(.54,.73))
     if(kind==='k'&&attack.round){
       // Stabilise the guard relative to the face through the hip turn.
       // The other wrist sweeps behind the ribs, trailing the knee.
@@ -272,9 +272,15 @@ export function bindMotion(model,bones,get,cc){
           attack.contact=goal.clone()
         }
       }
-      const release=ramp(.555,.69)
-      goal.y-=release*(attack.round?.23:.105)
-      goal.addScaledVector(forward,-release*.14)
+      // Recoil starts at contact. Draw the heel back under a raised
+      // knee before dropping the thigh, with a shorter rebound on a miss.
+      const release=ramp(attack.landed?.479:.539,.688)
+      goal.y-=release*(attack.round?.188:.067)
+      goal.addScaledVector(forward,-release*(attack.round?.202:.263))
+      if(attack.landed&&!attack.guarded&&attack.round){
+        const sweep=ramp(.477,.565)*(1-ramp(.565,.686))
+        goal.addScaledVector(new V(-forward.z,0,forward.x),-.075*sweep)
+      }
       const [upper,lower,boot]=legs[attack.round?1:0]
       const destination=boot.getWorldPosition(new V()).lerp(goal,weight)
       if(attack.guarded&&attack.round&&!attack.rib){
@@ -557,7 +563,33 @@ export function bindMotion(model,bones,get,cc){
   }
   const ankle=side=>model.parent.worldToLocal(legs[side][2].getWorldPosition(new V()))
   let guardPhase=0
-  let last=-1,anchor=null,cycle=null,plant=null
+  let last=-1,anchor=null,cycle=null,plant=null,ball=null
+  // The boot turns around the metatarsals. Use the rig's toe offset
+  // so a long wrestling boot and a bare foot can share the same pivot.
+  function pivotFoot(f,support,phase,plant){
+    const [hip,knee,boot,sole]=legs[support]
+    const toe=boot.children.find(o=>o.isBone)
+    if(!toe)return
+    const ankle=boot.getWorldPosition(new V())
+    const lever=toe.getWorldPosition(new V()).sub(ankle)
+    lever.y=0
+    if(lever.length()<.044||lever.length()>.32)return
+    lever.multiplyScalar(.78)
+    if(!ball)ball=plant.clone().add(lever)
+    const amount=T.MathUtils.smoothstep(phase,.19,.32)*(1-T.MathUtils.smoothstep(phase,.69,.874))
+    const lift=(f.attack.round?.21:.09)*amount
+    const axis=new V(lever.z,0,-lever.x).normalize()
+    const roll=new Q().setFromAxisAngle(axis,lift)
+    const turn=roll.clone().multiply(boot.getWorldQuaternion(new Q()))
+    const target=ball.clone().sub(lever)
+    const shift=target.sub(ankle)
+    shift.y=0
+    target.copy(ankle).addScaledVector(shift.clampLength(0,.134),amount)
+    const y=f.p.y+T.MathUtils.clamp(ground(target.x,target.z)-f.p.y,-.26,.26)
+    target.y=T.MathUtils.lerp(ankle.y,y+sole+lever.length()*Math.sin(lift),amount)
+    solve(hip,knee,boot,target,1,null,true,false)
+    boot.quaternion.copy(boot.parent.getWorldQuaternion(new Q()).invert().multiply(turn))
+  }
   const previous=[null,null]
   return {
     align,targets,legs,
@@ -584,7 +616,7 @@ export function bindMotion(model,bones,get,cc){
         anchor=previous[support]?.clone()||ankle(support)
         anchor.z=T.MathUtils.clamp(anchor.z,-.085,.18)
         anchor.x=(support?-1:1)*T.MathUtils.clamp(Math.abs(anchor.x),.065,.27)
-        plant=null
+        plant=null;ball=null
       }
       if(!kicking)anchor=null
       if(f.preview){
@@ -821,6 +853,7 @@ export function bindMotion(model,bones,get,cc){
           }
           solve(...legs[support].slice(0,3),at,pin)
         }
+        if(plant&&phase<.874)pivotFoot(f,support,phase,plant)
       }
       if(!f.bodyHit&&f.stun>0&&f.down==null&&!f.heldBy){
         const u=1-f.stun/.25
