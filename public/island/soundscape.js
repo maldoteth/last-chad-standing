@@ -92,7 +92,7 @@ export function soundscape(ctx){
     step(p,wet,pace,foot){
       if(quiet)return
       const x=p.x,z=p.z,pan=foot*.13
-      const steel=passage(x,z)||underTruss(p)||Math.abs(x+136.5)<6.5&&Math.abs(z+118)<7||Math.abs(x-105)<7&&z>250
+      const steel=passage(x,z)||underTruss(p)||Math.abs(x+136.5)<5.36&&Math.abs(z+132)<15||Math.abs(x-105)<7&&z>250
       const leaves=hypot(x+78,z-130)<10||hypot(x-221,z+91)<11
       const level=Math.min(1,pace)
       const pitch=.89+random()*.21

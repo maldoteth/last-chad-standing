@@ -282,10 +282,16 @@ export function build(scene,low){
       float spur=max(abs(site.y+9.),max(20.-site.x,site.x-26.));
       float route=min(roadDist,min(max(abs(site.x-16.),15.-site.y),spur));
       route=min(route,min(pathDistance(site,vec2(-16.,-11.),vec2(-27.,-18.)),pathDistance(site,vec2(2.,-20.),vec2(13.,-20.))));
-      vec2 yard=abs(site-vec2(-21.,-19.55))-vec2(6.15,7.55);
+      vec2 yard=(abs(metres-vec2(-136.5,-124.))-vec2(24.,27.))*.35;
       vec2 docks=abs(site-vec2(17.,34.65))-vec2(6.78,3.3);
       float concrete=1.-smoothstep(-.2,.85,min(max(yard.x,yard.y),max(docks.x,docks.y))+.1*variation);
       diffuseColor.rgb=mix(diffuseColor.rgb,texture2D(asphalt,site*1.31).rgb*vec3(1.12,1.05,.95),concrete);
+      float lane=min(pathDistance(metres,vec2(-234.,64.),vec2(-234.,-51.)),
+        min(pathDistance(metres,vec2(-234.,-51.),vec2(-152.,-103.)),
+            pathDistance(metres,vec2(-136.5,-149.),vec2(-104.,-196.))));
+      float pathEdge=1.-smoothstep(1.66,2.92,lane+.61*grit+.21*variation);
+      float ruts=1.-.2*(1.-smoothstep(.04,.19,abs(lane-1.15+.08*variation)));
+      diffuseColor.rgb=mix(diffuseColor.rgb,earth*ruts*vec3(1.2,.98,.73),pathEdge*(1.-concrete));
       route*=2.57;
       float paved=(1.-smoothstep(1.22,1.57,route))*(1.-smoothstep(33.,36.,length(site)));
       vec3 tar=texture2D(asphalt,site*1.02).rgb*.56;
