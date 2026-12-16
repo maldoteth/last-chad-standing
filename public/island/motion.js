@@ -403,25 +403,48 @@ export function bindMotion(model,bones,get,cc){
     // happened should move the ankle or raise the heel off the ground.
     const travel=shift.length()
     const load=T.MathUtils.smoothstep(travel,.018,.22)
+    const airborne=start.ankles.map((p,i)=>Math.max(0,p.y-ground(p.x,p.z)-legs[i][3]))
+    const first=airborne[0]>airborne[1]+.07?0:1
+    let lower=0
     for(let i=0;i<2;i++){
       const [hip,knee,foot,sole]=legs[i]
-      const rear=i===1
-      const stride=rear?T.MathUtils.smoothstep(u,0,.595):T.MathUtils.smoothstep(u,.285,.97)
+      const rear=i===first
+      const stride=rear?T.MathUtils.smoothstep(u,0,.495):T.MathUtils.smoothstep(u,.49,.97)
       const target=foot.getWorldPosition(new V())
       const launch=start.ankles[i]
       const planted=launch.clone()
       // Don't let the lead leg stretch past its reach on a heavy hit.
-      const limit=rear?.29:.185
+      const limit=rear?.29:.137
       if(travel>limit)planted.addScaledVector(shift,1-limit/travel)
       planted.lerp(target,stride)
       const y=f.p.y+T.MathUtils.clamp(ground(planted.x,planted.z)-f.p.y,-.23,.23)+sole
-      const high=Math.max(0,launch.y-start.origin.y-sole)
+      const high=airborne[i]
       const lift=rear?(start.heavy?.136:.092):.066
       planted.y=y+high*(1-T.MathUtils.smoothstep(u,0,.55))+lift*load*Math.sin(Math.PI*stride)
-      const pole=new V(i?-.086:.086,0,.39).applyQuaternion(f.root.quaternion)
-      solve(hip,knee,foot,planted.clone(),1,pole,true,false)
+      const socket=hip.getWorldPosition(new V())
+      const bend=knee.getWorldPosition(new V())
+      const span=socket.distanceTo(bend)+bend.distanceTo(target)-.006
+      const lateral=(socket.x-planted.x)**2+(socket.z-planted.z)**2
+      lower=Math.max(lower,socket.y-planted.y-Math.sqrt(Math.max(0,span*span-lateral)))
       if(!soles[i])soles[i]=new V()
       soles[i].copy(planted)
+    }
+    // Solve both legs from the same hip height. When a long shove
+    // exceeds leg reach, shorten the footprint before lifting a sole.
+    model.position.y-=Math.min(lower,.156)
+    for(let i=0;i<2;i++){
+      const [hip,knee,foot]=legs[i],at=soles[i]
+      const socket=hip.getWorldPosition(new V())
+      const bend=knee.getWorldPosition(new V())
+      const span=socket.distanceTo(bend)+bend.distanceTo(foot.getWorldPosition(new V()))-.004
+      const reach=Math.sqrt(Math.max(0,span*span-(socket.y-at.y)**2))
+      const gap=Math.hypot(at.x-socket.x,at.z-socket.z)
+      if(gap>reach){
+        at.x=socket.x+(at.x-socket.x)*reach/gap
+        at.z=socket.z+(at.z-socket.z)*reach/gap
+      }
+      const pole=new V(i?-.086:.086,0,.39).applyQuaternion(f.root.quaternion)
+      solve(hip,knee,foot,at.clone(),1,pole,true,false)
     }
     plantWeight=1
     return true
