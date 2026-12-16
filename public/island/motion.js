@@ -63,6 +63,7 @@ export function bindMotion(model,bones,get,cc){
   const height=pelvis.p.y/.92
   const waist=get('spine_01','Spine01').o
   const hinge=new V(1,0,0).applyQuaternion(waist.parent.getWorldQuaternion(new Q()).invert())
+  const swivel=new V(0,1,0).applyQuaternion(waist.parent.getWorldQuaternion(new Q()).invert())
   const neck=targetsForRecoil()
   function targetsForRecoil(){
     const head=get('head','Head').o
@@ -243,14 +244,19 @@ export function bindMotion(model,bones,get,cc){
       else if(!weight)return
       solve(upper,lower,boot,destination,1,null,true)
     }else{
-      const goal=attack.hook?contact(body.chest,.233,.06):contact(body.head,.205,.025)
+      const goal=attack.hook?contact(body.chest,.249,-.037):contact(body.head,.205,.025)
       let pole
       if(attack.hook){
         // Carry the wrist around the near ribs instead of punching
         // through the centre of the torso on the way out.
-        const sweep=.19-.13*ramp(.31,.54)
+        const sweep=.277-.174*ramp(.29,.53)
         const side=new V(forward.z,0,-forward.x)
         goal.addScaledVector(side,sweep)
+        // The forearm sweeps inward with the elbow still outside the
+        // glove. Keep a bend on shorter rigs, even when missing long.
+        const [shoulder,elbow,wrist]=arms[0].map(o=>o.getWorldPosition(new V()))
+        const reach=shoulder.distanceTo(elbow)+elbow.distanceTo(wrist)
+        goal.sub(shoulder).clampLength(0,reach*.895).add(shoulder)
         pole=side.clone().multiplyScalar(.31)
         pole.y=-.14+.087*ramp(.28,.49)
       }
@@ -468,6 +474,11 @@ export function bindMotion(model,bones,get,cc){
         const load=T.MathUtils.smoothstep(u,0,.23)*(1-T.MathUtils.smoothstep(u,.34,.68))
         const turn=T.MathUtils.smoothstep(u,.21,.49)*(1-T.MathUtils.smoothstep(u,.55,.91))
         offset.lerp(new V().fromArray(clips.Punch_Jab.root[0]).multiplyScalar(height),.82)
+        // Rotate the lead shoulder through the swing and shift over
+        // the lead leg. The stance solver holds both planted boots.
+        waist.quaternion.premultiply(new Q().setFromAxisAngle(swivel,.18*load-.29*turn))
+        waist.quaternion.premultiply(new Q().setFromAxisAngle(hinge,.113*turn))
+        offset.z+=.043*turn
         offset.x+=.063*load-.054*turn
         offset.y-=.096*load+.031*turn
       }
