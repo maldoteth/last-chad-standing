@@ -55,6 +55,24 @@ meter::-webkit-meter-optimum-value{background:#dcff49}#energy::-webkit-meter-opt
 @media(max-height:540px){#route{padding:8px;gap:5px;width:218px}#route strong{font-size:21px}#route button{padding:7px}#pins button{width:23px;height:23px;font-size:10px}#atlas{padding:10px}}
 @media(max-width:719px) and (min-height:501px){#route{inset:auto 0 0;width:auto;height:35vh;padding:10px;gap:6px}#districts{grid-template-columns:1fr 1fr;min-height:58px}#districts button{font-size:11px}#route strong{font-size:22px}#route button{padding:7px}#pins button{width:24px;height:24px}#atlas{margin-left:2px;padding:14px 10px}}
 @media(max-height:640px){#cover{padding:3vw}#summary{display:none}#tips{font-size:11px}}
+#route,#route *{touch-action:pan-y}
+#route{background:linear-gradient(120deg,#031015fa,#07191cf2);border-right:1px solid #daffff38;box-shadow:6px 0 32px #0010153b}
+#districts{scrollbar-width:thin;scrollbar-color:#8eacaa55 transparent;overscroll-behavior:contain}
+#districts button{padding:6px 5px;border-top:1px solid #d9ffff16;letter-spacing:.01em}
+#districts span{display:inline-block;width:2.3em;font:700 .86em monospace;letter-spacing:.06em;color:#8eafae}
+#districts button.lit,#districts button:hover{background:#defdf222;color:#dcff49}
+#districts button[aria-pressed=true]{background:#dcff49;color:#081920}
+#districts button:is([aria-pressed=true],.lit,:hover) span{color:inherit}
+#pins svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;filter:drop-shadow(0 1px 1px #000)}
+#pins path{stroke:#defaffbc;fill:none;stroke-width:1.2}
+#pins path.lit{stroke:#dcff49;stroke-width:2}
+#pins button{background:#031518ed;border:1px solid #c5edf3;color:#f4fffd;box-shadow:0 0 0 3px #001b2487,0 3px 10px #000b}
+#pins button.lit{background:#dcff49;border-color:#dcff49;color:#011820;z-index:1}
+#pins span,#pins:not(.named) svg{display:none}
+#pins.named span{display:block;position:absolute;width:max-content;max-width:128px;white-space:normal;background:#03151bd9;border-left:2px solid #81d8de;padding:5px 8px;color:white;font:italic 400 clamp(12px,1.15vw,14px)/1.1 Impact,'Arial Narrow',sans-serif;text-transform:uppercase;letter-spacing:.045em;box-shadow:0 2px 8px #0005}
+#pins.named button.lit span{background:#dcff49;color:#02191b;border-color:white}
+@media(pointer:coarse){#pins button:before{content:'';position:absolute;inset:-7px}#districts button{min-height:35px}}
+@media(max-height:540px){#route small{font-size:10px}#route{gap:4px}#districts button{font-size:12px}}
 </style>
 <canvas id="world"></canvas><div id="hurt"></div>
 <div id="hud" hidden>

@@ -8,6 +8,43 @@ export function islandMap(scene,cam,open,back,start){
   const el=id=>document.getElementById(id)
   const buttons=[],pins=[]
   const fog=scene.fog.density
+  const root=el('pins')
+  const ns='http://www.w3.org/2000/svg'
+  const leaders=document.createElementNS(ns,'svg')
+  leaders.setAttribute('aria-hidden','true')
+  root.append(leaders)
+  const lines=[],tags=[]
+  let layout=''
+  function highlight(i,on){
+    for(const node of [buttons[i],pins[i],lines[i]])node.classList.toggle('lit',on)
+  }
+  function plot(left,margin){
+    const w=innerWidth-left,h=innerHeight-margin
+    const key=[w,h,left,margin].join('/')
+    if(layout===key)return
+    layout=key
+    const named=w>710&&h>=440&&w>h*1.18
+    root.classList.toggle('named',named)
+    const reach=Math.min(w*.5-14,h*.54+154)
+    const rows=[.5,.882,.739,.604,.466,.298,.106,.108,.323,.49,.674,.862]
+    zones.forEach(([,x,z],i)=>{
+      const v=new V(x,height(x,z)+.5,z).project(cam)
+      const px=(v.x+1)*innerWidth*.5,py=(1-v.y)*innerHeight*.5
+      const pin=pins[i]
+      pin.style.left=px+'px'
+      pin.style.top=py+'px'
+      if(!named)return
+      const sign=x<0?-1:1
+      const ty=i?h*rows[i]:py+35
+      const tx=i?left+w*.5+sign*(reach-128):px
+      const tag=tags[i]
+      tag.style.left='calc(50% + '+(tx-px)+'px)'
+      tag.style.top='calc(50% + '+(ty-py)+'px)'
+      tag.style.transform='translate('+(i?sign<0?'-100%':'0':'-50%')+',-50%)'
+      const knee=tx-sign*Math.min(Math.abs(tx-px)*.44,42)
+      lines[i].setAttribute('d',i?'M'+px+' '+py+' L'+knee+' '+ty+' H'+tx:'M'+px+' '+py+' V'+ty)
+    })
+  }
   const routes={
     0:['Gallery stairs',14.5,11.31,14.5,0],
     10:['Bay 01 tunnel',30,9.1,30,22],
@@ -35,15 +72,27 @@ export function islandMap(scene,cam,open,back,start){
   zones.forEach(([label],i)=>{
     const row=document.createElement('button'),pin=document.createElement('button')
     const number=String(i+1).padStart(2,'0')
-    row.textContent=number+'   '+label
+    const index=document.createElement('span')
+    index.textContent=number
+    row.append(index,' '+label)
     pin.textContent=number;pin.setAttribute('aria-label',label)
-    row.onclick=pin.onclick=()=>pick(i)
+    const line=document.createElementNS(ns,'path')
+    lines.push(line);leaders.append(line)
+    const tag=document.createElement('span')
+    tag.textContent=label
+    pin.append(tag);tags.push(tag)
+    for(const node of [pin,row]){
+      node.onpointerenter=node.onfocus=()=>highlight(i,true)
+      node.onpointerleave=node.onblur=()=>highlight(i,false)
+      node.onclick=()=>{highlight(i,false);pick(i)}
+    }
     buttons.push(row);pins.push(pin)
     el('districts').append(row);el('pins').append(pin)
   })
   function atlas(){
     route.hidden=true
-    overview=true
+    overview=true;layout=''
+    buttons.forEach((b,i)=>{b.setAttribute('aria-pressed','false');highlight(i,false)})
     el('island').classList.remove('tour')
     el('landing').textContent='Select a drop'
     el('terrain').textContent='12 districts'
@@ -78,11 +127,7 @@ export function islandMap(scene,cam,open,back,start){
       cam.position.set(-span*left/innerHeight/2,span/(2*Math.tan(cam.fov*Math.PI/360)),span*margin/innerHeight/2)
       cam.lookAt(cam.position.x,0,cam.position.z)
       cam.updateMatrixWorld()
-      zones.forEach(([,x,z],i)=>{
-        const v=new V(x,height(x,z)+.5,z).project(cam)
-        pins[i].style.left=(v.x+1)*50+'%'
-        pins[i].style.top=(1-v.y)*50+'%'
-      })
+      plot(left,margin)
     }else{
       scene.fog.density=.0105
       const [,x,z]=zones[current],y=height(x,z)
