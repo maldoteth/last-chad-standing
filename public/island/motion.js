@@ -371,7 +371,7 @@ export function bindMotion(model,bones,get,cc){
     }
   }
   const ankle=side=>model.parent.worldToLocal(legs[side][2].getWorldPosition(new V()))
-  let last=-1,anchor=null,cycle=null
+  let last=-1,anchor=null,cycle=null,plant=null
   const previous=[null,null]
   return {
     align,targets,legs,
@@ -392,8 +392,7 @@ export function bindMotion(model,bones,get,cc){
         anchor=previous[support]?.clone()||ankle(support)
         anchor.z=T.MathUtils.clamp(anchor.z,-.085,.18)
         anchor.x=(support?-1:1)*T.MathUtils.clamp(Math.abs(anchor.x),.065,.27)
-        const at=f.root.localToWorld(anchor.clone())
-        anchor.y=ground(at.x,at.z)-f.p.y+legs[support][3]
+        plant=null
       }
       if(!kicking)anchor=null
       if(f.preview){
@@ -491,12 +490,23 @@ export function bindMotion(model,bones,get,cc){
 
       if(anchor){
         const pin=1-T.MathUtils.smoothstep(phase,.76,1)
-        const correction=anchor.clone().sub(ankle(support))
+        // Let the step-in travel through the load. Once the knee rises,
+        // keep the pivot on the same patch of ground through the recoil.
+        const at=f.root.localToWorld(anchor.clone())
+        if(!plant&&phase>=.2)plant=at.clone()
+        if(plant){
+          const travel=plant.clone().sub(at)
+          travel.y=0
+          at.add(travel.clampLength(0,.18))
+        }
+        at.y=f.p.y+T.MathUtils.clamp(ground(at.x,at.z)-f.p.y,-.26,.26)+legs[support][3]
+        const target=f.root.worldToLocal(at.clone())
+        const correction=target.sub(ankle(support))
         model.position.addScaledVector(correction,pin)
         const limit=T.MathUtils.clamp(model.position.z,-.2,.22)
         if(limit!==model.position.z){
           model.position.z=limit
-          solve(...legs[support].slice(0,3),f.root.localToWorld(anchor.clone()),pin)
+          solve(...legs[support].slice(0,3),at,pin)
         }
       }
       if(kicking&&!f.attack.round){
