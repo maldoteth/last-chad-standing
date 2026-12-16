@@ -230,7 +230,10 @@ export function bindMotion(model,bones,get,cc){
       return goal
     }
     if(kind==='k'){
-      const goal=attack.rib?contact(body.chest,.31,-.068)
+      // The instep extends beyond the ankle, especially on the heavy
+      // wrestling boots. Leave room under the forearm for the toe.
+      const instep=attack.rib?(f.id===0||f.id===7?.374:.353):0
+      const goal=attack.rib?contact(body.chest,instep,-.081)
         :attack.round?contact(body.head,.235,-.018):contact(body.chest,.306,-.061)
       if(attack.rib&&!locked){
         const sweep=.23-.154*ramp(.29,.512)
@@ -264,7 +267,7 @@ export function bindMotion(model,bones,get,cc){
       const clear=(1-T.MathUtils.smoothstep(lateral,.21,.49))*ramp(.28,.42)*(1-ramp(.69,.79))
       const wrap=attack.round&&weight?high*weight*ramp(.34,.45)*(1-ramp(.54,.63)):0
       const roundDepth=Math.sqrt(Math.max(.009,.229**2-lateral**2))
-      const surface=attack.rib?.31:attack.round?.34-.111*high-wrap*(.229-roundDepth):.307
+      const surface=attack.rib?instep:attack.round?.34-.111*high-wrap*(.229-roundDepth):.307
       const margin=surface+(attack.done&&!attack.landed?.089*ramp(.48,.61):0)
       if(depth<margin)destination.addScaledVector(forward,(depth-margin)*clear)
       else if(!weight)return
