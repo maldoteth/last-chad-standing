@@ -1,3 +1,4 @@
+import {gradeRim} from './rimTrail.js'
 import * as T from 'three'
 import {ridgeX,ridgeZ} from './scale.js'
 const {sin,cos,hypot,abs,PI}=Math
@@ -22,7 +23,7 @@ export function profile(x,z,y){
   const ramp=12-9*smooth(v,48,77)
   const road=T.MathUtils.lerp(ramp,shell,smooth(abs(u),5.7,12.4))
   const gap=smooth(v,23,28)*(1-smooth(v,76,89))
-  return T.MathUtils.lerp(T.MathUtils.lerp(shell,road,gap),y,smooth(r,74,91))
+  return gradeRim(u,v,T.MathUtils.lerp(T.MathUtils.lerp(shell,road,gap),y,smooth(r,74,91)))
 }
 export function caldera(scene,stone,low){
   const root=new T.Group()

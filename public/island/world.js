@@ -1,3 +1,4 @@
+import {waystones} from './rimTrail.js'
 import {west,corridor} from './west.js'
 import {landscape,earth,land} from './field.js'
 import {caldera} from './caldera.js'
@@ -266,6 +267,16 @@ export function build(scene,low){
         diffuseColor.rgb=mix(diffuseColor.rgb,rockColor*.43,bank);
       }
       vec2 mouth=metres-vec2(130.,-221.);
+      if(mouth.x<0.&&crater<14.){
+        float u=(atan(-mouth.x,mouth.y)-.19)/2.65;
+        float progress=clamp(u,0.,1.);
+        float span=length(mouth);
+        float verge=length(vec2(span-79.+41.*progress,(u-progress)*2.65*span));
+        float path=1.-smoothstep(1.96,3.47,verge+.9*(grit-.4)+.19*variation);
+        vec3 clinker=mix(earth,basal, .44)*vec3(.78,.66,.56);
+        diffuseColor.rgb=mix(diffuseColor.rgb,clinker,path);
+        totalEmissiveRadiance*=smoothstep(2.95,4.73,verge);
+      }
       if(crater<4.2||mouth.y>0.&&mouth.y<73.&&abs(mouth.x)<6.4)totalEmissiveRadiance=vec3(0.);
       float roadDist=abs(length(site)-20.-1.2*sin(atan(site.y,site.x)*4.)+4.*(1.-smoothstep(0.,11.,length(site-vec2(-12.,20.)))));
       float spur=max(abs(site.y+9.),max(20.-site.x,site.x-26.));
@@ -564,6 +575,7 @@ export function build(scene,low){
   // The fern geometry loads asynchronously. Wait for textures that its
   // materials registered after the geometry request completed as well.
   west(scene,blocks,surface)
+  waystones(scene,blocks,earth)
   const ready=Promise.all([environment,vegetation,dress(scene,blocks,low),...pending]).then(()=>{
     for(const b of blocks){
       if(b.metric)continue
