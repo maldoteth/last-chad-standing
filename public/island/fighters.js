@@ -204,19 +204,20 @@ function rig(model){
     const hit=grab?T.MathUtils.smoothstep(phase,0,.28)*(1-(caught?T.MathUtils.smoothstep(phase,.69,.97):T.MathUtils.smoothstep(phase,.29,.64))):sin(PI*.5*clamp(phase<.45?phase/.45:(1-phase)/.55))**3
     const guard=f.block?1:0,recoil=clamp(f.stun/.17)*T.MathUtils.smoothstep(.25-f.stun,0,.071),duck=clamp(f.evade*6)
     const breath=sin(t*3.6+f.id),weight=guard+duck
-    const twist=grab?-.06+.26*hit*sin(phase*PI*2):-.19+.24*run*sin(f.clock)+hit*(f.attack?.kind==='k'?-.44:-.36)
+    const load=caught?T.MathUtils.smoothstep(phase,.26,.49)*(1-T.MathUtils.smoothstep(phase,.49,.665)):0
+    const drive=caught?T.MathUtils.smoothstep(phase,.48,.68)*(1-T.MathUtils.smoothstep(phase,.73,.99)):0
+    const twist=grab?-.06+.39*load-.54*drive:-.19+.24*run*sin(f.clock)+hit*(f.attack?.kind==='k'?-.44:-.36)
     const torso=rotation(yAxis,twist).multiply(rotation(xAxis,.14+.1*run+.17*guard-.45*recoil+.19*duck+.024*breath))
     spine(torso);head(rotation(xAxis,.12-.3*recoil),torso)
     model.position.y=-.069-.038*weight+.009*breath+.045*run*Math.abs(sin(f.clock))
     if(grab){
-      const load=caught?T.MathUtils.smoothstep(phase,.26,.51)*(1-T.MathUtils.smoothstep(phase,.51,.68)):0
-      model.position.y-=.14*load
+      model.position.y-=.191*load
       model.rotation.x=.065*load+.12*release*(1-T.MathUtils.smoothstep(phase,.82,1))
     }else model.rotation.x=0
     model.position.z=grab?.105*hit:.22*hit-.12*recoil
-    model.position.x=.021*sin(t*2.7+f.id)+.075*run*sin(f.clock)
-    model.rotation.y=.08*sin(t*2+f.id)+.12*hit
-    model.rotation.z=duck*.23+.028*sin(t*2.4+f.id)
+    model.position.x=.087*load-.068*drive+.021*sin(t*2.7+f.id)+.075*run*sin(f.clock)
+    model.rotation.y=.22*load-.13*drive+.08*sin(t*2+f.id)+.12*hit
+    model.rotation.z=.076*load-.09*drive+duck*.23+.028*sin(t*2.4+f.id)
     for(let i=0;i<2;i++)limbs[i](f,torso,weight,run,(i?1:-1)*sin(f.clock),hit,guard)
     motion.play(f,t,moving)
   }
