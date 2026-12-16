@@ -89,7 +89,7 @@ function free(p,pad=.65,overRail=false){
 }
 function place(f,x,z){
   f.p.set(x,height(x,z),z)
-  Object.assign(f,{hp:100,en:100,cd:0,evade:0,stun:0,fall:0,flinch:0,down:null,heldBy:null,round:false,combo:0,attack:null,block:false})
+  Object.assign(f,{hp:100,en:100,cd:0,evade:0,stun:0,fall:0,flinch:0,down:null,heldBy:null,round:false,lastRoundLow:false,previousRound:false,combo:0,attack:null,block:false})
   f.root.visible=true;f.v.setScalar(0)
 }
 function openGate(preview=false){
@@ -242,11 +242,19 @@ function act(f,k){
     const hook=combo===2
     if(hook)f.cd=.62
     f.chainEnd=elapsed+f.cd+.42
+    let rib=false
     if(k==='k'){
       f.round=!f.round
-      if(f.round)f.cd=.84
+      if(f.round){
+        // Commit at launch. A change of guard after the chamber must
+        // never redirect the foot or bypass a block.
+        rib=target.block||!f.lastRoundLow&&f.previousRound
+        f.lastRoundLow=!!rib
+        f.previousRound=true
+        f.cd=rib?.78:.84
+      }
     }
-    f.attack={kind:k,round:f.round,cross:combo===1,hook,age:0,duration:f.cd,damage,reach,target,done:false}
+    f.attack={kind:k,round:f.round,rib,cross:combo===1,hook,age:0,duration:f.cd,damage,reach,target,done:false}
   }
 }
 function press(k){
@@ -312,8 +320,8 @@ function resolve(f,a){
       ankles:b.targets.legs.map(chain=>chain[2].getWorldPosition(new V()))
     }
     b.stun=.25;b.attack=null;b.combo=0
-    b.reactionSide=a.kind==='k'?(a.round?1:-.23):(a.hook?-1.14:a.cross?.72:-.63)
-    b.bodyHit=a.kind==='k'&&!a.round||a.hook
+    b.reactionSide=a.kind==='k'?(a.rib?.87:a.round?1:-.23):(a.hook?-1.14:a.cross?.72:-.63)
+    b.bodyHit=a.kind==='k'&&(!a.round||a.rib)||a.hook
     if(a.kind==='f'){
       b.fall=1.88;b.stun=0
       b.root.rotation.y=Math.atan2(-direction.x,-direction.z)
@@ -511,7 +519,7 @@ function impactFrame(){
     if(u>(kick?.555:.525)){a.done=true;continue}
     const b=a.target
     const joint=kick?f.targets.legs[a.round?1:0][2]:f.targets.arms[a.cross?1:0][2]
-    const body=kick?!a.round:a.hook
+    const body=kick?(!a.round||a.rib):a.hook
     const mark=body?b.targets.chest:b.targets.head
     const tip=joint.getWorldPosition(new V())
     const gap=tip.distanceTo(mark.getWorldPosition(new V()))

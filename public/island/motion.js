@@ -7,6 +7,7 @@ if(!response.ok)throw new Error('Motion library unavailable')
 const clips=await response.json()
 clips.FrontKick=kickClip(clips.Punch_Jab,false)
 clips.RoundKick=kickClip(clips.Punch_Jab,true)
+clips.RibKick=kickClip(clips.Punch_Jab,true,true)
 // Reflect the captured rear hook across the sagittal plane for the
 // lead-hand finish. Keep the jab stance below the hips so the feet
 // stay in the same order as the preceding cross.
@@ -229,8 +230,13 @@ export function bindMotion(model,bones,get,cc){
       return goal
     }
     if(kind==='k'){
-      const goal=attack.round?contact(body.head,.235,-.018):contact(body.chest,.306,-.061)
-      if(attack.round&&!locked){
+      const goal=attack.rib?contact(body.chest,.31,-.068)
+        :attack.round?contact(body.head,.235,-.018):contact(body.chest,.306,-.061)
+      if(attack.rib&&!locked){
+        const sweep=.23-.154*ramp(.29,.512)
+        goal.addScaledVector(new V(-forward.z,0,forward.x),sweep)
+        attack.contact=goal.clone()
+      }else if(attack.round&&!locked){
         // At close range the instep travels around the near cheek.
         // Follow the circular surface instead of folding the shin back.
         const hip=legs[1][0].getWorldPosition(new V())
@@ -258,7 +264,7 @@ export function bindMotion(model,bones,get,cc){
       const clear=(1-T.MathUtils.smoothstep(lateral,.21,.49))*ramp(.28,.42)*(1-ramp(.69,.79))
       const wrap=attack.round&&weight?high*weight*ramp(.34,.45)*(1-ramp(.54,.63)):0
       const roundDepth=Math.sqrt(Math.max(.009,.229**2-lateral**2))
-      const surface=attack.round?.34-.111*high-wrap*(.229-roundDepth):.307
+      const surface=attack.rib?.31:attack.round?.34-.111*high-wrap*(.229-roundDepth):.307
       const margin=surface+(attack.done&&!attack.landed?.089*ramp(.48,.61):0)
       if(depth<margin)destination.addScaledVector(forward,(depth-margin)*clear)
       else if(!weight)return
@@ -514,7 +520,7 @@ export function bindMotion(model,bones,get,cc){
           model.position.y-=.11*pull
         }
       }else if(kicking){
-        name=f.attack.round?'RoundKick':'FrontKick'
+        name=f.attack.rib?'RibKick':f.attack.round?'RoundKick':'FrontKick'
         phase=f.attack.age/f.attack.duration
       }else if(f.stun>0&&f.bodyHit){
         // Keep the feet and shoulders in the guard while compressing
