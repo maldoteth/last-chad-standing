@@ -15,7 +15,7 @@ export function islandMap(scene,cam,open,back,start){
   }
   const route=document.createElement('button')
   route.hidden=true
-  el('confirm').before(route)
+  el('starts').before(route)
   route.onclick=()=>{
     const [,x,z,tx,tz]=routes[current]
     exit();start([x,z],zones[current],[tx,tz])
@@ -27,7 +27,7 @@ export function islandMap(scene,cam,open,back,start){
     el('terrain').textContent=descriptions[i]
     route.hidden=!routes[i]
     if(routes[i])route.textContent=routes[i][0]+' ↗'
-    el('confirm').disabled=false
+    el('confirm').disabled=el('faceoff').disabled=false
     el('island').classList.add('tour')
     buttons.forEach((b,j)=>b.setAttribute('aria-pressed',String(i===j)))
   }
@@ -46,7 +46,7 @@ export function islandMap(scene,cam,open,back,start){
     el('island').classList.remove('tour')
     el('landing').textContent='Select a drop'
     el('terrain').textContent='12 districts'
-    el('confirm').disabled=true
+    el('confirm').disabled=el('faceoff').disabled=true
   }
   function exit(){
     el('island').hidden=true
@@ -58,7 +58,12 @@ export function islandMap(scene,cam,open,back,start){
   el('atlas').onclick=()=>{open();el('island').hidden=false;atlas()}
   el('overview').onclick=atlas
   el('return').onclick=exit
-  el('confirm').onclick=()=>{exit();start(entries[current],zones[current],current===4?[-36,-7]:undefined)}
+  function engage(pair){
+    exit()
+    start(entries[current],zones[current],current===4?[-36,-7]:undefined,pair)
+  }
+  el('confirm').onclick=()=>engage(false)
+  el('faceoff').onclick=()=>engage(true)
   return {exit,render(time){
     const narrow=innerWidth<720&&innerHeight>500
     cam.near=.06;cam.clearViewOffset()
