@@ -300,6 +300,45 @@ export async function woodland(scene,blocks,low,random,loadMap,wind,trail){
   }
   // Low banks of salt-tolerant shrubs follow the sheltered shoulders
   // of the island. Grow outward from a woody centre over uneven sand.
+  // Fold each blade along its midrib. All the leaves meet below the
+  // soil, even on a steep bank viewed from the opposite shore.
+  const rosette=new T.BufferGeometry(),xyz=[],tints=[],indices=[]
+  const wax=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.56})
+  const jointCount=low?3:5
+  for(let i=0;i<(low?8:13);i++){
+    const a=i*2.4,c=Math.cos(a),s=Math.sin(a)
+    const young=(i%5)/4,extent=.89-.59*young+.083*Math.sin(i*8)
+    const rise=.25+.59*young+.105*Math.cos(i*3)
+    const first=xyz.length/3
+    for(let j=0;j<=jointCount;j++){
+      const u=j/jointCount,middle=Math.sin(u*Math.PI)
+      const y=rise*u+.28*middle*(1-.42*young)
+      const r=extent*u*(.63+.37*u)
+      for(let k=-1;k<=1;k++){
+        const width=.006+.127*Math.pow(middle,.83)*(.81+.24*young)
+        const off=width*k+.044*u*Math.cos(a+u*3.)
+        xyz.push(c*r-s*off,y+Math.abs(k)*middle*.036+.022*k*u,s*r+c*off)
+        const light=.29+.68*u+.14*middle+(k===0?.18:0)
+        tints.push(light*(.7+.27*young),light,light*.58)
+        if(j&&k<1){
+          const v=first+j*3+k+1
+          indices.push(v-3,v-2,v,v,v-2,v+1)
+        }
+      }
+    }
+  }
+  rosette.setAttribute('position',new T.Float32BufferAttribute(xyz,3))
+  rosette.setAttribute('color',new T.Float32BufferAttribute(tints,3))
+  rosette.setIndex(indices)
+  rosette.computeVertexNormals()
+  wax.onBeforeCompile=shader=>{
+    shader.uniforms.breeze=wind
+    shader.vertexShader='uniform float breeze;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+      #include <begin_vertex>
+      float phase=breeze*1.87+dot(instanceMatrix[3].xz,vec2(.59,.67));
+      transformed.x+=.058*position.y*position.y*sin(phase+position.z*3.);
+    `)
+  }
   const borders=[
     [-41,-4,1.6,8.7],[-39.7,8,2.1,6],[-30,5,2.8,4.7],
     [-27,-3,3.1,6.5],[-28,-21,3.4,6],[-23,-31,4.3,3],
@@ -322,18 +361,19 @@ export async function woodland(scene,blocks,low,random,loadMap,wind,trail){
       const y=groundLevel(x,z)
       if(y<.32||y>3.6)continue
       const size=.42+.36*(1-r)+.41*scatter()
-      const tone=i%3===0?0x96ae56:i%3===1?0x6f953f:0x598549
+      const tone=i%3===0?0x94a649:i%3===1?0x6a953b:0x50743b
       if(i%3===0){
         add(rock,moss,x,y-size*.18,z,size*.56,size*.42,size*.63,.17,a,.31,0x9a9574)
       }
-      for(let j=0;j<(low?4:7);j++){
-        const b=j*2.4+a,spread=size*(j? .41:0)
+      add(rosette,wax,x,y-.062,z,size,size*.9,size,0,a,0,tone)
+      for(let j=0;j<3;j++){
+        const b=j*2.4+a,spread=size*(.52+.21*j)
         const px=x+Math.cos(b)*spread,pz=z+Math.sin(b)*spread
         const floor=groundLevel(px,pz)
         if(Math.abs(floor-y)>.36||floor<.21||trail(px,pz)<.84)continue
-        const h=size*(j?.6:.88)
-        add(card,leaf,px,floor+h*.31,pz,h*1.6,h,1,.62+.39*Math.cos(b),b,.27*Math.sin(j),tone)
+        const h=size*(.67-.12*j)
         if(j===1)add(plants[2+i%2].geometry,fern,px,floor-.07,pz,size*1.37,size*2.1,size*1.37,0,b,0,0x98b462)
+        else add(rosette,wax,px,floor-.04,pz,h,h,h,0,b,0,tone)
       }
     }
   }
@@ -352,7 +392,7 @@ export async function woodland(scene,blocks,low,random,loadMap,wind,trail){
       tile.forEach(([matrix,color],i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,color)})
       if(m===leaf)mesh.customDepthMaterial=leafDepth
       if(m===leaf||m===bark)mesh.userData.canopy=true
-      mesh.castShadow=m!==fern;mesh.receiveShadow=true
+      mesh.castShadow=m!==fern&&(!low||m!==wax);mesh.receiveShadow=true
       mesh.computeBoundingSphere()
       scene.add(mesh)
     }
