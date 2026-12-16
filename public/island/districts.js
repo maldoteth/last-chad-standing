@@ -504,7 +504,8 @@ export function districts(scene,blocks,surface,low,riverbed){
   cinders.setAttribute('position',new T.Float32BufferAttribute(ember,3))
   for(let j=-6;j<=6;j++){
     const x=-16+j*1.49,z=-39+.08*j*j,h=6.8-.61*Math.abs(j)
-    part(rock,stone,0x75807b,x,h*.35,z,2,h*.81,1.95,j*.43,.15)
+    part(rock,stone,0x75807b,x,h*.35,z,2,h*.65,1.95,j*.43,.15)
+    part(rock,stone,0x70705c,x,h*.91,z,1.84,.73+.3*sin(j*3.7),1.38,j,.16)
     solid(x,z,2.5,2.4)
   }
   // Fractured shelves break the flow into separate channels. Keep the
@@ -548,7 +549,7 @@ export function districts(scene,blocks,surface,low,riverbed){
         vec3 c=mix(vec3(.028,.112,.106),vec3(.66,.8,.78),froth);
         c*=.63+.37*ridge+.19*spray;
         c+=vec3(.11,.13,.125)*smoothstep(.65,.94,d);
-        gl_FragColor=vec4(c,mask*(.21+.66*aeration+.1*froth));
+        gl_FragColor=vec4(c,mask*(.13+.61*aeration+.13*froth));
       }`
   })
   scene.add(river)
@@ -563,7 +564,7 @@ export function districts(scene,blocks,surface,low,riverbed){
     fragmentShader:`varying float alpha;void main(){vec2 uv=gl_PointCoord-.5;gl_FragColor=vec4(1.,.27,.03,alpha*exp(-11.*dot(uv,uv)));}`
   }))
   sparks.frustumCulled=false;scene.add(sparks)
-  for(const [x,z,w,h] of [[-18.54,-37.37,1.41,5.25],[-17.72,-37.49,1.27,6.3],[-16.32,-37.59,2.02,6.82],[-14.59,-37.56,1.82,5.98],[-13.82,-37.32,.79,4.72]]){
+  for(const [x,z,w,h] of [[-18.54,-37.37,1.41,5.25],[-17.95,-37.49,.88,6.3],[-16.32,-37.59,1.84,6.82],[-14.46,-37.56,1.36,5.98],[-13.82,-37.32,.79,4.72]]){
     const geometry=new T.PlaneGeometry(w,h,low?22:42,28)
     // Equal time steps along the arc, with vertical acceleration.
     const {position,uv}=geometry.attributes
@@ -609,7 +610,7 @@ export function districts(scene,blocks,surface,low,riverbed){
       float a=fract(time*.68+position.y);
       vec3 p=vec3(position.x,.38+sin(3.14159*a)*(.52+.34*cos(position.y)),position.z+a*1.2);
       vec4 eye=modelViewMatrix*vec4(p,1.);
-      alpha=(1.-a)*.46;gl_PointSize=clamp(124./-eye.z,1.,38.);gl_Position=projectionMatrix*eye;
+      alpha=(1.-a)*.34;gl_PointSize=clamp(68./-eye.z,1.,23.);gl_Position=projectionMatrix*eye;
     }`,
     fragmentShader:`varying float alpha;void main(){vec2 uv=gl_PointCoord-.5;gl_FragColor=vec4(.85,.96,1.,alpha*exp(-14.*dot(uv,uv)));}`
   })))

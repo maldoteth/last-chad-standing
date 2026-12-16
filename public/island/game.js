@@ -38,7 +38,7 @@ for(const o of canopy){
   const clip={value:0},sight={value:new T.Vector4()},compile=m.onBeforeCompile
   m.userData.flyover=clip;m.userData.sight=sight
   const key=m.customProgramCacheKey()
-  m.customProgramCacheKey=()=>key+'-canopy'
+  m.customProgramCacheKey=()=>key+(o.userData.palmTrunk?'-trunk':'-canopy')
   m.onBeforeCompile=function(shader,renderer){
     compile.call(this,shader,renderer)
     shader.uniforms.flyover=clip;shader.uniforms.sight=sight
@@ -51,7 +51,10 @@ for(const o of canopy){
         if(length(delta-along*ray)<.56&&abs(y-instanceMatrix[3].y)<.52*length(instanceMatrix[1].xyz)+.35)
           gl_Position=vec4(2.,2.,2.,1.);
       }
-      if(flyover>0.&&-(viewMatrix*instanceMatrix[3]).z<flyover)gl_Position=vec4(2.,2.,2.,1.);`)
+      // Test a palm at the crown for both trunk and fronds.
+      vec4 crown=instanceMatrix[3];
+      ${o.userData.palmTrunk?'crown+=.5*instanceMatrix[1];':''}
+      if(flyover>0.&&-(viewMatrix*crown).z<flyover)gl_Position=vec4(2.,2.,2.,1.);`)
   }
 }
 const roster=models.map((model,id)=>fighter(scene,id,model))

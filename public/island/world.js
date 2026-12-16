@@ -322,7 +322,7 @@ export function build(scene,low){
     blocks.push({x,z,w:.16,d:.16})
     // Anchor the lean at the collision footprint and bury the flared
     // base across the downhill side of the terrain triangle.
-    const dx=-.11*cos(r),dz=.11*sin(r)
+    const dx=-Math.tan(.11)*cos(r),dz=Math.tan(.11)*sin(r)
     const sink=.49+Math.max(0,y-Math.min(height(x-.33,z),height(x+.33,z),height(x,z-.33),height(x,z+.33)))
     const mid=(h-sink)*.5
     add(log,0xc1a98e,x+dx*mid,y+mid,z+dz*mid,.21,(h+sink)/cos(.11),.21,r,.11)
@@ -412,6 +412,7 @@ export function build(scene,low){
       const o=new T.InstancedMesh(g,mat,batch.length)
       batch.forEach(([matrix,color],i)=>{o.setMatrixAt(i,matrix);o.setColorAt(i,color)})
       if(g===frond||g===log)o.userData.canopy=true
+      if(g===log)o.userData.palmTrunk=true
       o.castShadow=g!==blade;o.receiveShadow=true;scene.add(o)
       if(g===blade){o.computeBoundingSphere();patches.push([o,batch.length])}
     }
