@@ -1,3 +1,4 @@
+import {boundary} from './boundary.js'
 import {inGarden} from './gardens.js'
 import {underTruss} from './pumpHouse.js'
 import {soundscape} from './soundscape.js'
@@ -79,25 +80,7 @@ function note(freq,len=.12,amp=.08,end=50){
 }
 function message(text){$('notice').textContent=text;notice=1.7}
 const normals=Array.from({length:8},(_,i)=>new V(sin(i*PI/4),0,cos(i*PI/4)))
-const fence=new T.Group();scene.add(fence)
-const wire=document.createElement('canvas');wire.width=wire.height=64
-const pen=wire.getContext('2d');pen.strokeStyle='#bad8de';pen.lineWidth=3
-pen.moveTo(0,0);pen.lineTo(64,64);pen.moveTo(64,0);pen.lineTo(0,64);pen.stroke()
-const net=new T.CanvasTexture(wire);net.wrapS=net.wrapT=T.RepeatWrapping
-const steel=new T.MeshStandardMaterial({color:0x17242c,side:T.DoubleSide}),strip=new T.MeshBasicMaterial({color:0xff4c1e,side:T.DoubleSide})
-const panels=[],uprights=[]
-const fabric=new T.MeshBasicMaterial({map:net,transparent:true,opacity:.48,side:T.DoubleSide,depthWrite:false})
-for(let i=0;i<8;i++){
-  let side=new T.Group();side.rotation.y=i*PI/4;fence.add(side)
-  for(const [y,h,m] of [[1.5,5,fabric],[4,.08,strip],[.1,.1,strip],[3.85,.2,steel]]){
-    const obj=new T.Mesh(new T.PlaneGeometry(2*Math.tan(PI/8),h),m)
-    if(m===fabric){obj.material=m.clone();panels.push(obj.material)}
-    obj.position.set(0,y,1);side.add(obj)
-  }
-  const post=new T.Mesh(new T.CylinderGeometry(.091,.128,6,10),steel)
-  post.position.set(Math.tan(PI/8),1,1);side.add(post)
-  uprights.push(post)
-}
+const {fence,update:drawFence}=boundary(scene,normals)
 function free(p,pad=.65,overRail=false){
   return !world.blocks.some(b=>!(overRail&&b.rail)&&(!b.deck||p.y<4.59)&&Math.abs(p.x-b.x)<b.w+pad&&Math.abs(p.z-b.z)<b.d+pad)
 }
@@ -200,7 +183,7 @@ function reset(){
     f.root.visible=lineup.includes(f);f.preview=false;f.bar.visible=f!==me;f.clock=0;f.moving=0
     if(!f.root.visible){f.down=null;f.attack=null;f.heldBy=null}
   }
-  alive=lineup.slice();portal.gate.visible=false;fence.scale.set(radius,1,radius)
+  alive=lineup.slice();portal.gate.visible=false
   for(const f of lineup){
     f.root.rotation.y=f===me?PI-yaw:pair?-yaw:Math.atan2(-f.p.x,-f.p.z)
     f.pose(0,0,cam)
@@ -344,7 +327,6 @@ function update(dt){
   const old=radius
   radius=50-44.5*clamp((elapsed-14)/98)
   if(old>5.5&&radius<=5.5){message('Final octagon');note(920,1,.2,500)}
-  fence.scale.set(radius,1,radius);net.repeat.set(radius*3,14)
   cool-=dt;ttl-=dt;notice-=dt
   if(ttl<=0||radius<9||normals.some(n=>Math.max(portal.gate.position.dot(n),portal.destination.dot(n))>radius-.6))portal.gate.visible=false
   if(portal.gate.visible&&Math.hypot(me.p.x-portal.gate.position.x,me.p.z-portal.gate.position.z)<1.18){
@@ -861,14 +843,7 @@ function render(now){
     u.flyover.value=state==='map'&&cam.near>1?cam.near*2:0
     u.sight.value.set(me.p.x,me.p.y+1.22,me.p.z,state==='fight'||state==='finish'?1:0)
   }
-  // Fade the section of mesh between the camera and the action.
-  for(let i=0;i<panels.length;i++){
-    // Compensate for the shrinking parent so the steelwork stays
-    // the same gauge from the offshore perimeter to the final ring.
-    uprights[i].scale.set(1/radius,1,1/radius)
-    const outside=cam.position.dot(normals[i])-radius+.36
-    panels[i].opacity=.48-.39*T.MathUtils.smoothstep(outside,0,.46)
-  }
+  drawFence(state==='menu'?50:radius,cam.position,time,state==='menu'?0:elapsed)
   portal.draw(cam,time)
   const focus=state==='map'?250:state==='menu'?1.65:cam.position.distanceTo(me.p)+8*(1-duel)
   draw(scene,focus,time,state==='menu',state==='fight'?alive:[],dt)
