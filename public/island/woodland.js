@@ -1,3 +1,4 @@
+import {beds} from './gardens.js'
 import * as T from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {height,groundLevel,gallery,fallsBridgeZ,riverZ,bank} from './world.js'
@@ -151,13 +152,14 @@ export async function woodland(scene,blocks,low,random,loadMap,wind,trail){
     }
   }
   // Climbing foliage, flowering borders and terraced crops.
-  for(let i=0;i<5;i++){
-    const x=-40+i*1.7
+  for(const [i,x] of beds.entries()){
     for(let j=0;j<13;j++){
-      const z=-3.8+j*.45,y=height(x,z)
-      add(plants[2+i%2].geometry,fern,x,y+.19,z,1.48,2.7+.82*random(),1,0,turn(),0,i%2?0xafcc82:0x81bf81)
+      const z=-3.62+j*.43,y=height(x,z)
+      add(plants[2+i%2].geometry,fern,x,y+.24,z,1.19,2.16+.82*random(),1,0,turn(),0,i%2?0xafcc82:0x81bf81)
     }
   }
+  // Retire the fifth row without shifting the seeded canopy layout.
+  for(let i=0;i<26;i++)random()
   const bud=new T.IcosahedronGeometry(1,0)
   const bloom=new T.MeshStandardMaterial({roughness:.85})
   for(const [cx,cz,len,y] of [[-36,-4.91,6,3.36],[-33.5,11.91,9,3.06],[-24,26.82,14,3.17],[-14.5,3.52,6,6.39],[14.5,3.52,6,6.39]]){
@@ -171,8 +173,8 @@ export async function woodland(scene,blocks,low,random,loadMap,wind,trail){
       const drop=.19+random()**3*1.18
       for(let k=0;k<3;k++){
         const z=cz+.21*random(),py=h-drop*k*.43
-        add(card,leaf,x,py,z,.72,.74,1,-.26,.52*random(),turn(),0x86a751)
-        if(cz> -30&&j%3===0)add(bud,bloom,x+.095*Math.sin(k*9),py,z+.17,.093,.114,.11,0,turn(),0,j%2?0xd53f45:0xff9972)
+        if(cz!==-4.91||Math.abs(x+36)>1.75)add(card,leaf,x,py,z,.72,.74,1,-.26,.52*random(),turn(),0x86a751)
+        if((cz!==-4.91||Math.abs(x+36)>1.75)&&j%3===0)add(bud,bloom,x+.095*Math.sin(k*9),py,z+.17,.093,.114,.11,0,turn(),0,j%2?0xd53f45:0xff9972)
       }
     }
   }

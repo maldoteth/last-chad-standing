@@ -1,3 +1,4 @@
+import {gardens} from './gardens.js'
 import {pumpHouse} from './pumpHouse.js'
 import {footbridge} from './trails.js'
 import {shelters} from './shelters.js'
@@ -277,21 +278,7 @@ export function districts(scene,blocks,surface,low){
     }
   }
   // Terraced gardens, distribution yard and port.
-  facade(-36,-7,5.8,3.9,3.4,0x944634)
-  for(let i=0;i<5;i++){
-    const x=-40+i*1.7
-    const top=height(x,-1)
-    box(wood,0x664532,x,top+.06,-1,1.16,.28,5.8)
-    for(const side of [-1,1]){
-      box(wood,0xb38651,x+side*.55,top+.19,-1,.102,.21,5.88)
-      box(wood,0xb38651,x,top+.19,-1+side*2.88,1.16,.21,.11)
-    }
-    for(let j=0;j<13;j++){
-      const z=-3.8+j*.45
-      post(wood,0x8c6543,x,height(x,z)+.28,z,.037,.68)
-      if(j%4===0)box(wood,0xae8055,x,height(x,z)+.5,z,.84,.055,.06)
-    }
-  }
+  gardens({box,part,post,wood,tiles,iron,cement,fabric,solid,sign,glow,citrus})
   function cargo(x,z,c,stack=0){
     const y=height(x,z)+stack*2.56
     if(!stack)solid(x,z,2.5,5.5)

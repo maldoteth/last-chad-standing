@@ -1,9 +1,9 @@
 import {zones,height,V,fallsBridgeZ} from './world.js'
 
 const entries=[
-  [2,6],[-16,42],[-24,31],[-33,16],[-37,3],[-21,-11],[-16,-31],[20,-23.8],[34,-10],[21,2],[34,12],[16,30]
+  [2,6],[-16,42],[-24,31],[-33,16],[-36,3.42],[-21,-11],[-16,-31],[20,-23.8],[34,-10],[21,2],[34,12],[16,30]
 ]
-const descriptions=['The old courtyard','Surf and seawalls','Hillside bars','Market street','Farm terraces','Loading yard and pump house','Waterfall ledge','Volcanic ridge','Canopy trail','Training yard','Underground passage','Cargo terminal']
+const descriptions=['The old courtyard','Surf and seawalls','Hillside bars','Market street','Terraces and potting shed','Loading yard and pump house','Waterfall ledge','Volcanic ridge','Canopy trail','Training yard','Underground passage','Cargo terminal']
 export function islandMap(scene,cam,open,back,start){
   const el=id=>document.getElementById(id)
   const buttons=[],pins=[]
@@ -58,7 +58,7 @@ export function islandMap(scene,cam,open,back,start){
   el('atlas').onclick=()=>{open();el('island').hidden=false;atlas()}
   el('overview').onclick=atlas
   el('return').onclick=exit
-  el('confirm').onclick=()=>{exit();start(entries[current],zones[current])}
+  el('confirm').onclick=()=>{exit();start(entries[current],zones[current],current===4?[-36,-7]:undefined)}
   return {exit,render(time){
     const narrow=innerWidth<720&&innerHeight>500
     cam.near=.06;cam.clearViewOffset()
