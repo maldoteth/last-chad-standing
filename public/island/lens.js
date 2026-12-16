@@ -153,7 +153,9 @@ export function lens(renderer,camera,low){
             float leaves=pattern(twig*vec2(6.6,3.8));
             float detail=pattern(uv*16.);
             float shade=.57*crown+.31*leaves+.12*detail;
-            float rim=discontinuity*(1.-smoothstep(.15,.9,blur));
+            // Restrict leaf-edge suppression to the background. A bright
+            // shoulder should retain the same light up to its silhouette.
+            float rim=discontinuity*smoothstep(3.2,5.4,z)*(1.-smoothstep(.15,.9,blur));
             #ifdef LIGHT_SCATTER
             if(rim>.01){
               vec3 local=textureLod(color,vUv,1.25).rgb;
@@ -169,7 +171,11 @@ export function lens(renderer,camera,low){
             vec3 forest=mix(shafts,vec3(.32,.397,.315),smoothstep(4.,13.,z));
             vec3 lit=c*forest;
             float energy=dot(lit,vec3(.2126,.7152,.0722));
-            lit=mix(lit,vec3(energy),.125+.18*sun);
+            // Preserve mask colour and skin texture in the hottest gaps.
+            // Roll the three channels off together ahead of the film curve.
+            float excess=max(energy-.36,0.);
+            lit=mix(lit,vec3(energy),.115+.11*sun);
+            lit*=mix(1.,inversesqrt(1.+1.56*excess),sun);
             lit+=skylight(world)*vec3(1.,.96,.76);
             // Dilute the projected shadow on heavily defocused pixels.
             // The sky beyond a leaf has a different depth than its edge.
