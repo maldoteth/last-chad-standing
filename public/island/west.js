@@ -1,3 +1,4 @@
+import {salvage} from './salvage.js'
 import {spansLane} from './crossings.js'
 import {valleyLane} from './valley.js'
 import {reserved} from './southern.js'
@@ -232,6 +233,7 @@ export function west(scene,blocks,surface){
     build(paint,0x443d34,-252.3,1.3+i*.35,92,.32,.24,10)
   }
   sign(-251.93,6,92,7.61,'04   /   LOADING',Math.PI/2)
+  salvage({build,solid,wire,tarp,paint,iron,wood,zinc,pipe,bulbs})
   for(const {mat,geo,items} of batches.values()){
     const mesh=new T.InstancedMesh(geo,mat,items.length)
     items.forEach(([matrix,c],i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,c)})
