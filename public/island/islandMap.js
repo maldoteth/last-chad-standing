@@ -1,9 +1,12 @@
-import {zones,height,V,fallsBridgeZ} from './world.js'
+import {zones as source,V,fallsBridgeZ} from './world.js'
+import {land as height} from './field.js'
+import {shift,spawn,across,scale} from './scale.js'
+const zones=source.map(([name,x,z],i)=>[name,...(i===7?across(x,z):spawn(i,x,z))])
 
 const entries=[
   [2,6],[-16,42],[-24,31],[-33,16],[-36,3.42],[-21,-11],[-16,-31],[20,-23.8],[34,-10],[21,2],[34,12],[16,30]
 ]
-const descriptions=['The old courtyard','Surf and seawalls','Hillside bars','Market street','Terraces and potting shed','Loading yard and pump house','Waterfall ledge','Volcanic ridge','Canopy trail','Training yard','Underground passage','Cargo terminal']
+const descriptions=['The old courtyard','Surf and seawalls','Hillside bars','Market street','Terraces and potting shed','Loading yard and pump house','Waterfall ledge','South entrance · Follow the arch to the lava pit','Canopy trail','Training yard','Underground passage','Cargo terminal']
 export function islandMap(scene,cam,open,back,start){
   const el=id=>document.getElementById(id)
   const buttons=[],pins=[]
@@ -47,9 +50,10 @@ export function islandMap(scene,cam,open,back,start){
   }
   const routes={
     0:['Gallery stairs',14.5,11.31,14.5,0],
-    10:['Bay 01 tunnel',30,9.1,30,22],
-    11:['Ferry pier',16,37.4,16,47],
-    6:['High bridge',-16.07,fallsBridgeZ,-6,fallsBridgeZ]
+    7:['Lava crossing',130,-196,130,-221],
+    10:['Bay 01 tunnel',195,110.85,195,123.75],
+    11:['Ferry pier',104,257.4,104,267],
+    6:['High bridge',...across(-16.07,fallsBridgeZ),...across(-6,fallsBridgeZ)]
   }
   const route=document.createElement('button')
   route.hidden=true
@@ -95,7 +99,7 @@ export function islandMap(scene,cam,open,back,start){
     buttons.forEach((b,i)=>{b.setAttribute('aria-pressed','false');highlight(i,false)})
     el('island').classList.remove('tour')
     el('landing').textContent='Select a drop'
-    el('terrain').textContent='12 districts'
+    el('terrain').textContent='600 m · 12 districts'
     el('confirm').disabled=el('faceoff').disabled=true
   }
   function exit(){
@@ -110,7 +114,7 @@ export function islandMap(scene,cam,open,back,start){
   el('return').onclick=exit
   function engage(pair){
     exit()
-    start(entries[current],zones[current],current===4?[-36,-7]:undefined,pair)
+    start(spawn(current,...entries[current]),zones[current],current===4?shift(4,-36,-7):undefined,pair)
   }
   el('confirm').onclick=()=>engage(false)
   el('faceoff').onclick=()=>engage(true)
@@ -118,26 +122,26 @@ export function islandMap(scene,cam,open,back,start){
     const narrow=innerWidth<720&&innerHeight>500
     cam.near=.06;cam.clearViewOffset()
     if(overview){
-      scene.fog.density=.002
+      scene.fog.density=.00037
       const panel=el('route').getBoundingClientRect()
       const margin=narrow?panel.height:0
       const left=narrow?0:panel.width
-      const span=110/Math.min(innerWidth-left,innerHeight-margin)*innerHeight
+      const span=110*scale/Math.min(innerWidth-left,innerHeight-margin)*innerHeight
       cam.up.set(0,0,-1)
       cam.position.set(-span*left/innerHeight/2,span/(2*Math.tan(cam.fov*Math.PI/360)),span*margin/innerHeight/2)
       cam.lookAt(cam.position.x,0,cam.position.z)
       cam.updateMatrixWorld()
       plot(left,margin)
     }else{
-      scene.fog.density=.0105
+      scene.fog.density=current===7?.0026:current===6||current===8?.004:.0105
       const [,x,z]=zones[current],y=height(x,z)
-      const angle=[.54,.23,.19,-.27,-.62,.43,.365,-.68,1.1,.34,-2.79,-2.65][current]+Math.sin(time*.18)*.14
-      const dist=[21,15,14,12,12,16,13.5,18,12,10,15,16][current]*(narrow?1.48:1)
+      const angle=[.54,.23,.19,-.27,-.62,.43,.365,.18,1.1,.34,-2.79,-2.65][current]+Math.sin(time*.18)*.14
+      const dist=[21,15,14,12,12,16,85,147,48,10,15,16][current]*(narrow?1.48:1)
       cam.up.set(0,1,0)
       cam.position.set(x+Math.sin(angle)*dist,y+dist*(current===0?.84:current===7?.64:.78),z+Math.cos(angle)*dist)
-      cam.lookAt(x,y+(current===7?-2:current===6?2.45:1.2),z)
+      cam.lookAt(x,y+(current===7?17:current===6?2.45:1.2),z)
       const panel=el('route').getBoundingClientRect()
-      cam.near=dist*.46
+      cam.near=dist*(current===7?.23:.46)
       cam.setViewOffset(innerWidth,innerHeight,narrow?0:-panel.width/2,narrow?panel.height/2:0,innerWidth,innerHeight)
     }
   }}

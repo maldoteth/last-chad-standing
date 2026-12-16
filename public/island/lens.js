@@ -222,8 +222,8 @@ export function lens(renderer,camera,low){
     uniforms.inverseViewProjection.value.multiplyMatrices(camera.matrixWorld,camera.projectionMatrixInverse)
     uniforms.clock.value=time
     const {x,z}=camera.position
-    const grove=1-T.MathUtils.smoothstep(Math.hypot(x+12,z-20),6,17)
-    const jungle=1-T.MathUtils.smoothstep(Math.hypot(x-34,z+16),4,12)
+    const grove=1-T.MathUtils.smoothstep(Math.hypot(x+78,z-130),6,17)
+    const jungle=1-T.MathUtils.smoothstep(Math.hypot(x-221,z+91),26,65)
     uniforms.woods.value=focus>100?0:(menu?.26:1)*Math.max(grove,.81*jungle)
     renderer.getDrawingBufferSize(size)
     target.setSize(warm?160:size.x,warm?90:size.y)

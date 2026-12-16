@@ -32,6 +32,7 @@ export function current(floor,time){
     `+shader.fragmentShader.replace('#include <normal_fragment_maps>',`
       #include <normal_fragment_maps>
       vec3 p=(vec4(-vViewPosition,0.)*viewMatrix).xyz+cameraPosition;
+      p.xz/=6.5;
       if(p.z< -38.7||length(p.xz)>46.)discard;
       if(length(p.xz)>42.&&abs(p.z+14.)>2.25)discard;
       float level=texture2D(bedLevel,(p.xz+vec2(24.,40.))/vec2(68.,33.)).r-.3;

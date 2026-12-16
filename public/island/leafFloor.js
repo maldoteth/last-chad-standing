@@ -13,7 +13,7 @@ export function leafFloor(scene,low,height,trail){
   const mat=new T.MeshStandardMaterial({roughness:.83,side:T.DoubleSide})
   const obj=new T.Object3D(),up=new T.Vector3(0,1,0),normal=new T.Vector3()
   const palette=[0x61452a,0x724922,0x96723b,0x7e6c34,0x524329,0x564430,0x947148]
-  const sites=[[-12,20,8],[33,-17,7.6]]
+  const sites=[[-78,130,8],[218,-111,7.6]]
   let seed=217
   const random=()=> (seed=seed*16807%2147483647)/2147483647
   const foot=new T.Vector3(),old=[new T.Vector3(),new T.Vector3()]

@@ -1,5 +1,4 @@
-import {underTruss} from './pumpHouse.js'
-import {passage} from './shelters.js'
+import {plant as underTruss,bay as passage} from './scale.js'
 
 const {sin,cos,hypot,random}=Math
 const fade=(d,inner,outer)=>Math.max(0,Math.min(1,(outer-d)/(outer-inner)))
@@ -75,26 +74,26 @@ export function soundscape(ctx){
     update(p,yaw,time,playing){
       if(ctx.currentTime-lastMix<.055)return
       lastMix=ctx.currentTime
-      under=passage(p.x,p.z)||underTruss(p)
+      under=hypot(p.x-130,p.z+221)<53||passage(p.x,p.z)||underTruss(p)
       reflections.gain.setTargetAtTime(under?1:0,ctx.currentTime,.11)
       const mix=playing&&!quiet?1:0
-      const coast=under?0:mix*(1-fade(hypot(p.x,p.z),26,45))
+      const coast=under?0:mix*(1-fade(hypot(p.x,p.z),219,292))
       const wave=.5+.5*sin(time*1.35+.62*sin(time*.44))
       shore(coast*(.072+.133*wave))
       wash(coast*.063*wave*wave)
-      const x=-16-p.x,z=-36-p.z,d=hypot(x,z)
-      const falls=mix*fade(d,2,21)
+      const x=-104-p.x,z=-234-p.z,d=hypot(x,z)
+      const falls=mix*fade(d,12,88)
       const side=(x*cos(yaw)+z*sin(yaw))/Math.max(d,1)
       water(falls*(.115+.022*sin(time*2)),side*.79)
       cascade(.27*falls,side*.55)
-      const cover=Math.max(fade(hypot(p.x-35,p.z+16),2,13),fade(hypot(p.x+12,p.z-20),4,15))
+      const cover=Math.max(fade(hypot(p.x-221,p.z+91),2,13),fade(hypot(p.x+78,p.z-130),4,15))
       grove(mix*cover*(.019+.012*sin(time*.87)))
     },
     step(p,wet,pace,foot){
       if(quiet)return
       const x=p.x,z=p.z,pan=foot*.13
-      const steel=passage(x,z)||underTruss(p)||Math.abs(x+21)<6.5&&Math.abs(z+19)<7||Math.abs(x-17)<7&&z>30
-      const leaves=hypot(x+12,z-20)<10||hypot(x-35,z+16)<11
+      const steel=passage(x,z)||underTruss(p)||Math.abs(x+136.5)<6.5&&Math.abs(z+118)<7||Math.abs(x-105)<7&&z>250
+      const leaves=hypot(x+78,z-130)<10||hypot(x-221,z+91)<11
       const level=Math.min(1,pace)
       const pitch=.89+random()*.21
       body(109*pitch,46,.072*level,.094,0,pan)

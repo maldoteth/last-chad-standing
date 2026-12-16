@@ -1,3 +1,5 @@
+import {earth} from './field.js'
+import {scale,shift,region} from './scale.js'
 import * as T from 'three'
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
@@ -10,8 +12,9 @@ export async function scenery(scene,blocks,low){
   function place(name,entries,obstacle,tint){
     const obj=new T.Object3D()
     const matrices=entries.map(([x,z,ry,size=1,dy=0,stretch=1,tilt=0])=>{
-      const y=groundLevel(x,z)
-      obj.position.set(x,y+dy,z)
+      const cargo=name==='wooden_crate_01'||name==='barrel_03'
+      const [px,pz]=cargo?shift(region(x,z),x,z):[x*scale,z*scale]
+      obj.position.set(px,earth(px,pz)+dy,pz)
       obj.rotation.set(tilt,ry,0,'YXZ')
       if(name==='sand_rocks_small_01'){
         // The scan has a flat sand bed. Fit that plane to the local
@@ -51,7 +54,7 @@ export async function scenery(scene,blocks,low){
       if(obstacle)for(const [x,z,ry,size=1,dy=0] of entries){
         if(dy>.16)continue
         const [w,d]=obstacle
-        blocks.push({x,z,w:size*(Math.abs(w*cos(ry))+Math.abs(d*sin(ry))),
+        blocks.push({x,z,area:name==='wooden_crate_01'||name==='barrel_03'?region(x,z):null,w:size*(Math.abs(w*cos(ry))+Math.abs(d*sin(ry))),
           d:size*(Math.abs(w*sin(ry))+Math.abs(d*cos(ry)))})
       }
     }).catch(e=>console.warn('Scenery unavailable',name,e.message)))
@@ -79,7 +82,7 @@ export async function scenery(scene,blocks,low){
   const basalt=[]
   for(let i=0;i<48;i++){
     const a=i*2.4,r=3.72+(i%7)*1.01,x=20+sin(a)*r,z=-34+cos(a)*r
-    if(Math.abs(x-20)<2.52&&z> -34||Math.hypot(x,z)>45.2)continue
+    if(r<4.52||Math.abs(x-20)<2.52&&z> -34||Math.hypot(x,z)>45.2)continue
     const size=1.07+.38*(i%4)
     basalt.push([x,z,a+.4*sin(i),size,-size*.31,.92+.26*cos(i*1.37),.39])
   }

@@ -76,7 +76,7 @@ export function launch(scene){
   const reduced=matchMedia('(prefers-reduced-motion: reduce)')
   return time=>{
     const t=reduced.matches?0:time
-    craft.position.set(19.62+.063*Math.sin(.63*t),.043*Math.sin(1.34*t),45.57+.081*Math.cos(.69*t))
+    craft.position.set(107.62+.063*Math.sin(.63*t),.043*Math.sin(1.34*t),265.57+.081*Math.cos(.69*t))
     craft.rotation.set(.019*Math.sin(1.34*t+.74),.023*Math.sin(.63*t),.042*Math.cos(t*1.17))
   }
 }
