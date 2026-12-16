@@ -1,3 +1,4 @@
+import {lightSites} from './clearings.js'
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
 import {bindMotion} from './motion.js'
 import * as T from 'three'
@@ -73,7 +74,7 @@ export async function loadRoster(progress){
         mat.onBeforeCompile=s=>{
           // Warm diffuse bounce around shadow terminators. The two
           // single-atlas fighters also carry their trunks and boots on Body.
-          s.fragmentShader=s.fragmentShader.replace('#include <opaque_fragment>',`
+          s.fragmentShader=lightSites+s.fragmentShader.replace('#include <opaque_fragment>',`
             float facing=clamp(dot(normal,normalize(vViewPosition)),0.,1.);
             vec3 tint=diffuseColor.rgb;
             float skin=smoothstep(.011,.064,tint.r-tint.b)*smoothstep(.14,.34,tint.g/max(.001,tint.r));
@@ -91,16 +92,15 @@ export async function loadRoster(progress){
             // Warm light from openings overhead catches the top planes
             // of shoulders and cheekbones before the canopy pass.
             vec3 site=(vec4(-vViewPosition,0.)*viewMatrix).xyz+cameraPosition;
-            float grove=1.-smoothstep(4.,12.,distance(site.xz,vec2(-12.,20.)));
-            float jungle=1.-smoothstep(3.,10.,distance(site.xz,vec2(34.,-16.)));
-            float trees=max(grove,jungle);
+            float trees=1.-smoothstep(4.,12.,gladeDistance(site.xz));
             if(trees>.001){
               vec3 opening=mat3(viewMatrix)*normalize(vec3(-.52,.87,-.44));
               float top=smoothstep(-.21,.89,dot(normal,opening));
               vec3 halfSun=normalize(opening+normalize(vViewPosition));
-              float gloss=pow(max(0.,dot(halfSun,normal)),29.);
-              vec3 warm=tint*vec3(.94,.86,.71)*top;
-              vec3 sheen=vec3(.24,.2,.16)*(gloss+.47*top*rim);
+              float spec=max(0.,dot(halfSun,normal));
+              float gloss=.36*pow(spec,18.)+.64*pow(spec,87.);
+              vec3 warm=tint*vec3(.83,.77,.61)*top*shade;
+              vec3 sheen=vec3(.34,.30,.24)*(gloss+.32*top*rim);
               outgoingLight+=trees*skin*(warm+sheen);
             }
             #include <opaque_fragment>

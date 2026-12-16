@@ -1,3 +1,4 @@
+import {clearings,lightSites} from './clearings.js'
 import {shutter} from './shutter.js'
 import * as T from 'three'
 
@@ -36,6 +37,7 @@ export function lens(renderer,camera,low){
     vertexShader:`varying vec2 vUv;
       void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}`,
     fragmentShader:`varying vec2 vUv;
+      ${lightSites}
       uniform sampler2D color,depthMap;
       uniform float nearClip,focus;
       uniform vec2 pixel;
@@ -88,8 +90,9 @@ export function lens(renderer,camera,low){
       }
       float pattern(vec2 uv){return texture2D(canopy,uv/128.).r;}
       // Project the same moving gaps in the crowns onto solids and air.
+      vec2 projected(vec3 p){return p.xz+p.y*vec2(.598,.506);}
       vec2 sunPlane(vec3 p){
-        vec2 uv=p.xz+p.y*vec2(.598,.506);
+        vec2 uv=projected(p);
         uv+=p.x<0.?vec2(66.,-110.):vec2(-186.,76.);
         return uv+.036*vec2(sin(clock*1.5+uv.y),cos(clock+uv.x));
       }
@@ -165,8 +168,7 @@ export function lens(renderer,camera,low){
             }
             #endif
             // Wider breaks in the crowns at the two woodland clearings.
-            float opening=1.-smoothstep(1.6,5.4,min(length(uv-vec2(-10.,20.)),
-                                                   length(uv-vec2(35.,-15.))));
+            float opening=1.-smoothstep(1.6,5.4,gladeDistance(projected(world)-vec2(1.35,.67)));
             float beam=smoothstep(.61,.78,.82*leaves+.18*detail);
             float sun=max(smoothstep(.536,.657,shade+.069*opening),beam*opening)*(1.-.91*rim);
             vec3 shafts=mix(vec3(.183,.217,.224),vec3(2.66,2.61,2.31),sun);
@@ -224,8 +226,9 @@ export function lens(renderer,camera,low){
     uniforms.inverseViewProjection.value.multiplyMatrices(camera.matrixWorld,camera.projectionMatrixInverse)
     uniforms.clock.value=time
     const {x,z}=camera.position
-    const grove=1-T.MathUtils.smoothstep(Math.hypot(x+78,z-130),6,17)
-    const jungle=1-T.MathUtils.smoothstep(Math.hypot(x-221,z+91),26,65)
+    const [[gx,gz],[jx,jz]]=clearings
+    const grove=1-T.MathUtils.smoothstep(Math.hypot(x-gx,z-gz),6,17)
+    const jungle=1-T.MathUtils.smoothstep(Math.hypot(x-jx,z-jz),29,65)
     uniforms.woods.value=focus>100?0:(menu?.26:1)*Math.max(grove,.81*jungle)
     renderer.getDrawingBufferSize(size)
     target.setSize(warm?160:size.x,warm?90:size.y)
