@@ -58,6 +58,28 @@ export async function woodland(scene,blocks,low,random,loadMap,wind,trail){
   rock.computeVertexNormals()
   const moss=new T.MeshStandardMaterial({map:map('mossy_rock_Diffuse.webp'),normalMap:map('mossy_rock_nor_gl.webp',true),roughness:.96})
   const roots=new T.CylinderGeometry(.04,.2,1,7)
+  function rooted(x,y,z,w,h,angle,lean,tint){
+    // Trace the downhill edge of the flare, including the shift from
+    // leaning about the centre of a tall trunk.
+    let base=y-.29
+    for(let j=0;j<10;j++){
+      const a=j*Math.PI/5,r=1.64*w+.52*h*lean
+      base=Math.min(base,groundLevel(x+r*Math.cos(a),z-r*Math.sin(a))-.19)
+    }
+    const crown=y+h-.27
+    add(trunk,bark,x,(base+crown)*.5,z,w,crown-base,w,0,angle,lean,tint)
+    const count=w>.25?6:4
+    for(let j=0;j<count;j++){
+      const a=angle+j*2*Math.PI/count
+      const r=w*(2.6+.65*Math.cos(j*4+x)),dx=r*Math.cos(a),dz=-r*Math.sin(a)
+      if(trail(x+dx,z+dz)<.86)continue
+      const end=groundLevel(x+dx,z+dz)-.105,start=y+w*.93
+      const drop=start-end
+      if(drop<.09)continue
+      add(roots,bark,x+dx*.5,(start+end)*.5,z+dz*.5,3.2*w,Math.hypot(drop,r),3.2*w,
+        0,a,-Math.atan2(r,-drop),0x806b52)
+    }
+  }
   const fallen=[]
   for(const [x,z] of [[-15.6,17.8],[-16.3,20.8],[-17.8,22],[-12.8,14],[-8.1,18.3],[-20,17.5],[-19,24]]){
     fallen.push([x,z])
@@ -67,13 +89,9 @@ export async function woodland(scene,blocks,low,random,loadMap,wind,trail){
     if(trail(x,z)<1.07||gallery(x,z)!=null||Math.hypot(x,z)>37||Math.hypot(x,z)<12||Math.abs(x+12)<2.4&&Math.abs(z-20)<7)continue
     if(blocks.some(b=>Math.abs(x-b.x)<b.w+1.4&&Math.abs(z-b.z)<b.d+1.4))continue
     const y=height(x,z),h=7+random()*9,w=.19+random()*.33
-    add(trunk,bark,x,y+h*.5-.35,z,w,h,w,0,turn(),.035,0xa49b85)
+    rooted(x,y,z,w,h,turn(),.035,0xa49b85)
     blocks.push({x,z,w,d:w})
     if(i%3===0)fallen.push([x+.5,z-.5])
-    for(let j=0;j<5;j++){
-      const a=j*1.256+i
-      add(roots,bark,x+.52*Math.cos(a),y+.08,z-.52*Math.sin(a),1,1.35,1,0,a,-1.23,0x79684e)
-    }
     for(let j=0;j<6;j++){
       const angle=turn(),dx=Math.cos(angle),dz=-Math.sin(angle),level=y+h*(.48+j*.075)
       add(trunk,bark,x+dx,level,z+dz,.12,3,.12,0,angle,-.92,0x887866)
@@ -119,7 +137,7 @@ export async function woodland(scene,blocks,low,random,loadMap,wind,trail){
     if(trail(x,z)<1.27||Math.hypot(x,z)>43||bank(x,z)<2||Math.abs(x-34)<2.2&&z> -17)continue
     if(blocks.some(b=>Math.abs(b.x-x)<b.w+1.12&&Math.abs(b.z-z)<b.d+1.12))continue
     const y=height(x,z),h=6+random()*7,w=.17+.25*random()
-    add(trunk,bark,x,y+h*.5-.27,z,w,h,w,0,turn(),.037,0x8f8768)
+    rooted(x,y,z,w,h,turn(),.037,0x8f8768)
     blocks.push({x,z,w,d:w})
     for(let j=0;j<5;j++){
       const a=turn(),dx=Math.cos(a),dz=-Math.sin(a),cy=y+h*(.55+.085*j)
@@ -213,7 +231,7 @@ export async function woodland(scene,blocks,low,random,loadMap,wind,trail){
       if(cx<0&&Math.abs(x+12)<2.65||cx>0&&Math.abs(x-34)<1.83)continue
       if(blocks.some(b=>Math.abs(b.x-x)<b.w+.78&&Math.abs(b.z-z)<b.d+.78))continue
       const y=height(x,z),h=3.55+scatter()*4.18,w=.11+.123*scatter()
-      add(trunk,bark,x,y+h*.48,z,w,h,w,0,a,.022,0x786958)
+      rooted(x,y,z,w,h,a,.022,0x786958)
       blocks.push({x,z,w,d:w})
       for(let j=0;j<4;j++){
         const angle=a+j*2.4,len=1.26+scatter()*1.02
@@ -232,6 +250,19 @@ export async function woodland(scene,blocks,low,random,loadMap,wind,trail){
         add(plants[2+j%2].geometry,fern,x+.37*Math.cos(b),y-.036,z+.37*Math.sin(b),1.7,2.42,1.7,0,b,0,0x91a451)
       }
     }
+  }
+  // Broken mossy ledges at the river mouth. Keep the deck and its
+  // approaches clear while softening the exposed triangulated bank.
+  for(let i=0;i<98;i++){
+    const x=36.6+6.35*scatter(),z=riverZ(x)+(i%2?1:-1)*(.85+2.35*scatter())
+    const y=groundLevel(x,z)
+    if(y<-.08||trail(x,z)<1.35)continue
+    const steep=Math.max(Math.abs(groundLevel(x,z-.32)-groundLevel(x,z+.32)),
+      Math.abs(groundLevel(x-.32,z)-groundLevel(x+.32,z)))
+    if(steep<.23)continue
+    const r=.17+.36*scatter()
+    add(rock,moss,x,y-.15,z,r*1.35,r,r*.95,.28,i*2.4,.31,0x968e79)
+    if(i%3===0)add(plants[2].geometry,fern,x,y-.08,z,1.17,1.92,1.17,0,i,0,0xacc37d)
   }
   for(const [g,{m,items}] of batches){
     // Keep foliage batches local so the camera and shadow frusta can
