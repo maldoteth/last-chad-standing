@@ -1,3 +1,4 @@
+import {headlands} from './headlands.js'
 import {wakes} from './wakes.js'
 import {leafFloor} from './leafFloor.js'
 import {trails,catwalk,spanZ} from './trails.js'
@@ -415,7 +416,8 @@ export function build(scene,low){
       if(g===blade){o.computeBoundingSphere();patches.push([o,batch.length])}
     }
   }
-  const sea=ocean(scene,low)
+  const islands=headlands(scene,low,sun,rock.map)
+  const sea=ocean(scene,low,islands.shoal)
   const contacts=wakes(scene,low,triangleFloor,passage,sea.fluid)
   const drift=leafFloor(scene,low,height,paths.distance)
   const vegetation=woodland(scene,blocks,low,random,loadMap,wind,paths.distance)
@@ -446,7 +448,7 @@ export function build(scene,low){
   const lightRight=new V().crossVectors(new V(0,1,0),sun).normalize()
   const lightUp=new V().crossVectors(sun,lightRight).normalize()
   return {blocks,sea,ready,animate(t,dt,eye,menu,player,radius=50,fighters=[]){
-    weather(t)
+    weather(t);islands.update(t)
     scenery(t,eye,player,radius)
     drift(t,dt,eye,player,menu)
     portrait.intensity=menu?7:0
@@ -478,7 +480,7 @@ export function build(scene,low){
   }}
 }
 
-function ocean(scene,low){
+function ocean(scene,low,reefs){
   const fluid=createFluid({bounds:{min:{x:-29,y:31},max:{x:-1,y:53}},bed:height,level:0,cell:low?.65:.45})
   // Sample the actual bed, including inlets and headlands. Store the
   // shoreline band in one channel and a seamless wind field in the other.
@@ -501,9 +503,9 @@ function ocean(scene,low){
   const field=new T.DataTexture(data,n,n,T.RedFormat)
   field.magFilter=field.minFilter=T.LinearFilter
   const mat=new T.ShaderMaterial({
-    uniforms:{t:{value:0},field:{value:field},shoals:{value:shoals}},
+    uniforms:{t:{value:0},field:{value:field},shoals:{value:shoals},reefs:{value:reefs}},
     vertexShader:`varying vec3 wp;void main(){wp=position;gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);}`,
-    fragmentShader:`varying vec3 wp;uniform float t;uniform sampler2D field,shoals;
+    fragmentShader:`varying vec3 wp;uniform float t;uniform sampler2D field,shoals,reefs;
     float noiseSea(vec2 p){return texture2D(shoals,p/float(${shoreSize})).g;}
     float wave(vec2 p,float footprint){
       vec2 uv=(p-vec2(-29.,31.))/vec2(28.,22.);
@@ -547,6 +549,24 @@ function ocean(scene,low){
       float spec=pow(max(0.,dot(reflect(-eye,N),normalize(vec3(-.52,.87,-.44)))),118.);
       col+=vec3(2.63,2.31,1.89)*spec;
       col=mix(col,vec3(.83,.96,.97),clamp(.72*wash+breaker*(.39+.58*chop),0.,1.));
+      // Carry the colour of the outer shelves out over the shallows.
+      // Project back along the view ray for a broken dark reflection.
+      float rangeXZ=length(p);
+      if(rangeXZ>49.&&rangeXZ<145.){
+        vec2 flow=p/288.+.5;
+        float bar=texture2D(reefs,flow).r;
+        vec2 ray=eye.xz/max(.001,length(eye.xz));
+        float silhouette=0.;
+        for(int j=1;j<=4;j++){
+          float reach=float(j)*3.8;
+          float coast=texture2D(reefs,flow+(N.xz*2.4-reach*ray)/288.).r;
+          silhouette=max(silhouette,coast*(1.-float(j)*.18));
+        }
+        col=mix(col,vec3(.045,.124,.123),.6*silhouette*(1.-smoothstep(.05,.55,eye.y)));
+        col=mix(col,vec3(.034,.28,.245),smoothstep(.09,.34,bar)*.76);
+        float lace=smoothstep(.19,.37,bar+roll*.054+h*.14);
+        col=mix(col,vec3(.68,.79,.81),lace*(.55+.32*chop));
+      }
       float haze=smoothstep(32.,235.,distanceSea);
       gl_FragColor=vec4(mix(col,vec3(.34,.472,.516),haze),1.);
       #include <tonemapping_fragment>
