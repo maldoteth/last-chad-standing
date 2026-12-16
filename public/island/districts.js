@@ -1,3 +1,4 @@
+import {quayCrane} from './quayCrane.js'
 import {airPlant} from './airPlant.js'
 import {launch} from './launch.js'
 import {freight} from './freight.js'
@@ -386,15 +387,7 @@ export function districts(scene,blocks,surface,low,riverbed){
     box(wood,0xab8061,16,dock-.05,z,4,.16,.349)
     if(j%4===0)for(const s of [-1,1])post(wood,dark,16+s*1.94,dock-.5,z,.145,2)
   }
-  for(const x of [20,21.6])for(const z of [38,39.6])box(iron,gold,x,4,z,.24,8,.24)
-  for(let i=0;i<8;i++){
-    box(iron,gold,20.8,i+.5,38,1.86,.11,.12,0,i%2?.51:-.51)
-    box(iron,gold,20.8,i+.5,39.6,1.86,.11,.12,0,i%2?.51:-.51)
-  }
-  for(let i=0;i<15;i++)box(iron,gold,11+i,8.5,38.8,1.44,.14,.18,0,i%2?.78:-.78)
-  for(const y of [8,9])box(iron,gold,18,y,38.8,16,.19,.79)
-  box(iron,dark,24,7.9,38.8,2.65,1.62,1.79)
-  post(iron,dark,13,6.1,38.8,.035,3.9);box(iron,gold,13,4.1,38.8,.61,.53,.49)
+  const hoist=quayCrane(scene,{box,post,iron,cement,glow,gold,dark})
   // Squat concrete shelters and open-air training court.
   const passageLights=shelters(scene,{box,post,part,solid,sign,cement,iron,glow,dark})
   for(const [x,z] of [[37,15]]){
@@ -686,6 +679,7 @@ export function districts(scene,blocks,surface,low,riverbed){
         (p[axis]-line)*(eye[axis]-line)<0&&eye.distanceToSquared(p)<12)
     }
     bob(time)
+    hoist(time)
     ventilate(time)
     passageLights(time,eye,radius)
     pumps(time,eye)
