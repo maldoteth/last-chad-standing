@@ -515,6 +515,34 @@ export async function woodland(scene,blocks,low,random,loadMap,wind,trail){
       }
     }
   }
+  // Retain close woods around both sides of the fighting lane.
+  // Stagger the understory between the trunks instead of filling
+  // the sightline between the camera and the fighters.
+  for(const [cx,cz,spread] of [[-78,130,1],[221,-65,1.16]]){
+    for(let i=0;i<(low?73:118);i++){
+      const a=i*2.39996+.47*scatter(),r=(6.4+Math.sqrt(scatter())*21)*spread
+      const x=cx+Math.sin(a)*r,z=cz+Math.cos(a)*r
+      if(corridor(x,z)||Math.abs(x-cx)<3.9||Math.abs(z-cz)<2.6||earth(x,z)<.76)continue
+      if(cx>0&&z< -68&&Math.abs(x-cx)<13)continue
+      const y=earth(x,z),h=8+scatter()*14,w=.21+.39*scatter()
+      add(trunk,bark,x,y+h/2-.57,z,w,h+1.27,w,0,a,.029,0x998778)
+      blocks.push({x,z,w,d:w,metric:true})
+      for(let k=0;k<4;k++){
+        const u=k*2.4+a,dx=Math.cos(u),dz=-Math.sin(u)
+        const level=y+3.6+h*(.16+.093*k)
+        add(trunk,bark,x+dx,level,z+dz,.116,3.12,.116,0,u,-.93,0x897665)
+        for(let j=0;j<(low?2:4);j++){
+          const size=2.32+scatter()*2.95
+          add(card,leaf,x+2*dx+scatter()*2-1,level+.72+scatter()*2,z+2*dz+scatter()*2-1,
+            size,size,1,.78+scatter(),u+j,a,0x90ad77)
+        }
+        const px=x+dx*(.77+scatter()),pz=z+dz*(.77+scatter())
+        const size=1.23+1.62*scatter()
+        add(plants[k].geometry,fern,px,earth(px,pz)-.06,pz,size,size*1.24,size,0,u,0,0x78944e)
+        if(k===0)add(rock,moss,px,earth(px,pz)-.16,pz,.82,.39,.59,.12,u,.22,0x807955)
+      }
+    }
+  }
   for(const [g,{m,items}] of batches){
     // Keep foliage batches local so the camera and shadow frusta can
     // reject entire groves, especially the dense fern meshes.

@@ -585,7 +585,7 @@ export function bindMotion(model,bones,get,cc){
     shift.y=0
     const target=ankle.clone().addScaledVector(shift.clampLength(0,.134),amount)
     const y=f.p.y+T.MathUtils.clamp(ground(target.x,target.z)-f.p.y,-.26,.26)
-    target.y=T.MathUtils.lerp(ankle.y,y+sole+lever.length()*Math.sin(lift),amount)
+    target.y=T.MathUtils.lerp(ankle.y,y+sole+(lever.length()+.081)*Math.sin(lift),amount)
     if(target.distanceToSquared(ankle)>.04)return
     solve(hip,knee,boot,target,1,null,true,false)
     boot.quaternion.copy(boot.parent.getWorldQuaternion(new Q()).invert().multiply(turn))

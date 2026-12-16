@@ -90,6 +90,7 @@ export function lens(renderer,camera,low){
       // Project the same moving gaps in the crowns onto solids and air.
       vec2 sunPlane(vec3 p){
         vec2 uv=p.xz+p.y*vec2(.598,.506);
+        uv+=p.x<0.?vec2(66.,-110.):vec2(-186.,76.);
         return uv+.036*vec2(sin(clock*1.5+uv.y),cos(clock+uv.x));
       }
       float clearing(vec2 uv){
@@ -168,7 +169,7 @@ export function lens(renderer,camera,low){
                                                    length(uv-vec2(35.,-15.))));
             float beam=smoothstep(.61,.78,.82*leaves+.18*detail);
             float sun=max(smoothstep(.536,.657,shade+.069*opening),beam*opening)*(1.-.91*rim);
-            vec3 shafts=mix(vec3(.183,.217,.224),vec3(3.35,3.28,2.91),sun);
+            vec3 shafts=mix(vec3(.183,.217,.224),vec3(2.66,2.61,2.31),sun);
             vec3 forest=mix(shafts,vec3(.32,.397,.315),smoothstep(4.,13.,z));
             vec3 lit=c*forest;
             float energy=dot(lit,vec3(.2126,.7152,.0722));
@@ -176,7 +177,7 @@ export function lens(renderer,camera,low){
             // Roll the three channels off together ahead of the film curve.
             float excess=max(energy-.36,0.);
             lit=mix(lit,vec3(energy),.115+.11*sun);
-            lit*=mix(1.,inversesqrt(1.+1.56*excess),sun);
+            lit*=mix(1.,inversesqrt(1.+2.35*excess),sun);
             lit+=skylight(world)*vec3(1.,.96,.76);
             // Dilute the projected shadow on heavily defocused pixels.
             // The sky beyond a leaf has a different depth than its edge.
