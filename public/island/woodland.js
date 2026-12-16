@@ -1,7 +1,7 @@
 import {beds} from './gardens.js'
 import * as T from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
-import {height,groundLevel,gallery,fallsBridgeZ,riverZ,bank} from './world.js'
+import {height,groundLevel,gallery,fallsBridgeZ,riverZ,bank,nearPlanks} from './world.js'
 
 export async function woodland(scene,blocks,low,random,loadMap,wind,trail){
   function map(name,normal=false){
@@ -42,7 +42,7 @@ export async function woodland(scene,blocks,low,random,loadMap,wind,trail){
   const plants=(await new GLTFLoader().loadAsync('/island/fern.gltf')).scene.children
   const batches=new Map(),dummy=new T.Object3D()
   function add(g,m,x,y,z,w,h,d,ax,ay,az,tint){
-    if((m===moss||m===fern)&&trail(x,z)<.83)return
+    if((m===moss||m===fern)&&(trail(x,z)<.83||nearPlanks(x,z)))return
     dummy.position.set(x,y,z);dummy.rotation.set(ax,ay,az,'YXZ')
     dummy.scale.set(w,h,d);dummy.updateMatrix()
     if(!batches.has(g))batches.set(g,{m,items:[]})
@@ -250,6 +250,38 @@ export async function woodland(scene,blocks,low,random,loadMap,wind,trail){
       for(let j=0;j<3;j++){
         const b=a+j*2.1
         add(plants[2+j%2].geometry,fern,x+.37*Math.cos(b),y-.036,z+.37*Math.sin(b),1.7,2.42,1.7,0,b,0,0x91a451)
+      }
+    }
+  }
+  // The river cuts through three fingers of woodland. Keep sight lines
+  // from the bridges down the channel and leave the road shoulders open.
+  const groves=[[-7,-29,5,4],[-4,-16,5,3],[5,-22,6,4],[6,-10,4,2],[21,-18,4,3],[25,-11,3,3]]
+  for(const [cx,cz,rx,rz] of groves){
+    for(let i=0;i<19;i++){
+      const a=i*2.4,r=Math.sqrt(scatter()),x=cx+rx*r*Math.cos(a),z=cz+rz*r*Math.sin(a)
+      if(nearPlanks(x,z)||trail(x,z)<1.47||bank(x,z)<2.47||Math.hypot(x,z)<12)continue
+      const road=Math.hypot(x,z)-20-1.2*Math.sin(4*Math.atan2(z,x))
+      if(Math.abs(road)<1.96||Math.abs(z+20)<1.85&&x>0&&x<14||Math.abs(z+9)<2&&x>18)continue
+      if(blocks.some(b=>Math.abs(x-b.x)<b.w+1.39&&Math.abs(z-b.z)<b.d+1.39))continue
+      const y=height(x,z),w=.12+scatter()*.19,h=4.4+scatter()*6.1
+      rooted(x,y,z,w,h,a,.028,0x907e65)
+      blocks.push({x,z,w,d:w})
+      for(let j=0;j<5;j++){
+        const b=a+j*2.4,l=(1.28+scatter()*1.28)*(1-j*.084)
+        const dx=l*.84*Math.cos(b),dz=-l*.84*Math.sin(b),cy=y+h*(.45+j*.102)
+        add(trunk,bark,x+dx*.5,cy+l*.27,z+dz*.5,w*.41,l,w*.41,0,b,-1,0x705840)
+        for(let k=0;k<7;k++){
+          const c=k*2.4,s=1.54+scatter()*.92
+          if(low&&k%2)continue
+          add(card,leaf,x+dx+.82*Math.sin(c),cy+l*.57+.61*Math.cos(k),z+dz+.82*Math.cos(c),
+            s,s,1,.81+.63*Math.sin(k),c+b,c,j<2?0x658050:0xadc477)
+        }
+      }
+      for(let j=0;j<6;j++){
+        const b=a+2.4*j,px=x+.91*Math.cos(b),pz=z+.91*Math.sin(b),s=.82+scatter()
+        const base=height(px,pz)
+        if(j%3===0)add(rock,moss,px,base-.14,pz,.39,.34,.27,.12,b,.22,0x9e937b)
+        add(plants[2+j%2].geometry,fern,px,base-.046,pz,s,s*1.43,s,0,b,0,0x8fba63)
       }
     }
   }
