@@ -6,7 +6,7 @@ const zones=source.map(([name,x,z],i)=>[name,...(i===3?[-224,92]:i===7?across(x,
 const entries=[
   [2,6],[-16,42],[-24,31],[-32,26],[-36,3.42],[-21,-11],[-16,-31],[20,-23.8],[34,-10],[21,2],[34,12],[16,30]
 ]
-const descriptions=['The old courtyard','Surf and seawalls','Hillside bars','Foundry yard and steel arches','Terraces and potting shed','Loading yard and pump house','Waterfall ledge','South entrance · Follow the arch to the lava pit','Canopy trail','Training yard','Underground passage','Cargo terminal']
+const descriptions=['The old courtyard','Surf and seawalls','Hillside bars','Foundry yard and steel arches','Terraces and potting shed','Loading yard and pump house','Waterfall ledge','South entrance · 1 vs 1 inside crater','Canopy trail','Training yard','Underground passage','Cargo terminal']
 export function islandMap(scene,cam,open,back,start){
   const el=id=>document.getElementById(id)
   const buttons=[],pins=[]
@@ -115,7 +115,8 @@ export function islandMap(scene,cam,open,back,start){
   el('return').onclick=exit
   function engage(pair){
     exit()
-    start(spawn(current,...entries[current]),zones[current],current===4?shift(4,-36,-7):undefined,pair)
+    if(pair&&current===7)start([130,-218],zones[current],[130,-222],true)
+    else start(spawn(current,...entries[current]),zones[current],current===4?shift(4,-36,-7):undefined,pair)
   }
   el('confirm').onclick=()=>engage(false)
   el('faceoff').onclick=()=>engage(true)
