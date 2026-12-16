@@ -146,7 +146,13 @@ export function lens(renderer,camera,low){
           }
           if(woods>.001){
             vec2 uv=sunPlane(world);
-            float shade=.74*clearing(uv)+.19*pattern(uv*9.)+.07*pattern(uv*22.);
+            float crown=clearing(uv);
+            // Smaller gaps interrupt even a broad patch of shade. Shear
+            // their projection along the branch, keeping it in world space.
+            vec2 twig=mat2(.81,.59,-.59,.81)*uv;
+            float leaves=pattern(twig*vec2(6.6,3.8));
+            float detail=pattern(uv*16.);
+            float shade=.57*crown+.31*leaves+.12*detail;
             float rim=discontinuity*(1.-smoothstep(.15,.9,blur));
             #ifdef LIGHT_SCATTER
             if(rim>.01){
@@ -157,8 +163,9 @@ export function lens(renderer,camera,low){
             // Wider breaks in the crowns at the two woodland clearings.
             float opening=1.-smoothstep(1.6,5.4,min(length(uv-vec2(-10.,20.)),
                                                    length(uv-vec2(35.,-15.))));
-            float sun=smoothstep(.535,.653,shade+.079*opening)*(1.-.91*rim);
-            vec3 shafts=mix(vec3(.227,.259,.283),vec3(2.65,2.65,2.49),sun);
+            float beam=smoothstep(.61,.78,.82*leaves+.18*detail);
+            float sun=max(smoothstep(.536,.657,shade+.069*opening),beam*opening)*(1.-.91*rim);
+            vec3 shafts=mix(vec3(.183,.217,.224),vec3(3.35,3.28,2.91),sun);
             vec3 forest=mix(shafts,vec3(.32,.397,.315),smoothstep(4.,13.,z));
             vec3 lit=c*forest;
             float energy=dot(lit,vec3(.2126,.7152,.0722));
@@ -166,10 +173,14 @@ export function lens(renderer,camera,low){
             lit+=skylight(world)*vec3(1.,.96,.76);
             // Dilute the projected shadow on heavily defocused pixels.
             // The sky beyond a leaf has a different depth than its edge.
-            float skyGap=smoothstep(.51,1.3,dot(c,vec3(.24,.61,.15)));
             vec3 soft=c*vec3(.219,.254,.204)+vec3(.003,.005,.003);
-            soft=mix(soft,vec3(dot(soft,vec3(.24,.61,.15)))*vec3(1.09,1.05,.96),.62*skyGap);
-            c=mix(c,mix(lit,soft,smoothstep(.28,.91,blur)*.84),woods);
+            // Beyond the focal plane use one exposure for sky gaps
+            // and defocused leaves, regardless of the depth sample.
+            float distant=smoothstep(.68,.99,blur);
+            float gap=smoothstep(.12,.88,dot(c,vec3(.24,.61,.15)));
+            soft=mix(soft,vec3(dot(soft,vec3(.24,.61,.15)))*vec3(1.07,1.08,.91),gap*.84);
+            soft*=1.+gap*1.38;
+            c=mix(c,mix(lit,soft,smoothstep(.28,.91,blur)*.84+.16*distant),woods);
           }
         }
         // Scatter only the brighter light around the focal subject.

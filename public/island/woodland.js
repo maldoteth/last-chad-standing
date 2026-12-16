@@ -420,8 +420,10 @@ export async function woodland(scene,blocks,low,random,loadMap,wind,trail){
     const hit=probe.intersectObjects(cliffs,false)[0]
     if(!hit||hit.point.y<.82)continue
     const {y:h,z}=hit.point
-    const size=.46+.45*Math.sin(i*3.32)**2
-    add(rosette,wax,x,h-.06,z-.076,size,size,size,.71,.18*Math.sin(i),.21,0xbadf78)
+    const size=.33+.54*Math.sin(i*3.32)**2
+    const fan=size*(.53+.5*Math.cos(i*43)**2)
+    const tint=i%4===0?0x94b562:i%3?0x518361:0x6a9541
+    add(rosette,wax,x,h-.06,z-.076,fan,fan,fan,.56+.42*Math.cos(i),.51*Math.sin(i),.43*Math.sin(i*3),tint)
     for(let j=0;j<3;j++){
       const scale=size*(1+.59*Math.cos(i+j*4))
       add(runner,wax,x+.105*(j-1),h,z-.063,size,scale,size,0,.23*(j-1),.13*Math.sin(i+j),0xf2ffbc)
