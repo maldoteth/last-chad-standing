@@ -1,3 +1,4 @@
+import {inGarden} from './gardens.js'
 import {underTruss} from './pumpHouse.js'
 import {soundscape} from './soundscape.js'
 import {section,passage} from './shelters.js'
@@ -534,13 +535,18 @@ function finishShot(dt){
     to.y=section(to.z)+1.56+rise*.53
     centre.x=T.MathUtils.clamp(centre.x,29.12,30.88)
   }
+  if(inGarden(loser.p)){
+    to.x=T.MathUtils.clamp(centre.x+side.x,-37.43,-34.57)
+    to.z=centre.z+(cam.position.z<centre.z?-1:1)*(1.9+.39*rise)
+    to.y=2.61+rise*1.22
+  }
   if(underTruss(loser.p)){
     to.x=T.MathUtils.clamp(centre.x+side.x, -22.44,-19.56)
     to.z=centre.z+(cam.position.z<centre.z?-1:1)*(1.9+.39*rise)
     to.y=2.59+rise*1.44
   }
   cam.position.lerp(to,1-Math.exp(-dt*7))
-  if(underTruss(cam.position))cam.position.y=Math.min(4.09,cam.position.y)
+  if(underTruss(cam.position)||inGarden(cam.position))cam.position.y=Math.min(3.95,cam.position.y)
   if(passage(cam.position.x,cam.position.z)){
     cam.position.y=T.MathUtils.clamp(cam.position.y,section(cam.position.z)+.39,section(cam.position.z)+2.18)
   }
@@ -716,7 +722,7 @@ function render(now){
     if(passage(cam.position.x,cam.position.z)){
       cam.position.y=Math.min(cam.position.y,section(cam.position.z)+2.21)
     }
-    if(underTruss(cam.position))cam.position.y=Math.min(4.09,cam.position.y)
+    if(underTruss(cam.position)||inGarden(cam.position))cam.position.y=Math.min(3.95,cam.position.y)
     cam.position.y+=shake*sin(time*134)
     cam.lookAt(aim)
     shake*=Math.exp(-dt*12)

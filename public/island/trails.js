@@ -3,6 +3,7 @@ import * as T from 'three'
 // Control points are in island metres. Keep the approaches on the same
 // centre lines as the gaps between the sheds, colonnades and footbridges.
 const paths=[
+  [[-36,5],[-36,-10],[-31,-10],[-30,-6]],
   [[-16,-10],[-25,-9],[-30,-6],[-30,1],[-32,4],[-37,4]],
   [[-30,-6],[-29,-12],[-27,-18]],
   [[-30,1],[-27,8],[-27,13],[-32,15],[-38,15],[-39,9],[-36,5],[-32,4]],
