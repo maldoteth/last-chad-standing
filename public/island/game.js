@@ -566,13 +566,14 @@ function update(dt){
 
 // Preserve the actual contact pose for a frame. A hit applies velocity,
 // stun and reaction only after both skeletons have finished alignment.
+const contactEnd=a=>a.kind==='k'?.555:.525
 function impactFrame(){
   for(const f of alive){
     const a=f.attack
     if(!a||a.kind==='f'||a.done||f.hp<=0)continue
     const kick=a.kind==='k',u=a.age/a.duration
     if(u<(kick?.475:.45))continue
-    if(u>(kick?.555:.525)){a.done=true;continue}
+    if(u>contactEnd(a)+1e-6){a.done=true;continue}
     const b=a.target
     const joint=kick?f.targets.legs[a.round?1:0][2]:f.targets.arms[a.cross?1:0][2]
     const body=kick?(!a.round||a.rib):a.hook
@@ -589,7 +590,8 @@ function impactFrame(){
       }
     }
     if(blocked||gap<=(kick?body?.405:.34:body?.365:.302))resolve(f,a)
-    a.done=!!a.landed||u>=(kick?.555:.525)||b.evade>0
+    a.done=!!a.landed||u>=contactEnd(a)-1e-6||b.evade>0
+    a.checkFinish=!a.done&&b.p.distanceTo(f.p)<=a.reach+.06
   }
   if(alive.some(f=>f.hp<=0))eliminations()
 }
@@ -751,8 +753,22 @@ function render(now){
     impactTime-=slowed
     let left=dt-.84*slowed
     while(left>0&&state==='fight'){
-      const step=Math.min(left,1/60)
+      let step=Math.min(left,1/60)
+      // When the first pose narrowly clears a guard, preserve the
+      // last legal contact pose too. A slow display can otherwise
+      // jump directly from early extension into recovery.
+      let finish=false
+      for(const f of alive){
+        const a=f.attack
+        if(!a?.checkFinish||a.done||f!==me&&a.target!==me)continue
+        const remaining=a.duration*contactEnd(a)-a.age
+        if(remaining>0&&remaining<=step){
+          step=remaining
+          finish=true
+        }
+      }
       update(step);left-=step
+      if(finish)break
       // Stop at extension even on a long display frame. Otherwise a
       // short jab can pass through its entire contact window unseen.
       if(alive.some(f=>{
