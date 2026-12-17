@@ -127,14 +127,19 @@ export function lens(renderer,camera,low){
         if(focus>100.)blur=0.;
         float lod=${low?'0.':'1.52*blur'};
         vec3 c=textureLod(color,vUv,lod).rgb;
+        // Average the air path over the lens aperture. A single depth
+        // sample would outline each blurred branch against the haze.
+        float path=min(z,34.);
         if(blur>.03){
           float angle=0.;
           for(int i=0;i<${low?6:12};i++){
             angle+=2.39996;
             vec2 offset=vec2(cos(angle),sin(angle))*sqrt(float(i)+1.)*pixel*blur;
             c+=textureLod(color,vUv+offset,lod).rgb;
+            if(woodlandFocus>.01&&i<6)path+=min(distanceAt(vUv+offset),34.);
           }
           c/=${low?'7.':'13.'};
+          if(woodlandFocus>.01)path/=7.;
         }
         if(z<62.&&blur<.99)c*=mix(cavity(z),1.,max(blur,smoothstep(30.,62.,z)));
         {
@@ -183,13 +188,20 @@ export function lens(renderer,camera,low){
             lit+=skylight(world)*vec3(1.,.96,.76);
             // Dilute the projected shadow on heavily defocused pixels.
             // The sky beyond a leaf has a different depth than its edge.
-            vec3 soft=c*vec3(.219,.254,.204)+vec3(.003,.005,.003);
+            vec3 soft=c*vec3(.316,.354,.269)+vec3(.005,.007,.004);
             // Beyond the focal plane use one exposure for sky gaps
             // and defocused leaves, regardless of the depth sample.
             float distant=smoothstep(.68,.99,blur);
             float gap=smoothstep(.12,.88,dot(c,vec3(.24,.61,.15)));
             soft=mix(soft,vec3(dot(soft,vec3(.24,.61,.15)))*vec3(1.07,1.08,.91),gap*.84);
-            soft*=1.+gap*1.38;
+            soft*=1.+gap*.86;
+            // Keep near bark dark, reveal layers of trunks beyond it.
+            // Light caught in humid air is warmer toward the sun.
+            vec3 viewRay=normalize(world-eyePosition);
+            float backlit=pow(max(dot(viewRay,normalize(vec3(-.52,.52,-.44))),0.),3.);
+            float haze=(1.-exp(-.05*max(0.,path-4.)))*woodlandFocus;
+            vec3 air=mix(vec3(.115,.151,.139),vec3(.38,.339,.202),backlit);
+            soft=mix(soft,air,haze*.72*(1.-.94*gap));
             c=mix(c,mix(lit,soft,smoothstep(.28,.91,blur)*.84+.16*distant),woods);
           }
         }

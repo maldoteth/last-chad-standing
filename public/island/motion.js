@@ -1006,12 +1006,19 @@ export function bindMotion(model,bones,get,cc){
         }
       }
       if(kicking&&!f.attack.round){
-        // The rear kick already sets both wrists in the alignment pass.
-        const i=1
-        const cover=targets.head.getWorldPosition(new V()).add(
-          new V(-.17,-.11,.205).multiplyScalar(height).applyQuaternion(f.root.quaternion))
-        const mask=T.MathUtils.smoothstep(phase,.05,.32)*(1-T.MathUtils.smoothstep(phase,.67,.94))
-        if(mask>0)solve(...arms[i],cover,.78*mask)
+        // As the front knee rises, bring the lead elbow outside it.
+        // Recover the hand ahead of the descending leg. Keep the rear
+        // wrist beside the jaw throughout the weight transfer.
+        const tuck=ramp(.05,.31)*(1-ramp(.68,.95))
+        const counter=ramp(.12,.47)*(1-ramp(.53,.81))
+        const chin=targets.head.getWorldPosition(new V())
+        for(let i=0;i<2&&tuck>0;i++){
+          const offset=i?new V(-.165,-.071,.184):
+            new V(.165+.161*counter,-.091-.171*counter,.29-.164*counter)
+          const elbow=new V(i?-.11:.12+.17*counter,-.32,-.09)
+          const goal=offset.multiplyScalar(height).applyQuaternion(f.root.quaternion).add(chin)
+          solve(...arms[i],goal,tuck*(i?.91:.86),elbow.applyQuaternion(f.root.quaternion),false,true)
+        }
       }
       if(f.attack?.kind==='j'&&f.down==null){
         const a=f.attack,u=a.age/a.duration
@@ -1022,6 +1029,16 @@ export function bindMotion(model,bones,get,cc){
           // Keep the opposite hand beside the cheek and shorten the
           // hook's wind-up. Leave the striking wrist free through impact.
           const amount=i!==striking?.83*power:a.hook?.74*power*(1-T.MathUtils.smoothstep(u,.16,.37)):0
+          // On the way back, lift a body hook to cheek height and
+          // fold the elbow below the wrist before the next strike.
+          const retrace=i===striking?ramp(.55,.79)*(1-ramp(.81,.989)):0
+          if(retrace){
+            const lift=a.hook?.112*(1-ramp(.61,.81)):0
+            const glove=new V(i?-.153:.153,-.066-lift,(i?.177:.234)+.098*(1-ramp(.6,.82)))
+              .multiplyScalar(height).applyQuaternion(f.root.quaternion).add(chin)
+            const elbow=new V(i?-.136:.136,-.33,-.092).applyQuaternion(f.root.quaternion)
+            solve(...arms[i],glove,.84*retrace,elbow,false,true)
+          }
           if(!amount)continue
           const offset=new V(i?-.169:.169,-.094,i===striking?.09:.181)
             .multiplyScalar(height).applyQuaternion(f.root.quaternion)
