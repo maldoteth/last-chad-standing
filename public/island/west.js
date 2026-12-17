@@ -61,10 +61,10 @@ export function west(scene,blocks,surface){
   const box=new T.BoxGeometry(),pipe=new T.CylinderGeometry(1,1,1,16)
   const obj=new T.Object3D(),batches=new Map()
   const solid=(x,z,w,d)=>blocks.push({x,z,w:w/2,d:d/2,metric:true})
-  function build(mat,color,x,y,z,w,h,d,rz=0,geo=box,rx=0,ry=0){
+  function build(mat,color,x,y,z,w,h,d,rz=0,geo=box,rx=0,ry=0,order=ry?'ZYX':'XYZ'){
     const key=[geo.id,mat.id,Math.floor(x/50),Math.floor(z/50)].join('/')
     if(!batches.has(key))batches.set(key,{mat,geo,items:[]})
-    obj.position.set(x,y,z);obj.rotation.set(rx,ry,rz,ry?'ZYX':'XYZ');obj.scale.set(w,h,d);obj.updateMatrix()
+    obj.position.set(x,y,z);obj.rotation.set(rx,ry,rz,order);obj.scale.set(w,h,d);obj.updateMatrix()
     batches.get(key).items.push([obj.matrix.clone(),new T.Color(color)])
   }
   function sign(x,y,z,w,label,angle){
