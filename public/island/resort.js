@@ -12,7 +12,7 @@ export function resort({clock,box,part,post,sign,solid,wood,cement,tiles,plaster
   arch.closePath()
   const span=new T.ExtrudeGeometry(arch,{depth:.54,bevelEnabled:false,curveSegments:9}).translate(0,0,-.27)
   const leaves=new T.MeshStandardMaterial({roughness:.91})
-  const basin=new T.MeshStandardMaterial({roughness:.31,metalness:.04})
+  const basin=new T.MeshStandardMaterial({roughness:.52,metalness:.015})
   basin.onBeforeCompile=shader=>{
     shader.uniforms.poolTime=clock
     shader.fragmentShader='uniform float poolTime;\n'+shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
@@ -30,8 +30,11 @@ export function resort({clock,box,part,post,sign,solid,wood,cement,tiles,plaster
       diffuseColor.rgb+=vec3(.029,.077,.056)*(1.-shore)*smoothstep(.0,.19,edge);
       diffuseColor.rgb+=vec3(.011,.027,.021)*smoothstep(.46,.5,max(cell.x,cell.y));
     `).replace('#include <normal_fragment_begin>',`#include <normal_fragment_begin>
-      vec2 slope=.054*vec2(cos(8.*uv.x+sin(3.*uv.y+poolTime)),cos(7.*uv.y+cos(3.*uv.x-poolTime)));
+      vec2 crosswind=vec2(dot(uv,vec2(2.7,3.1)),dot(uv,vec2(-5.4,2.2)));
+      vec2 slope=.033*cos(crosswind+sin(crosswind.yx*1.19+poolTime)+poolTime*.62);
+      slope+=.017*sin(uv.yx*12.1+crosswind+caustic-poolTime);
       slope+=uv/max(.01,r)*.16*cos(19.*r-5.5*poolTime)*exp(-.51*r);
+      slope*=1.-.46*smoothstep(23.,56.,length(vViewPosition));
       normal=normalize(normal+mat3(viewMatrix)*vec3(slope.x,0.,slope.y));
     `)
   }

@@ -53,7 +53,28 @@ export function landscape(scene,sand){
     const x=samples.getX(i),z=samples.getZ(i)
     samples.setY(i,relief(x,z))
   }
-  g.setAttribute('color',new T.BufferAttribute(new Float32Array(samples.count*3).fill(1),3))
+  // Bake the exposed ridges and sheltered hollows into the existing
+  // vertex colours. Sample the actual height field after grading roads.
+  const tint=new T.BufferAttribute(new Float32Array(samples.count*3).fill(1),3)
+  const stride=N+1
+  for(let j=5;j<N-4;j++)for(let i=5;i<N-4;i++){
+    const k=j*stride+i,y=samples.getY(k)
+    if(y<-.45||y>15)continue
+    const x=samples.getX(k),z=samples.getZ(k)
+    if(Math.abs(x-130)<91&&Math.abs(z+221)<91)continue
+    const hollow=(samples.getY(k-5)+samples.getY(k+5)+samples.getY(k-stride*5)+samples.getY(k+stride*5))*.25-y
+    const water=smooth(hollow,-.37,.64)
+    const grass=smooth(y,.44,1.27)
+    const patch=Math.sin(.21*x+.106*z+1.6*Math.cos(z*.28))*.56+
+      Math.cos(.39*z-.18*x+.77*Math.sin(.37*x))*.27+.17*Math.sin(.71*x-.47*z)
+    const straw=grass*smooth(patch-.61*water,.03,.78)
+    const occlusion=1-.26*smooth(hollow,.04,1.36)
+    const light=occlusion*(.97+.106*patch)
+    tint.setXYZ(k,light*(1+.26*straw-.18*grass*water),
+      light*(1+.064*straw),light*(1-.23*straw+.053*water))
+  }
+  g.setAttribute('color',tint)
+  sand.vertexColors=true
   g.computeVertexNormals()
   const field=new T.Mesh(g,sand)
   field.receiveShadow=true;field.castShadow=true
