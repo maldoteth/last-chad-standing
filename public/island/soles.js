@@ -11,6 +11,16 @@ export function footprints(model,legs){
   }
   const point=new T.Vector3()
   return legs.map(([, ,foot])=>{
+    // Find the underside of the heel and forefoot in bind space.
+    // The toe bone supplies the forward axis even on turned-out feet.
+    const ankle=foot.getWorldPosition(new T.Vector3())
+    const toe=foot.children.find(o=>o.isBone)
+    const forward=toe?toe.getWorldPosition(new T.Vector3()).sub(ankle):new T.Vector3(0,0,1)
+    forward.y=0
+    if(forward.lengthSq()<.0001)forward.set(0,0,1)
+    forward.normalize()
+    const across=new T.Vector3(forward.z,0,-forward.x)
+    const pads=[null,null],scores=[Infinity,Infinity],delta=new T.Vector3()
     const nodes=new Set()
     foot.traverse(o=>{if(o.isBone)nodes.add(o)})
     const values=directions.map(()=>Infinity),points=[]
@@ -21,6 +31,14 @@ export function footprints(model,legs){
       for(let i=0;i<index.count;i++){
         if(!ids[index.getX(i)])continue
         mesh.getVertexPosition(i,point).applyMatrix4(mesh.matrixWorld)
+        delta.subVectors(point,ankle)
+        const z=delta.dot(forward),x=delta.dot(across)
+        const pad=z>.063?1:0
+        const score=point.y+3.6*(x*x+(z-(pad?.155:-.012))**2)
+        if(score<scores[pad]){
+          scores[pad]=score
+          pads[pad]=[mesh,i]
+        }
         let vertex
         for(let j=0;j<directions.length;j++){
           const dot=point.dot(directions[j])
@@ -31,7 +49,7 @@ export function footprints(model,legs){
       }
     })
     const rim=[...new Set(points)]
-    return ()=>{
+    function floor(){
       foot.updateWorldMatrix(true,true)
       let y=Infinity
       for(const [mesh,i] of rim){
@@ -40,5 +58,15 @@ export function footprints(model,legs){
       }
       return y
     }
+    floor.sample=(heel,ball)=>{
+      if(!pads[0]||!pads[1])return false
+      foot.updateWorldMatrix(true,true)
+      for(let j=0;j<2;j++){
+        const [mesh,i]=pads[j]
+        mesh.getVertexPosition(i,j?ball:heel).applyMatrix4(mesh.matrixWorld)
+      }
+      return true
+    }
+    return floor
   })
 }

@@ -253,34 +253,65 @@ const contact=new T.ShaderMaterial({
     void main(){gl_FragColor=vec4(.006,.004,.002,opacity*exp(-dot(point,point)*16.));}`
 })
 const shadowPlane=new T.PlaneGeometry(1.35,1.65).rotateX(-PI/2)
-// Follow the foot bones after contact solving. Fade the small shadows
-// independently during a chamber or stride and soften them with height.
+// Project two skinned contact points onto one patch. A grounded toe
+// still casts a tight shadow as the heel lifts during the pivot.
+const footprint=new T.ShaderMaterial({
+  transparent:true,depthWrite:false,
+  uniforms:{heel:{value:new V()},ball:{value:new V()}},
+  vertexShader:`varying vec2 ground;
+    void main(){
+      vec4 p=modelMatrix*vec4(position,1.);
+      ground=p.xz;
+      gl_Position=projectionMatrix*viewMatrix*p;
+    }`,
+  fragmentShader:`varying vec2 ground;
+    uniform vec3 heel,ball;
+    void main(){
+      vec2 axis=ball.xz-heel.xz;
+      float u=clamp(dot(ground-heel.xz,axis)/max(.00001,dot(axis,axis)),0.,1.);
+      vec3 centre=mix(heel,ball,u);
+      float lift=clamp(centre.y,0.,.39);
+      vec2 d=ground-centre.xz;
+      float radius=.058+.017*u+.43*lift;
+      float r=dot(d,d)/(radius*radius);
+      float amount=.61*exp(-r)+.24*exp(-.28*r);
+      float opacity=amount*(1.-smoothstep(0.,.39,lift));
+      gl_FragColor=vec4(.003,.002,.001,opacity);
+    }`
+})
 function soleShadows(model,root){
   const world=new V(),normal=new V(),rotation=new Q()
-  const soles=model.userData.contactRig.legs.map(([, ,boot,clearance])=>{
-    const mark=new T.Mesh(shadowPlane,contact.clone())
+  const rig=model.userData.contactRig
+  const soles=rig.legs.map(([, ,boot,clearance],i)=>{
+    const mark=new T.Mesh(shadowPlane,footprint.clone())
+    mark.scale.set(.84,1,.72)
     root.add(mark)
-    return {boot,clearance,mark}
+    const {heel,ball}=mark.material.uniforms
+    return {boot,clearance,mark,heel:heel.value,ball:ball.value,sample:rig.floorPoints[i].sample}
   })
   return (f,camera)=>{
-    const near=f.down==null&&f.fall<=0&&f.p.distanceToSquared(camera.position)<144
-    for(const {boot,clearance,mark} of soles){
+    const near=f.p.distanceToSquared(camera.position)<144
+    for(const {boot,clearance,mark,heel,ball,sample} of soles){
       mark.visible=false
       if(!near)continue
       boot.getWorldPosition(world)
-      const y=height(world.x,world.z),gap=Math.max(0,world.y-clearance-y)
-      if(gap>.39||y<.07)continue
-      const x=world.x,z=world.z
+      if(world.y-f.p.y>.82)continue
+      if(!sample(heel,ball)){
+        heel.copy(world);heel.y-=clearance
+        ball.set(0,0,.14).applyQuaternion(root.quaternion).add(heel)
+      }
+      world.lerpVectors(heel,ball,.5)
+      const x=world.x,z=world.z,y=height(x,z)
+      heel.y-=height(heel.x,heel.z)
+      ball.y-=height(ball.x,ball.z)
+      if(Math.min(heel.y,ball.y)>.39||y<.07||Math.abs(y-f.p.y)>.45)continue
       normal.set(height(x-.1,z)-height(x+.1,z),.2,height(x,z-.1)-height(x,z+.1)).normalize()
       if(normal.y<.66)continue
       mark.visible=true
-      world.y=y+.022
+      world.y=y+.014
       mark.position.copy(root.worldToLocal(world))
       normal.applyQuaternion(rotation.copy(root.quaternion).invert())
       mark.quaternion.setFromUnitVectors(yAxis,normal)
-      mark.position.z+=.047
-      mark.scale.set(.275+gap*.62,1,.36+gap*.46)
-      mark.material.uniforms.opacity.value=.81*(1-T.MathUtils.smoothstep(gap,.008,.39))
     }
   }
 }
@@ -295,13 +326,17 @@ export function fighter(scene,id,model){
   const f={id,root,bar,hp:100,en:100,cd:0,stun:0,evade:0,block:false,clock:0,attack:null,v:new V(),p:root.position}
   const groundFeet=soleShadows(model,root)
   f.targets=model.userData.contactRig.targets
-  f.align=()=>model.userData.contactRig.align(f)
-  f.pose=(t,moving,cam)=>{
+  f.align=cam=>{
+    model.userData.contactRig.align(f)
+    groundFeet(f,cam)
+  }
+  f.pose=(t,moving,cam,willAlign=false)=>{
     bar.quaternion.copy(root.quaternion).invert().multiply(cam.quaternion)
     line.scale.x=clamp(f.hp/100)
     pose(f,t,moving)
+    shadow.position.x=model.position.x
     shadow.position.z=model.position.z
-    groundFeet(f,cam)
+    if(!willAlign)groundFeet(f,cam)
   }
   return f
 }
