@@ -704,6 +704,7 @@ export function bindMotion(model,bones,get,cc){
     }
   }
   const previous=[null,null]
+  let coil=0
   return {
     align,targets,legs,floorPoints,
     reset(){
@@ -913,6 +914,25 @@ export function bindMotion(model,bones,get,cc){
         model.position.z+=.031*breath*Math.sin(beat)
         model.rotation.y+=.086*breath*Math.sin(beat)
         model.rotation.z+=.042*breath*Math.cos(beat)
+      }
+      // Wind the next shoulder while the previous glove retracts.
+      // A rear cross loads over the rear hip, a hook over the lead.
+      // Release before extension so the contact solver keeps its aim.
+      if(dt<=0||dt>.16||f.down!=null||f.heldBy||f.stun>0||f.fall>0||f.preview)coil=0
+      else{
+        const link=f.link
+        const rear=link&&(link.key==='k'?!f.round:f.combo===1)
+        const amount=link?(rear?-1:1):0
+        const rate=link?19:strike?32:16
+        coil=T.MathUtils.lerp(coil,amount,1-Math.exp(-dt*rate))
+      }
+      const wind=coil*(strike&&!f.link?1-ramp(.08,.305):1)
+      if(Math.abs(wind)>.001){
+        model.position.x+=.043*wind
+        model.position.y-=.042*Math.abs(wind)
+        waist.quaternion.premultiply(new Q().setFromAxisAngle(swivel,.158*wind))
+        waist.quaternion.premultiply(new Q().setFromAxisAngle(hinge,.063*Math.abs(wind)))
+        neck.head.quaternion.premultiply(new Q().setFromAxisAngle(neck.turn,-.115*wind))
       }
       if(heave>0){
         model.position.y+=.178*heave

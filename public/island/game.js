@@ -186,6 +186,7 @@ function reset(){
   }
   for(const f of roster){
     f.root.visible=lineup.includes(f);f.preview=false;f.bar.visible=f!==me;f.clock=0;f.moving=0
+    f.link=null
     if(!f.root.visible){f.down=null;f.attack=null;f.heldBy=null}
   }
   alive=lineup.slice();portal.gate.visible=false
@@ -198,7 +199,7 @@ function cover(title,body,button){
   $('leave').hidden=false
   $('leave').textContent=state==='over'?'CHANGE DROP':'LEAVE MATCH'
   $('hud').hidden=true;$('cover').hidden=false;$('title').innerHTML=title;$('summary').textContent=body;$('go').textContent=button
-  input.clear();stick.setScalar(0);$('stick').firstChild.style.transform=''
+  input.clear();me.link=null;stick.setScalar(0);$('stick').firstChild.style.transform=''
 }
 function pause(){
   if(state!=='fight')return
@@ -269,6 +270,36 @@ function act(f,k){
     }
   }
 }
+// Keep one deliberate tap through late recovery. Held buttons use the
+// same handoff, but release cancels an automatic repeat.
+function strikeKey(k){return k==='j'||k==='k'}
+function requestMove(k){
+  const a=me.attack
+  if(strikeKey(k)&&a&&strikeKey(a.kind)&&me.cd>0&&me.cd<=.15){
+    me.link={from:a,key:k,tapped:true}
+    return
+  }
+  if(k==='c'||k==='v'||k==='f')me.link=null
+  act(me,k)
+}
+function followThrough(f){
+  const a=f.attack
+  if(f.stun>0||f.evade>0||f.fall>0||f.heldBy||f.hp<=0){
+    f.link=null
+    return
+  }
+  if(f.link&&(!f.link.tapped&&!input.has(f.link.key)||a&&a!==f.link.from||
+    f.link.from.target.hp<=0||f.link.from.target.fall>0))f.link=null
+  if(!f.link&&a&&strikeKey(a.kind)&&f.cd<=.15){
+    const key=input.has('j')?'j':input.has('k')?'k':null
+    if(key&&f.en>=moves[key][1])f.link={from:a,key,tapped:false}
+  }
+  if(f.link&&f.cd<=0){
+    const {key,from}=f.link
+    f.link=null
+    if(nearest(f)===from.target)act(f,key)
+  }
+}
 function press(k){
   if(state==='finish'){
     if(k==='escape'||k==='enter'||k===' ')showResult()
@@ -280,7 +311,7 @@ function press(k){
   if(state!=='fight')return
   input.add(k)
   if(k==='q')openGate()
-  else act(me,k)
+  else requestMove(k)
 }
 window.onkeydown=e=>{if(!e.repeat)press(e.key.toLowerCase())}
 window.onkeyup=e=>input.delete(e.key.toLowerCase())
@@ -311,7 +342,7 @@ $('world').onpointermove=e=>{
   if(drag.total>6)manualUntil=elapsed+2.5
   yaw+=dx*.006;pitch=clamp(pitch+dy*.004,.08,.85)
 }
-$('world').onpointerup=e=>{if(drag&&drag.total<8&&state==='fight')act(me,e.button===2?'k':'j');drag=null}
+$('world').onpointerup=e=>{if(drag&&drag.total<8&&state==='fight')requestMove(e.button===2?'k':'j');drag=null}
 $('world').onpointercancel=()=>drag=null
 window.oncontextmenu=e=>e.preventDefault()
 function resolve(f,a,tip){
@@ -395,6 +426,7 @@ function update(dt){
       }
       walk.copy(facing()).multiplyScalar(z).addScaledVector(new V(cos(yaw),0,sin(yaw)),x).clampLength(0,1)
       f.block=input.has('c')&&!f.attack&&f.en>0
+      followThrough(f)
       for(const k of ['j','k','f'])if(input.has(k))act(f,k)
       if(input.has('shift')&&f.en>2&&walk.lengthSq()>.1){walk.multiplyScalar(1.52);f.en-=dt*14}
     }else{
@@ -607,7 +639,7 @@ function eliminations(){
     state='finish';portal.gate.visible=false
     $('hud').hidden=true;$('hurt').style.boxShadow=''
     for(const f of roster)f.bar.visible=false
-    input.clear();drag=null
+    input.clear();me.link=null;drag=null
     if(!loser||!winner||matchMedia('(prefers-reduced-motion: reduce)').matches)showResult()
   }
 }
