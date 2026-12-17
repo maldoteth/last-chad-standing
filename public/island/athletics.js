@@ -121,10 +121,9 @@ export function athletics({box,part,post,solid,iron,cement,glow,wood,sign}){
       box(iron,team,face,5.39,z+end*3.4,.09,1.28,6.69)
       sign(end===s?'RIPPED ROAD':'ATHLETIC CLUB',face-s*.06,5.39,z+end*3.4,
         5.94,'#ffecba',-s*Math.PI/2)
-      }
+    }
     box(iron,ink,x+s*6.8,7.065,z,.14,.23,13.78)
     box(glow,0xffdeb1,x+s*6.8,6.935,z,.09,.032,13.46)
-    }
     solid(x+s*10.8,z,5.8,13.6)
     for(const end of [-1,1]){
       const tx=x+s*14.5,tz=z+end*6.75
