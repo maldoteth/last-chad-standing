@@ -74,10 +74,30 @@ export async function loadRoster(progress){
         mat.onBeforeCompile=s=>{
           // Warm diffuse bounce around shadow terminators. The two
           // single-atlas fighters also carry their trunks and boots on Body.
-          s.fragmentShader=lightSites+s.fragmentShader.replace('#include <opaque_fragment>',`
-            float facing=clamp(dot(normal,normalize(vViewPosition)),0.,1.);
+          s.fragmentShader=lightSites+s.fragmentShader.replace('#include <roughnessmap_fragment>',`
+            #include <roughnessmap_fragment>
             vec3 tint=diffuseColor.rgb;
             float skin=smoothstep(.011,.064,tint.r-tint.b)*smoothstep(.14,.34,tint.g/max(.001,tint.r));
+            // Anchor the thin surface film to the character UVs. Fade
+            // the fine variation as soon as the pixels outgrow it.
+            #ifdef USE_MAP
+              vec2 patchUV=vMapUv*153.;
+              vec2 weave=sin(patchUV*1.87+sin(patchUV.yx*3.3));
+              vec2 cell=floor(patchUV);
+              vec3 seed=fract(cell.xyx*vec3(.1031,.11369,.13787));
+              seed+=dot(seed,seed.yzx+19.19);
+              vec2 centre=.22+.56*fract((seed.xx+seed.yz)*seed.zy);
+              float visibleFilm=1.-smoothstep(.16,.71,length(fwidth(patchUV)));
+              float bead=(1.-smoothstep(.03,.213,length(fract(patchUV)-centre)))*visibleFilm;
+              float film=.41+.074*(weave.x+weave.y)*visibleFilm-.139*bead;
+              roughnessFactor=mix(roughnessFactor,clamp(film,.245,.52),skin*.87);
+            #endif
+          `).replace('#include <opaque_fragment>',`
+            float facing=clamp(dot(normal,normalize(vViewPosition)),0.,1.);
+            // Hold colour in direct sun without muting the moving glint.
+            vec3 diffuseEnergy=reflectedLight.directDiffuse+reflectedLight.indirectDiffuse;
+            float peakSkin=max(diffuseEnergy.r,max(diffuseEnergy.g,diffuseEnergy.b));
+            outgoingLight-=diffuseEnergy*skin*(.062+.17*smoothstep(.37,1.18,peakSkin));
             vec3 fillDirection=mat3(viewMatrix)*normalize(vec3(.58,.43,-.62));
             float wrap=max(.0,dot(fillDirection,normal)*.55+.45);
             float rim=pow(1.-facing,3.)*wrap;
