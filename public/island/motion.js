@@ -1059,6 +1059,27 @@ export function bindMotion(model,bones,get,cc){
           solve(...arms[i],target,cover*T.MathUtils.lerp(i?.87:.78,.97,guard),pole,false,true)
         }
       }
+      if(kicking&&f.attack.round){
+        // The elbow leads the counter-swing. Let the fist drop a beat
+        // after hip rotation, then fold it back as the knee recoils.
+        const swing=ramp(.12,.42)*(1-ramp(.61,.86))
+        const trail=ramp(.32,.54)*(1-ramp(.56,.78))
+        const [upper,lower,hand]=arms[1]
+        const shoulder=upper.getWorldPosition(new V())
+        const joint=lower.getWorldPosition(new V())
+        const wrist=hand.getWorldPosition(new V())
+        const length=shoulder.distanceTo(joint)+joint.distanceTo(wrist)
+        const reach=length*(.77+.135*trail)
+        const arc=wrist.sub(shoulder)
+        arc.y-=length*.17*trail
+        const target=arc.setLength(reach).add(shoulder)
+        const pole=new V(-.23,-.33,.06).applyQuaternion(f.root.quaternion)
+        solve(upper,lower,hand,target,swing,pole,false,true)
+        const guardHand=new V(.145,-.057,.196).multiplyScalar(height)
+          .applyQuaternion(f.root.quaternion).add(targets.head.getWorldPosition(new V()))
+        const leadPole=new V(.14,-.3,-.08).applyQuaternion(f.root.quaternion)
+        solve(...arms[0],guardHand,.78*active,leadPole,false,true)
+      }
       if(kicking&&!f.attack.round){
         // As the front knee rises, bring the lead elbow outside it.
         // Recover the hand ahead of the descending leg. Keep the rear

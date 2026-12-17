@@ -180,7 +180,7 @@ export function lens(renderer,camera,low){
             // Wider breaks in the crowns at the two woodland clearings.
             float opening=1.-smoothstep(1.6,5.4,gladeDistance(projected(world)-vec2(1.35,.67)));
             float beam=smoothstep(.61,.78,.82*leaves+.18*detail);
-            float sun=max(smoothstep(.536,.657,shade+.069*opening),beam*opening)*(1.-.91*rim);
+            float sun=max(smoothstep(.543,.652,shade+.047*opening),beam*opening)*(1.-.91*rim);
             vec3 shafts=mix(vec3(.183,.217,.224),vec3(2.66,2.61,2.31),sun);
             vec3 forest=mix(shafts,vec3(.32,.397,.315),smoothstep(4.,13.,z));
             vec3 lit=c*forest;
@@ -199,12 +199,12 @@ export function lens(renderer,camera,low){
             float distant=smoothstep(.68,.99,blur);
             float gap=smoothstep(.12,.88,dot(c,vec3(.24,.61,.15)));
             soft=mix(soft,vec3(dot(soft,vec3(.24,.61,.15)))*vec3(1.07,1.08,.91),gap*.84);
-            soft*=1.+gap*.86;
+            soft*=1.+gap*1.14;
             // Keep near bark dark, reveal layers of trunks beyond it.
             // Light caught in humid air is warmer toward the sun.
             vec3 viewRay=normalize(world-eyePosition);
             float backlit=pow(max(dot(viewRay,normalize(vec3(-.52,.52,-.44))),0.),3.);
-            float haze=(.13+.53*path)*woodlandFocus;
+            float haze=(.058+.42*path)*woodlandFocus;
             vec3 air=mix(vec3(.115,.151,.139),vec3(.38,.339,.202),backlit);
             soft=mix(soft,air,haze*.72*(1.-.94*gap));
             c=mix(c,mix(lit,soft,smoothstep(.28,.91,blur)*.84+.16*distant),woods);
@@ -245,8 +245,10 @@ export function lens(renderer,camera,low){
     const {x,z}=camera.position
     const [[gx,gz],[jx,jz]]=clearings
     const grove=1-T.MathUtils.smoothstep(Math.hypot(x-gx,z-gz),6,17)
-    const jungle=1-T.MathUtils.smoothstep(Math.hypot(x-jx,z-jz),29,65)
-    uniforms.woods.value=focus>100?0:(menu?.26:1)*Math.max(grove,.81*jungle)
+    const distance=Math.hypot(x-jx,z-jz)
+    const jungle=1-T.MathUtils.smoothstep(distance,29,65)
+    const canopy=.81+.17*(1-T.MathUtils.smoothstep(distance,6,19))
+    uniforms.woods.value=focus>100?0:(menu?.26:1)*Math.max(grove,canopy*jungle)
     renderer.getDrawingBufferSize(size)
     target.setSize(warm?160:size.x,warm?90:size.y)
     uniforms.pixel.value.set(size.y/size.x,1).multiplyScalar(low?.0022:.0029)
