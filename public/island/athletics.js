@@ -1,9 +1,44 @@
 import * as T from 'three'
 
+// A repeating sail stretched between two cantilever ribs. The fabric
+// sags between the seams and rises at the lip facing the ring.
+function sailPanel(){
+  const points=[],indices=[]
+  for(let i=0;i<=8;i++)for(let j=0;j<=10;j++){
+    const u=i/8,v=j/10
+    const sag=Math.sin(Math.PI*v)*(.25+.19*Math.sin(Math.PI*u))
+    points.push(6.7*u,.69*u-sag,3.4*v)
+    if(i&&j){
+      const n=points.length/3-1
+      indices.push(n-12,n-11,n,n-12,n,n-1)
+    }
+  }
+  const geometry=new T.BufferGeometry()
+  geometry.setAttribute('position',new T.Float32BufferAttribute(points,3))
+  geometry.setIndex(indices)
+  geometry.computeVertexNormals()
+  return geometry
+}
+
+function seatShell(){
+  const profile=new T.Shape()
+  profile.moveTo(-.25,.04)
+  profile.quadraticCurveTo(-.27,.11,-.19,.1)
+  profile.quadraticCurveTo(.18,.024,.195,.16)
+  profile.lineTo(.234,.47)
+  profile.quadraticCurveTo(.245,.52,.288,.485)
+  profile.lineTo(.251,.1)
+  profile.quadraticCurveTo(.24,-.05,-.25,.04)
+  return new T.ExtrudeGeometry(profile,{depth:.53,steps:1,curveSegments:3,
+    bevelSegments:1,bevelSize:.009,bevelThickness:.012}).translate(0,0,-.265)
+}
+
 export function athletics({box,part,post,solid,iron,cement,glow,wood,sign}){
   const red=0xb93929,blue=0x266782,ink=0x222d35,cream=0xffeed3,yellow=0xe6a337
   const rubber=new T.MeshStandardMaterial({roughness:.94})
   const disc=new T.CylinderGeometry(1,1,1,16)
+  const sail=sailPanel(),shell=seatShell()
+  const canvas=new T.MeshStandardMaterial({roughness:.91,side:T.DoubleSide})
   // A service lane connects the north and south gates through the original ring.
   const x=136.5,z=-26
   box(cement,0xbaab95,x,1.016,z,31,.18,53)
@@ -50,17 +85,45 @@ export function athletics({box,part,post,solid,iron,cement,glow,wood,sign}){
         part(disc,iron,cream,hall,2.38,bench-.65,.032,2.79,.032,0,Math.PI/2)
       }
     }
-    // Stepped timber seats face the ring. Access stays clear at either end.
+    // Two banks of seats flank the central stair. Keep the existing
+    // footprint so the end aisles and ring walk stay clear.
+    const team=s>0?blue:red,turn=s>0?0:Math.PI
     for(let row=0;row<6;row++){
       const xx=x+s*(8.4+row*.96),y=1.41+row*.43
       box(wood,0xac7951,xx,y,z,.95,.16,13.6)
-      for(let j=-6;j<=6;j++){
-        const color=(j+row)%4===0?cream:s===1?blue:red
-        box(rubber,color,xx,y+.19,z+j,.56,.22,.86)
-        box(rubber,color,xx+s*.29,y+.44,z+j,.1,.51,.86,0,-s*.14)
-        if(j%3===0)box(iron,ink,xx,(1+y)*.5,z+j,.18,y-1,.18)
+      box(iron,ink,xx-s*.43,y-.16,z,.09,.43,13.59)
+      box(iron,ink,xx+s*.08,y+.205,z,.15,.25,13.45)
+      for(const end of [-1,1]){
+        for(let j=0;j<10;j++){
+          const color=Math.abs(j-row-1)<=1?cream:team
+          part(shell,rubber,color,xx,y+.318,z+end*(.91+j*.61),1,1,1,turn)
+        }
+        for(const offset of [2.4,6.45])
+          box(iron,ink,xx,(1+y)*.5,z+end*offset,.14,y-1,.14)
+        post(iron,ink,xx,y+.55,z+end*6.67,.038,1.08)
       }
+      box(cement,0x776b59,xx+s*.24,y+.19,z,.48,.22,1.17)
+      box(iron,yellow,xx+s*.022,y+.31,z,.042,.022,1.17)
     }
+    for(let i=0;i<=4;i++){
+      const seam=z-6.8+3.4*i
+      const rear=x+s*13.39
+      box(iron,ink,rear,5.04,seam,.174,3.31,.16)
+      box(iron,ink,x+s*10.15,6.944,seam,6.79,.154,.122,0,-s*.1026)
+      box(iron,ink,rear-s*1.14,6.11,seam,2.77,.12,.105,0,-s*.56)
+      box(iron,cream,x+s*10.15,7.043,seam,6.81,.046,.16,0,-s*.1026)
+      if(i<4)part(sail,canvas,i===1||i===2?cream:team,x+s*13.5,6.72,
+        seam+(s>0?3.4:0),1,1,1,s>0?Math.PI:0)
+    }
+    for(const end of [-1,1]){
+      box(iron,cream,x+s*10.8,3.575,z+end*6.67,5.66,.08,.08,0,s*.421)
+      const face=x+s*13.3
+      box(iron,team,face,5.39,z+end*3.4,.09,1.28,6.69)
+      sign(end===s?'RIPPED ROAD':'ATHLETIC CLUB',face-s*.06,5.39,z+end*3.4,
+        5.94,'#ffecba',-s*Math.PI/2)
+    }
+    box(iron,ink,x+s*6.8,7.065,z,.14,.23,13.78)
+    box(glow,0xffdeb1,x+s*6.8,6.935,z,.09,.032,13.46)
     solid(x+s*10.8,z,5.8,13.6)
     for(const end of [-1,1]){
       const tx=x+s*14.5,tz=z+end*6.75
