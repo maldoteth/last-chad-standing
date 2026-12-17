@@ -365,9 +365,28 @@ export function bindMotion(model,bones,get,cc){
           const tight=1-T.MathUtils.smoothstep(hip.distanceTo(destination)/supportLength,.72,.966)
           const turn=axis.dot(hinge.clone().cross(side))
           pole=hinge.applyAxisAngle(axis,1.28*turn*tight*weight*open)
+          // A low chamber sends the shin up beneath the chin. Bring
+          // the knee around earlier on steep kicks, keeping the ankle
+          // on its original arc and the bend in the same hemisphere.
+          const steep=T.MathUtils.smoothstep(axis.y,.42,.78)
+          const up=new V(0,1,0).addScaledVector(axis,-axis.y)
+          const lift=axis.dot(pole.clone().cross(up))
+          pole.applyAxisAngle(axis,.68*lift*steep*weight*open)
         }
       }
       solve(upper,lower,boot,destination,1,pole,true,attack.round)
+      if(attack.round&&!attack.rib&&weight>0){
+        // The toe bones sit at different depths inside the boots. Use
+        // the actual sole line to ease a steep instep toward the shin.
+        const heel=new V(),toe=new V()
+        if(floorPoints[1].sample(heel,toe)){
+          const sole=toe.sub(heel).normalize()
+          const shin=boot.getWorldPosition(new V()).sub(lower.getWorldPosition(new V())).normalize()
+          const steep=T.MathUtils.smoothstep(sole.y,.55,.88)
+          const point=.55*steep*weight*ramp(.28,.432)*(1-ramp(.53,.69))
+          if(point>0)aim(boot,sole,sole.clone().lerp(shin,point).normalize())
+        }
+      }
       // The relaxed lead glove sits in the path of a high roundhouse.
       // Fold it back to the collar as the shin comes across, then hand
       // the arm back to the recoil pose. Never steer a block or counter.
