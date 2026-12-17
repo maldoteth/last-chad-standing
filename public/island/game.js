@@ -314,7 +314,7 @@ $('world').onpointermove=e=>{
 $('world').onpointerup=e=>{if(drag&&drag.total<8&&state==='fight')act(me,e.button===2?'k':'j');drag=null}
 $('world').onpointercancel=()=>drag=null
 window.oncontextmenu=e=>e.preventDefault()
-function resolve(f,a){
+function resolve(f,a,tip){
   const b=a.target
   if(b.hp<=0||b.fall>0||b.evade>0||b.p.distanceTo(f.p)>a.reach)return
   const direction=b.p.clone().sub(f.p).normalize()
@@ -346,7 +346,7 @@ function resolve(f,a){
     b.v.addScaledVector(direction,a.kind==='f'?10:a.kind==='k'?7:4.4)
   }
   if(f===me||b===me){
-    if(!guard&&a.kind!=='f')spray.hit(b,direction,a.kind==='k'||a.hook)
+    if(!guard&&a.kind!=='f')spray.hit(b,direction,a,tip)
     impactTime=guard?.031:a.kind==='j'&&!a.hook?.05:.083
     shake=guard?.013:a.kind==='k'?.048:.033
     mix?.hit(a.kind,guard,a.kind!=='j'||a.hook)
@@ -582,14 +582,13 @@ function impactFrame(){
     const gap=tip.distanceTo(mark.getWorldPosition(new V()))
     let blocked=false
     if(b.block&&b.en>7){
-      if(kick)blocked=b.targets.arms.some(arm=>tip.distanceTo(arm[2].getWorldPosition(new V()))<.32)
-      else{
-        const guard=guardSurface(b.targets.arms,tip)
-        blocked=guard.gap<=0
-        if(blocked)a.guardArm=guard.arm
-      }
+      // A body hit caught by a tucked elbow also needs an arm to
+      // absorb the blow. Preserve the existing reach and damage rules.
+      const guard=guardSurface(b.targets.arms,tip)
+      a.guardArm=guard.arm
+      blocked=kick?b.targets.arms.some(arm=>tip.distanceTo(arm[2].getWorldPosition(new V()))<.32):guard.gap<=0
     }
-    if(blocked||gap<=(kick?body?.405:.34:body?.365:.302))resolve(f,a)
+    if(blocked||gap<=(kick?body?.405:.34:body?.365:.302))resolve(f,a,tip)
     a.done=!!a.landed||u>=contactEnd(a)-1e-6||b.evade>0
     a.checkFinish=!a.done&&b.p.distanceTo(f.p)<=a.reach+.06
   }
@@ -746,7 +745,8 @@ function render(now){
   const dt=T.MathUtils.clamp((now-last)*.001,0,.08);last=now
   mix?.update(me.p,yaw,time,state==='fight')
   if(state==='paused')return
-  spray.update(dt,state==='fight')
+  // Keep droplets in the same time domain as the fighters on impact.
+  spray.update(dt-.84*Math.min(dt,impactTime),state==='fight')
   time+=dt
   if(state==='fight'){
     const slowed=Math.min(dt,impactTime)
