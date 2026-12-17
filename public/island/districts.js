@@ -3,7 +3,7 @@ import {spans,spanDeck} from './crossings.js'
 import {athletics} from './athletics.js'
 import {resort} from './resort.js'
 import {valley} from './valley.js'
-import {southern,palmyLift} from './southern.js'
+import {southern,palmyLift,beachPanel} from './southern.js'
 import {scale,region,shift} from './scale.js'
 import {placeDistrict,earth} from './field.js'
 import {courtyardStone} from './courtyard.js'
@@ -310,16 +310,32 @@ export function districts(stage,blocks,surface,low,riverbed){
       }
     }
   }
-  const shade=new T.ConeGeometry(1.32,.55,12)
+  const shade=beachPanel()
   for(let i=0;i<5;i++){
     const x=-25+i*4.2,z=36.6+1.16*sin(i*4),y=earth(...shift(1,x,z))
     if(Math.abs(x+16)<2.5)continue
-    post(wood,dark,x,y+.97,z,.046,2.31)
-    part(shade,plaster,i%2?teal:red,x,y+2.2,z,1,1,1)
+    const tint=i%2?teal:red
+    post(wood,dark,x,y+1.29,z,.046,2.85)
+    post(iron,gold,x,y+2.74,z,.077,.14)
+    post(iron,dark,x,y+.057,z,.256,.14)
+    for(let k=0;k<12;k++){
+      const a=k*PI/6
+      part(shade,fabric,k%2?tint:cream,x,y+2.16,z,1,1,1,a)
+      box(wood,0x93633b,x+.72*cos(a),y+2.41,z-.72*sin(a),1.52,.032,.032,a,-.348)
+    }
     for(const side of [-1,1]){
-      box(wood,cream,x+side*.67,y+.25,z,.62,.14,1.52)
-      box(wood,cream,x+side*.67,y+.53,z-.91,.62,.12,.8,0,0,.91)
-      for(const end of [-1,1])box(wood,dark,x+side*.67,y+.1,z+end*.61,.56,.24,.09)
+      const px=x+side*.67
+      for(const end of [-1,1]){
+        box(wood,dark,px,y+.1,z+end*.61,.56,.24,.09)
+        box(wood,0xb27c48,px+end*.33,y+.24,z,.061,.14,1.57)
+        box(wood,0xb27c48,px+end*.33,y+.54,z-.99,.059,.13,.86,0,0,.78)
+      }
+      for(let k=-3;k<=3;k++){
+        const c=k%2?cream:tint
+        box(fabric,c,px+k*.087,y+.286,z,.088,.084,1.5)
+        box(fabric,c,px+k*.087,y+.577,z-1.024,.088,.089,.804,0,0,.78)
+      }
+      box(fabric,cream,px,y+.83,z-1.11,.48,.13,.186,0,0,.78)
     }
   }
   // Terraced gardens, distribution yard and port.
@@ -483,7 +499,15 @@ export function districts(stage,blocks,surface,low,riverbed){
   for(let j=-4;j<=4;j++){
     const x=-16+j*2.6,z=39+1.5*cos(j*.6)
     if(Math.abs(j)!==1){
-      box(cement,cream,x,earth(...shift(1,x,z))+.16,z,2.58,.94,.48)
+      const y=earth(...shift(1,x,z))
+      box(cement,cream,x,y+.16,z,2.58,.94,.48)
+      box(wood,0xb88b57,x,y+.677,z,2.65,.116,.58)
+      for(let k=-4;k<=4;k++)
+        box(wood,k%2?teal:0x426563,x+k*.282,y+.318,z,.243,.49,.502)
+      for(const d of [-1,1]){
+        box(wood,dark,x+d*1.18,y+.354,z,.098,.84,.54)
+        post(iron,gold,x+d*1.18,y+.756,z,.061,.058)
+      }
       solid(x,z,2.58,.48)
     }
   }

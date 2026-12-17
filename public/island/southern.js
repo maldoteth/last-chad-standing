@@ -5,6 +5,57 @@ const {smoothstep,lerp}=T.MathUtils
 const terrace=10.96,run=24,count=56,rise=.18,base=terrace-count*rise
 const tread=run/count
 export const palmyLift=9
+
+// Cut limestone in offset courses, with two glazed wave borders
+// running parallel to the shopfronts. Use metre UVs for the stone.
+function promenadeStone(cement){
+  const stone=cement.clone()
+  stone.onBeforeCompile=shader=>{
+    shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`
+      #include <color_fragment>
+      vec2 p=vMapUv*3.;
+      vec2 cell=p/vec2(.88,.44);
+      cell.x+=.5*mod(floor(cell.y),2.);
+      vec2 gap=abs(fract(cell+.5)-.5)*vec2(.88,.44);
+      float edge=min(gap.x,gap.y);
+      float aa=clamp(fwidth(p.y)+fwidth(p.x),.001,.055);
+      float grout=1.-smoothstep(.002,.007+aa,edge);
+      float tint=fract(52.982*fract(dot(floor(cell),vec2(.06711,.00584))));
+      float worn=smoothstep(.03,.24,diffuseColor.g);
+      vec3 slab=mix(vec3(.83,.63,.45),vec3(1.37,1.21,.97),tint);
+      float band=abs(p.y-4.4)-3.08;
+      float border=1.-smoothstep(.396,.4+aa,abs(band));
+      float line=abs(band-.145*sin(5.71*p.x+1.6*band));
+      float wave=1.-smoothstep(.043,.047+aa,min(line,abs(abs(band)-.321)));
+      vec3 glaze=mix(vec3(.073,.35,.37),vec3(1.42,1.18,.74),wave);
+      diffuseColor.rgb*=mix(slab,glaze,border*(.54+.46*worn))*(1.-grout*.49);
+    `)
+  }
+  return stone
+}
+
+// One fabric panel stretches between two ribs. Bow the cloth down
+// between supports and carry the fold into a scalloped hanging hem.
+export function beachPanel(){
+  const points=[],indices=[],uv=[]
+  for(let i=0;i<8;i++)for(let j=0;j<=6;j++){
+    const t=Math.min(1,i/6),u=j/6,a=u*PI/6
+    const fold=sin(u*PI),hem=i===7
+    const r=.028+1.45*t-.055*fold*t
+    const y=.53-.53*t*t-.091*t*fold-(hem?.125+.11*fold:0)
+    points.push(r*cos(a),y,r*sin(a))
+    uv.push(u,t+(hem?.12:0))
+    if(i&&j){
+      const n=points.length/3-1
+      indices.push(n-8,n-7,n,n-8,n,n-1)
+    }
+  }
+  const g=new T.BufferGeometry()
+  g.setAttribute('position',new T.Float32BufferAttribute(points,3))
+  g.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+  g.setIndex(indices);g.computeVertexNormals()
+  return g
+}
 export function coastalGround(x,z,h){
   if(z<124)return h
   if(x>50){
@@ -29,6 +80,7 @@ export function promenade(x,z){
     const step=T.MathUtils.clamp(Math.ceil((210-z)/tread),0,count)
     return base+step*rise
   }
+  if(abs(x+156)<=23.1&&abs(z-180.8)<=4.4)return terrace+.009
   if(abs(x-104)<=32&&z>=213&&z<=257)return .71
   return null
 }
@@ -41,6 +93,10 @@ export function southern({box,post,part,sign,solid,rail,cargo,wood,iron,tiles,pl
   const oak=0xa47953,slate=0x4f5756,sky=0x6199ac
   const stripe=[teal,ochre,red,sky],sides=[-1,1]
   const bulb=new T.IcosahedronGeometry(.084,1)
+  const paving=new T.PlaneGeometry(46.2,8.8).rotateX(-PI/2)
+  const tex=paving.attributes.uv
+  for(let i=0;i<tex.count;i++)tex.setXY(i,tex.getX(i)*15.4,tex.getY(i)*8.8/3)
+  part(paving,promenadeStone(cement),0xf0dfc7,-156,terrace+.009,180.8,1,1,1)
   function festoon(x,z,y,w,n){
     for(let i=0;i<n;i++){
       const u=(i+.5)/n,px=x+w*(u-.5),py=y-.9*sin(u*PI)
@@ -89,6 +145,17 @@ export function southern({box,post,part,sign,solid,rail,cargo,wood,iron,tiles,pl
       const x=-156+s*(6.5+j*5.6)
       box(cement,cream,x,terrace+.17,185.21,5.41,1.16,.62)
       box(wood,oak,x,terrace+.79,185.21,5.5,.11,.75)
+      for(const d of sides){
+        const px=x+d*2.39
+        box(cement,cream,px,terrace+.52,185.21,.58,1.32,.82)
+        box(wood,teal,px,terrace+1.14,185.21,.65,.085,.86)
+        box(cement,cream,px,terrace+1.24,185.21,.71,.12,.89)
+        post(iron,navy,px,terrace+1.36,185.21,.132,.134)
+        part(bulb,glow,0xffdb97,px,terrace+1.54,185.21,1.73,1.91,1.73)
+      }
+      box(wood,teal,x,terrace+.59,184.886,4.24,.099,.048)
+      for(let k=-4;k<=4;k++)
+        box(tiles,j%2?red:teal,x+k*.444,terrace+.31,184.89,.23,.23,.048,0,PI/4)
       solid(x,185.21,5.41,.62)
     }
     const x=-156+s*3.04
