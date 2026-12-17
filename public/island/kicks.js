@@ -40,13 +40,16 @@ export function kickClip(guard,round,rib=false){
     // the horizontal swing plane before the instep comes through.
     const shin=leg(pitch-knee)
     if(round){
-      const fold=ramp(.17,.39)*(1-ramp(.637,.868))
+      // The load and return follow different paths. After extension,
+      // let the heel sink below the knee while the thigh is still up.
+      // This avoids winding the shin sideways again on the way down.
+      const fold=ramp(.17,.39)*(1-ramp(.487,.693))
       const folded=point(Math.sin(arc-knee),.22,Math.cos(arc-knee),-.91)
       shin.slerp(folded,.78*fold*(1-snap))
     }
     pose.calf_r=shin
     pose.foot_r=round
-      ?shin.clone().multiply(turn(1.22*chamber,0,0))
+      ?shin.clone().multiply(turn(1.22*chamber*(1-.35*ramp(.54,.74)),0,0))
       :turn(.38-1.41*snap,arc,0)
     const counter=round?turn(.32,-1.12*snap,1.08*snap):turn(.1,-.23,.1)
     // Reflect the front kick into the lead leg before blending with
