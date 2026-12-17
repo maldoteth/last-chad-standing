@@ -10,11 +10,11 @@ export function shutter(camera){
   const start=new Vector3(),end=new Vector3()
   const deltaA=new Vector3(),deltaB=new Vector3()
   let frame=0
-  function project(point,previous,out,dt){
+  function project(point,previous,out,dt,exposure){
     out.copy(point).project(camera).sub(previous.project(camera))
     out.z=0
-    // Limit exposure to 1/90 s, including during a dropped frame.
-    out.multiplyScalar(Math.min(.5,1/(90*dt))*.5).clampLength(0,.033)
+    // Shorten the exposure at contact to keep the striking surface clear.
+    out.multiplyScalar(Math.min(.72,exposure/dt)*.5).clampLength(0,.041)
   }
   function sample(fighters,dt){
     frame++
@@ -28,8 +28,11 @@ export function shutter(camera){
       chain[2].getWorldPosition(end)
       const prev=history.get(action)
       if(prev&&prev.frame===frame-1&&dt>.001&&dt<.09&&count<2){
-        project(start,prev.start,deltaA,dt)
-        project(end,prev.end,deltaB,dt)
+        const impact=kick?.475:.45
+        const span=Math.min(1,Math.abs(action.age/action.duration-impact)*12)
+        const exposure=(1+span*span*(3-2*span))/110
+        project(start,prev.start,deltaA,dt,exposure)
+        project(end,prev.end,deltaB,dt,exposure)
         if(deltaB.lengthSq()>.000012||deltaA.lengthSq()>.000012){
           const s=segments[count++]
           s.joint.copy(start);s.tip.copy(end)

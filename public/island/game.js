@@ -59,7 +59,7 @@ for(const o of canopy){
   }
 }
 const roster=models.map((model,id)=>fighter(scene,id,model))
-let me=roster[0],selection=0,crowd=0,duel=0,manualUntil=0,kickView=0,handView=0
+let me=roster[0],selection=0,crowd=0,duel=0,manualUntil=0,kickView=0,wideUntil=0,handView=0
 const shot=new V()
 const portraits=['Luchador','BMF Fighter','Dave','John','BMF Blue','Malik','Mike']
 function select(step){
@@ -158,7 +158,7 @@ function reset(){
     yaw=Math.atan2(tx-me.p.x,me.p.z-tz)
     if(drop.route==='rim')pitch=.095
   }
-  boom=Infinity;railLift=0;headroom=0;crowd=0;duel=0;kickView=0;handView=0;manualUntil=0;shot.set(0,0,0)
+  boom=Infinity;railLift=0;headroom=0;crowd=0;duel=0;kickView=0;wideUntil=0;handView=0;manualUntil=0;shot.set(0,0,0)
   const spawns=[[-76.96,127.3],[-212,83],[-136,-110],[-97,-202],[137,-20],[199,113],[104,250]]
   const others=roster.filter(f=>f!==me)
   const pair=drop?.pair
@@ -793,7 +793,11 @@ function render(now){
     duel=mixShot(duel,desired,dt)
     const falling=me.fall>0||rival?.fall>0
     const kicking=falling||['k','f'].includes(me.attack?.kind)||['k','f'].includes(rival?.attack?.kind)
-    kickView=mixShot(kickView,kicking?1:0,dt)
+    // A held input leaves a short gap between two attack objects.
+    // Carry the wide shot over that gap unless a punch takes over.
+    if(kicking)wideUntil=elapsed+.144
+    const wide=kicking||elapsed<wideUntil&&me.attack?.kind!=='j'&&rival?.attack?.kind!=='j'
+    kickView=T.MathUtils.lerp(kickView,wide?1:0,1-Math.exp(-dt*(wide?8:4.6)))
     // Ride through the gaps between punches. Release the close-up as
     // the knee chambers, before the leg has crossed the frame.
     const boxing=close&&!kicking&&!reducedCamera.matches&&
