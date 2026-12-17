@@ -834,7 +834,7 @@ function render(now){
       }
       shot.lerp(side,1-Math.exp(-dt*7)).normalize()
       const rise=Math.min(.14,.32*Math.abs(rival.p.y-me.p.y))
-      head.lerp(me.p.clone().lerp(rival.p,.5).add(new V(0,1.345+rise-.295*kickView-.086*inside,0)),duel)
+      head.lerp(me.p.clone().lerp(rival.p,.5).add(new V(0,1.345+rise-.352*kickView-.086*inside,0)),duel)
       aim.lerp(head,duel)
     }
     const back=facing().negate().multiplyScalar(Math.cos(pitch));back.y=Math.sin(pitch)
@@ -847,7 +847,7 @@ function render(now){
       const lower=duel*.33*sin(PI*Math.max(me.fall,rival?.fall||0)/1.88)
       head.y-=lower;aim.y-=lower
     }
-    const framing=1.32-.227*inside+.61*kickView+.21*clamp(range-1)
+    const framing=1.32-.227*inside+.664*kickView+.21*clamp(range-1)
     const distance=T.MathUtils.lerp(cam.aspect<1?3.9:3.05,Math.max(framing,(2.02-.12*inside)/cam.aspect),duel)+crowd*duel*1.57
     // Look across the rope instead of treating it as a full-height wall.
     // Ramp in as the camera comes around to the side of the bridge.

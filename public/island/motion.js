@@ -259,6 +259,31 @@ export function bindMotion(model,bones,get,cc){
         goal.y+=tight*.046
         attack.contact=goal.clone()
       }
+      // Close the lead forearm over the ribs as a low kick unfolds.
+      // Work from the defender's chest so the arm never follows a
+      // retreating foot. Leave the opposite glove at the jaw.
+      if((attack.rib||!attack.round)&&!target.attack&&!target.heldBy&&
+        target.down==null&&!target.fall&&target.evade<=0&&
+        (attack.guarded||!attack.done&&target.block&&target.en>7)){
+        const front=new V(0,0,1).applyQuaternion(target.root.quaternion)
+        const face=T.MathUtils.smoothstep(-front.dot(forward),.52,.92)
+        const cover=face*ramp(.24,.426)*(1-ramp(.548,.731))
+        if(cover>0){
+          const give=attack.guarded?Math.sin(Math.PI*T.MathUtils.clamp(target.flinch/.18,0,1)):0
+          const cuff=new V(attack.rib?.096:.051,-.035+.039*give,.293-.057*give)
+            .applyQuaternion(target.root.quaternion).add(body.chest.getWorldPosition(new V()))
+          const pole=new V(.145,-.27,-.096).applyQuaternion(target.root.quaternion)
+          solve(...body.arms[0],cuff,cover,pole,false,true)
+          if(!locked){
+            const wrist=body.arms[0][2].getWorldPosition(new V())
+            const near=1-T.MathUtils.smoothstep(wrist.distanceTo(goal),.26,.45)
+            wrist.addScaledVector(forward,attack.rib?-.165:-.139)
+            wrist.y-=.038
+            goal.lerp(wrist,cover*near)
+            attack.contact=goal.clone()
+          }
+        }
+      }
       // A raised wrist is the first surface the high kick encounters.
       // Keep the ankle on the outside of the glove and let the instep
       // continue past it. Pin the contact before the defender recoils.
