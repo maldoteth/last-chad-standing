@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {wrecks} from './wrecks.js'
 
 // Salvage is grouped along the two verges. Leave the centre open all
 // the way from the exit off the highway through the last loading bay.
@@ -21,33 +22,7 @@ export function salvage({build,solid,wire,tarp,paint,iron,wood,zinc,pipe,bulbs})
     for(const k of [-1,0,1])build(wood,dust,x+k*.5,y+.085,z,.124,.124,1)
     for(let j=0;j<6;j++)build(wood,j%2?0xac8254:0x886442,x,y+.159,z-.435+j*.174,1.22,.062,.15)
   }
-  function wheel(x,y,z){
-    build(tread,coal,x,y,z,1,1,1,0,tyre)
-    build(paint,oxide,x,y,z,.239,.24,.239,0,pipe,Math.PI/2)
-    build(paint,coal,x,y,z,.17,.261,.17,0,pipe,Math.PI/2)
-    build(paint,dust,x,y,z,.072,.292,.072,0,pipe,Math.PI/2)
-  }
-  function shell(x,z,color){
-    solid(x,z,4.34,1.97)
-    build(paint,coal,x,1.43,z,4.39,.22,1.68)
-    build(iron,color,x,1.69,z,4.28,.57,1.71)
-    build(paint,coal,x-.08,1.99,z,2.17,.11,1.53)
-    build(iron,color,x-.17,2.63,z,1.81,.104,1.66,-.043)
-    for(const s of [-1,1]){
-      build(paint,coal,x+s*2.17,1.49,z,.17,.19,1.85)
-      build(iron,oxide,x+s*2.16,1.77,z,.08,.21,1.45)
-      for(const k of [-1,1]){
-        wheel(x+s*1.39,1.42,z+k*.87)
-        build(iron,color,x-.09+s*1.02,2.29,z+k*.76,.095,.88,.082,s*.5)
-        build(paint,coal,x+s*.42,1.87,z+k*.872,.17,.038,.043)
-        build(paint,0xd5af7c,x+s*2.22,1.82,z+k*.66,.086,.16,.22)
-      }
-      build(paint,coal,x-.22,2.29,z+s*.77,.079,.78,.072)
-      build(paint,coal,x-.5,2.15,z+s*.46,.21,.61,.55,.13)
-    }
-  }
-  shell(-207,95.65,0x4b554f)
-  shell(-238,88.08,0x995032)
+  wrecks({build,solid,pipe,paint,tread,tyre})
   for(const s of [-1,1]){
     const gate=92+s*5.13
     for(const x of [-133,-152,-173,-192]){
