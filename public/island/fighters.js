@@ -314,7 +314,7 @@ const shadowPlane=new T.PlaneGeometry(1.35,1.65).rotateX(-PI/2)
 // still casts a tight shadow as the heel lifts during the pivot.
 const footprint=new T.ShaderMaterial({
   transparent:true,depthWrite:false,
-  uniforms:{heel:{value:new V()},ball:{value:new V()}},
+  uniforms:{heel:{value:new V()},ball:{value:new V()},touch:{value:new V()}},
   vertexShader:`varying vec2 ground;
     void main(){
       vec4 p=modelMatrix*vec4(position,1.);
@@ -322,7 +322,7 @@ const footprint=new T.ShaderMaterial({
       gl_Position=projectionMatrix*viewMatrix*p;
     }`,
   fragmentShader:`varying vec2 ground;
-    uniform vec3 heel,ball;
+    uniform vec3 heel,ball,touch;
     void main(){
       vec2 axis=ball.xz-heel.xz;
       float u=clamp(dot(ground-heel.xz,axis)/max(.00001,dot(axis,axis)),0.,1.);
@@ -333,6 +333,10 @@ const footprint=new T.ShaderMaterial({
       float r=dot(d,d)/(radius*radius);
       float amount=.61*exp(-r)+.24*exp(-.28*r);
       float opacity=amount*(1.-smoothstep(0.,.39,lift));
+      vec2 pad=ground-touch.xz;
+      float pressure=1.-smoothstep(.005,.074,touch.y);
+      float printShade=.81*exp(-dot(pad,pad)/.0038)*pressure;
+      opacity+=printShade*(1.-opacity);
       gl_FragColor=vec4(.003,.002,.001,opacity);
     }`
 })
@@ -343,24 +347,26 @@ function soleShadows(model,root){
     const mark=new T.Mesh(shadowPlane,footprint.clone())
     mark.scale.set(.84,1,.72)
     root.add(mark)
-    const {heel,ball}=mark.material.uniforms
-    return {boot,clearance,mark,heel:heel.value,ball:ball.value,sample:rig.floorPoints[i].sample}
+    const {heel,ball,touch}=mark.material.uniforms
+    return {boot,clearance,mark,heel:heel.value,ball:ball.value,touch:touch.value,sample:rig.floorPoints[i].sample}
   })
   return (f,camera)=>{
     const near=f.p.distanceToSquared(camera.position)<144
-    for(const {boot,clearance,mark,heel,ball,sample} of soles){
+    for(const {boot,clearance,mark,heel,ball,touch,sample} of soles){
       mark.visible=false
       if(!near)continue
       boot.getWorldPosition(world)
       if(world.y-f.p.y>.82)continue
-      if(!sample(heel,ball)){
+      if(!sample(heel,ball,touch)){
         heel.copy(world);heel.y-=clearance
         ball.set(0,0,.14).applyQuaternion(root.quaternion).add(heel)
+        touch.copy(ball)
       }
       world.lerpVectors(heel,ball,.5)
       const x=world.x,z=world.z,y=height(x,z)
       heel.y-=height(heel.x,heel.z)
       ball.y-=height(ball.x,ball.z)
+      touch.y-=height(touch.x,touch.z)
       if(Math.min(heel.y,ball.y)>.39||y<.07||Math.abs(y-f.p.y)>.45)continue
       normal.set(height(x-.1,z)-height(x+.1,z),.2,height(x,z-.1)-height(x,z+.1)).normalize()
       if(normal.y<.66)continue
