@@ -126,6 +126,18 @@ export function land(x,z){
   if(pier(x,z))return groundLevel(16,38)+.03
   const deck=gallery(x,z)
   if(deck!==null)return deck
+  // Match the visible slab tops, including the rotated octagon at
+  // Shiredean. A centimetre of buried footing hides the toe shadow.
+  const ax=Math.abs(x),az=Math.abs(z)
+  if(Math.max(ax,az,(ax+az)*Math.SQRT1_2)<=7.7*Math.cos(Math.PI/8))return 1.116
+  const track=Math.abs(x-136.5),lane=Math.abs(z+26)
+  if(track<=15.5&&lane<=26.5){
+    if(Math.abs(track-10.4)<=5&&Math.abs(lane-15.35)<=6.85)return 1.135
+    return 1.106
+  }
+  if(Math.abs(track-20.5)<=3.94&&lane<=32)return 1.119
+  const apron=Math.abs(x-195),shaft=Math.abs(z-120.25)
+  if(apron<=23.35&&shaft<=24.5&&(apron>=2.15||shaft>=6.655))return 1.105
   const a=x/scale,b=z/scale
   const crossing=crossingHeight(x,z)
   if(crossing!==null)return crossing

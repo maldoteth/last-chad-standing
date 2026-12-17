@@ -58,12 +58,31 @@ export function footprints(model,legs){
       }
       return y
     }
-    floor.sample=(heel,ball)=>{
+    const edge=rim.map(()=>new T.Vector3())
+    floor.sample=(heel,ball,contact)=>{
       if(!pads[0]||!pads[1])return false
       foot.updateWorldMatrix(true,true)
       for(let j=0;j<2;j++){
         const [mesh,i]=pads[j]
         mesh.getVertexPosition(i,j?ball:heel).applyMatrix4(mesh.matrixWorld)
+      }
+      if(contact){
+        // Blend vertices within a narrow band of the lowest point so
+        // the shadow rolls across the toe instead of hopping between studs.
+        let low=Infinity,total=0
+        for(let j=0;j<rim.length;j++){
+          const [mesh,i]=rim[j]
+          mesh.getVertexPosition(i,edge[j]).applyMatrix4(mesh.matrixWorld)
+          low=Math.min(low,edge[j].y)
+        }
+        contact.set(0,0,0)
+        for(const v of edge){
+          const w=Math.max(0,1-(v.y-low)/.012)**2
+          contact.addScaledVector(v,w)
+          total+=w
+        }
+        if(total>0)contact.multiplyScalar(1/total)
+        else contact.copy(ball)
       }
       return true
     }
