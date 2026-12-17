@@ -959,7 +959,7 @@ function render(now){
     if(f.down>3)f.root.visible=false
     else f.pose(elapsed+f.down,0,cam)
   }
-  world.animate(time,dt,cam.position,state==='menu',me,state==='fight'?radius:initialWall,state==='fight'?alive:[])
+  world.animate(time,dt,cam.position,state==='menu',me,state==='fight'?radius:initialWall,state==='fight'?alive:[],state==='map'?atlas.shadow:null)
   for(const tree of canopy){
     const u=tree.material.userData
     u.flyover.value=state==='map'&&cam.near>1?cam.near*2:0

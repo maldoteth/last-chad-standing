@@ -604,29 +604,34 @@ export function build(scene,low){
   })
   const lightRight=new V().crossVectors(new V(0,1,0),sun).normalize()
   const lightUp=new V().crossVectors(sun,lightRight).normalize()
-  return {blocks,sea,ready,animate(t,dt,eye,menu,player,radius=50,fighters=[]){
+  return {blocks,sea,ready,animate(t,dt,eye,menu,player,radius=50,fighters=[],tour=null){
     weather(t);islands.update(t);mountain(t,eye)
     scenery(t,eye,player,radius)
     drift(t,dt,eye,player,menu)
     portrait.intensity=menu?7:0
-    const overhead=eye.y>150
-    const span=overhead?360:eye.y>11?29:16
-    if(key.shadow.camera.right!==span){
-      Object.assign(key.shadow.camera,{left:-span,right:span,top:span,bottom:-span})
-      key.shadow.camera.updateProjectionMatrix()
-    }
-    // Snap the light in its own texel grid to avoid shadow jumps
-    // during a sidestep. Move only along the two shadow image axes.
+    const anchor=tour?.centre??eye
+    const span=tour?.span??(eye.y>11?29:16)
+    const depth=tour?Math.max(105,span+48):80
     const step=2*span/key.shadow.mapSize.x
+    if(key.shadow.camera.right!==span){
+      Object.assign(key.shadow.camera,{left:-span,right:span,top:span,bottom:-span,far:depth*2})
+      key.shadow.camera.updateProjectionMatrix()
+      key.shadow.normalBias=tour?step*.72:.009
+      key.shadow.bias=tour?-.00024:-.00016
+    }
+    // Orbit shots stay inside a fixed patch of shadow texels. Reuse
+    // that patch until the district changes, then resume live shadows
+    // immediately on entry to a fight.
     const snap=v=>step*Math.round(v/step)
     const center=key.target.position
+    const moved=tour&&center.distanceToSquared(anchor)>step*step
+    key.shadow.needsUpdate=!tour||key.shadow.autoUpdate||moved
+    key.shadow.autoUpdate=!tour
     center.set(0,0,0)
-    if(!overhead){
-      center.addScaledVector(lightRight,snap(eye.dot(lightRight)))
-      center.addScaledVector(lightUp,snap(eye.dot(lightUp)))
-      center.addScaledVector(sun,eye.dot(sun))
-    }
-    key.position.copy(key.target.position).addScaledVector(sun,80)
+    center.addScaledVector(lightRight,snap(anchor.dot(lightRight)))
+    center.addScaledVector(lightUp,snap(anchor.dot(lightUp)))
+    center.addScaledVector(sun,anchor.dot(sun))
+    key.position.copy(center).addScaledVector(sun,depth)
     wind.value=t
     for(const [patch,count] of patches){
       const distance=eye.distanceTo(patch.boundingSphere.center)
