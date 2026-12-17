@@ -10,10 +10,10 @@ export const valleyLane=(x,z)=>x< -200&&x> -268&&z> -56&&z<16||
   x>=-238&&x<=-149&&abs(z+51+(x+234)*.64)<4.6||
   z< -149&&z> -199&&abs(x+136.5+(z+153)*.72)<4.3
 
-function leaves(){
+function leaves(count=8){
   // A fluted blade with a folded central vein and a drooping tip.
   const vertices=[],indices=[]
-  for(let j=0;j<8;j++){
+  for(let j=0;j<count;j++){
     const a=j*2.4,r=.24+.12*cos(j*4),h=.46+.19*sin(j*5)
     for(let i=0;i<=4;i++){
       const t=i/4,w=.088*sin(PI*t)+.002,d=r*t
@@ -37,6 +37,7 @@ export function valley(scene,{box,part,post,sign,solid,cargo,wood,cement,tiles,p
   const random=()=> (seed=seed*16807%2147483647)/2147483647
   const leaf=leaves(),greens=new T.MeshStandardMaterial({side:T.DoubleSide,roughness:.89})
   const fruit=new T.IcosahedronGeometry(1,0)
+  const vine=leaves(low?3:4)
   const water=new T.MeshStandardMaterial({color:0x48796d,roughness:.19,metalness:.32})
   const tube=new T.CylinderGeometry(1,1,1,12)
   const drum=(c,x,y,z,r,d)=>part(tube,iron,c,x,y,z,r,d,r,0,0,PI/2)
@@ -50,6 +51,51 @@ export function valley(scene,{box,part,post,sign,solid,cargo,wood,cement,tiles,p
     box(wood,0x49311d,x,y+.021,z,1.58,.21,10.36)
     for(const side of sides)box(wood,oak,x+side*.8,y+.096,z,.084,.22,10.39)
     solid(x,z,1.61,10.4)
+    // Flowering vines over the four beds flanking the market approach.
+    // Keep all uprights inside the existing raised timber footprint.
+    if(i===0&&j<2){
+      const top=y+2.86+.18*j
+      for(const side of sides){
+        const px=x+side*.55
+        box(wood,oak,px,top,z,.135,.215,10.56)
+        for(let n=-2;n<=2;n++){
+          const pz=z+2.4*n
+          box(wood,green,px,(top+y)/2,pz,.14,top-y,.14)
+          box(iron,ink,px,y+.31,pz,.165,.4,.165)
+          box(wood,cream,px,top-.19,pz,.19,.09,.19)
+          for(const d of sides){
+            if(n*d===2)continue
+            box(wood,oak,px,top-.37,pz+.31*d,.091,.87,.091,0,0,d*.785)
+          }
+          for(let k=0;k<6;k++){
+            const a=k*2.7+n
+            part(vine,greens,0x557733,px+.09*cos(a),y+.34+k*.39,pz+.09*sin(a),.75,.95,.79,a,.58)
+          }
+        }
+      }
+      for(let n=0;n<17;n++){
+        const pz=z-4.8+.6*n
+        box(wood,n%4?oak:cream,x,top+.128,pz,1.74,.117,.103)
+        const phase=n*4.9+j*9+s
+        for(const d of sides){
+          const px=x+.52*d
+          const lush=.87+.31*cos(phase+2*d)
+          part(vine,greens,d===1?0x72933b:0x51702c,px,top+.16,pz,1.84,lush,1.72,phase)
+          const drop=.38+.66*(.5+.5*sin(phase+d))
+          for(let k=0;k<(low?2:4);k++){
+            const t=k/(low?2:4),h=top+.23-drop*t
+            const vx=px+d*(.18+.08*sin(k+n))
+            part(vine,greens,0x547833,vx,h,pz,1.27-t*.5,.82,1.03,phase+k,2.7)
+            if(cos(phase+d)<-.24)continue
+            for(let b=0;b<3;b++){
+              const a=phase+b*2.1,r=(.095-.042*t)*(1+.21*sin(a))
+              part(fruit,plaster,b===1?0xff9274:j?0xd13b63:0xb42654,
+                vx+d*.135+r*cos(a),h+r*sin(a)-.08,pz+.12*sin(a),r,r*1.12,r*.84,a)
+            }
+          }
+        }
+      }
+    }
     if(i%2===0){
       const ditch=x+s*1.66
       box(cement,0x9d906b,ditch,y+.021,z,.55,.075,10.49)
