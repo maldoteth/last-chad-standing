@@ -11,7 +11,7 @@ export function current(floor,time){
   const bed=new T.DataTexture(bytes,w,h,T.RedFormat)
   bed.magFilter=bed.minFilter=T.LinearFilter
   bed.needsUpdate=true
-  const water=new T.MeshStandardMaterial({color:0x295951,roughness:.47,metalness:.014})
+  const water=new T.MeshStandardMaterial({color:0x1b504b,roughness:.39,metalness:.014})
   water.onBeforeCompile=shader=>{
     shader.uniforms.flow=time
     shader.uniforms.bedLevel={value:bed}
@@ -40,12 +40,21 @@ export function current(floor,time){
       float run=max(0.,p.x+16.);
       float bend=exp(-.145*run);
       vec2 tangent=normalize(vec2(1.,3.045*bend+.3255*cos(run*.31)));
-      float along=p.x+.8*p.z-flow*.96;
+      // Express propagation in metres per second. Let slower
+      // pockets shear away from the centre of the current.
+      float along=p.x+.8*p.z-flow*.27;
       float crossFlow=(p.z+14.+21.*bend-1.05*sin(run*.31))*tangent.x;
       vec2 st=vec2(along,crossFlow);
       float swell=eddy(st*vec2(1.2,3.8));
       float chop=eddy(st*vec2(4.2,16.)+vec2(-flow*.54,2.3*swell));
-      float grain=eddy(p.xz*24.-flow*tangent*3.);
+      vec2 across=vec2(-tangent.y,tangent.x);
+      // Advect in channel coordinates so neighbouring ripples stay
+      // coherent even after a long match around a bend.
+      vec2 metres=vec2(along*6.5,crossFlow*6.5);
+      float grain=eddy(metres*4.+2.2*vec2(chop,swell));
+      float riffle=eddy(metres*vec2(1.63,3.9)+vec2(swell,chop));
+      float resolved=1.-smoothstep(.08,.36,length(fwidth(metres)));
+      grain=mix(.5,grain,resolved);
       float pool=length(p.xz-vec2(-16.,-35.));
       // Interfering wakes spread out from separate impact points.
       float west=length(p.xz-vec2(-17.83,-35.56));
@@ -53,15 +62,26 @@ export function current(floor,time){
       float band=.42*sin(west*11.-flow*5.+2.1*swell)+.32*sin(east*14.-flow*6.+chop)
                  +.26*sin(pool*8.-flow*4.2+3.*chop);
       float surge=1.-smoothstep(.75,3.,pool);
-      vec2 wave=tangent*(chop-.5)+vec2(-tangent.y,tangent.x)*(swell-.5);
+      vec2 wave=tangent*(chop-.5+.82*(riffle-.5))+across*(swell-.5+grain-.5);
       normal=normalize(normal+mat3(viewMatrix)*vec3(wave.x,0.,wave.y)*(.18+.17*surge));
       float sky=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),3.);
       vec3 shallow=vec3(.124,.165,.098)*(.69+.48*grain);
       diffuseColor.rgb=mix(shallow,diffuseColor.rgb*(.47+.54*swell),smoothstep(.012,.285,depth));
-      diffuseColor.rgb+=vec3(.16,.24,.29)*sky;
+      // Sample the opposite bank in the reflected view direction.
+      // Sloping banks occlude open sky in the outer lanes.
+      vec3 reflected=reflect(-normalize(vViewPosition),normal)*mat3(viewMatrix);
+      vec2 reach=reflected.xz*(1.36+.42*chop)/max(.35,reflected.y);
+      float bank=texture2D(bedLevel,(p.xz+reach+vec2(24.,40.))/vec2(68.,33.)).r;
+      float canopy=smoothstep(.58,.94,bank+.14*(riffle-.5));
+      vec3 mirror=mix(vec3(.46,.63,.78),vec3(.037,.072,.043),canopy);
+      diffuseColor.rgb=mix(diffuseColor.rgb,mirror,.032+.45*sky);
+      diffuseColor.rgb*=1.-.24*canopy;
       float edge=1.-smoothstep(.008,.108,depth+.038*(.5-chop));
       float lace=smoothstep(.42,.76,.56*chop+.28*grain+.16*swell);
-      float bubbles=surge*(.19+.28*band+.27*grain+.26*lace)+edge*lace+.22*smoothstep(.73,.94,chop)*swell;
+      float drift=smoothstep(.66,.9,chop*.43+riffle*.41+grain*.16);
+      float streak=1.-smoothstep(.012,.086,abs(.48-riffle+.17*(swell-.5)));
+      float bubbles=surge*(.17+.29*band+.29*grain+.24*lace)+edge*lace*(.21+.79*riffle)
+        +drift*(.05+.27*streak)*(.26+.74*resolved);
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.56,.7,.66),clamp(bubbles,0.,1.));
     `).replace('#include <opaque_fragment>',`
       // Compress the reflected sun on the shallow upstream bend.

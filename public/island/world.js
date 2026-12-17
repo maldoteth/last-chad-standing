@@ -238,6 +238,20 @@ export function build(scene,low){
       float rut=1.-smoothstep(.04,.18,abs(trail-.42+.05*variation));
       vec3 earth=mix(texture2D(litter,vMapUv*9.2).rgb,pebbles*vec3(.52,.417,.335),.76);
       diffuseColor.rgb=mix(diffuseColor.rgb,earth*(.95-.25*rut+.13*variation),worn);
+      // Follow the raised beds and irrigation lanes on the western
+      // farm. Keep the potting shed approach clear of planted soil.
+      vec2 plot=vec2(abs(metres.x+234.),metres.y+18.05);
+      vec2 limits=vec2(plot.x-26.,abs(plot.y)-27.);
+      float farm=1.-smoothstep(-.3,4.5,max(limits.x,limits.y)+variation+1.7*(grit-.44));
+      float rowIndex=clamp(floor((plot.x-7.6)/3.47+.5),0.,5.);
+      float bayIndex=clamp(floor((20.55-plot.y)/13.7+.5),0.,3.);
+      float rowEdge=abs(plot.x-7.6-3.47*rowIndex)-.81;
+      float furrow=max(rowEdge,abs(plot.y-20.55+13.7*bayIndex)-5.18);
+      if(metres.x>-234.&&bayIndex<2.&&rowIndex>=bayIndex+2.)furrow=4.;
+      float soil=1.-smoothstep(.05,.98,furrow+.24*(grit-.36));
+      vec3 groundCover=mix(grassland*vec3(.55,.78,.39),earth*vec3(.87,.72,.57),
+        max(worn,smoothstep(-.56,.69,.72*variation+grit)));
+      diffuseColor.rgb=mix(diffuseColor.rgb,mix(groundCover,earth*vec3(.42,.33,.25),soil),farm);
       float crater=length(site-vec2(20.,-34.));
       float ash=1.-smoothstep(10.,14.,crater+.42*sin(site.x)*cos(site.y));
       vec3 rockAxis=abs(normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition)))*mat3(viewMatrix));
