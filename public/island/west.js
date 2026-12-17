@@ -27,15 +27,44 @@ export function west(scene,blocks,surface){
   const iron=surface('cracked_concrete',1),tar=surface('asphalt_02',1)
   const zinc=surface('damaged_plaster',1),wood=surface('brown_planks_03',1)
   const paint=new T.MeshStandardMaterial({roughness:.69,metalness:.32})
+  // Keep corrosion in world metres on long beams, rails and short
+  // brackets alike. Secondary pitting comes from the same zinc map.
+  paint.onBeforeCompile=shader=>{
+    shader.uniforms.patina={value:zinc.map}
+    shader.fragmentShader='uniform sampler2D patina;\n'+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+      vec3 site=cameraPosition-(vec4(vViewPosition,0.)*viewMatrix).xyz;
+      vec2 sheet=vec2(site.x+.61*site.z,site.y+.37*site.z);
+      vec3 stains=texture2D(patina,sheet*vec2(.43,.16)).rgb;
+      float pits=texture2D(patina,sheet*2.69).r;
+      float decay=(1.-smoothstep(.035,.32,stains.r+.27*pits))*.51;
+      float apron=1.-smoothstep(1.,2.4,site.y+.45*pits);
+      diffuseColor.rgb*=.8+.38*stains.g+.22*pits-.23*apron;
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.17,.052,.017),decay*(.31+.69*apron));
+    `)
+  }
+  tar.onBeforeCompile=shader=>{
+    shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+      vec3 site=cameraPosition-(vec4(vViewPosition,0.)*viewMatrix).xyz;
+      vec2 lane=site.x< -114.?vec2(site.z-92.,site.x):vec2(site.x+108.,site.z);
+      float grit=texture2D(map,site.xz*.76).r;
+      float offset=.1*sin(lane.y*.36)+.1*sin(lane.y*.61)+.08*grit;
+      float tracks=abs(abs(abs(lane.x+offset)-2.66)-.84);
+      float wear=1.-smoothstep(.06,.39,tracks);
+      float seam=1.-smoothstep(.008,.056,abs(fract((lane.y+grit*.15)/4.)-.5)*4.);
+      float verge=smoothstep(3.45,5.47,abs(lane.x)+grit);
+      diffuseColor.rgb*=.96+.47*grit-.26*wear-.42*seam;
+      diffuseColor.rgb+=vec3(.058,.036,.021)*verge;
+    `)
+  }
   const bulbs=new T.MeshBasicMaterial()
-  const rust=0x91452b,black=0x27282a,grey=0x687277,gold=0xd88a2e,white=0xf7ead2
+  const oxide=0x633523,rust=0x91452b,black=0x27282a,grey=0x687277,gold=0xd88a2e,white=0xf7ead2
   const box=new T.BoxGeometry(),pipe=new T.CylinderGeometry(1,1,1,16)
   const obj=new T.Object3D(),batches=new Map()
   const solid=(x,z,w,d)=>blocks.push({x,z,w:w/2,d:d/2,metric:true})
-  function build(mat,color,x,y,z,w,h,d,rz=0,geo=box,rx=0){
+  function build(mat,color,x,y,z,w,h,d,rz=0,geo=box,rx=0,ry=0){
     const key=[geo.id,mat.id,Math.floor(x/50),Math.floor(z/50)].join('/')
     if(!batches.has(key))batches.set(key,{mat,geo,items:[]})
-    obj.position.set(x,y,z);obj.rotation.set(rx,0,rz);obj.scale.set(w,h,d);obj.updateMatrix()
+    obj.position.set(x,y,z);obj.rotation.set(rx,ry,rz,ry?'ZYX':'XYZ');obj.scale.set(w,h,d);obj.updateMatrix()
     batches.get(key).items.push([obj.matrix.clone(),new T.Color(color)])
   }
   function sign(x,y,z,w,label,angle){
@@ -59,6 +88,9 @@ export function west(scene,blocks,surface){
       if(s<0&&Math.abs(z-92)<8||Math.abs(z-2-Math.round((z-2)/28)*28)<1)continue
       build(paint,white,x-s*.48,1.04,z,.145,.014,4)
       build(paint,grey,x,1.73,z,.16,.27,4)
+      build(paint,grey,x,1.38,z,.12,.12,4)
+      for(const y of [1.61,1.83])build(paint,0xa9b2ac,x-s*.078,y,z,.058,.047,4)
+      if(i%3===0)build(bulbs,s>0?0xffcb72:0xfff4de,x-s*.095,1.94,z,.087,.127,.12)
       build(paint,black,x,1.36,z,.14,.85,.14)
       build(paint,white,x,1.96,z,.09,.08,4)
       if(i%7===0){
@@ -105,9 +137,28 @@ export function west(scene,blocks,surface){
         build(paint,rust,x,y+.61,z,.38,1.6,.72)
         if(i%4===1)build(paint,gold,x,1.88,z-s*.2,.32,.48,.18)
       }
+      // Bolted gussets on each suspension joint. The diagonal
+      // ties alternate between the two chords at the crown.
+      if(i%2===0)for(const s of [-1,1]){
+        const z=92+s*4.83
+        build(paint,oxide,x,y+.61,z,.65,1.78,.12)
+        for(const k of [-1,1])for(const h of [0,1.22])
+          build(paint,grey,x+.19*k,y+h,z-s*.081,.076,.106,.076,0,pipe,Math.PI/2)
+      }
       if(y>7&&i%2===0){
         build(paint,black,x,y+.4,92,.39,.3,10.56)
         build(wood,0x78432d,x,y+.21,90+i%3,2.9,.088,6.77,.09*Math.sin(i))
+      }
+    }
+  }
+  for(const start of [-122,-162]){
+    for(let j=0;j<6;j++){
+      const u=8+j*4,x=start-u-2
+      const y=2.4+12*Math.sin(Math.PI*(u+2)/40)
+      const tilt=Math.atan2(12*(Math.sin(Math.PI*u/40)-Math.sin(Math.PI*(u+4)/40)),4)
+      for(const s of [-1,1]){
+        const span=4/Math.cos(tilt)
+        build(iron,0x614740,x,y,92,Math.hypot(span,10.24),.16,.19,tilt,box,0,s*Math.atan2(10.24,span))
       }
     }
   }
@@ -233,6 +284,48 @@ export function west(scene,blocks,surface){
     build(paint,0x443d34,-252.3,1.3+i*.35,92,.32,.24,10)
   }
   sign(-251.93,6,92,7.61,'04   /   LOADING',Math.PI/2)
+  // The north mill carries an enclosed ore conveyor to the top
+  // transfer floor. Keep all supports inside existing footprints.
+  const run=28,rise=11.3,slope=-Math.atan2(rise,run)
+  const belt=(u,y,z,w,h,d,angle=0,material=paint,color=oxide)=>{
+    build(material,color,-218-run*u,8.6+rise*u+y,85.3+z,w,h,d,slope+angle)
+  }
+  const length=Math.hypot(run,rise)
+  belt(.5,0,0,length,.42,3.1,0,iron,0x453832)
+  belt(.5,.49,0,length,.41,1.29,0,paint,black)
+  for(const side of [-1,1]){
+    for(const h of [-.76,1.16,1.62])belt(.5,h,side*1.47,length,.13,.13)
+    for(let j=0;j<=15;j++){
+      belt(j/15,.42,side*1.47,.11,2.54,.12,-slope)
+      if(j<15)belt((j+.5)/15,-.34,side*1.47,2.26,.103,.117,j%2?.46:-.46)
+      if(j%4===0)belt(j/15,1.07,side*1.46,.29,.15,.24,0,bulbs,0xffbf57)
+    }
+  }
+  for(let j=0;j<5;j++){
+    const x=-220-j*6.3,base=8.6+rise*(-218-x)/run
+    for(const s of [-1,1]){
+      const z=85.3+s*1.32
+      build(paint,black,x,base/2,z,.29,base,.32)
+      build(iron,oxide,x+1.04,base-1.97,z,3.02,.21,.27,.76)
+      solid(x,z,.31,.33)
+    }
+  }
+  // External steam headers and flanged returns wrap the near bay.
+  for(const s of [-1,1]){
+    const z=92+5.74*s
+    for(let j=0;j<3;j++){
+      const y=6.49+.46*j
+      build(paint,j===0?rust:grey,-224,y,z,.156,18.2,.156,Math.PI/2,pipe)
+      for(let n=0;n<6;n++)build(paint,black,-215.2-3.1*n,y,z,.21,.108,.21,Math.PI/2,pipe)
+    }
+    for(let j=0;j<5;j++){
+      const x=-215.7-3.94*j
+      build(paint,black,x,6.07,z,.14,.14,1.34)
+      build(paint,black,x,7.04,z-s*.44,.108,2.01,.107)
+      build(paint,black,x,8.04,z,.14,.14,1.34)
+      wire([x,7.95,z],[x-3.94,7.95,z],.51+j*.091,.031)
+    }
+  }
   salvage({build,solid,wire,tarp,paint,iron,wood,zinc,pipe,bulbs})
   for(const {mat,geo,items} of batches.values()){
     const mesh=new T.InstancedMesh(geo,mat,items.length)
