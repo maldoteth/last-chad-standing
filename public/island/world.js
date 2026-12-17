@@ -15,7 +15,6 @@ import {districts} from './districts.js'
 import {woodland} from './woodland.js'
 import * as T from 'three'
 import {horizon} from './horizon.js'
-import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {createFluid} from './fluid/fluid.js'
 
 export const {sin,cos,hypot,PI}=Math, tau=2*PI, V=T.Vector3
@@ -346,17 +345,39 @@ export function build(scene,low){
     batches.get(g).push([dummy.matrix.clone(),new T.Color(c)])
   }
   // A curved rib and paired, tapered leaflets form one palm frond.
-  const pieces=[]
-  for(let i=0;i<22;i++){
-    const f=i/22,x=f*3,y=2.6*f-3*f*f
-    for(const side of [-1,1]){
-      const width=.13+.6*sin(PI*f)
-      const a=new T.Vector3(x,y,0),b=new T.Vector3(x+.16,y+.12-.27*f,0)
-      const end=new T.Vector3(x+.48,y-.24,side*width)
-      pieces.push(new T.BufferGeometry().setFromPoints([a,b,end]))
-    }
+  const frond=new T.BufferGeometry(),leafPoints=[],leafColors=[],faces=[]
+  function leaflet(x,y,z,light){
+    leafPoints.push(x,y,z)
+    leafColors.push(light,light*.98,light*.84)
+    return leafPoints.length/3-1
   }
-  const frond=mergeGeometries(pieces);frond.computeVertexNormals()
+  const ribs=low?15:22
+  for(let i=0;i<=ribs;i++){
+    const f=i/ribs,x=f*3.15,y=2.46*f-3.06*f*f
+    const stem=.036*(1-f)+.009
+    const l=leaflet(x,y,-stem,.69+.39*f),r=leaflet(x,y,stem,.69+.39*f)
+    if(i===ribs)break
+    for(const side of [-1,1]){
+      const angle=7*i+side*2
+      const reach=(.12+.61*sin(PI*f)**.72)*(.94+.12*sin(angle))
+      const droop=reach*(.45+.19*cos(angle))
+      const width=2.97/ribs
+      const sweep=.15+.3*reach+.06*cos(angle)
+      const light=.74+.37*f+.12*sin(angle*.57)
+      const a=leaflet(x,y,0,light*.87)
+      const b=leaflet(x+width,y+width*(.77-1.93*f),0,light)
+      const c=leaflet(x+sweep*.59,y+.043-droop*.18,side*reach*.54,light*1.19)
+      const d=leaflet(x+sweep*.59+width*.66,y-droop*.22,side*reach*.54,light)
+      const e=leaflet(x+sweep,y-droop,side*reach,light*.82)
+      faces.push(a,b,c,c,b,d,c,d,e)
+    }
+    const next=leafPoints.length/3
+    faces.push(l,r,next,r,next+1,next)
+  }
+  frond.setAttribute('position',new T.Float32BufferAttribute(leafPoints,3))
+  frond.setAttribute('color',new T.Float32BufferAttribute(leafColors,3))
+  frond.setIndex(faces)
+  frond.computeVertexNormals()
   function absRoad(x,z){
     return Math.min(Math.abs(hypot(x,z)-20-1.2*sin(Math.atan2(z,x)*4)+4*(1-T.MathUtils.smoothstep(hypot(x+12,z-20),0,11))),Math.max(Math.abs(x-16),26-z),Math.max(Math.abs(z+16),23-x))
   }
@@ -557,6 +578,7 @@ export function build(scene,low){
   const wind={value:0},patches=[]
   for(const [g,rows] of batches){
     const mat=g===log?bark:g===reef||g===stone?tidal:g===gravel||g===box?rock:new T.MeshStandardMaterial({side:T.DoubleSide,flatShading:true})
+    if(g===frond)mat.vertexColors=true
     if(g===frond||g===blade)mat.onBeforeCompile=s=>{
       s.uniforms.windTime=wind
       s.vertexShader='uniform float windTime;\n'+s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>

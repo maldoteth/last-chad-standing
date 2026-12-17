@@ -962,7 +962,9 @@ function render(now){
   world.animate(time,dt,cam.position,state==='menu',me,state==='fight'?radius:initialWall,state==='fight'?alive:[],state==='map'?atlas.shadow:null)
   for(const tree of canopy){
     const u=tree.material.userData
-    u.flyover.value=state==='map'&&cam.near>1?cam.near*2:0
+    // Reserve one crown radius beyond the near plane. Scaling the
+    // clearance with orbit distance hid entire rows of planted palms.
+    u.flyover.value=state==='map'&&cam.near>1?cam.near+7.8:0
     u.sight.value.set(me.p.x,me.p.y+1.22,me.p.z,state==='fight'||state==='finish'?1:0)
   }
   drawFence(state==='menu'?initialWall:radius,cam.position,time,state==='menu'?0:elapsed)
