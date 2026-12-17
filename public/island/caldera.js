@@ -73,7 +73,7 @@ export function caldera(scene,stone,low){
     const r=27+3*rnd()
     crag(sin(a)*r,11,cos(a)*r,1.7+2*rnd(),10+rnd()*17,2.4+rnd()*3,a,.22*sin(7*a))
     crag(sin(a)*r,32,cos(a)*r,4,7+rnd()*6,7+6*rnd(),a,.28*cos(a*9))
-    if(i%3===0)crag(sin(a)*21,28,cos(a)*21,1.4,3+6*rnd(),1.85,a,.11)
+    if(i%3===0)crag(sin(a)*23,34,cos(a)*23,1.4,6+6*rnd(),3.85,a,.11)
   }
   // Overlapping radial vaults leave an open flue above the central pit.
   for(let j=0;j<42;j++){
@@ -128,14 +128,55 @@ export function caldera(scene,stone,low){
     const h=1+rnd()*6.75
     crag(r*sin(a),3.6+h*.43,r*cos(a),.86,h*.59,.75+rnd(),a,.13*cos(7*a))
   }
-  // Broken column ends and tilted spurs interrupt the smooth inner face.
+  // Grow the broken spurs from below the lake. A continuous column
+  // runs behind each tilted cap even where the cavern curves away.
+  const positions=[],uv=[],tints=[]
   for(let j=0;j<152;j++){
-    const a=j*2.39996,y=5+27*rnd()
+    const a=j*2.39996
     if(cos(a)>.86)continue
-    const d=21.3+1.5*sin(a*5+y*.17)+.13*y
-    const w=1.28+rnd()**2*3.36
-    crag(d*sin(a),y,d*cos(a),w,w*(.38+.35*rnd()),w*1.29,a,.36*sin(j))
+    const thicket=.5+.5*sin(8*a+.53*cos(19*a))
+    const r=20.4+2.17*rnd()+1.54*thicket
+    const top=6.8+thicket*10+12.1*rnd()
+    const w=.89+1.46*rnd(),tilt=(rnd()-.5)*.75
+    const hue=new T.Color(0x676063).multiplyScalar(.53+.47*rnd())
+    const rim=Array.from({length:6},(_,k)=>{
+      const t=k*PI/3+a*.5
+      return [cos(t)*(.81+.34*rnd()),sin(t)*(.81+.34*rnd()),.32*(rnd()-.5)]
+    })
+    function corner(k,t){
+      const [dx,dz,chip]=rim[k%6]
+      const radius=w*(1.39-.46*t+.043*sin(41*t+a+dx))
+      const x=dx*radius+tilt*t,z=r+dz*radius+1.4*t
+      return [sin(a)*z+cos(a)*x,1+t*(top-1+w*(chip+tilt*dx)),cos(a)*z-sin(a)*x]
+    }
+    function face(v1,v2,v3,cap=false){
+      for(const point of [v1,v2,v3]){
+        const [x,y,z]=point
+        positions.push(...point)
+        uv.push(cap?x*.088:(x*cos(a)-z*sin(a))*.095,cap?z*.088:y*.094)
+        tints.push(hue.r,hue.g,hue.b)
+      }
+    }
+    for(let k=0;k<6;k++){
+      for(let i=0;i<4;i++){
+        const u=i*.25,v=u+.25
+        const p=corner(k,u),q=corner(k+1,u),s=corner(k,v),t=corner(k+1,v)
+        face(p,s,q);face(q,s,t)
+      }
+      if(k>0&&k<5)face(corner(0,1),corner(k+1,1),corner(k,1),true)
+    }
   }
+  const cliffs=new T.BufferGeometry()
+  cliffs.setAttribute('position',new T.Float32BufferAttribute(positions,3))
+  cliffs.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+  cliffs.setAttribute('color',new T.Float32BufferAttribute(tints,3))
+  cliffs.computeVertexNormals()
+  const columnMat=basalt.clone()
+  columnMat.vertexColors=true
+  columnMat.onBeforeCompile=basalt.onBeforeCompile
+  const columns=new T.Mesh(cliffs,columnMat)
+  columns.castShadow=columns.receiveShadow=true
+  root.add(columns)
   const mesh=new T.InstancedMesh(rock,basalt,rows.length)
   rows.forEach(([m,c],i)=>{mesh.setMatrixAt(i,m);mesh.setColorAt(i,c)})
   mesh.castShadow=true;mesh.receiveShadow=true;root.add(mesh)
