@@ -67,6 +67,20 @@ export function caldera(scene,stone,low){
         bounce+=exposure*pulse*lip.z/(4.6+d2);
       }
       totalEmissiveRadiance+=bounce*vec3(.84,.113,.018)*(.35+1.87*shale.r);
+      // Narrow vents follow faults in the south passage. Their light
+      // falls off up the wall and dies out before the central crossing.
+      if(p.z>28.&&p.z<67.&&abs(p.x)<9.){
+        float rise=p.y-(12.-9.*smoothstep(48.,77.,p.z));
+        float along=p.z+sign(p.x)*4.7;
+        float fault=rise+.54*sin(1.37*along)+.16*sin(4.32*along)+shale.g*.61;
+        float lip=abs(fault-1.42-.56*cos(along*.61));
+        float vent=smoothstep(.04,.87,sin(along*.87)+.42*cos(along*1.63));
+        vent*=smoothstep(28.,33.,p.z)*(1.-smoothstep(60.,67.,p.z));
+        float core=1.-smoothstep(.012,.065+min(.19,fwidth(fault)),lip);
+        float pulse=.91+.09*sin(fallTime*2.7+along);
+        totalEmissiveRadiance+=vec3(1.,.112,.009)*vent*pulse*
+          (core*2.52+(.16+shale.r)*exp(-lip*1.4));
+      }
     `)
   }
   let seed=1277
@@ -199,6 +213,30 @@ export function caldera(scene,stone,low){
   const columns=new T.Mesh(cliffs,columnMat)
   columns.castShadow=columns.receiveShadow=true
   root.add(columns)
+  // Broken basalt pipes step down either side of the ramp. Their
+  // exposed caps and smaller splinters give a scale cue in the vault.
+  const pipes=[]
+  for(const s of [-1,1])for(let i=0;i<45;i++){
+    const z=29.2+i*.74+.15*rnd()
+    const y=12-9*smooth(z,48,77)
+    const cluster=.5+.5*cos(.66*z+s*1.8)
+    const h=1.38+cluster*(1.9+3.4*rnd())+.84*rnd()
+    for(let j=0;j<2;j++){
+      const r=.39+.23*rnd()
+      const size=j?h+.8+2.7*rnd():h
+      const lean=.035+.13*rnd()
+      const x=s*(3.92+r*1.16+.13*sin(z*.46)+.19*rnd()+j*.64)
+      dummy.position.set(x+s*lean*(size+1)*.5,y+size*.5-.52,z+.28*j)
+      dummy.rotation.set(.053*sin(i),rnd()*.6,-s*lean,'YXZ')
+      dummy.scale.set(r,size+1,r*1.16)
+      dummy.updateMatrix()
+      pipes.push([dummy.matrix.clone(),new T.Color(0x706463).multiplyScalar(.48+.48*rnd())])
+    }
+  }
+  const pipesMesh=new T.InstancedMesh(new T.CylinderGeometry(.83,1,1,6),basalt,pipes.length)
+  pipes.forEach(([m,c],i)=>{pipesMesh.setMatrixAt(i,m);pipesMesh.setColorAt(i,c)})
+  pipesMesh.castShadow=pipesMesh.receiveShadow=true
+  root.add(pipesMesh)
   const mesh=new T.InstancedMesh(rock,basalt,rows.length)
   rows.forEach(([m,c],i)=>{mesh.setMatrixAt(i,m);mesh.setColorAt(i,c)})
   mesh.castShadow=true;mesh.receiveShadow=true;root.add(mesh)
