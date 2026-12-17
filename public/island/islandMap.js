@@ -133,10 +133,12 @@ export function islandMap(scene,cam,open,back,start){
   }
   el('confirm').onclick=()=>engage(false)
   el('faceoff').onclick=()=>engage(true)
-  return {exit,render(time){
+  const shadow={centre:new V(),span:354}
+  return {exit,shadow,render(time){
     const narrow=innerWidth<720&&innerHeight>500
     cam.near=.06;cam.clearViewOffset()
     if(overview){
+      shadow.centre.set(0,0,0);shadow.span=354
       scene.fog.density=.00037
       const panel=el('route').getBoundingClientRect()
       const margin=narrow?panel.height:0
@@ -152,6 +154,10 @@ export function islandMap(scene,cam,open,back,start){
       const [,x,z]=zones[current],y=height(x,z)
       const angle=[.36,.23,.19,1.12,-.62,.43,.365,.18,1.1,.34,-2.79,.58][current]+Math.sin(time*.18)*.14
       const dist=[56,42,45,71,64,56,85,147,48,49,47,59][current]*(narrow?1.48:1)
+      // Track the ground under the orbit rather than the camera above it.
+      // The foundry and the falls extend back towards their bridges.
+      shadow.centre.set(x+(current===3?24:current===6?12:0),y+(current===7?19:4),z+(current===6?23:0))
+      shadow.span=[68,63,68,105,74,69,94,153,65,60,56,64][current]
       cam.up.set(0,1,0)
       cam.position.set(x+Math.sin(angle)*dist,y+dist*(current===0?.84:current===7?.64:.78),z+Math.cos(angle)*dist)
       cam.lookAt(x,y+(current===3?7:current===7?17:current===6?2.45:1.2),z)
