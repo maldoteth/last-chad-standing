@@ -340,6 +340,33 @@ export function build(scene,low){
       diffuseColor.rgb=mix(diffuseColor.rgb,earth*.68,gravel*(1.-concrete)*(1.-smoothstep(33.,36.,radius)));
       float stripe=(1.-smoothstep(.025,.06,abs(route-1.06)))*(1.-concrete);
       diffuseColor.rgb=mix(diffuseColor.rgb,tar+vec3(.39,.32,.21)*stripe*smoothstep(.03,.19,tar.r+.06*variation),paved);
+      // The loading apron carries paired wheel marks into the bays.
+      // Filter the narrow joints and worn paint in distant map views.
+      vec2 apron=metres-vec2(-136.5,-105.1);
+      float footprint=max(fwidth(apron.x),fwidth(apron.y));
+      if(abs(apron.x)<24.&&abs(apron.y)<14.&&footprint<.38){
+        float aa=clamp(footprint,.002,.21);
+        float detail=1.-smoothstep(.085,.38,aa);
+        vec2 panel=abs(fract(apron/vec2(4.55,3.8)+.5)-.5)*vec2(4.55,3.8);
+        float joint=1.-smoothstep(.007,.018+aa,min(panel.x,panel.y));
+        float bend=length(vec2(abs(apron.x)-8.6,apron.y+6.6));
+        float straight=abs(abs(apron.x)-1.04);
+        float turn=abs(abs(bend-8.6)-1.04);
+        float tyre=mix(straight,turn,smoothstep(-6.9,-6.3,apron.y));
+        float rubber=(1.-smoothstep(.114,.27+aa,tyre+.026*variation))
+          *(1.-smoothstep(8.35,9.3,abs(apron.x)));
+        float scuff=smoothstep(.08,.45,grit+.18*variation);
+        float caution=abs(apron.y-1.42);
+        float stripeEdge=abs(fract((apron.x+.65*apron.y)*1.23)-.5);
+        float hatch=(1.-smoothstep(.19,.195+aa,stripeEdge))*(1.-smoothstep(.62,.64+aa,caution));
+        float stopLine=1.-smoothstep(.04,.05+aa,abs(caution-.74));
+        float paint=max(hatch,stopLine)*smoothstep(2.4,2.53,abs(apron.x))*
+          (1.-smoothstep(16.55,16.67,abs(apron.x)));
+        float blend=(1.-smoothstep(11.,14.,abs(apron.y)))*(1.-smoothstep(21.,24.,abs(apron.x)));
+        vec3 finish=mix(diffuseColor.rgb,vec3(.61,.331,.054),paint*scuff*detail*.82);
+        finish*=1.-.39*joint*detail-.38*rubber*(.53+.47*scuff);
+        diffuseColor.rgb=mix(diffuseColor.rgb,finish,blend);
+      }
 
     `).replace('#include <roughnessmap_fragment>',`
       #include <roughnessmap_fragment>
