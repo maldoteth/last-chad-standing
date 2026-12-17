@@ -916,9 +916,9 @@ function render(now){
     if(shake<.02)$('hurt').style.boxShadow=''
     for(const f of alive){
       f.bar.visible=state==='fight'&&f!==me&&f.p.distanceTo(me.p)<8&&duel<.72
-      f.pose(elapsed,f.moving||0,cam)
+      f.pose(elapsed,f.moving||0,cam,true)
     }
-    for(const f of alive)f.align()
+    for(const f of alive)f.align(cam)
     // A recoil can come toward the lens on a slope. Reserve space over
     // the higher skull in camera coordinates, then ease back to the
     // standard composition so a jab chain doesn't bob the horizon.

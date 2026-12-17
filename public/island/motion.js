@@ -705,7 +705,7 @@ export function bindMotion(model,bones,get,cc){
   }
   const previous=[null,null]
   return {
-    align,targets,legs,
+    align,targets,legs,floorPoints,
     reset(){
       for(const [bone,track] of tracks)bone.quaternion.copy(track.rest)
     },
