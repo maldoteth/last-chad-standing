@@ -12,7 +12,7 @@ export function resort({clock,box,part,post,sign,solid,wood,cement,tiles,plaster
   arch.closePath()
   const span=new T.ExtrudeGeometry(arch,{depth:.54,bevelEnabled:false,curveSegments:9}).translate(0,0,-.27)
   const leaves=new T.MeshStandardMaterial({roughness:.91})
-  const basin=new T.MeshStandardMaterial({roughness:.48,metalness:.02})
+  const basin=new T.MeshStandardMaterial({roughness:.31,metalness:.04})
   basin.onBeforeCompile=shader=>{
     shader.uniforms.poolTime=clock
     shader.fragmentShader='uniform float poolTime;\n'+shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
@@ -23,8 +23,16 @@ export function resort({clock,box,part,post,sign,solid,wood,cement,tiles,plaster
       float caustic=sin(uv.x*8.+sin(uv.y*3.+poolTime))+sin(uv.y*7.+cos(uv.x*3.-poolTime));
       vec2 cell=abs(fract(uv*2.+.035*caustic)-.5);
       float edge=min(4.-abs(uv.x),7.-abs(uv.y));
-      diffuseColor.rgb*=.61+.37*smoothstep(0.,1.,edge)+.23*ripple+.23*pow(abs(caustic*.5),6.);
-      diffuseColor.rgb+=vec3(.04,.08,.065)*smoothstep(.46,.5,max(cell.x,cell.y));
+      float shore=smoothstep(0.,1.8,edge);
+      float web=1.-smoothstep(.0,.21,abs(caustic+.24*ripple));
+      float ring=pow(max(0.,ripple),3.);
+      diffuseColor.rgb*=.46+.38*shore+.84*ring+.36*web;
+      diffuseColor.rgb+=vec3(.029,.077,.056)*(1.-shore)*smoothstep(.0,.19,edge);
+      diffuseColor.rgb+=vec3(.011,.027,.021)*smoothstep(.46,.5,max(cell.x,cell.y));
+    `).replace('#include <normal_fragment_begin>',`#include <normal_fragment_begin>
+      vec2 slope=.054*vec2(cos(8.*uv.x+sin(3.*uv.y+poolTime)),cos(7.*uv.y+cos(3.*uv.x-poolTime)));
+      slope+=uv/max(.01,r)*.16*cos(19.*r-5.5*poolTime)*exp(-.51*r);
+      normal=normalize(normal+mat3(viewMatrix)*vec3(slope.x,0.,slope.y));
     `)
   }
   const flower=new T.IcosahedronGeometry(1,0)
@@ -96,7 +104,7 @@ export function resort({clock,box,part,post,sign,solid,wood,cement,tiles,plaster
     box(cement,0xcfbca0,s*29,1.085,.5,7,.11,36)
     // Twin reflecting pools with stepped coping and raised fountains.
     const px=10*s
-    box(basin,0x289f99,px,1.39,23,8,.24,14)
+    box(basin,0x125e63,px,1.39,23,8,.24,14)
     solid(px,23,8.8,14.8)
     for(const k of [-1,1]){
       box(cement,cream,px+k*4.19,1.33,23,.46,.58,14.85)
