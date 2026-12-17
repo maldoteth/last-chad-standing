@@ -154,7 +154,7 @@ function approach(distances){
   return best
 }
 
-let boom=Infinity,railLift=0,headroom=0
+let boom=Infinity,railLift=0,headroom=0,facePan=0
 function reset(){
   finish=null
   elapsed=0;radius=initialWall;ko=0;yaw=.36;pitch=.24;cool=ttl=impactTime=0;shake=0;lastStep=0
@@ -164,7 +164,7 @@ function reset(){
     yaw=Math.atan2(tx-me.p.x,me.p.z-tz)
     if(drop.route==='rim')pitch=.095
   }
-  boom=Infinity;railLift=0;headroom=0;crowd=0;duel=0;kickView=0;wideUntil=0;handView=0;manualUntil=0;shot.set(0,0,0)
+  boom=Infinity;railLift=0;headroom=0;facePan=0;crowd=0;duel=0;kickView=0;wideUntil=0;handView=0;manualUntil=0;shot.set(0,0,0)
   const spawns=[[-76.96,127.3],[-212,83],[-136,-110],[-97,-202],[137,-20],[199,113],[104,250]]
   const others=roster.filter(f=>f!==me)
   const pair=drop?.pair
@@ -869,7 +869,7 @@ function render(now){
       // Show the near shoulder and the opponent's face during hand
       // exchanges. Widen back toward profile as a kick develops.
       if(!passage(me.p.x,me.p.z)&&cam.aspect>1.1&&!reducedCamera.matches){
-        side.addScaledVector(axis,(.37+.14*sin(elapsed*1.16))*(1-kickView)*(1-crowd)).normalize()
+        side.addScaledVector(axis,(.29+.09*sin(elapsed*1.16))*(1-kickView)*(1-crowd)).normalize()
       }
       shot.lerp(side,1-Math.exp(-dt*7)).normalize()
       const rise=Math.min(.14,.32*Math.abs(rival.p.y-me.p.y))
@@ -963,18 +963,39 @@ function render(now){
     // standard composition so a jab chain doesn't bob the horizon.
     if(rival&&duel>.45&&elapsed>manualUntil&&!reducedCamera.matches){
       const inverse=cam.quaternion.clone().invert()
+      // Frame the animated heads, including the near fighter's larger
+      // apparent radius. Follow slow shifts and catch fast recoil at the edge.
+      const heads=[me,rival].map(actor=>actor.targets.head.getWorldPosition(new V()))
+      const sideEdge=Math.atan(.87*cam.aspect*Math.tan(cam.fov*PI/360))
+      const blend=T.MathUtils.smoothstep(duel,.45,.78)
+      let left=Infinity,right=-Infinity
+      for(const head of heads){
+        const p=head.clone().sub(cam.position).applyQuaternion(inverse)
+        if(p.z>=-.28)continue
+        const center=Math.atan2(p.x,-p.z)
+        const radius=Math.asin(.16/Math.hypot(p.x,p.z))
+        left=Math.min(left,center-radius)
+        right=Math.max(right,center+radius)
+      }
+      if(left<=right){
+        const mid=(left+right)*.5
+        const slack=Math.max(0,sideEdge-(right-left)*.5)
+        const follow=T.MathUtils.lerp(facePan,mid*.68,1-Math.exp(-dt*10))
+        facePan=T.MathUtils.clamp(T.MathUtils.clamp(follow,mid-slack,mid+slack),-.38,.38)
+        cam.rotateY(-facePan*blend)
+        inverse.copy(cam.quaternion).invert()
+      }else facePan=0
       const edge=Math.atan(.835*Math.tan(cam.fov*PI/360))
       let lift=0
-      for(const actor of [me,rival]){
-        const top=actor.targets.head.getWorldPosition(new V())
+      for(const top of heads){
         top.y+=.21
         top.sub(cam.position).applyQuaternion(inverse)
         if(top.z<-.28)lift=Math.max(lift,Math.atan2(top.y,-top.z)-edge)
       }
-      const wanted=Math.min(.146,lift)*T.MathUtils.smoothstep(duel,.45,.78)
+      const wanted=Math.min(.146,lift)*blend
       headroom=Math.max(wanted,headroom*Math.exp(-dt*2.75))
       cam.rotateX(headroom)
-    }else headroom=0
+    }else headroom=facePan=0
     if(state==='fight')impactFrame()
     if(state==='fight')hud()
   }else if(state==='finish'){
