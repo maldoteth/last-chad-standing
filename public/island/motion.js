@@ -192,6 +192,15 @@ export function bindMotion(model,bones,get,cc){
         far.addScaledVector(front,span*(.48-.97*throwBack))
         far.addScaledVector(side,-span*(.16+.49*open+.13*pass-.06*fold))
         far.y-=span*(.09+.24*throwBack+.35*pass+.26*fold)
+        // Ease the wrist into the end of its arc without locking the
+        // elbow as the lateral sweep and downward pass overlap.
+        const arc=far.sub(shoulder)
+        const extension=arc.length()/span
+        if(extension>.72){
+          const reach=.72+.17*Math.tanh((extension-.72)/.17)
+          arc.setLength(span*reach)
+        }
+        far.add(shoulder)
         pole.copy(front).multiplyScalar(-.19-.13*pass)
         pole.addScaledVector(side,-.11+.17*throwBack)
         pole.y=-.33+.08*pass
@@ -1058,27 +1067,6 @@ export function bindMotion(model,bones,get,cc){
           const pole=new V(side*.13,-.32,-.078).applyQuaternion(f.root.quaternion)
           solve(...arms[i],target,cover*T.MathUtils.lerp(i?.87:.78,.97,guard),pole,false,true)
         }
-      }
-      if(kicking&&f.attack.round){
-        // The elbow leads the counter-swing. Let the fist drop a beat
-        // after hip rotation, then fold it back as the knee recoils.
-        const swing=ramp(.12,.42)*(1-ramp(.61,.86))
-        const trail=ramp(.32,.54)*(1-ramp(.56,.78))
-        const [upper,lower,hand]=arms[1]
-        const shoulder=upper.getWorldPosition(new V())
-        const joint=lower.getWorldPosition(new V())
-        const wrist=hand.getWorldPosition(new V())
-        const length=shoulder.distanceTo(joint)+joint.distanceTo(wrist)
-        const reach=length*(.77+.135*trail)
-        const arc=wrist.sub(shoulder)
-        arc.y-=length*.17*trail
-        const target=arc.setLength(reach).add(shoulder)
-        const pole=new V(-.23,-.33,.06).applyQuaternion(f.root.quaternion)
-        solve(upper,lower,hand,target,swing,pole,false,true)
-        const guardHand=new V(.145,-.057,.196).multiplyScalar(height)
-          .applyQuaternion(f.root.quaternion).add(targets.head.getWorldPosition(new V()))
-        const leadPole=new V(.14,-.3,-.08).applyQuaternion(f.root.quaternion)
-        solve(...arms[0],guardHand,.78*active,leadPole,false,true)
       }
       if(kicking&&!f.attack.round){
         // As the front knee rises, bring the lead elbow outside it.
