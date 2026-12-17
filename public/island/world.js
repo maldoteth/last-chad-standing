@@ -683,7 +683,9 @@ export function build(scene,low){
   const sea=ocean(scene,low,islands.shoal)
   const contacts=wakes(scene,low,earth,bay,sea.fluid)
   const drift=leafFloor(scene,low,land,(x,z)=>paths.distance(x/scale,z/scale))
+  let updateGrove
   const vegetation=woodland(scene,blocks,low,random,loadMap,wind,paths.distance)
+    .then(update=>{updateGrove=update})
   // The fern geometry loads asynchronously. Wait for textures that its
   // materials registered after the geometry request completed as well.
   west(scene,blocks,surface)
@@ -733,6 +735,7 @@ export function build(scene,low){
     center.addScaledVector(sun,anchor.dot(sun))
     key.position.copy(center).addScaledVector(sun,depth)
     wind.value=t
+    updateGrove?.(eye,!!tour)
     for(const patch of patches){
       const {center,radius}=patch.boundingSphere
       patch.visible=eye.distanceToSquared(center)<(57+radius)**2
