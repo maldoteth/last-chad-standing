@@ -26,11 +26,16 @@ function resize(){
 window.onresize=resize;resize()
 const spray=impacts(scene,low)
 const draw=lens(renderer,cam,low)
+// Start the roster transfers before generating the terrain. Neither
+// the landscape nor the district meshes depend on a loaded skeleton.
+performance.mark('island-start')
+const fightersReady=loadRoster((n,total)=>{
+  $('go').textContent=n===total?'FINISHING ISLAND…':'LOADING FIGHTERS  '+n+' / '+total
+})
 const world=build(scene,low),portal=makePortal(scene,renderer,low)
-const [models]=await Promise.all([
-  loadRoster((n,total)=>{$('go').textContent=n===total?'FINISHING ISLAND…':'LOADING FIGHTERS  '+n+' / '+total}),
-  world.ready
-])
+performance.mark('island-geometry')
+const [models]=await Promise.all([fightersReady,world.ready])
+performance.mark('island-assets')
 // Cull whole branches near a flyover camera instead of slicing leaves across the view.
 const canopy=scene.children.filter(o=>o.userData.canopy)
 for(const o of canopy){
@@ -59,6 +64,7 @@ for(const o of canopy){
   }
 }
 const roster=models.map((model,id)=>fighter(scene,id,model))
+performance.mark('island-rigs')
 let me=roster[0],selection=0,crowd=0,duel=0,manualUntil=0,kickView=0,wideUntil=0,handView=0
 const shot=new V()
 const portraits=['Luchador','BMF Fighter','Dave','John','BMF Blue','Malik','Mike']
@@ -770,6 +776,7 @@ $('prev').onclick=()=>select(-1)
 $('next').onclick=()=>select(1)
 $('choose').hidden=false
 $('go').disabled=false;$('go').textContent='DROP IN  ↗'
+performance.mark('island-playable')
 let last=performance.now()
 const reducedCamera=matchMedia('(prefers-reduced-motion: reduce)')
 const mixShot=(a,b,dt)=>T.MathUtils.lerp(a,b,1-Math.exp(-dt*6))
