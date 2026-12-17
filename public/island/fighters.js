@@ -17,11 +17,12 @@ const mix=T.MathUtils.lerp
 // different weights at the hip. Reserve clearance in the bind pose,
 // tapering out at the hem and waist, without cutting holes in the skin.
 function fitShorts(scene){
-  const cloth=new T.Box3(),point=new V(),skin=[]
+  const cloth=new T.Box3(),point=new V(),skin=[],shorts=[]
   scene.traverse(o=>{
     if(!o.isSkinnedMesh)return
     if(/^Std_Skin_(Body|Leg)/.test(o.material.name))skin.push(o)
     if(!/^obj_default/.test(o.material.name))return
+    shorts.push(o)
     const position=o.geometry.attributes.position
     for(let i=0;i<position.count;i++){
       cloth.expandByPoint(point.fromBufferAttribute(position,i).applyMatrix4(o.bindMatrix))
@@ -30,6 +31,40 @@ function fitShorts(scene){
   if(cloth.isEmpty())return
   const length=cloth.max.y-cloth.min.y
   if(length<.32||length>.5)return
+  for(const mesh of shorts){
+    // Measure up from the hem before skinning so light entering the
+    // leg opening follows the fabric as the knee turns out.
+    const position=mesh.geometry.attributes.position
+    const inset=new T.BufferAttribute(new Float32Array(position.count),1)
+    for(let i=0;i<position.count;i++){
+      point.fromBufferAttribute(position,i).applyMatrix4(mesh.bindMatrix)
+      inset.setX(i,(point.y-cloth.min.y)/length)
+    }
+    mesh.geometry.setAttribute('hemInset',inset)
+    const clothMaterial=mesh.material
+    clothMaterial.side=T.DoubleSide
+    clothMaterial.shadowSide=T.DoubleSide
+    clothMaterial.onBeforeCompile=shader=>{
+      shader.vertexShader='attribute float hemInset; varying float vInset;\n'+
+        shader.vertexShader.replace('#include <begin_vertex>',`
+          #include <begin_vertex>
+          vInset=hemInset;
+        `)
+      shader.fragmentShader='varying float vInset;\n'+shader.fragmentShader
+        .replace('#include <roughnessmap_fragment>',`
+          #include <roughnessmap_fragment>
+          roughnessFactor=gl_FrontFacing?max(.46,roughnessFactor):.89;
+        `)
+        .replace('#include <opaque_fragment>',`
+          if(!gl_FrontFacing){
+            float opening=1.-smoothstep(.015,.39,vInset);
+            vec3 lining=diffuseColor.rgb*(.034+.092*opening);
+            outgoingLight=lining+outgoingLight*(.056+.21*opening);
+          }
+          #include <opaque_fragment>
+        `)
+    }
+  }
   for(const mesh of skin){
     const position=mesh.geometry.attributes.position
     const inverse=mesh.bindMatrix.clone().invert()
