@@ -1,3 +1,4 @@
+import {intercept} from './guard.js'
 import {footprints} from './soles.js'
 import {land as ground} from './field.js'
 import {kickClip} from './kicks.js'
@@ -363,7 +364,7 @@ export function bindMotion(model,bones,get,cc){
         // through the centre of the torso on the way out.
         const sweep=.277-.174*ramp(.29,.53)
         const side=new V(forward.z,0,-forward.x)
-        goal.addScaledVector(side,sweep)
+        if(!locked)goal.addScaledVector(side,sweep)
         // The forearm sweeps inward with the elbow still outside the
         // glove. Keep a bend on shorter rigs, even when missing long.
         const [shoulder,elbow,wrist]=arms[0].map(o=>o.getWorldPosition(new V()))
@@ -372,6 +373,13 @@ export function bindMotion(model,bones,get,cc){
         pole=side.clone().multiplyScalar(.31)
         pole.y=-.14+.087*ramp(.28,.49)
       }
+      if(!locked){
+        if(target.block&&target.en>7)intercept(body.arms,goal,forward)
+        attack.contact=goal.clone()
+      }
+      // Rebound from the point of contact instead of chasing the
+      // opponent's moving guard through the second half of the strike.
+      if(attack.guarded)goal.addScaledVector(forward,-.092*ramp(.465,.625))
       solve(...arms[attack.cross?1:0],goal,weight,pole,attack.hook)
     }
   }
@@ -988,6 +996,11 @@ export function bindMotion(model,bones,get,cc){
             .lerp(new V(side*.126,(i?-.036:-.018)+.009*lead,i?.179:.212),guard)
             .multiplyScalar(height)
             .applyQuaternion(f.root.quaternion).add(chin)
+          if(f.flinch>0&&f.guardArm===i){
+            const give=Math.sin(Math.PI*f.flinch/.18)
+            const shift=new V(-side*.035, .044,-.061).applyQuaternion(f.root.quaternion)
+            target.addScaledVector(shift,give)
+          }
           const pole=new V(side*.13,-.32,-.078).applyQuaternion(f.root.quaternion)
           solve(...arms[i],target,cover*T.MathUtils.lerp(i?.87:.78,.97,guard),pole,false,true)
         }

@@ -1,3 +1,4 @@
+import {guardSurface} from './guard.js'
 import {followRim} from './rimTrail.js'
 import {boundary} from './boundary.js'
 import {garden as inGarden,plant as underTruss,bay as passage,bayLevel as section,coast,initialWall,warning,closing,pier,molten} from './scale.js'
@@ -327,7 +328,7 @@ function resolve(f,a){
   b.heldBy=null
   const guard=b.block&&a.kind!=='f'&&b.en>7
   b.hp-=guard?3:a.damage
-  if(guard){a.guarded=true;b.en-=7;b.flinch=.18}
+  if(guard){a.guarded=true;b.en-=7;b.flinch=.18;b.guardArm=a.guardArm}
   else{
     // Sample the defender before cancelling an interrupted stride.
     b.footing=a.kind==='f'?null:{
@@ -578,8 +579,15 @@ function impactFrame(){
     const mark=body?b.targets.chest:b.targets.head
     const tip=joint.getWorldPosition(new V())
     const gap=tip.distanceTo(mark.getWorldPosition(new V()))
-    // Include both gloves when the defender has their guard up.
-    const blocked=b.block&&b.en>7&&b.targets.arms.some(arm=>tip.distanceTo(arm[2].getWorldPosition(new V()))<(kick?.32:.245))
+    let blocked=false
+    if(b.block&&b.en>7){
+      if(kick)blocked=b.targets.arms.some(arm=>tip.distanceTo(arm[2].getWorldPosition(new V()))<.32)
+      else{
+        const guard=guardSurface(b.targets.arms,tip)
+        blocked=guard.gap<=0
+        if(blocked)a.guardArm=guard.arm
+      }
+    }
     if(blocked||gap<=(kick?body?.405:.34:body?.365:.302))resolve(f,a)
     a.done=!!a.landed||u>=(kick?.555:.525)||b.evade>0
   }
