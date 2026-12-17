@@ -56,14 +56,14 @@ export async function woodland(scene,blocks,low,random,loadMap,wind,trail){
   trunk.computeVertexNormals()
   // Sample the original rings so the distant bark keeps the same bend,
   // UVs and root flare. Keep both caps for overhead views.
-  const distant=trunk.clone(),indices=[],rings=[0,3,6,9,10]
+  const distant=trunk.clone(),barkIndices=[],rings=[0,3,6,9,10]
   for(let i=1;i<rings.length;i++)for(let j=0;j<12;j+=2){
     const a=13*rings[i-1]+j,b=13*rings[i]+j
-    indices.push(a,b,a+2,b,b+2,a+2)
+    barkIndices.push(a,b,a+2,b,b+2,a+2)
   }
-  indices.push(...trunk.index.array.slice(12*10*6))
+  barkIndices.push(...trunk.index.array.slice(12*10*6))
   distant.clearGroups()
-  distant.setIndex(indices)
+  distant.setIndex(barkIndices)
   const card=new T.PlaneGeometry(1,1)
   const plants=(await new GLTFLoader().loadAsync('/island/fern.gltf')).scene.children
   const batches=new Map(),dummy=new T.Object3D()
