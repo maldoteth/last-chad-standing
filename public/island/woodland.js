@@ -19,6 +19,15 @@ export async function woodland(scene,blocks,low,random,loadMap,wind,trail){
   for(const t of [bark.map,bark.normalMap])t.repeat.set(2,6)
   const foliage=path=>new T.MeshStandardMaterial({map:map(path),side:T.DoubleSide,alphaTest:.45,roughness:.86})
   const leaf=foliage('leaves.webp'),fern=foliage('fern.webp')
+  const fernRange={value:135},bedsInView=[],wood=[]
+  fern.onBeforeCompile=shader=>{
+    shader.uniforms.fernRange=fernRange
+    shader.vertexShader='uniform float fernRange;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+      #include <begin_vertex>
+      float rangeToRoot=distance(cameraPosition,instanceMatrix[3].xyz);
+      transformed*=1.-smoothstep(fernRange-50.,fernRange,rangeToRoot);
+    `)
+  }
   leaf.alphaTest=.315
   leaf.map.anisotropy=4
   // Use the same wind phase for the canopy and its projected shadows.
@@ -45,6 +54,16 @@ export async function woodland(scene,blocks,low,random,loadMap,wind,trail){
     pos.setZ(i,pos.getZ(i)*r)
   }
   trunk.computeVertexNormals()
+  // Sample the original rings so the distant bark keeps the same bend,
+  // UVs and root flare. Keep both caps for overhead views.
+  const distant=trunk.clone(),barkIndices=[],rings=[0,3,6,9,10]
+  for(let i=1;i<rings.length;i++)for(let j=0;j<12;j+=2){
+    const a=13*rings[i-1]+j,b=13*rings[i]+j
+    barkIndices.push(a,b,a+2,b,b+2,a+2)
+  }
+  barkIndices.push(...trunk.index.array.slice(12*10*6))
+  distant.clearGroups()
+  distant.setIndex(barkIndices)
   const card=new T.PlaneGeometry(1,1)
   const plants=(await new GLTFLoader().loadAsync('/island/fern.gltf')).scene.children
   const batches=new Map(),dummy=new T.Object3D()
@@ -601,7 +620,21 @@ export async function woodland(scene,blocks,low,random,loadMap,wind,trail){
       if(m===leaf||m===bark)mesh.userData.canopy=true
       mesh.castShadow=m!==fern&&(!low||m!==wax);mesh.receiveShadow=true
       mesh.computeBoundingSphere()
+      if(m===fern)bedsInView.push(mesh)
+      if(g===trunk)wood.push(mesh)
       scene.add(mesh)
+    }
+  }
+  return (eye,tour)=>{
+    fernRange.value=tour?2000:135
+    for(const bed of bedsInView){
+      const {center,radius}=bed.boundingSphere
+      bed.visible=tour||eye.distanceToSquared(center)<(fernRange.value+radius+2)**2
+    }
+    for(const tree of wood){
+      const {center,radius}=tree.boundingSphere
+      const range=tree.geometry===trunk?86:74
+      tree.geometry=eye.distanceToSquared(center)<(radius+range)**2?trunk:distant
     }
   }
 }
