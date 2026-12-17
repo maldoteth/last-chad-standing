@@ -172,10 +172,23 @@ export function build(scene,low){
     }))
     return texture
   }
+  // Districts use the same stone, timber, concrete and asphalt as the
+  // rest of the island. Share the image and GPU source even where two
+  // surfaces need different UV scales. Prepared canopy maps stay separate.
+  const surfaces=new Map()
   function texture(name,n,normal=false){
-    const t=loadMap(name+'_'+(normal?'nor_gl':'Diffuse')+'.webp')
+    const path=name+'_'+(normal?'nor_gl':'Diffuse')+'.webp'
+    const existing=surfaces.get(path)
+    if(existing){
+      if(existing.repeat.x===n&&existing.repeat.y===n)return existing
+      const tile=existing.clone()
+      tile.repeat.set(n,n)
+      return tile
+    }
+    const t=loadMap(path)
     t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(n,n);t.anisotropy=4
     if(!normal)t.colorSpace=T.SRGBColorSpace
+    surfaces.set(path,t)
     return t
   }
   function surface(name,n){
