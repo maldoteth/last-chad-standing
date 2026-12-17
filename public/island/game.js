@@ -233,12 +233,12 @@ function nearest(f){
 function act(f,k){
   if(f.heldBy||f.fall>0||f.cd>0||f.stun>0||f.hp<=0)return
   if(k==='v'&&f.en>=22){
-    f.evade=.24;f.cd=.52;f.en-=22
+    f.block=false;f.evade=.24;f.cd=.52;f.en-=22
     f.v.copy(f===me?facing().negate():new V(cos(f.root.rotation.y),0,-sin(f.root.rotation.y))).multiplyScalar(12)
   }else if(moves[k]&&f.en>=moves[k][1]){
     const [duration,cost,damage,reach]=moves[k],target=nearest(f)
     if(!target||target.fall>0)return
-    f.en-=cost;f.cd=duration
+    f.block=false;f.en-=cost;f.cd=duration
     const combo=k==='j'&&elapsed<f.chainEnd?f.combo:0
     f.combo=k==='j'?(combo+1)%3:0
     const hook=combo===2
