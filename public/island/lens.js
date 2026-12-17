@@ -194,6 +194,10 @@ export function lens(renderer,camera,low){
             // Dilute the projected shadow on heavily defocused pixels.
             // The sky beyond a leaf has a different depth than its edge.
             vec3 soft=c*vec3(.316,.354,.269)+vec3(.005,.007,.004);
+            // Hold the dark trunks apart from sunlit clearings in a
+            // close shot without dimming distant scenery during travel.
+            float skyGap=smoothstep(.058,.54,dot(c,vec3(.24,.61,.15)));
+            soft*=mix(1.,.51+.65*skyGap,woodlandFocus);
             // Beyond the focal plane use one exposure for sky gaps
             // and defocused leaves, regardless of the depth sample.
             float distant=smoothstep(.68,.99,blur);
@@ -204,9 +208,11 @@ export function lens(renderer,camera,low){
             // Light caught in humid air is warmer toward the sun.
             vec3 viewRay=normalize(world-eyePosition);
             float backlit=pow(max(dot(viewRay,normalize(vec3(-.52,.52,-.44))),0.),3.);
-            float haze=(.058+.42*path)*woodlandFocus;
+            float haze=(.037+.32*path)*woodlandFocus;
             vec3 air=mix(vec3(.115,.151,.139),vec3(.38,.339,.202),backlit);
             soft=mix(soft,air,haze*.72*(1.-.94*gap));
+            float shadeFloor=1.-smoothstep(.012,.19,energy);
+            lit*=1.-.26*shadeFloor*woodlandFocus*(1.-sun);
             c=mix(c,mix(lit,soft,smoothstep(.28,.91,blur)*.84+.16*distant),woods);
           }
         }

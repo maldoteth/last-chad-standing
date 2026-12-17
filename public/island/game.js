@@ -869,15 +869,20 @@ function render(now){
       // Show the near shoulder and the opponent's face during hand
       // exchanges. Widen back toward profile as a kick develops.
       if(!passage(me.p.x,me.p.z)&&cam.aspect>1.1&&!reducedCamera.matches){
-        side.addScaledVector(axis,(.29+.09*sin(elapsed*1.16))*(1-kickView)*(1-crowd)).normalize()
+        // Move along the arc toward the near shoulder as a combination
+        // builds. Leave extra room when the near fighter is uphill.
+        const slope=Math.abs(me.p.y-rival.p.y)
+        const shoulder=inside*(1-T.MathUtils.smoothstep(slope,.09,.38))
+        const orbit=.29+.06*sin(elapsed*1.16)+.44*shoulder
+        side.addScaledVector(axis,orbit*(1-kickView)*(1-crowd)).normalize()
       }
       shot.lerp(side,1-Math.exp(-dt*7)).normalize()
       const rise=Math.min(.14,.32*Math.abs(rival.p.y-me.p.y))
-      head.lerp(me.p.clone().lerp(rival.p,.5).add(new V(0,1.345+rise-.352*kickView-.086*inside,0)),duel)
+      head.lerp(me.p.clone().lerp(rival.p,.5).add(new V(0,1.345+rise-.352*kickView-.023*inside,0)),duel)
       aim.lerp(head,duel)
     }
     const back=facing().negate().multiplyScalar(Math.cos(pitch));back.y=Math.sin(pitch)
-    if(duel>.001&&shot.lengthSq()>.1)back.lerp(shot.clone().add(new V(0,.025,0)),duel*.9).normalize()
+    if(duel>.001&&shot.lengthSq()>.1)back.lerp(shot.clone().add(new V(0,.025-.071*inside,0)),duel*.9).normalize()
     if(crowd>.001&&elapsed>manualUntil){
       back.y+=crowd*1.22
       back.normalize()
@@ -886,7 +891,7 @@ function render(now){
       const lower=duel*.33*sin(PI*Math.max(me.fall,rival?.fall||0)/1.88)
       head.y-=lower;aim.y-=lower
     }
-    const framing=1.32-.227*inside+.664*kickView+.21*clamp(range-1)
+    const framing=1.32-.149*inside+.664*kickView+.21*clamp(range-1)
     const distance=T.MathUtils.lerp(cam.aspect<1?3.9:3.05,Math.max(framing,(2.02-.12*inside)/cam.aspect),duel)+crowd*duel*1.57
     // Look across the rope instead of treating it as a full-height wall.
     // Ramp in as the camera comes around to the side of the bridge.
