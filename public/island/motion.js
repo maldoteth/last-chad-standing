@@ -822,10 +822,19 @@ export function bindMotion(model,bones,get,cc){
         if(f.bodyHit){
           const drive=T.MathUtils.smoothstep(progress,0,.24)*(1-T.MathUtils.smoothstep(progress,.4,1))
           const fold=T.MathUtils.smoothstep(progress,.06,.39)*(1-T.MathUtils.smoothstep(progress,.54,1))
-          const kick=Math.abs(f.reactionSide)<.5
-          model.position.z-=(kick?.146:.09)*drive
+          const kick=f.footing?.heavy
+          const rib=kick&&Math.abs(f.reactionSide)>.5
+          // A turning kick loads one side before the torso folds.
+          // Keep the straight push centred over the recovering feet.
+          const twist=T.MathUtils.smoothstep(progress,.02,.23)*(1-T.MathUtils.smoothstep(progress,.31,.85))
+          if(rib){
+            model.position.x+=.038*twist
+            waist.quaternion.premultiply(new Q().setFromAxisAngle(neck.torso,-.146*twist))
+            neck.head.quaternion.premultiply(new Q().setFromAxisAngle(neck.roll,.088*fold))
+          }
+          model.position.z-=(rib?.112:kick?.146:.09)*drive
           model.position.y-=(kick?.122:.085)*fold
-          waist.quaternion.premultiply(new Q().setFromAxisAngle(hinge,.26+(kick?.41:.34)*fold))
+          waist.quaternion.premultiply(new Q().setFromAxisAngle(hinge,.26+(rib?.355:kick?.41:.34)*fold))
           waist.quaternion.premultiply(new Q().setFromAxisAngle(swivel,.19*swing))
         }else{
           // The chin turns before the ribs, then the weight sinks onto

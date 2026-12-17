@@ -4,8 +4,9 @@ import * as T from 'three'
 // burst share one origin and inherit the direction of the contact.
 export function impacts(scene,low){
   const g=new T.BufferGeometry(),seeds=[]
-  for(let i=0;i<(low?16:38);i++){
-    const r=Math.sqrt((i+.5)/38)
+  const count=low?16:38
+  for(let i=0;i<count;i++){
+    const r=Math.sqrt((i+.5)/count)
     seeds.push(Math.cos(i*2.4)*r,Math.sin(i*2.4)*r,(i*.618)%1)
   }
   g.setAttribute('position',new T.Float32BufferAttribute(seeds,3))
@@ -17,7 +18,9 @@ export function impacts(scene,low){
         varying float alpha;
         void main(){
           vec3 v=vec3(2.4*position.x,1.+position.y*2.,.45+position.z*2.6);
-          vec3 p=v*power*age;
+          // Fine droplets spread wider and lose speed sooner.
+          float drag=mix(5.4,1.3,position.z);
+          vec3 p=v*power*(1.-exp(-drag*age))/drag;
           p.y-=4.9*age*age;
           vec4 eye=modelViewMatrix*vec4(p,1.);
           alpha=(1.-smoothstep(.016,.25,age))*(.39+.49*position.z);
@@ -36,13 +39,19 @@ export function impacts(scene,low){
   })
   let cursor=0
   return {
-    hit(f,direction,heavy){
+    hit(f,direction,attack,tip){
       const o=bursts[cursor++%2]
       o.visible=true
       const joint=f.bodyHit?f.targets.chest:f.targets.head
       joint.getWorldPosition(o.position)
-      o.position.addScaledVector(direction,-.09)
-      o.rotation.y=Math.atan2(direction.x,direction.z)
+      // Place the burst at the skin facing the actual wrist or ankle.
+      // A glancing kick carries it sideways across the contact plane.
+      const delta=tip.clone().sub(o.position)
+      o.position.add(delta.clampLength(0,f.bodyHit?.175:.117))
+      const kick=attack.kind==='k'
+      const heavy=kick||attack.hook
+      const glance=kick&&attack.round?.62:attack.hook?-.51:0
+      o.rotation.y=Math.atan2(direction.x,direction.z)+glance
       o.material.uniforms.age.value=0
       o.material.uniforms.power.value=heavy?1.3:.89
     },
