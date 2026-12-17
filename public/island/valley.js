@@ -179,6 +179,7 @@ export function valley(scene,{box,part,post,sign,solid,cargo,wood,cement,tiles,p
     }
   }
   // Twin engine halls share a covered service lane with the pump house.
+  loadingBridge({box,part,post,solid,sign,iron,cement,glow,tube})
   for(const s of sides){
     const x=-136.5+16*s
     const wall=x-5.56*s
@@ -235,4 +236,75 @@ export function valley(scene,{box,part,post,sign,solid,cargo,wood,cement,tiles,p
   }
   const still=matchMedia('(prefers-reduced-motion: reduce)')
   return time=>{if(!still.matches)rotor.rotation.z=-time*.41}
+}
+
+// The rail span crosses the southern end of the loading yard. The
+// stanchions straddle the container stacks and leave the lane below open.
+function loadingBridge({box,part,post,solid,sign,iron,cement,glow,tube}){
+  const cx=-136.5,z=-105.1,rust=0x9c492c,steel=0x41494b,paint=0xdda039
+  const span=36.4,bay=span/14
+  for(const s of sides){
+    const x=cx+s*span/2
+    for(const d of sides){
+      const p=z+d*1.35
+      solid(x,p,1.08,1.09)
+      box(cement,0xb19d80,x,1.32,p,1.08,.72,1.09)
+      box(iron,ink,x,1.73,p,.91,.16,.9)
+      box(iron,rust,x,5.08,p,.22,6.65,.45)
+      for(const edge of sides){
+        box(iron,rust,x+edge*.18,5.08,p,.095,6.65,.58)
+        for(const t of sides)post(iron,steel,x+.34*edge,1.84,p+.34*t,.055,.15)
+      }
+      for(let j=0;j<6;j++)box(iron,j%2?ink:paint,x,1.96+j*.248,p,.505,.245,.624)
+      box(iron,rust,x-s*1.52,6.86,p,4.35,.245,.26,0,-s*.77)
+      box(iron,steel,x,8.32,p,.83,.44,.74)
+    }
+    for(let i=0;i<3;i++){
+      box(iron,steel,x,3.98+1.75*i,z,.134,.122,2.77)
+      box(iron,steel,x,3.11+1.75*i,z,.132,.128,3.25,0,0,i%2?.574:-.574)
+    }
+    post(iron,steel,x,11.31,z,.092,2.41)
+    post(glow,0xff8427,x,12.59,z,.136,.24)
+    // Paired girders carry the walkway, handrail and roller tracks.
+    const face=z+s*1.35
+    for(const y of [8.52,10.36]){
+      box(iron,rust,cx,y,face,span+.84,.32,.27)
+      for(const h of [-.169,.169])box(iron,steel,cx,y+h,face,span+.9,.053,.41)
+    }
+    for(let i=0;i<=14;i++){
+      const px=cx-span*.5+bay*i
+      box(iron,rust,px,9.43,face,.15,1.84,.22)
+      if(s>0)box(iron,steel,px,8.62,z,.137,.22,2.81)
+      for(const y of [8.7,10.17]){
+        box(iron,steel,px,y,face+s*.153,.43,.42,.061)
+        for(const d of sides)part(tube,iron,0x92755a,px+.136*d,y,face+s*.195,.046,.071,.046,0,0,PI/2)
+      }
+      if(i<14)box(iron,rust,px+bay*.5,9.44,face,Math.hypot(bay,1.84),.182,.16,0,(i%2?1:-1)*Math.atan2(1.84,bay))
+      post(iron,paint,px,11.08,face,.039,1.21)
+    }
+    for(const y of [10.98,11.62])box(iron,paint,cx,y,face,span+.12,.057,.058)
+    for(let i=-3;i<=3;i++){
+      box(iron,ink,cx+5*i,8.21,face,.76,.19,.56)
+      box(glow,cream,cx+5*i,8.09,face,.61,.062,.39)
+    }
+    box(iron,ink,cx,9.44,face+s*.28,8.29,1.56,.116)
+    sign('WATT’S   /   TRANSFER   03',cx,9.44,face+s*.348,7.99,'#ffcb71',s===1?0:PI)
+  }
+  box(iron,steel,cx,10.48,z,span+.75,.143,2.71)
+  // Park the lifting frame beside the west stack, above head height.
+  const carriage=cx-9.2
+  box(iron,paint,carriage,7.99,z,3.56,.53,2.5)
+  for(const s of sides){
+    const x=carriage+s*1.29
+    for(const d of sides){
+      const p=z+d*.91
+      post(iron,ink,x,6.13,p,.034,3.27)
+      part(tube,iron,steel,x,7.75,p,.302,.29,.302,0,0,PI/2)
+      box(iron,steel,x,4.37,p,.37,.45,.32)
+    }
+    box(iron,paint,x,4.51,z,.25,.28,2.18)
+    box(iron,paint,carriage,4.48,z+s*.91,3.44,.32,.25)
+    for(let j=-4;j<=4;j++)
+      box(iron,ink,carriage+.35*j,4.48,z+s*1.044,.157,.32,.025,0,-.46)
+  }
 }
