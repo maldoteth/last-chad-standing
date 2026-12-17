@@ -129,17 +129,22 @@ export function lens(renderer,camera,low){
         vec3 c=textureLod(color,vUv,lod).rgb;
         // Average the air path over the lens aperture. A single depth
         // sample would outline each blurred branch against the haze.
-        float path=min(z,34.);
+        float path=0.;
         if(blur>.03){
           float angle=0.;
           for(int i=0;i<${low?6:12};i++){
             angle+=2.39996;
             vec2 offset=vec2(cos(angle),sin(angle))*sqrt(float(i)+1.)*pixel*blur;
             c+=textureLod(color,vUv+offset,lod).rgb;
-            if(woodlandFocus>.01&&i<6)path+=min(distanceAt(vUv+offset),34.);
+            if(woodlandFocus>.01&&i<6){
+              // Estimate optical depth before filtering to limit the
+              // influence of isolated sky pixels between branches.
+              float metres=distanceAt(vUv+offset*.76);
+              path+=smoothstep(3.,26.,metres);
+            }
           }
           c/=${low?'7.':'13.'};
-          if(woodlandFocus>.01)path/=7.;
+          path/=6.;
         }
         if(z<62.&&blur<.99)c*=mix(cavity(z),1.,max(blur,smoothstep(30.,62.,z)));
         {
@@ -199,7 +204,7 @@ export function lens(renderer,camera,low){
             // Light caught in humid air is warmer toward the sun.
             vec3 viewRay=normalize(world-eyePosition);
             float backlit=pow(max(dot(viewRay,normalize(vec3(-.52,.52,-.44))),0.),3.);
-            float haze=(1.-exp(-.05*max(0.,path-4.)))*woodlandFocus;
+            float haze=(.13+.53*path)*woodlandFocus;
             vec3 air=mix(vec3(.115,.151,.139),vec3(.38,.339,.202),backlit);
             soft=mix(soft,air,haze*.72*(1.-.94*gap));
             c=mix(c,mix(lit,soft,smoothstep(.28,.91,blur)*.84+.16*distant),woods);

@@ -244,9 +244,17 @@ export function build(scene,low){
       rockAxis=pow(rockAxis,vec3(3.));
       rockAxis/=max(.0001,dot(rockAxis,vec3(1.)));
       float altitude=cameraPosition.y-(vec4(vViewPosition,0.)*viewMatrix).y;
+      // A broad damp band follows the tide across sand and river gravel.
+      // Keep the glossy edge narrow where waves have just drained away.
+      float strand=altitude+.086*variation+.18*(grit-.36);
+      float damp=(1.-smoothstep(.15,.65,strand))*(1.-ash);
+      float tideGloss=(1.-smoothstep(.07,.29,strand))*(1.-ash);
+      diffuseColor.rgb*=mix(vec3(1.),vec3(.43,.51,.54),damp);
+      float scree=smoothstep(.035,.51,1.-rockAxis.y)*(1.-ash)*(1.-worn);
       vec3 basal=texture2D(lavaRock,site*1.27).rgb*rockAxis.y;
       basal+=texture2D(lavaRock,vec2(metres.x,altitude)*.148).rgb*rockAxis.z;
       basal+=texture2D(lavaRock,vec2(metres.y,altitude)*.148).rgb*rockAxis.x;
+      diffuseColor.rgb=mix(diffuseColor.rgb,basal*vec3(.89,.81,.68),scree*.73);
       vec3 fracture=texture2D(lavaRock,site*4.88+basal.rg*.09).rgb;
       vec2 ridge=site-vec2(20.,-34.);
       float flow=atan(ridge.y,ridge.x)*4.+variation*.31+.29*sin(crater*1.8)+.83*fracture.r;
@@ -306,6 +314,9 @@ export function build(scene,low){
       float stripe=(1.-smoothstep(.025,.06,abs(route-1.06)))*(1.-concrete);
       diffuseColor.rgb=mix(diffuseColor.rgb,tar+vec3(.39,.32,.21)*stripe*smoothstep(.03,.19,tar.r+.06*variation),paved);
 
+    `).replace('#include <roughnessmap_fragment>',`
+      #include <roughnessmap_fragment>
+      roughnessFactor=mix(roughnessFactor,.31,tideGloss*(1.-max(paved,concrete)));
     `).replace('#include <normal_fragment_maps>',T.ShaderChunk.normal_fragment_maps.replace('texture2D( normalMap, vNormalMapUv ).xyz','mix(mix(mix(mix(mix(texture2D(normalMap,vNormalMapUv*6.5).xyz,texture2D(lawnN,vMapUv*5.85).xyz,inland),texture2D(litterN,vMapUv*15.5).xyz,woods),texture2D(normalMap,vNormalMapUv*1.37).xyz,worn),texture2D(roadN,site*1.02).xyz,max(paved,concrete)),texture2D(basalt,site*1.27).xyz,ash)'))
   }
   const ground=new T.PlaneGeometry(110,110,240,240).rotateX(-PI/2)
