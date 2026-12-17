@@ -448,16 +448,22 @@ export function build(scene,low){
     palm(sin(a)*r,cos(a)*r,.7+random()*.65)
   }
   for(let i=0;i<40;i++)palm(28+random()*10,-22+random()*15,.65+random()*.75)
-  const blades=[]
-  for(let i=0;i<9;i++){
-    const a=i*2.4,x=sin(a)*.14,z=cos(a)*.14,h=.14+.18*sin(i*2.3)**2
-    const w=.009+.008*cos(i)**2,dx=cos(a)*w,dz=-sin(a)*w
+  // Short inner growth and long bent outer leaves share a dark root.
+  const blades=[],bladeTint=[]
+  for(let i=0;i<(low?10:19);i++){
+    const a=i*2.4,radius=.045+.174*(i*.75487%1)
+    const x=sin(a)*radius,z=cos(a)*radius,h=.17+.226*sin(i*2.3)**2
+    const w=.012+.01*cos(i)**2,dx=cos(a)*w,dz=-sin(a)*w
     const l=new V(x-dx,0,z-dz),r=new V(x+dx,0,z+dz)
-    const m=new V(x*1.35,h*.69,z*1.35)
-    const ml=m.clone().add(new V(-dx*.54,0,-dz*.54)),mr=m.clone().add(new V(dx*.54,0,dz*.54))
-    blades.push(l,r,ml,r,mr,ml,ml,mr,new V(2*x,h,2*z))
+    const m=new V(x*1.37,h*.71,z*1.37)
+    const ml=m.clone().add(new V(-dx*.65,0,-dz*.65)),mr=m.clone().add(new V(dx*.65,0,dz*.65))
+    blades.push(l,r,ml,r,mr,ml,ml,mr,new V(2.15*x+.05,h*(1.14-1.2*radius),2.15*z))
+    const tint=.82+.29*sin(i*6.7)**2
+    for(const light of [.21,.21,.91,.21,.91,.91,.91,.91,1.51])
+      bladeTint.push(light*tint,light,light*(.63+.27*tint))
   }
   blade=new T.BufferGeometry().setFromPoints(blades)
+  blade.setAttribute('color',new T.Float32BufferAttribute(bladeTint,3))
   blade.computeVertexNormals()
   for(let i=0;i<(low?3200:10500);i++){
     const a=random()*tau,r=10+random()*25,x=r*sin(a),z=r*cos(a)
@@ -616,16 +622,23 @@ export function build(scene,low){
   const wind={value:0},patches=[]
   for(const [g,rows] of batches){
     const mat=g===log?bark:g===reef||g===stone?tidal:g===gravel||g===box?rock:new T.MeshStandardMaterial({side:T.DoubleSide,flatShading:true})
-    if(g===frond)mat.vertexColors=true
+    if(g===frond||g===blade)mat.vertexColors=true
     if(g===frond||g===blade)mat.onBeforeCompile=s=>{
       s.uniforms.windTime=wind
       s.vertexShader='uniform float windTime;\n'+s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
-      transformed.z+=.17*sin(windTime*1.8+instanceMatrix[3].x+position.x)*${g===frond?'position.x*.42':'position.y'};`)
+      ${g===frond?`transformed.z+=.17*sin(windTime*1.8+instanceMatrix[3].x+position.x)*position.x*.42;`:`
+      vec3 origin=instanceMatrix[3].xyz;
+      float sway=sin(windTime*1.87+dot(origin.xz,vec2(.68,.42))+.32*position.x);
+      float gust=.13*sway+.066*sin(windTime*3.36+origin.z+position.z);
+      transformed.z+=gust*position.y;
+      // Fade each root independently as the player passes. The old
+      // batch-centre cutoff dropped tufts right beside the camera.
+      transformed*=1.-smoothstep(30.,56.,distance(cameraPosition,origin));`}`)
     }
     const groups=new Map()
     for(const row of rows){
       const e=row[0].elements
-      const span=g===blade||g===reef?69:100
+      const span=g===blade?28:g===reef?69:100
       const key=Math.floor(e[12]/span)+','+Math.floor(e[14]/span)
       if(!groups.has(key))groups.set(key,[])
       groups.get(key).push(row)
@@ -636,7 +649,7 @@ export function build(scene,low){
       if(g===frond||g===log)o.userData.canopy=true
       if(g===log)o.userData.palmTrunk=true
       o.castShadow=g!==blade&&g!==gravel;o.receiveShadow=true;scene.add(o)
-      if(g===blade){o.computeBoundingSphere();patches.push([o,batch.length])}
+      if(g===blade){o.computeBoundingSphere();patches.push(o)}
     }
   }
   const islands=headlands(scene,low,sun,rock.map)
@@ -693,9 +706,9 @@ export function build(scene,low){
     center.addScaledVector(sun,anchor.dot(sun))
     key.position.copy(center).addScaledVector(sun,depth)
     wind.value=t
-    for(const [patch,count] of patches){
-      const distance=eye.distanceTo(patch.boundingSphere.center)
-      patch.count=Math.round(count*clamp((52-distance)/30))
+    for(const patch of patches){
+      const {center,radius}=patch.boundingSphere
+      patch.visible=eye.distanceToSquared(center)<(57+radius)**2
     }
     contacts(t,dt,eye,fighters)
     sea.update(t,dt)
