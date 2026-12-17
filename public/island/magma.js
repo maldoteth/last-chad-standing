@@ -1,7 +1,7 @@
 import * as T from 'three'
 
 // The same lips feed the cataracts, the hot upwellings and the ejecta.
-const lips=[[-2.48,5.8,29],[-2.32,2.1,24],[2.04,4.2,27],[2.93,3.7,36],[-1.3,3,22]]
+export const lips=[[-2.48,5.8,29],[-2.32,2.1,24],[2.04,4.2,27],[2.93,3.7,36],[-1.3,3,22]]
 const field=`
   uniform float clock;
   uniform sampler2D stone;
@@ -70,7 +70,13 @@ export function magma(root,stone,clock,low){
         sheet=uv;seed=modelMatrix[3].y*4.3;
         vec3 p=position;
         float fall=1.-uv.y;
-        p.x+=fall*(.29*sin(seed+clock*1.5+uv.y*7.)+.08*sin(uv.y*25.+clock*4.));
+        // The heavy centre accelerates down the face. Thinner
+        // rivulets separate laterally on the way to the lake.
+        float travel=sqrt(fall+.04)*10.-clock*3.72;
+        float finger=sin(17.*uv.x+seed);
+        p.x+=fall*(.38*sin(seed-travel)+.16*sin(2.3*travel+finger));
+        p.z+=fall*(.18*finger+.27*cos(uv.x*23.+travel));
+        p.x+=.44*sin(uv.y*11.+seed)*sin(fall*3.14);
         gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
       }`,
     fragmentShader:field+`varying vec2 sheet;varying float seed;
@@ -91,8 +97,17 @@ export function magma(root,stone,clock,low){
         float heat=.24*mask+.49*streak+.26*vein+.27*fine+.13*splash;
         heat+=.29*(fault-.5)-.31*smoothstep(.56,.79,vein+.23*streak);
         heat+=.14*smoothstep(.59,.81,fault+.19*streak)-cool;
-        if(mask<.08||heat<.14)discard;
-        gl_FragColor=vec4(thermal(heat),1.);
+        // Islands of cold crust stretch with the flow. Where a
+        // plate tears open the brightest material lies at its rim.
+        vec2 fold=p*vec2(.76,1.27)+vec2(.49*streak,.64*vein);
+        float crust=lobe(fold)+.16*(fine-.32)+.32*edge;
+        float shell=smoothstep(.53,.72,crust);
+        float split=1.-smoothstep(.015,.067,abs(crust-.53));
+        float thread=1.-smoothstep(.04,.18,abs(sheet.x-.48+.16*sin(fold.y+seed)));
+        heat+=.17*split+.085*thread+.16*(streak-.55)-.46*shell;
+        if(mask<.08||heat<.09&&edge>.22)discard;
+        vec3 lava=thermal(heat);
+        gl_FragColor=vec4(lava+shell*vec3(.066,.019,.009)*fine,1.);
       }`
   })
   const jets=[]

@@ -1,5 +1,5 @@
 import {causeway} from './causeway.js'
-import {magma} from './magma.js'
+import {magma,lips} from './magma.js'
 import {gradeRim} from './rimTrail.js'
 import * as T from 'three'
 import {ridgeX,ridgeZ} from './scale.js'
@@ -31,10 +31,16 @@ export function caldera(scene,stone,low){
   const root=new T.Group()
   root.name='Tidy Mountain • Inner caldera'
   root.position.set(ridgeX,0,ridgeZ);scene.add(root)
+  const clock={value:0}
+  const falls=lips.map(([a,w,h])=>new T.Vector4(sin(a),cos(a),w,h))
   const basalt=stone.clone()
   basalt.roughness=.88
   basalt.onBeforeCompile=s=>{
-    s.fragmentShader=s.fragmentShader.replace('#include <emissivemap_fragment>',`
+    s.uniforms.fallTime=clock
+    s.uniforms.falls={value:falls}
+    s.fragmentShader=`uniform float fallTime;
+      uniform vec4 falls[${falls.length}];
+    `+s.fragmentShader.replace('#include <emissivemap_fragment>',`
       #include <emissivemap_fragment>
       vec3 p=(vec4(-vViewPosition,0.)*viewMatrix).xyz+cameraPosition-vec3(130.,0.,-221.);
       vec3 rockMix=abs(normalize(cross(dFdx(p),dFdy(p))));
@@ -45,6 +51,22 @@ export function caldera(scene,stone,low){
       diffuseColor.rgb*=.74+.26*smoothstep(-1.,-.7,seam);
       float heat=(1.-smoothstep(3.,21.,p.y))*(1.-smoothstep(21.,41.,length(p.xz)));
       totalEmissiveRadiance+=vec3(1.,.086,.008)*heat*heat*(.15+.85*diffuseColor.r);
+      // Integrate the nearby luminous sheet along the height of the
+      // wall. Use its actual bend and width to shade the basalt faces.
+      float bounce=0.;
+      vec3 face=normalize(cross(dFdx(p),dFdy(p)));
+      for(int i=0;i<${falls.length};i++){
+        vec4 lip=falls[i];
+        float v=clamp((p.y-3.15)/lip.w,0.,1.);
+        float radius=17.8+3.9*v+9.3*pow(v,6.);
+        vec2 loc=lip.xy*radius;
+        vec3 ray=vec3(loc.x,3.15+lip.w*v,loc.y)-p;
+        float d2=dot(ray,ray);
+        float exposure=.21+.79*max(0.,dot(face,ray*inversesqrt(d2+.001)));
+        float pulse=.89+.11*sin(3.72*fallTime-10.*sqrt(1.04-v)+lip.w*2.15);
+        bounce+=exposure*pulse*lip.z/(4.6+d2);
+      }
+      totalEmissiveRadiance+=bounce*vec3(.84,.113,.018)*(.35+1.87*shale.r);
     `)
   }
   let seed=1277
@@ -185,7 +207,6 @@ export function caldera(scene,stone,low){
     o.position.set(x,y,z);o.receiveShadow=true;o.castShadow=true;root.add(o)
   }
   for(const z of [11,19,27])deck(new T.CylinderGeometry(2.82,2,10,8),0,5,z)
-  const clock={value:0}
   causeway(root,stone,clock)
   const spray=magma(root,stone,clock,low)
   // Thin, layered ash softens the base of the far wall and reveals the
