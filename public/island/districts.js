@@ -634,9 +634,59 @@ export function districts(stage,blocks,surface,low,riverbed){
     const falls=new T.Mesh(geometry,stream)
     falls.scale.set(scale,4,scale);falls.position.set(x*scale,h*2,z*scale);scene.add(falls)
   }
-  // Wind-driven ash and low mist share the same soft particle field.
+  // Summit ash uses world-sized billows so it keeps its scale from
+  // the far coast to the lookout. The rising core cools into a wind
+  // shear layer above the tallest part of the rim.
+  const ashCount=low?24:48
+  const ashSheet=new T.PlaneGeometry(1,1)
+  const ages=new Float32Array(ashCount)
+  for(let i=0;i<ashCount;i++)ages[i]=i/ashCount
+  ashSheet.setAttribute('age',new T.InstancedBufferAttribute(ages,1))
+  const ashCloud=new T.InstancedMesh(ashSheet,new T.ShaderMaterial({
+    transparent:true,depthWrite:false,uniforms:stream.uniforms,
+    vertexShader:`uniform float time;
+      attribute float age;
+      varying vec2 q;
+      varying float life,opacity,seed;
+      void main(){
+        seed=age*137.1;
+        life=fract(age+time*.042);
+        float rise=life*(1.38-.38*life);
+        float spread=3.8+life*16.;
+        float angle=seed*3.1+life*4.6;
+        vec3 p=vec3(130.,39.+92.*rise,-221.);
+        p.xz+=spread*vec2(cos(angle),sin(angle))*(.64+.32*sin(seed));
+        p.xz+=vec2(67.,-13.)*life*life;
+        vec4 eye=modelViewMatrix*vec4(p,1.);
+        float radius=10.+life*24.+3.*sin(seed*2.);
+        opacity=smoothstep(.0,.18,life)*(1.-smoothstep(.48,1.,life))
+          *smoothstep(radius*.7,radius*1.65,-eye.z);
+        eye.xy+=position.xy*radius*vec2(2.5,2.);
+        q=position.xy*2.;
+        gl_Position=projectionMatrix*eye;
+      }`,
+    fragmentShader:`varying vec2 q;
+      varying float life,opacity,seed;
+      ${turbulence}
+      void main(){
+        if(dot(q,q)>1.)discard;
+        vec2 st=q*2.35+vec2(seed,seed*.39-life*2.5);
+        float n=billow(st);
+        float curl=billow(st*2.04+vec2(n*2.7,life*3.));
+        float mass=1.-smoothstep(.14,1.,length(q)+.68*(.54-n)+.28*(.5-curl));
+        float sun=smoothstep(-.4,.95,q.y-.48*q.x+.89*(curl-.5));
+        vec3 soot=mix(vec3(.029,.023,.024),vec3(.29,.259,.22),sun*(.35+.65*n));
+        soot+=vec3(.29,.041,.004)*(1.-smoothstep(.08,.38,life))*(1.-q.y);
+        float haze=smoothstep(100.,520.,distance(cameraPosition,vec3(130.,84.,-221.)));
+        gl_FragColor=vec4(mix(soot,vec3(.34,.39,.42),haze*.66),mass*opacity*${low?'.59':'.38'});
+      }`
+  }),ashCount)
+  ashCloud.name='Tidy Mountain • Summit ash'
+  ashCloud.frustumCulled=false
+  scene.add(ashCloud)
+  // Low mist from the falls and the foundry stacks.
   const clouds=new T.BufferGeometry(),seeds=[]
-  for(let i=0;i<(low?35:74);i++)seeds.push(sin(i*2.4),i*.618,cos(i*2.4))
+  for(let i=0;i<(low?35:74);i++)if(sin(i*2.4)>=0)seeds.push(1,i*.618,cos(i*2.4))
   for(const [x,y] of stacks){
     for(let i=0;i<(low?8:17);i++)seeds.push(x,i*.618+x*.13,y)
   }
@@ -645,17 +695,14 @@ export function districts(stage,blocks,surface,low,riverbed){
     depthWrite:false,transparent:true,uniforms:stream.uniforms,
     vertexShader:`uniform float time;varying float opacity,seed,fogBank;
       void main(){
-        fogBank=step(.0,position.x);
-        float t=fract(position.y+time*mix(.106,.34,fogBank));
-        vec3 p=mix(vec3(21.+t*t*7.,7.75+t*13.,-34.),vec3(-17.6,.35+t*1.74,-35.8+t*1.43),fogBank);
-        p.xz+=position.xz*(1.8+t*2.1);
-        if(fogBank>.5)p.xz=vec2(-16.+sin(position.y*39.)*2.36+t*.71,-35.69+.43*position.z+t*.83);
+        fogBank=1.;
+        float t=fract(position.y+time*.34);
+        vec3 p=vec3(-16.+sin(position.y*39.)*2.36+t*.71,.35+t*1.74,-35.69+.43*position.z+t*.83);
         p.xz*=6.5;
-        if(fogBank<.5)p.y=35.+t*82.;
         vec4 eye=modelViewMatrix*vec4(p,1.);
-        opacity=mix(.39,.22,fogBank)*smoothstep(0.,.17,t)*(1.-smoothstep(.32,1.,t))*smoothstep(1.,5.,-eye.z);
+        opacity=.22*smoothstep(0.,.17,t)*(1.-smoothstep(.32,1.,t))*smoothstep(1.,5.,-eye.z);
         seed=position.y;
-        float size=(1.+t)*mix(13400.,3200.,fogBank);
+        float size=(1.+t)*3200.;
         if(position.x< -10.){
           fogBank=.86;
           t=fract(position.y+time*.24);
