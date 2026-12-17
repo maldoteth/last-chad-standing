@@ -1,3 +1,4 @@
+import {magma} from './magma.js'
 import {gradeRim} from './rimTrail.js'
 import * as T from 'three'
 import {ridgeX,ridgeZ} from './scale.js'
@@ -113,6 +114,19 @@ export function caldera(scene,stone,low){
     if(cos(a)>.93)continue
     crag(8.47*sin(a),10.86,8.47*cos(a),.64,1.01+.36*rnd(),.59+rnd()*.65,a,.23*sin(j))
   }
+  // Clinker piles break the straight seam between the floor and the vault.
+  for(let j=0;j<(low?130:360);j++){
+    const z=27+rnd()*34,side=j%2?1:-1
+    const x=side*(2.57+rnd()*2.05),r=.07+rnd()**2*.43
+    const y=12-9*smooth(z,48,77)
+    crag(x,y-.04,z,r*1.35,r*.74,r,j,.31*sin(j))
+  }
+  for(let j=0;j<(low?240:590);j++){
+    const a=rnd()*2*PI,r=9.08+rnd()*1.8
+    if(abs(sin(a))*r<3.6&&cos(a)>0)continue
+    const h=1+rnd()*6.75
+    crag(r*sin(a),3.6+h*.43,r*cos(a),.86,h*.59,.75+rnd(),a,.13*cos(7*a))
+  }
   const mesh=new T.InstancedMesh(rock,basalt,rows.length)
   rows.forEach(([m,c],i)=>{mesh.setMatrixAt(i,m);mesh.setColorAt(i,c)})
   mesh.castShadow=true;mesh.receiveShadow=true;root.add(mesh)
@@ -124,60 +138,29 @@ export function caldera(scene,stone,low){
   deck(new T.BoxGeometry(5.7,2.41,25),0,10.795,20.5)
   for(const z of [11,19,27])deck(new T.CylinderGeometry(2.82,2,10,8),0,5,z)
   const clock={value:0}
-  const pool=new T.Mesh(new T.CircleGeometry(27.8,96).rotateX(-PI/2),new T.ShaderMaterial({
-    uniforms:{clock,stone:{value:stone.map}},
-    vertexShader:`varying vec3 pos;
-      void main(){pos=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader:`varying vec3 pos;uniform float clock;uniform sampler2D stone;
-      vec2 cell(vec2 p){return fract(sin(vec2(dot(p,vec2(19.,73.)),dot(p,vec2(61.,7.))))*9321.);}
+  const spray=magma(root,stone,clock,low)
+  // Thin, layered ash softens the base of the far wall and reveals the
+  // vertical distance between the lake and the crossing.
+  const spirals=new T.Group()
+  root.add(spirals)
+  const vapour=new T.ShaderMaterial({
+    transparent:true,depthWrite:false,side:T.DoubleSide,
+    uniforms:{clock,cloud:{value:stone.map}},
+    vertexShader:`varying vec2 v;void main(){
+      v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+    }`,
+    fragmentShader:`uniform float clock;uniform sampler2D cloud;varying vec2 v;
       void main(){
-        vec2 p=pos.xz*.68;
-        float t=clock*.32;
-        float lava=texture2D(stone,p*.15+vec2(t*.036,0.)).r;
-        p+=.27*vec2(cos(p.y+t),sin(p.x*.87+t))+.43*lava;
-        float d=4.,e=4.;
-        for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){
-          vec2 id=vec2(i,j);
-          float r=length(id+.5+.38*sin(cell(floor(p)+id)*6.28+t)-fract(p));
-          e=min(e,max(r,d));d=min(d,r);
-        }
-        float gap=e-d;
-        float hot=1.-smoothstep(.014,.19,gap);
-        float flicker=.83+.17*sin(3.*t+p.x+2.*p.y);
-        vec3 slag=vec3(.21,.022,.009)*(.52+lava);
-        vec3 c=slag+vec3(3.6,.273,.012)*exp(-gap*6.)*flicker+hot*hot*vec3(3.9,1.38,.084);
-        gl_FragColor=vec4(c,1.);
-      }`
-  }))
-  pool.position.y=3.4;root.add(pool)
-  // Veins spill over the inside face of the rim into the lake.
-  const spill=new T.ShaderMaterial({
-    side:T.DoubleSide,uniforms:{clock,stone:{value:stone.map}},
-    vertexShader:`varying vec2 uvLava;
-      void main(){uvLava=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader:`varying vec2 uvLava;uniform float clock;uniform sampler2D stone;
-      void main(){
-        vec2 q=uvLava;
-        float t=clock*.29;
-        float n=texture2D(stone,vec2(q.x*1.4,q.y*2.+t)).r;
-        float f=texture2D(stone,vec2(q.x*3.1,q.y+t*.7)).r;
-        float ribbon=.1*sin(q.y*13.+q.x)+.04*sin(q.y*39.+t*1.6);
-        float edge=abs(q.x-.5+ribbon+.43*(n-.2)+.28*f);
-        float hot=1.-smoothstep(.04,.25+.31*n,edge);
-        if(hot<.04)discard;
-        gl_FragColor=vec4(vec3(3.3,.31,.012)*hot*(.12+f+n)+vec3(2.,1.1,.21)*pow(hot,5.)*f,1.);
+        vec2 p=v*vec2(7.,1.6);
+        float soot=texture2D(cloud,p+vec2(clock*.014,-clock*.069)).r;
+        float veil=texture2D(cloud,p*vec2(2.,1.)-vec2(clock*.03,clock*.041)+.39*soot).g;
+        float fade=smoothstep(0.,.19,v.y)*(1.-smoothstep(.18,1.,v.y));
+        gl_FragColor=vec4(mix(vec3(.82,.075,.008),vec3(.066,.038,.027),smoothstep(0.,.53,v.y)),fade*(.088+.8*soot+.49*veil));
       }`
   })
-  for(const [a,w,h] of [[-2.48,4,29],[-2.32,1.7,24],[2.04,3,27],[2.93,2.3,36],[-1.3,2,22]]){
-    const geo=new T.PlaneGeometry(w,h,1,24)
-    const p=geo.attributes.position
-    for(let i=0;i<p.count;i++){
-      const v=p.getY(i)/h+.5
-      p.setZ(i,17.8+v*3.9+v**6*8)
-    }
-    const stream=new T.Mesh(geo,spill)
-    stream.rotation.y=a;stream.position.y=h*.5+3.26
-    root.add(stream)
+  for(const [r,h] of [[14,8],[21,21]]){
+    const mist=new T.Mesh(new T.CylinderGeometry(r+2,r,h,72,1,true),vapour)
+    mist.position.y=3+h*.5;spirals.add(mist)
   }
   const sparks=[]
   for(let i=0;i<(low?350:1030);i++){
@@ -206,7 +189,7 @@ export function caldera(scene,stone,low){
   return (t,eye)=>{
     clock.value=t
     const near=hypot(eye.x-ridgeX,eye.z-ridgeZ)<105
-    embers.visible=near
+    embers.visible=near;spirals.visible=near;spray(near)
     for(let i=0;i<lights.length;i++)lights[i].intensity=near?192+28*sin(t*4+i)+18*cos(t*7-i):0
   }
 }
