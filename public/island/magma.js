@@ -86,10 +86,12 @@ export function magma(root,stone,clock,low){
         float mask=1.-smoothstep(width-.16,width+.02,edge);
         float vein=lobe(vec2(p.x*2.25,p.y*.42));
         float fault=lobe(vec2(p.x*3.1,p.y*.82+streak));
+        float cinder=lobe(vec2(p.x*5.+streak,p.y*2.4+seed));
+        float cool=smoothstep(.53,.74,cinder+.13*streak)*(.15+edge*.69);
         float heat=.24*mask+.49*streak+.26*vein+.27*fine+.13*splash;
         heat+=.29*(fault-.5)-.31*smoothstep(.56,.79,vein+.23*streak);
-        heat+=.14*smoothstep(.59,.81,fault+.19*streak);
-        if(mask<.05||heat<.27)discard;
+        heat+=.14*smoothstep(.59,.81,fault+.19*streak)-cool;
+        if(mask<.08||heat<.14)discard;
         gl_FragColor=vec4(thermal(heat),1.);
       }`
   })
