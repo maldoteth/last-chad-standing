@@ -76,9 +76,35 @@ export function landscape(scene,sand){
   g.setAttribute('color',tint)
   sand.vertexColors=true
   g.computeVertexNormals()
-  const field=new T.Mesh(g,sand)
-  field.receiveShadow=true;field.castShadow=true
-  scene.add(field)
+  // Cull against both the camera and the moving sun's shadow volume.
+  // Each tile shares the full-resolution positions, normals, UVs and
+  // colours, including the border vertices used for collision sampling.
+  const cells=64
+  for(let row=0;row<N;row+=cells)for(let col=0;col<N;col+=cells){
+    const tile=new T.BufferGeometry()
+    for(const [name,attribute] of Object.entries(g.attributes))tile.setAttribute(name,attribute)
+    const indices=new Uint32Array(cells*cells*6)
+    let min=Infinity,max=-Infinity
+    for(let j=0;j<=cells;j++){
+      const start=(row+j)*stride+col
+      for(let k=start;k<=start+cells;k++){
+        const y=samples.getY(k)
+        min=Math.min(min,y);max=Math.max(max,y)
+      }
+      if(j===cells)break
+      const first=((row+j)*N+col)*6
+      indices.set(g.index.array.subarray(first,first+cells*6),j*cells*6)
+    }
+    tile.setIndex(new T.BufferAttribute(indices,1))
+    const a=row*stride+col,b=a+cells*(stride+1)
+    tile.boundingBox=new T.Box3(
+      new T.Vector3(samples.getX(a),min,samples.getZ(a)),
+      new T.Vector3(samples.getX(b),max,samples.getZ(b)))
+    tile.boundingSphere=tile.boundingBox.getBoundingSphere(new T.Sphere())
+    const field=new T.Mesh(tile,sand)
+    field.receiveShadow=true;field.castShadow=true
+    scene.add(field)
+  }
 }
 export function earth(x,z){
   if(!samples)return groundLevel(x/scale,z/scale)
