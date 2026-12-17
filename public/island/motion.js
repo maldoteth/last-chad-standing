@@ -681,6 +681,7 @@ export function bindMotion(model,bones,get,cc){
     }
     plantWeight=1
   }
+  const entry=[new V(),new V()]
   function landKick(f,phase,support){
     // Foot rotations are already final here except during extension,
     // when the striking leg is free and its aim belongs to align().
@@ -691,17 +692,29 @@ export function bindMotion(model,bones,get,cc){
       if(striking&&phase>.312&&phase<.726)continue
       const [hip,knee,boot]=legs[i]
       const at=boot.getWorldPosition(new V())
+      // Step the pivot foot under the hip while the other foot still
+      // carries weight. Release the kicking leg after the step lands.
+      const step=ramp(0,.155)
+      const transfer=striking?ramp(.145,.294):step
+      if(transfer<1){
+        const from=entry[i]
+        const dx=from.x-at.x,dz=from.z-at.z
+        const hold=(1-transfer)*Math.min(1,.34/Math.max(.001,Math.hypot(dx,dz)))
+        at.x+=hold*dx
+        at.z+=hold*dz
+      }
       const floor=f.p.y+T.MathUtils.clamp(ground(at.x,at.z)-f.p.y,-.23,.23)
       const gap=floorPoints[i]()-floor
       if(!Number.isFinite(gap))continue
       // Pick up the toe as the knee chambers. On recovery, let the
       // heel pass under the hip before transferring weight back to it.
-      const rise=.15*ramp(.062,.262)
+      const rise=.15*ramp(.15,.269)
       const sink=.155*(1-ramp(.774,.963))
-      const clearance=striking?Math.min(rise,sink):0
-      const dy=striking?Math.max(0,clearance-gap):-gap
-      if(Math.abs(dy)>.0005){
-        at.y+=T.MathUtils.clamp(dy,-.08,.24)
+      const clearance=striking?Math.min(rise,sink):.038*4*step*(1-step)
+      const dy=clearance-gap
+      const correction=striking&&dy<0?dy*(1-transfer):dy
+      if(transfer<1||Math.abs(correction)>.0005){
+        at.y+=T.MathUtils.clamp(correction,-.24,.24)
         solve(hip,knee,boot,at,1,null,true,false)
       }
       // Restore the stance anchors at touch-down, before the next
@@ -712,7 +725,7 @@ export function bindMotion(model,bones,get,cc){
       }
     }
   }
-  const previous=[null,null]
+  const previous=[null,null],lastFoot=[new V(),new V()]
   let coil=0
   return {
     align,targets,legs,floorPoints,
@@ -736,6 +749,10 @@ export function bindMotion(model,bones,get,cc){
       const support=f.attack?.round?0:1
       if(kicking&&cycle!==f.attack){
         cycle=f.attack
+        for(let i=0;i<2;i++){
+          if(previous[i]&&lastFoot[i].distanceToSquared(f.p)<1.44)entry[i].copy(lastFoot[i])
+          else legs[i][2].getWorldPosition(entry[i])
+        }
         anchor=previous[support]?.clone()||ankle(support)
         anchor.z=T.MathUtils.clamp(anchor.z,-.085,.18)
         anchor.x=(support?-1:1)*T.MathUtils.clamp(Math.abs(anchor.x),.065,.27)
@@ -1111,6 +1128,7 @@ export function bindMotion(model,bones,get,cc){
       if(!kicking||phase>.8){
         previous[0]=ankle(0)
         previous[1]=ankle(1)
+        for(let i=0;i<2;i++)legs[i][2].getWorldPosition(lastFoot[i])
       }
     }
   }
