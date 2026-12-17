@@ -1,3 +1,4 @@
+import {causeway} from './causeway.js'
 import {magma} from './magma.js'
 import {gradeRim} from './rimTrail.js'
 import * as T from 'three'
@@ -127,6 +128,14 @@ export function caldera(scene,stone,low){
     const h=1+rnd()*6.75
     crag(r*sin(a),3.6+h*.43,r*cos(a),.86,h*.59,.75+rnd(),a,.13*cos(7*a))
   }
+  // Broken column ends and tilted spurs interrupt the smooth inner face.
+  for(let j=0;j<152;j++){
+    const a=j*2.39996,y=5+27*rnd()
+    if(cos(a)>.86)continue
+    const d=21.3+1.5*sin(a*5+y*.17)+.13*y
+    const w=1.28+rnd()**2*3.36
+    crag(d*sin(a),y,d*cos(a),w,w*(.38+.35*rnd()),w*1.29,a,.36*sin(j))
+  }
   const mesh=new T.InstancedMesh(rock,basalt,rows.length)
   rows.forEach(([m,c],i)=>{mesh.setMatrixAt(i,m);mesh.setColorAt(i,c)})
   mesh.castShadow=true;mesh.receiveShadow=true;root.add(mesh)
@@ -134,10 +143,9 @@ export function caldera(scene,stone,low){
     const o=new T.Mesh(geo,basalt)
     o.position.set(x,y,z);o.receiveShadow=true;o.castShadow=true;root.add(o)
   }
-  deck(new T.CylinderGeometry(8.6,6.2,12,48),0,6,0)
-  deck(new T.BoxGeometry(5.7,2.41,25),0,10.795,20.5)
   for(const z of [11,19,27])deck(new T.CylinderGeometry(2.82,2,10,8),0,5,z)
   const clock={value:0}
+  causeway(root,stone,clock)
   const spray=magma(root,stone,clock,low)
   // Thin, layered ash softens the base of the far wall and reveals the
   // vertical distance between the lake and the crossing.

@@ -82,10 +82,13 @@ export function magma(root,stone,clock,low){
         float splash=smoothstep(.83,1.,fall);
         float edge=abs(sheet.x-.5+.18*(streak-.52)+.05*sin(19.*fall+seed));
         float fine=texture2D(stone,p*vec2(.86,.34)).r;
-        float width=.27+.11*sheet.y+.15*splash+.18*(streak-.5);
+        float width=.23+.15*sheet.y+.23*splash+.3*(streak-.5);
         float mask=1.-smoothstep(width-.16,width+.02,edge);
         float vein=lobe(vec2(p.x*2.25,p.y*.42));
-        float heat=.36*mask+.44*streak+.23*vein+.29*fine+.14*splash;
+        float fault=lobe(vec2(p.x*3.1,p.y*.82+streak));
+        float heat=.24*mask+.49*streak+.26*vein+.27*fine+.13*splash;
+        heat+=.29*(fault-.5)-.31*smoothstep(.56,.79,vein+.23*streak);
+        heat+=.14*smoothstep(.59,.81,fault+.19*streak);
         if(mask<.05||heat<.27)discard;
         gl_FragColor=vec4(thermal(heat),1.);
       }`
@@ -97,7 +100,7 @@ export function magma(root,stone,clock,low){
     for(let i=0;i<p.count;i++){
       const v=p.getY(i)/h+.5,u=p.getX(i)/w
       const ridge=Math.sin(31*u+a)+.33*Math.cos(73*u-4*v)
-      p.setZ(i,17.8+v*3.9+v**6*8+.24*ridge+.11*Math.sin(v*13+a))
+      p.setZ(i,17.8+v*3.9+v**6*9.3+.24*ridge+.11*Math.sin(v*13+a))
       p.setX(i,p.getX(i)+.4*Math.cos(8*v+a))
     }
     const stream=new T.Mesh(geo,spill)
