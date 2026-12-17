@@ -70,14 +70,26 @@ export async function loadRoster(progress){
       o.frustumCulled=true
       if(/Skin|Body/.test(o.material.name)){
         const mat=o.material
-        mat.roughness=.46
+        mat.roughness=.58
         mat.onBeforeCompile=s=>{
-          // Warm diffuse bounce around shadow terminators. The two
-          // single-atlas fighters also carry their trunks and boots on Body.
-          s.fragmentShader=lightSites+s.fragmentShader.replace('#include <roughnessmap_fragment>',`
+          // The shared atlases carry boots and trunks as well as skin.
+          s.fragmentShader=lightSites+`
+            uniform vec3 guardPoints[6];
+            // Estimate the blocked hemisphere from the nearest point
+            // on a posed limb. Back-facing centres exclude the limb's
+            // own skin and keep the silhouette free of dark outlines.
+            float blockedSky(vec3 p,vec3 n,vec3 a,vec3 b,float radius){
+              vec3 axis=b-a;
+              float u=clamp(dot(p-a,axis)/max(.0001,dot(axis,axis)),0.,1.);
+              vec3 delta=a+axis*u-p;
+              float d2=max(.0001,dot(delta,delta));
+              float facing=clamp(dot(delta,n)*inversesqrt(d2),0.,1.);
+              return facing*min(1.,radius*radius/d2)*(1.-smoothstep(.06,.32,d2));
+            }
+          `+s.fragmentShader.replace('#include <roughnessmap_fragment>',`
             #include <roughnessmap_fragment>
             vec3 tint=diffuseColor.rgb;
-            float skin=smoothstep(.011,.064,tint.r-tint.b)*smoothstep(.14,.34,tint.g/max(.001,tint.r));
+            float skin=smoothstep(.007,.052,tint.r-tint.b)*smoothstep(.16,.36,tint.g/max(.001,tint.r));
             // Anchor the thin surface film to the character UVs. Fade
             // the fine variation as soon as the pixels outgrow it.
             #ifdef USE_MAP
@@ -101,13 +113,13 @@ export async function loadRoster(progress){
             vec3 fillDirection=mat3(viewMatrix)*normalize(vec3(.58,.43,-.62));
             float wrap=max(.0,dot(fillDirection,normal)*.55+.45);
             float rim=pow(1.-facing,3.)*wrap;
-            outgoingLight+=skin*(tint*vec3(.24,.119,.075)*wrap+vec3(.162,.115,.083)*rim);
+            outgoingLight+=skin*(tint*vec3(.18,.087,.052)*wrap+vec3(.107,.081,.062)*rim);
             // Sky bounce on the shaded side of the face and torso.
             // Weight it by existing illumination so sunlit skin keeps
             // its contrast, including in moving patches of canopy light.
             float shade=1.-smoothstep(.19,.93,dot(outgoingLight,vec3(.24,.67,.09))/max(.04,dot(tint,vec3(.24,.67,.09))));
             float softKey=max(0.,dot(normal,normalize(vec3(-.48,.74,.51)))*.65+.35);
-            outgoingLight+=shade*skin*(tint*vec3(.41,.47,.54)*softKey+
+            outgoingLight+=shade*skin*(tint*vec3(.31,.36,.44)*softKey+
               vec3(.052,.059,.068)*pow(1.-facing,2.)*smoothstep(-.33,.87,normal.y));
             // Warm light from openings overhead catches the top planes
             // of shoulders and cheekbones before the canopy pass.
@@ -122,6 +134,16 @@ export async function loadRoster(progress){
               vec3 warm=tint*vec3(.83,.77,.61)*top*shade;
               vec3 sheen=vec3(.34,.30,.24)*(gloss+.32*top*rim);
               outgoingLight+=trees*skin*(warm+sheen);
+            }
+            if(vViewPosition.z<6.){
+              vec3 wn=normal*mat3(viewMatrix);
+              float cover=blockedSky(site,wn,guardPoints[0],guardPoints[1],.084)
+                         +blockedSky(site,wn,guardPoints[2],guardPoints[3],.084)
+                         +blockedSky(site,wn,guardPoints[4],guardPoints[5],.119);
+              cover=(1.-exp(-1.6*cover))*(1.-smoothstep(3.,6.,vViewPosition.z));
+              vec3 ambient=reflectedLight.indirectDiffuse+reflectedLight.indirectSpecular;
+              outgoingLight-=min(outgoingLight*.63,ambient*.78+outgoingLight*.24)
+                *cover*vec3(.84,.96,1.);
             }
             #include <opaque_fragment>
           `)
@@ -315,6 +337,35 @@ function soleShadows(model,root){
     }
   }
 }
+function guardLighting(model,targets){
+  const points=Array.from({length:6},()=>new V())
+  // The final roster slot shares its mesh with the first fighter.
+  // Isolate uniforms per actor while reusing the compiled program.
+  const materials=new Map()
+  model.traverse(o=>{
+    if(!o.isMesh||!/Skin|Body/.test(o.material.name))return
+    const source=o.material
+    if(!materials.has(source)){
+      const local=source.clone()
+      local.onBeforeCompile=(shader,renderer)=>{
+        source.onBeforeCompile(shader,renderer)
+        shader.uniforms.guardPoints={value:points}
+      }
+      local.customProgramCacheKey=()=>source.customProgramCacheKey()
+      materials.set(source,local)
+    }
+    o.material=materials.get(source)
+  })
+  return ()=>{
+    for(let i=0;i<2;i++){
+      const [,elbow,wrist]=targets.arms[i]
+      elbow.getWorldPosition(points[i*2])
+      wrist.getWorldPosition(points[i*2+1]).lerp(points[i*2],-.17)
+    }
+    targets.chest.getWorldPosition(points[4])
+    targets.head.getWorldPosition(points[5])
+  }
+}
 export function fighter(scene,id,model){
   const pose=rig(model),root=new T.Group()
   scene.add(root);root.add(model)
@@ -326,8 +377,10 @@ export function fighter(scene,id,model){
   const f={id,root,bar,hp:100,en:100,cd:0,stun:0,evade:0,block:false,clock:0,attack:null,v:new V(),p:root.position}
   const groundFeet=soleShadows(model,root)
   f.targets=model.userData.contactRig.targets
+  const lightGuard=guardLighting(model,f.targets)
   f.align=cam=>{
     model.userData.contactRig.align(f)
+    lightGuard()
     groundFeet(f,cam)
   }
   f.pose=(t,moving,cam,willAlign=false)=>{
@@ -336,7 +389,7 @@ export function fighter(scene,id,model){
     pose(f,t,moving)
     shadow.position.x=model.position.x
     shadow.position.z=model.position.z
-    if(!willAlign)groundFeet(f,cam)
+    if(!willAlign){lightGuard();groundFeet(f,cam)}
   }
   return f
 }
