@@ -1,0 +1,131 @@
+import * as T from 'three'
+
+// The same lips feed the cataracts, the hot upwellings and the ejecta.
+const lips=[[-2.48,5.8,29],[-2.32,2.1,24],[2.04,4.2,27],[2.93,3.7,36],[-1.3,3,22]]
+const field=`
+  uniform float clock;
+  uniform sampler2D stone;
+  float hash21(vec2 p){
+    vec3 a=fract(p.xyx*vec3(.1031,.103,.0973));
+    a+=dot(a,a.yzx+33.33);
+    return fract((a.x+a.y)*a.z);
+  }
+  float crustNoise(vec2 p){
+    vec2 a=floor(p),b=fract(p);b=b*b*(3.-2.*b);
+    return mix(mix(hash21(a),hash21(a+vec2(1.,0.)),b.x),
+               mix(hash21(a+vec2(0.,1.)),hash21(a+1.),b.x),b.y);
+  }
+  float lobe(vec2 p){
+    mat2 spin=mat2(1.76,1.32,-1.32,1.76);
+    return .54*crustNoise(p)+.29*crustNoise(spin*p)+.17*crustNoise(spin*spin*p);
+  }
+  vec3 thermal(float m){
+    vec3 c=mix(vec3(.012,.005,.006),vec3(.48,.025,.003),smoothstep(.06,.59,m));
+    c+=vec3(3.1,.24,.009)*smoothstep(.49,.84,m);
+    c+=vec3(2.6,1.33,.12)*smoothstep(.74,1.06,m);
+    return c;
+  }
+`
+
+export function magma(root,stone,clock,low){
+  const uniforms={clock,stone:{value:stone.map}}
+  const sources=lips.map(([a])=>new T.Vector2(17.8*Math.sin(a),17.8*Math.cos(a)))
+  const lake=new T.ShaderMaterial({
+    uniforms:{...uniforms,sources:{value:sources}},
+    vertexShader:`uniform float clock;varying vec2 basin;
+      void main(){
+        vec3 p=position;basin=p.xz;
+        p.y+=.18*sin(p.x*.85+clock)*cos(p.z*.63-clock*.74)+.067*sin(p.z*2.+p.x+clock);
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
+      }`,
+    fragmentShader:field+`varying vec2 basin;uniform vec2 sources[5];
+      void main(){
+        float t=clock*.14;
+        vec2 p=basin;
+        float d=60.;
+        for(int i=0;i<5;i++)d=min(d,length(p-sources[i]));
+        float surge=1.-smoothstep(.4,5.,d);
+        p+=vec2(.57*sin(p.y*.5+t),.48*cos(p.x*.72-t));
+        vec2 drift=vec2(lobe(p*.27+vec2(t*.53,0.)),lobe(p*.36-vec2(0.,t*.47)))-.5;
+        vec2 q=p+drift*2.6;
+        float skin=texture2D(stone,q*.137+t*.017).r;
+        float grit=texture2D(stone,q*.69-drift*.24).r;
+        float fold=lobe(q*.72+drift+skin*.31);
+        float band=abs(fold-.48+.13*(skin-.22));
+        float crack=1.-smoothstep(.0,.058,band);
+        float core=lobe(p*.17+drift*.26+t*.12);
+        float heat=.13+.58*smoothstep(.35,.74,core)+.31*crack+.17*skin-.17*grit;
+        heat+=surge*(.38+.14*cos(6.*d-24.*t));
+        vec3 c=thermal(heat)+vec3(.08,.059,.047)*grit;
+        gl_FragColor=vec4(c,1.);
+      }`
+  })
+  const pool=new T.Mesh(new T.RingGeometry(.01,27.8,low?64:128,low?22:54).rotateX(-Math.PI/2),lake)
+  pool.position.y=3.4
+  root.add(pool)
+  const spill=new T.ShaderMaterial({
+    side:T.DoubleSide,uniforms,
+    vertexShader:`varying vec2 sheet;varying float seed;uniform float clock;
+      void main(){
+        sheet=uv;seed=modelMatrix[3].y*4.3;
+        vec3 p=position;
+        float fall=1.-uv.y;
+        p.x+=fall*(.29*sin(seed+clock*1.5+uv.y*7.)+.08*sin(uv.y*25.+clock*4.));
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
+      }`,
+    fragmentShader:field+`varying vec2 sheet;varying float seed;
+      void main(){
+        float t=clock*.31;
+        float fall=1.-sheet.y;
+        vec2 p=vec2(sheet.x*6.+seed,sqrt(fall+.04)*5.-t*6.);
+        float streak=lobe(p*vec2(1.4,.68));
+        float splash=smoothstep(.83,1.,fall);
+        float edge=abs(sheet.x-.5+.18*(streak-.52)+.05*sin(19.*fall+seed));
+        float fine=texture2D(stone,p*vec2(.86,.34)).r;
+        float width=.27+.11*sheet.y+.15*splash+.18*(streak-.5);
+        float mask=1.-smoothstep(width-.16,width+.02,edge);
+        float vein=lobe(vec2(p.x*2.25,p.y*.42));
+        float heat=.36*mask+.44*streak+.23*vein+.29*fine+.14*splash;
+        if(mask<.05||heat<.27)discard;
+        gl_FragColor=vec4(thermal(heat),1.);
+      }`
+  })
+  const jets=[]
+  for(const [a,w,h] of lips){
+    const geo=new T.PlaneGeometry(w,h,18,62)
+    const p=geo.attributes.position
+    for(let i=0;i<p.count;i++){
+      const v=p.getY(i)/h+.5,u=p.getX(i)/w
+      const ridge=Math.sin(31*u+a)+.33*Math.cos(73*u-4*v)
+      p.setZ(i,17.8+v*3.9+v**6*8+.24*ridge+.11*Math.sin(v*13+a))
+      p.setX(i,p.getX(i)+.4*Math.cos(8*v+a))
+    }
+    const stream=new T.Mesh(geo,spill)
+    stream.rotation.y=a;stream.position.y=h*.5+3.15
+    root.add(stream)
+    for(let i=0;i<(low?45:130);i++){
+      const angle=i*2.4+a,r=.27+1.89*(i*.618%1)
+      jets.push(17.8*Math.sin(a),17.8*Math.cos(a),i*.736%1,r*Math.cos(angle),r*Math.sin(angle),.32+2.08*(i*.329%1)**3)
+    }
+  }
+  const shower=new T.BufferGeometry(),data=new T.InterleavedBuffer(new Float32Array(jets),6)
+  shower.setAttribute('position',new T.InterleavedBufferAttribute(data,3,0))
+  shower.setAttribute('burst',new T.InterleavedBufferAttribute(data,3,3))
+  const splash=new T.Points(shower,new T.ShaderMaterial({
+    transparent:true,depthWrite:false,blending:T.AdditiveBlending,uniforms:{clock},
+    vertexShader:`attribute vec3 burst;uniform float clock;varying float energy;
+      void main(){
+        float t=fract(position.z+clock*sqrt(1.225/burst.z));
+        vec2 loc=position.xy+burst.xy*(.35+1.48*t);
+        vec4 eye=modelViewMatrix*vec4(loc.x,3.43+4.*burst.z*t*(1.-t),loc.y,1.);
+        gl_Position=projectionMatrix*eye;gl_PointSize=clamp(87./-eye.z,1.,9.);
+        energy=1.-t;
+      }`,
+    fragmentShader:`varying float energy;void main(){
+      vec2 d=gl_PointCoord-.5;
+      gl_FragColor=vec4(3.,.18+energy*.57,.028,exp(-15.*dot(d,d))*energy);
+    }`
+  }))
+  splash.frustumCulled=false;root.add(splash)
+  return near=>{splash.visible=near}
+}
