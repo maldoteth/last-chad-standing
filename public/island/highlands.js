@@ -3,6 +3,7 @@ import {magma,lips,rampFlows,fallMotion,channelPulse} from './magma.js'
 import {gradeRoads} from './roads.js'
 import {updateVentLight,vaultShade} from './ventLight.js'
 import {causeway} from './causeway.js'
+import {gateArches} from './gateArches.js'
 import {shelfRadius} from './scale.js'
 
 const {sin,cos,hypot,abs,max}=Math
@@ -500,6 +501,7 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
       }
     `)
   }
+  gateArches(throat,basalt,(x,z)=>outerHeight(x,summitZ+z))
   const spires=[],dummy=new T.Object3D()
   function pipe(x,y,z,w,h,d,angle,lean){
     dummy.position.set(x,y-h*.5,z)
