@@ -11,16 +11,19 @@ export function leafFloor(scene,low,height,trail){
   ],3))
   leaf.setIndex([0,1,2,0,2,3,1,4,2,2,4,5,2,5,3,3,5,6,4,7,5,5,7,6])
   leaf.computeVertexNormals()
-  const mat=new T.MeshStandardMaterial({roughness:.83,side:T.DoubleSide})
+  const tint=[]
+  for(const light of [.82,.61,1,.72,.74,1,.63,.94])tint.push(light,light*.96,light*.84)
+  leaf.setAttribute('color',new T.Float32BufferAttribute(tint,3))
+  const mat=new T.MeshStandardMaterial({roughness:.83,side:T.DoubleSide,vertexColors:true})
   const obj=new T.Object3D(),up=new T.Vector3(0,1,0),normal=new T.Vector3()
   const palette=[0x61452a,0x724922,0x96723b,0x7e6c34,0x524329,0x564430,0x947148]
   const sites=[...sitesForFights.map(([x,z])=>[x,z,8]),[218,-111,7.6]]
   let seed=217
   const random=()=> (seed=seed*16807%2147483647)/2147483647
-  const foot=new T.Vector3(),v=new T.Vector3(),steps=new WeakMap()
+  const v=new T.Vector3(),steps=new WeakMap()
   let frame=0
   const clearings=sites.map(([cx,cz,radius])=>{
-    const leaves=[],count=low?275:680
+    const leaves=[],count=low?345:840
     const mesh=new T.InstancedMesh(leaf,mat,count)
     mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
     mesh.receiveShadow=true
@@ -31,18 +34,18 @@ export function leafFloor(scene,low,height,trail){
       obj.position.copy(p)
       obj.quaternion.setFromUnitVectors(up,normal)
       obj.rotateY(yaw);obj.rotateZ(roll)
-      obj.scale.setScalar(size);obj.updateMatrix()
+      obj.scale.set(size*item.width,size,size);obj.updateMatrix()
       mesh.setMatrixAt(i,obj.matrix)
     }
     for(let i=0;i<count;i++){
-      const a=random()*Math.PI*2,r=radius*random()**.64
+      const a=random()*Math.PI*2,r=radius*random()**.78
       const x=cx+Math.sin(a)*r,z=cz+Math.cos(a)*r
       const y=height(x,z)
       if(y<.42||Math.abs(x-221)<4.2&&Math.abs(z+91)<24.05)continue
       if(trail(x,z)<.51&&random()<.38)continue
       const index=leaves.length
       const item={p:new T.Vector3(x,y+.012,z),v:new T.Vector3(),yaw:random()*6.28,roll:0,
-        size:.07+.093*random(),spin:0,active:false,rest:0}
+        size:.072+.118*random(),width:.76+.68*random(),spin:0,active:false,rest:0}
       leaves.push(item)
       mesh.setColorAt(index,new T.Color(palette[Math.floor(random()*palette.length)]))
       write(index,item)
@@ -74,11 +77,17 @@ export function leafFloor(scene,low,height,trail){
     if(!nearby.length||dt<=0)return
     if(!reduce.matches)for(const fighter of fighters){
       if(fighter.down!=null||!nearby.some(({cx,cz})=>Math.hypot(fighter.p.x-cx,fighter.p.z-cz)<11))continue
-      fighter.targets.legs.forEach(leg=>{
-        leg[2].getWorldPosition(foot)
-        const old=steps.get(leg)
+      for(const sole of fighter.targets.feet){
+        if(!sole.valid)continue
+        // A pivot can sweep the toe while the heel stays still. Track
+        // both points through the same contact and cooldown history.
+        for(const foot of [sole.rear,sole.front])brush(foot)
+      }
+    }
+    function brush(foot){
+        const old=steps.get(foot)
         if(!old){
-          steps.set(leg,{at:foot.clone(),frame})
+          steps.set(foot,{at:foot.clone(),frame})
           return
         }
         v.subVectors(foot,old.at)
@@ -87,18 +96,19 @@ export function leafFloor(scene,low,height,trail){
         old.frame=frame
         if(!continuous)return
         const speed=v.length()/dt
-        if(speed<1.4||speed>24||foot.y-height(foot.x,foot.z)>leg[3]+.16)return
+        if(speed<.69||speed>18||foot.y-height(foot.x,foot.z)>.072)return
+        const force=Math.min(1,speed*.26)
         for(const {leaves} of nearby){
           for(const item of leaves){
-            if(item.active||time<item.rest||item.p.distanceToSquared(foot)>.111)continue
+            if(item.active||time<item.rest||item.p.distanceToSquared(foot)>.0576)continue
             item.active=true
-            item.v.copy(v).multiplyScalar(.12/dt)
-            item.v.x+=random()-.5;item.v.z+=random()-.5
-            item.v.y=.62+random()*.78
-            item.spin=(random()-.5)*23
+            item.v.copy(v).multiplyScalar(Math.min(.18,1.56/speed)/dt)
+            item.v.x+=2.4*(item.p.x-foot.x)+.31*(random()-.5)
+            item.v.z+=2.4*(item.p.z-foot.z)+.31*(random()-.5)
+            item.v.y=.52+force*(.87+.74*random())
+            item.spin=(random()-.5)*(10+18*force)
           }
         }
-      })
     }
     for(const {mesh,leaves,write} of nearby){
       let dirty=false

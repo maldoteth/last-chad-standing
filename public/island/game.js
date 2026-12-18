@@ -9,7 +9,6 @@ import {garden as inGarden,plant as underTruss,bay as passage,bayLevel as sectio
 import {land as height,location as district,terrainLevel} from './field.js'
 import {soundscape} from './soundscape.js'
 import {impacts,rockfall} from './impact.js'
-import {looseLeaves} from './looseLeaves.js'
 import {islandMap} from './islandMap.js'
 import {lens} from './lens.js'
 import * as T from 'three'
@@ -30,7 +29,6 @@ function resize(){
 }
 window.onresize=resize;resize()
 const spray=impacts(scene,low)
-const brushLeaves=looseLeaves(scene,low)
 const scree=rockfall(scene,low)
 // Start the roster transfers before generating the terrain. Neither
 // the landscape nor the district meshes depend on a loaded skeleton.
@@ -1110,6 +1108,7 @@ function render(now){
   time+=dt
   opponentSight.value.w=0
   let sightRival=null
+  let strideTime=dt
   if(state==='fight'&&!descend(dt)){
     const poseStart=elapsed
     const slowed=Math.min(dt,impactTime)
@@ -1139,6 +1138,7 @@ function render(now){
     // Let impact slowdown hold the composition with the two poses.
     // Manual orbit and obstacle clearance still respond immediately.
     const poseDt=elapsed-poseStart
+    strideTime=poseDt
     const rival=nearest(me)
     const range=rival?me.p.distanceTo(rival.p):Infinity
     if(rival&&range<4.6){
@@ -1380,7 +1380,6 @@ function render(now){
     for(const f of alive)f.align(cam)
     // Sample both rigs after the last blocking wrist has been aligned.
     for(const f of alive)f.lightGuard(alive)
-    brushLeaves(cam.position,alive,poseDt)
     // A recoil can come toward the lens on a slope. Reserve space over
     // the higher skull in camera coordinates, then ease back to the
     // standard composition so a jab chain doesn't bob the horizon.
@@ -1551,8 +1550,7 @@ function render(now){
     if(f.down>3)f.root.visible=false
     else f.pose(elapsed+f.down,0,cam)
   }
-  if(state!=='fight')brushLeaves(cam.position,null,dt)
-  world.animate(time,dt,cam.position,state==='menu',me,state==='fight'?radius:initialWall,state==='fight'?alive:[],state==='map'?atlas.shadow:null)
+  world.animate(time,dt,cam.position,state==='menu',me,state==='fight'?radius:initialWall,state==='fight'?alive:[],state==='map'?atlas.shadow:null,strideTime)
   if(state==='fight'||state==='finish'){
     trackPalmPose(me,0)
     if(sightRival?.root.visible)trackPalmPose(sightRival,12)
