@@ -835,7 +835,10 @@ function impactFrame(){
       const guard=kick?bootGuard(b.targets.arms,joint,tip):guardSurface(b.targets.arms,tip)
       a.guardArm=guard.arm
       blocked=guard.gap<=0
-      if(blocked)contact=guard.point
+      if(blocked){
+        contact=guard.point
+        if(kick)a.blockSurface=guard
+      }
     }
     if(blocked||gap<=(kick?body?.405:.34:body?.365:.302))resolve(f,a,tip,contact)
     if(kick&&blocked&&a.guarded)a.contact=tip.clone()

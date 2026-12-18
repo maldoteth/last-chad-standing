@@ -32,7 +32,7 @@ export function guardSurface(arms,point,padding=0){
     segment.at(along,near)
     const radius=.173+.072*MathUtils.smoothstep(along,.68,1)+padding
     const gap=near.distanceTo(point)-radius
-    if(!best||best.gap>gap)best={arm:i,gap,point:near.clone(),radius}
+    if(!best||best.gap>gap)best={arm:i,along,gap,point:near.clone(),radius}
   }
   return best
 }
@@ -42,6 +42,7 @@ export function guardSurface(arms,point,padding=0){
 export function bootGuard(arms,boot,ankle){
   const toe=boot.children.find(b=>b.isBone)
   let best=guardSurface(arms,ankle)
+  best.pad=ankle.clone()
   if(!toe)return best
   const axis=toe.getWorldPosition(new Vector3()).sub(ankle)
   const length=axis.length()
@@ -50,7 +51,10 @@ export function bootGuard(arms,boot,ankle){
   for(const u of [.38,.76,1.12]){
     sample.copy(ankle).addScaledVector(axis,u)
     const hit=guardSurface(arms,sample,-.031*u)
-    if(hit.gap<best.gap)best=hit
+    if(hit.gap<best.gap){
+      best=hit
+      best.pad=sample.clone()
+    }
   }
   return best
 }

@@ -371,6 +371,21 @@ export function bindMotion(model,bones,get,cc){
       }
       const [upper,lower,boot]=legs[attack.round?1:0]
       const destination=boot.getWorldPosition(new V()).lerp(goal,weight)
+      // During compression the pad travels with the exact spot it hit
+      // between elbow and glove. Let go before the guard springs back.
+      const surfaceHit=attack.blockSurface
+      let compression=0
+      if(attack.guarded&&surfaceHit&&attack.blockedAt!=null){
+        const since=age-attack.blockedAt
+        compression=(1-T.MathUtils.smoothstep(since,.033,.081))*(1-ramp(.56,.66))
+        if(compression>0){
+          const [,elbow,wrist]=body.arms[surfaceHit.arm]
+          const shift=elbow.getWorldPosition(new V())
+            .lerp(wrist.getWorldPosition(new V()),surfaceHit.along)
+            .sub(surfaceHit.point).clampLength(0,.067)
+          destination.lerp(attack.contact.clone().add(shift),compression)
+        }
+      }
       if(attack.guarded&&attack.round&&!attack.rib){
         // Rebound outward before the leg folds. A straight blend back
         // to the original arc sweeps the toes through the forearm.
@@ -439,6 +454,21 @@ export function bindMotion(model,bones,get,cc){
           if(point>0)aim(boot,sole,sole.clone().lerp(shin,point).normalize())
         }
       }
+      // The roundhouse rolls the foot during the leg solve. Compensate
+      // for that rotation at the contacting part of the boot only.
+      if(attack.guarded&&surfaceHit&&compression>0){
+        const toe=boot.children.find(b=>b.isBone)
+        const offset=surfaceHit.pad.clone().sub(attack.contact)
+        if(toe&&offset.lengthSq()>.00001){
+          const ankle=boot.getWorldPosition(new V())
+          const axis=toe.getWorldPosition(new V()).sub(ankle)
+          if(axis.lengthSq()>.0019){
+            offset.sub(axis.setLength(offset.length())).clampLength(0,.038)
+            ankle.addScaledVector(offset,compression)
+            solve(upper,lower,boot,ankle,1,null,true,false)
+          }
+        }
+      }
       // Resolve the cover after the foot has rolled into its final
       // orientation. Carry the knee bend and keep the ankle rotation
       // intact while the padding compresses against the forearm.
@@ -449,7 +479,7 @@ export function bindMotion(model,bones,get,cc){
         const hit=bootGuard(body.arms,boot,ankle)
         const press=ramp(.32,.454)*(1-ramp(.56,.714))
         if(hit.gap<-.018){
-          const away=ankle.clone().sub(hit.point)
+          const away=hit.pad.clone().sub(hit.point)
           // Keep the boot on the incoming side even if a long toe
           // passed the centre of the guard between display frames.
           const plane=away.dot(forward)
