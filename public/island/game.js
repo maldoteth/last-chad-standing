@@ -170,7 +170,7 @@ for(const o of foreground){
 const roster=models.map((model,id)=>fighter(scene,id,model))
 performance.mark('island-rigs')
 let me=roster[0],selection=0,crowd=0,duel=0,manualUntil=0,kickView=0,kickRate=0,wideUntil=0,handView=0
-let punchPartner=null,punchUntil=0
+let punchPartner=null,punchUntil=0,kickAngle=0
 const shot=new V()
 const portraits=['Luchador','BMF Fighter','Dave','John','BMF Blue','Malik','Mike']
 function select(step){
@@ -292,7 +292,7 @@ function reset(){
   boom=Infinity;railLift=0;headroom=0;facePan=0;crowd=0;duel=0;kickView=0;wideUntil=0;handView=0;manualUntil=0;shot.set(0,0,0)
   punchPartner=null;punchUntil=0
   const spawns=[[-76.96,127.3],[-212,83],[-136,-110],[-97,-202],[137,-20],[199,113],[104,250]]
-  craterView=spanView=gateView=kickRate=0
+  craterView=spanView=gateView=kickRate=kickAngle=0
   scree.clear()
   const others=roster.filter(f=>f!==me)
   const pair=drop?.pair
@@ -1119,6 +1119,13 @@ function descend(dt){
   return true
 }
 const mixShot=(a,b,dt)=>T.MathUtils.lerp(a,b,1-Math.exp(-dt*6))
+// Begin the move on the visible chamber. Stay low as the heel
+// folds under the knee, including when a block slows the exchange.
+function kickChamber(attack){
+  if(attack?.kind!=='k')return 0
+  const phase=attack.age/attack.duration
+  return T.MathUtils.smoothstep(phase,.035,.302)*(1-T.MathUtils.smoothstep(phase,.67,.992))
+}
 function render(now){
   const dt=T.MathUtils.clamp((now-last)*.001,0,.08);last=now
   mix?.update(me.p,yaw,time,state==='fight')
@@ -1224,6 +1231,10 @@ function render(now){
     // the knee chambers, before the leg has crossed the frame.
     const inside=handView*(1-kickView)*(1-crowd)*T.MathUtils.smoothstep(duel,.55,.92)*
       T.MathUtils.smoothstep(cam.aspect,1.38,1.75)*(1-T.MathUtils.smoothstep(range,1.18,1.68))
+    const chamber=automatic&&!falling&&!reducedCamera.matches
+      ?Math.max(kickChamber(me.attack),kickChamber(rival.attack)):0
+    kickAngle=T.MathUtils.lerp(kickAngle,chamber,1-Math.exp(-poseDt*(chamber>kickAngle?14:8)))
+    let lowShot=0
     const head=me.p.clone();head.y+=1.37
     const aim=head.clone().addScaledVector(facing(),1.7)
     if(rival&&duel>.001){
@@ -1255,11 +1266,13 @@ function render(now){
         // builds. Leave extra room when the near fighter is uphill.
         const slope=Math.abs(me.p.y-rival.p.y)
         const shoulder=inside*(1-T.MathUtils.smoothstep(slope,.09,.38))
-        // Stay on the same shallow diagonal through a chamber, impact
-        // and landing. A pure profile flattens the two forearms into one.
+        // Keep a small diagonal at contact to separate the forearms,
+        // but open the view past the nearer hip to the planted leg.
         const depth=T.MathUtils.smoothstep(cam.aspect,1.22,1.72)*
           (1-T.MathUtils.smoothstep(slope,.09,.38))*(1-T.MathUtils.smoothstep(range,1.6,2.4))
-        const orbit=T.MathUtils.lerp(.29+.44*shoulder,falling?0:.32*depth,kickView)
+        const room=depth*(1-crowd)*T.MathUtils.smoothstep(duel,.37,.92)
+        lowShot=kickAngle*room*kickView
+        const orbit=T.MathUtils.lerp(.29+.44*shoulder,falling?0:.32*depth-.205*lowShot,kickView)
         side.addScaledVector(axis,orbit*(1-crowd)).normalize()
       }
       shot.lerp(side,1-Math.exp(-poseDt*7)).normalize()
@@ -1317,7 +1330,9 @@ function render(now){
       back.normalize()
       aim.y-=.91*sweep
     }
-    if(duel>.001&&shot.lengthSq()>.1)back.lerp(shot.clone().add(new V(0,.025-.071*inside,0)),duel*.9).normalize()
+    // Lower the eye along the boom, keeping the aim between the
+    // fighters. Rail clearance and the head / sole fit run afterwards.
+    if(duel>.001&&shot.lengthSq()>.1)back.lerp(shot.clone().add(new V(0,.025-.071*inside-.183*lowShot,0)),duel*.9).normalize()
     if(crowd>.001&&elapsed>manualUntil){
       back.y+=crowd*1.22
       back.normalize()
