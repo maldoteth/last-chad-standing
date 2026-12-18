@@ -544,6 +544,46 @@ export function bindMotion(model,bones,get,cc){
   const turnAxis=new V(0,1,0)
   const angleGap=a=>Math.atan2(Math.sin(a),Math.cos(a))
   const takeoff=new V()
+  const heelPad=new V(),toePad=new V(),bootAxis=new V(),rollAxis=new V()
+  const stepTurn=new Q(),parentTurn=new Q()
+  function guardFoot(i,at,surface,phase,weight,goal){
+    if(i===0)model.updateMatrixWorld(true)
+    if(!floorPoints[i].sample(heelPad,toePad))return
+    const boot=legs[i][2],ankle=boot.getWorldPosition(bootAxis)
+    heelPad.sub(ankle)
+    toePad.sub(ankle)
+    const x=toePad.x-heelPad.x,z=toePad.z-heelPad.z
+    const span=Math.hypot(x,z)
+    if(span<.06||span>.39)return
+    // Measure along this boot's heading, including the turned-out
+    // rear foot. Reject a stair edge rather than pitching over it.
+    const rear=ground(at.x+heelPad.x,at.z+heelPad.z)-surface
+    const front=ground(at.x+toePad.x,at.z+toePad.z)-surface
+    const grade=(front-rear)/span
+    const error=Math.abs(rear-grade*(heelPad.x*x+heelPad.z*z)/(span*span))
+    const even=(1-T.MathUtils.smoothstep(error,.012,.044))*
+      (1-T.MathUtils.smoothstep(Math.abs(grade),.46,.78))
+    let pitch=-Math.atan(grade)*even
+    if(phase>0&&phase<1){
+      // Roll off the forefoot going forward and reverse the roll
+      // when retreating. Side steps and pivots stay close to level.
+      const direction=((goal.x-takeoff.x)*x+(goal.z-takeoff.z)*z)/span
+      const push=T.MathUtils.clamp(direction/.21,-1,1)
+      const pulse=Math.sin(phase*Math.PI*2)
+      pitch+=push*pulse*(pulse>0?.225:.124)
+    }
+    if(Math.abs(pitch)<.0005)return
+    rollAxis.set(z/span,0,-x/span)
+    stepTurn.setFromAxisAngle(rollAxis,pitch*weight)
+    // Preserve the lowest pad's clearance through the roll.
+    const low=Math.min(heelPad.y,toePad.y)
+    heelPad.applyQuaternion(stepTurn)
+    toePad.applyQuaternion(stepTurn)
+    at.y+=T.MathUtils.clamp(low-Math.min(heelPad.y-rear*even*weight,toePad.y-front*even*weight),-.06,.06)
+    boot.parent.getWorldQuaternion(parentTurn)
+    stepTurn.multiply(parentTurn).premultiply(parentTurn.invert())
+    boot.quaternion.premultiply(stepTurn)
+  }
   function shuffle(f,dt,moving){
     velocity.subVectors(f.p,lastBase)
     velocity.y=0
@@ -601,7 +641,10 @@ export function bindMotion(model,bones,get,cc){
     for(let i=0;i<2;i++){
       const [hip,knee,boot,sole]=legs[i],footprint=steps[i]
       const surface=ground(footprint.x,footprint.z)
-      footprint.y=T.MathUtils.clamp(surface,f.p.y-.19,f.p.y+.19)+sole+(i===stepping?(turning?.054:.094)*lift:0)
+      const swingFoot=i===stepping
+      footprint.y=T.MathUtils.clamp(surface,f.p.y-.19,f.p.y+.19)+sole+
+        (swingFoot?(turning?.054:.074)*lift*lift:0)
+      guardFoot(i,footprint,surface,swingFoot&&!turning?phase:0,1,goal)
       solve(hip,knee,boot,footprint.clone(),1)
       if(!soles[i])soles[i]=new V()
       soles[i].copy(footprint)
@@ -751,7 +794,9 @@ export function bindMotion(model,bones,get,cc){
       if(!anchor||Math.hypot(anchor.x-p.x,anchor.z-p.z)>.39){
         anchor=soles[i]=p.clone()
       }
-      anchor.y=ground(anchor.x,anchor.z)+sole
+      const surface=ground(anchor.x,anchor.z)
+      anchor.y=surface+sole
+      if(f.block&&!f.attack)guardFoot(i,anchor,surface,0,plantWeight*(1-release))
       const pole=loadedKnee(f,i,anchor,p,guardLoad,false)
       solve(hip,knee,boot,anchor.clone(),plantWeight*(1-release),pole)
     }
