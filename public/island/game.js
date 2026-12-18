@@ -1205,7 +1205,7 @@ function render(now){
     const u=tree.material.userData
     // The branch cutoff applies to woodland only. The palm shader
     // keeps every crown in the map orbit.
-    u.flyover.value=state==='map'&&cam.near>1?cam.near+7.8:0
+    u.flyover.value=state==='map'?(atlas.shadow.branchClearance??(cam.near>1?cam.near+7.8:0)):0
     u.sight.value.set(me.p.x,me.p.y+(me.fall||me.down!=null ? .51 : 1.22),me.p.z,state==='fight'||state==='finish'?1:0)
   }
   drawFence(state==='menu'?initialWall:radius,cam.position,time,state==='menu'?0:elapsed)
