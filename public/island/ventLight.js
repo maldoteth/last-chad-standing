@@ -1,5 +1,5 @@
-import {Vector4,MathUtils} from 'three'
-import {lips,vents} from './magma.js'
+import {Vector4} from 'three'
+import {lips,vents,sprayCentre,sprayPower} from './magma.js'
 import {ridgeX,ridgeZ} from './scale.js'
 
 // Two moving vents and the tall spill behind the fighting shelf.
@@ -12,20 +12,14 @@ export const vaultShade=`
     return depth*(1.-smoothstep(43.,74.,abs(p.x)))*(1.-smoothstep(146.,176.,p.y));
   }
 `
-const smooth=MathUtils.smoothstep
 const [angle,,drop]=lips.reduce((a,b)=>a[2]>b[2]?a:b)
 
 export function updateVentLight(clock,origin,scale,flowTime=clock){
   lakeZ.value=origin
   for(let i=0;i<vents.length;i++){
     const vent=vents[i]
-    // Track the luminous centre of the spray. The first droplets leave
-    // the pool before the bulk of the plume and cool on the way down.
     const age=(clock+vent.z)%vent.w
-    const t=Math.max(0,age-.245)
-    const rise=Math.max(0,t*(12.4-4.905*t))
-    const pulse=smooth(age,0,.32)*(1-smooth(age,1.35,2.77))
-    sources[i].set(vent.x*scale.x,(3.43+rise)*scale.y,origin+vent.y*scale.z,.15+1.83*pulse)
+    sources[i].set(vent.x*scale.x,sprayCentre(age)*scale.y,origin+vent.y*scale.z,.15+1.83*sprayPower(age))
   }
   const radius=17.8+.43*3.9+.43**6*9.3
   // Sample the same moving band as the rock at 43% of the tallest fall.
