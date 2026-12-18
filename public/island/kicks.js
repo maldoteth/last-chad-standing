@@ -8,7 +8,7 @@ function point(x,y,z,roll=0){
   const axis=new Vector3(x,y,z).normalize()
   return new Quaternion().setFromAxisAngle(axis,roll).multiply(new Quaternion().setFromUnitVectors(down,axis))
 }
-export function kickClip(guard,round,rib=false){
+export function kickClip(guard,round,rib=false,miss=false){
   const result=Object.fromEntries(Object.keys(guard).map(key=>[key,[]]))
   const restChest=new Quaternion().fromArray(guard.spine_03[0]).invert()
   for(let i=0;i<=40;i++){
@@ -21,20 +21,26 @@ export function kickClip(guard,round,rib=false){
     const curl=ramp(.06,.34)*(1-ramp(.713,.948))
     const snap=ramp(.301,.48)*(1-ramp(.497,.715))
     const load=ramp(0,.14)*(1-ramp(.14,.32))
-    const pivot=(round?1.23:.46)*ramp(.146,.453)*(1-ramp(.546,.883))
+    // Both clips share the pose through the last possible contact.
+    // With no opposing impulse the hip keeps turning, the shin follows,
+    // then the chest takes up the remaining turn over the planted toe.
+    const carry=miss?ramp(.56,.656)*(1-ramp(.656,.832)):0
+    const sweepThrough=miss?ramp(.56,.673)*(1-ramp(.673,.813)):0
+    const follow=miss?ramp(.583,.706)*(1-ramp(.706,.898)):0
+    const pivot=(round?1.23:.46)*ramp(.146,.453)*(1-ramp(.546,.883))+.135*carry
     // Let the pelvis lead. The ribs stay wound against it through the
     // chamber, then carry on turning while the knee starts to fold.
     const coil=round?ramp(.012,.173)*(1-ramp(.173,.366)):0
     const trail=round?ramp(.19,.506)*(1-ramp(.57,.846)):0
-    const hips=pivot-.097*coil
-    const chest=round?(rib?.71:.48)*trail-.162*coil:pivot*.38
+    const hips=pivot-.097*coil+.053*carry
+    const chest=round?(rib?.71:.48)*trail-.162*coil+.224*follow:pivot*.38
     const gather=round?ramp(.62,.749)*(1-ramp(.75,.963)):0
     // As the shin folds back past vertical, the outward swing plane
     // would carry the heel in toward the standing calf. Unwind the
     // whole hinge toward the line of travel before the boot descends.
     const sweep=rib?-1.34+1.51*ramp(.19,.53)-.98*ramp(.56,.77):round?-1.12+1.27*ramp(.22,.54)-.83*ramp(.56,.76):-.12
     const square=round?ramp(.632,.811):0
-    const arc=MathUtils.lerp(sweep,-.105,square)
+    const arc=MathUtils.lerp(sweep,-.105,square)+(rib?.258:.218)*sweepThrough
     const retract=round?ramp(.65,.778)*(1-ramp(.778,.932)):0
     const bank=ramp(.14,.415)*(1-ramp(.57,.855))
     const lean=rib?.12+.17*bank:round?.18+.31*bank:.12
@@ -43,12 +49,12 @@ export function kickClip(guard,round,rib=false){
       spine_01:turn(-.16+.048*gather,round?hips*.63+chest*.37:pivot*.78,-lean*.6),
       spine_02:turn(-.26+.082*gather,round?hips*.28+chest*.72:pivot*.55,-lean),
       spine_03:turn((rib?-.105:-.3)+.108*gather+.063*coil,chest,-lean),
-      Head:turn(.16+.038*gather,-.07+.044*coil,-lean*.3),
+      Head:turn(.16+.038*gather,-.07+.044*coil+.052*follow,-lean*.3),
       thigh_l:point(.085,-1,.11+.3*load,-pivot*.6),
       calf_l:point(.09,-1,-.24-.38*load,-pivot*.64),
       foot_l:turn(0,.18+pivot,0)
     }
-    const pitch=.48+chamber*(rib?.995:1.18)+snap*(rib?.43:round?.62:.24)-.112*retract
+    const pitch=.48+chamber*(rib?.995:1.18)+snap*(rib?.43:round?.62:.24)-.112*retract+.067*carry
     const knee=.96+.84*curl-(rib?1.48:1.62)*snap+.318*retract
     const leg=a=>point(Math.sin(arc)*Math.sin(a),-Math.cos(a),Math.cos(arc)*Math.sin(a),round?-.85*snap:0)
     pose.thigh_r=leg(pitch)

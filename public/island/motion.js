@@ -10,6 +10,8 @@ const clips=await response.json()
 clips.FrontKick=kickClip(clips.Punch_Jab,false)
 clips.RoundKick=kickClip(clips.Punch_Jab,true)
 clips.RibKick=kickClip(clips.Punch_Jab,true,true)
+clips.RoundMiss=kickClip(clips.Punch_Jab,true,false,true)
+clips.RibMiss=kickClip(clips.Punch_Jab,true,true,true)
 // Reflect the captured rear hook across the sagittal plane for the
 // lead-hand finish. Keep the jab stance below the hips so the feet
 // stay in the same order as the preceding cross.
@@ -975,6 +977,9 @@ export function bindMotion(model,bones,get,cc){
       }else if(kicking){
         name=f.attack.rib?'RibKick':f.attack.round?'RoundKick':'FrontKick'
         phase=f.attack.age/f.attack.duration
+        if(f.attack.round&&f.attack.done&&!f.attack.landed&&phase>.555){
+          name=f.attack.rib?'RibMiss':'RoundMiss'
+        }
       }else if(f.stun>0&&f.bodyHit){
         // Keep the feet and shoulders in the guard while compressing
         // the torso. The chest clip throws the chin back on a rib hit.
@@ -1490,7 +1495,10 @@ export function bindMotion(model,bones,get,cc){
           // the glove comes back to the cheek, even on a late catch.
           const age=f.attack.blockedAt==null?0:f.attack.age-f.attack.blockedAt
           const brake=T.MathUtils.smoothstep(age,.018,.121)
-          const back=ramp(.222,.581)*(1-ramp(.6,.858))*(1-.28*brake)
+          // A missed swing needs the rear hand out for balance until
+          // the turning chest slows. Bring it back before touchdown.
+          const miss=name==='RoundMiss'||name==='RibMiss'
+          const back=ramp(.222,.581)*(1-ramp(miss?.67:.6,.858))*(1-.28*brake)
           const open=ramp(.27,.55)*(1-ramp(.58,.775))
           const pass=ramp(.215,.409)*(1-ramp(.442,.64))
           const fold=ramp(.574,.752)*(1-ramp(.79,.925))
