@@ -217,6 +217,24 @@ export function islandMap(scene,cam,open,back,start){
   const reduced=matchMedia('(prefers-reduced-motion: reduce)')
   const passage=document.createElement('button')
   let flight=null,arrival=null
+  // Only offer the stretch under the lens on the inbound flight.
+  // Past the bridge the camera is over open lava, so keep the fixed
+  // bridge start there and throughout the orbit.
+  function inbound(){
+    if(current!==inner+1||!flight||flight.orbit||flight.start==null||reduced.matches)return null
+    const station=cam.position.z-summitZ
+    if(station<124||station>714||Math.abs(cam.position.x)>18)return null
+    const z=cam.position.z-14
+    const clearance=cam.position.y-height(0,z)
+    if(clearance<2||clearance>68)return null
+    return z
+  }
+  function landingLabel(){
+    const z=inbound()
+    const text=z==null?regions[1][3]:z-summitZ>617?'Drop on the south road':
+      z-summitZ>260?'Drop inside the volcano':'Drop on the bridge'
+    if(el('terrain').textContent!==text)el('terrain').textContent=text
+  }
   passage.hidden=true
   passage.onclick=()=>{
     if(flight){
@@ -331,6 +349,14 @@ export function islandMap(scene,cam,open,back,start){
   el('overview').onclick=()=>atlas()
   el('return').onclick=exit
   function engage(pair){
+    const z=inbound()
+    if(z!=null){
+      const descent={from:cam.position.clone(),rotation:cam.quaternion.clone(),
+        view:cam.view?.enabled?{...cam.view}:null,age:0}
+      exit()
+      start([0,z],zones[current],[0,summitZ],pair,'furnace',descent)
+      return
+    }
     exit()
     if(current>=inner){
       const [, , , ,x,z,tx,tz]=regions[current-inner]
@@ -417,7 +443,10 @@ export function islandMap(scene,cam,open,back,start){
       const [,x,z]=zones[current]
       const crown=current===inner,inside=current===inner+1
       cam.up.set(0,1,0)
-      if(inside)crossing(time,narrow)
+      if(inside){
+        crossing(time,narrow)
+        landingLabel()
+      }
       else{
         const y=crown?281:height(x,z)
         const dist=(crown?1140:237)*(narrow?1.39:1)

@@ -210,7 +210,12 @@ function openGate(preview=false){
   portal.gate.visible=true;ttl=7;cool=16
   if(!preview){note(180,.6,.12,900);message('Through to '+district(dest.x,dest.z)[0])}
 }
-let drop=null
+let drop=null,descent=null
+function takeControl(){
+  if(!descent)return
+  cam.clearViewOffset()
+  descent=null
+}
 function safePoint(x,z){
   for(let i=0;i<130;i++){
     const r=.52*Math.sqrt(i),a=i*2.4
@@ -254,6 +259,7 @@ function shotZoom(value){
   cam.updateProjectionMatrix()
 }
 function reset(){
+  takeControl()
   shotZoom(1)
   finish=null
   elapsed=0;radius=initialWall;ko=0;yaw=.36;pitch=.24;cool=ttl=impactTime=0;shake=0;lastStep=0
@@ -423,6 +429,7 @@ function press(k){
   if(k==='h'&&state==='fight'){$('hud').hidden=!$('hud').hidden;return}
   if(k==='escape'){if(state==='paused')$('go').click();else pause();return}
   if(state!=='fight')return
+  takeControl()
   input.add(k)
   if(k==='q')openGate()
   else requestMove(k)
@@ -436,6 +443,7 @@ for(const b of document.querySelectorAll('[data-key]')){
 $('stick').onpointerdown=e=>{e.currentTarget.setPointerCapture(e.pointerId);moveStick(e)}
 function moveStick(e){
   if(!e.currentTarget.hasPointerCapture(e.pointerId))return
+  takeControl()
   const r=e.currentTarget.getBoundingClientRect()
   stick.set((e.clientX-r.x-56)/43,0,(e.clientY-r.y-56)/43).clampLength(0,1)
   $('stick').firstChild.style.transform='translate('+stick.x*40+'px,'+stick.z*40+'px)'
@@ -446,6 +454,7 @@ let drag
 $('world').onpointerdown=e=>{
   if(state==='finish'){showResult();return}
   if(state!=='fight')return
+  takeControl()
   e.currentTarget.setPointerCapture(e.pointerId)
   drag={x:e.clientX,y:e.clientY,total:0}
 }
@@ -993,8 +1002,9 @@ const atlas=islandMap(scene,cam,()=>{
   state='map';$('cover').hidden=true;me.root.visible=false;fence.visible=false
 },()=>{
   state='menu';$('cover').hidden=false;me.root.visible=true;fence.visible=true
-},(spawn,zone,aim,pair=false,route=false)=>{
+},(spawn,zone,aim,pair=false,route=false,arrival=null)=>{
   drop={spawn,zone,aim,pair,route};$('go').click()
+  descent=arrival
 })
 $('atlas').hidden=false
 reset()
@@ -1022,6 +1032,32 @@ $('go').disabled=false;$('go').textContent='DROP IN  ↗'
 performance.mark('island-playable')
 let last=performance.now()
 const reducedCamera=matchMedia('(prefers-reduced-motion: reduce)')
+// Drift onto the fighter's shoulder before either side can attack.
+// Match the normal chase camera at the end and release immediately on
+// input, including a tap that starts and ends between rendered frames.
+function descend(dt){
+  if(!descent)return false
+  const {from,rotation,view}=descent
+  descent.age+=dt
+  const duration=1.28
+  if(descent.age>=duration||input.size||stick.lengthSq()||reducedCamera.matches){
+    takeControl()
+    return false
+  }
+  const u=T.MathUtils.smoothstep(descent.age,0,duration)
+  const shoulder=me.p.clone()
+  shoulder.y+=1.37
+  const range=cam.aspect<1?3.9:3.05
+  const end=facing().multiplyScalar(-range*cos(pitch)).add(shoulder)
+  end.y+=range*sin(pitch)
+  cam.position.lerpVectors(from,end,u)
+  cam.position.y=Math.max(cam.position.y,height(cam.position.x,cam.position.z)+1.55)
+  cam.lookAt(shoulder.addScaledVector(facing(),1.7))
+  cam.quaternion.slerp(rotation,1-T.MathUtils.smoothstep(descent.age,0,.81))
+  if(view)cam.setViewOffset(innerWidth,innerHeight,view.offsetX*(1-u),view.offsetY*(1-u),innerWidth,innerHeight)
+  hud()
+  return true
+}
 const mixShot=(a,b,dt)=>T.MathUtils.lerp(a,b,1-Math.exp(-dt*6))
 function render(now){
   const dt=T.MathUtils.clamp((now-last)*.001,0,.08);last=now
@@ -1034,7 +1070,7 @@ function render(now){
   time+=dt
   opponentSight.value.w=0
   let sightRival=null
-  if(state==='fight'){
+  if(state==='fight'&&!descend(dt)){
     const slowed=Math.min(dt,impactTime)
     impactTime-=slowed
     let left=dt-.84*slowed
