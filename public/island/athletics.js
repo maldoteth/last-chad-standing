@@ -37,6 +37,8 @@ export function athletics({box,part,post,solid,iron,cement,glow,wood,sign}){
   const red=0xb93929,blue=0x266782,ink=0x222d35,cream=0xffeed3,yellow=0xe6a337
   const rubber=new T.MeshStandardMaterial({roughness:.94})
   const disc=new T.CylinderGeometry(1,1,1,16)
+  const housing=new T.CylinderGeometry(.358,.186,.39,16)
+  const bezel=new T.CylinderGeometry(.366,.345,.087,16,1,true)
   const sail=sailPanel(),shell=seatShell()
   const canvas=new T.MeshStandardMaterial({roughness:.91,side:T.DoubleSide})
   // A service lane connects the north and south gates through the original ring.
@@ -129,9 +131,29 @@ export function athletics({box,part,post,solid,iron,cement,glow,wood,sign}){
       const tx=x+s*14.5,tz=z+end*6.75
       post(iron,ink,tx,6.6,tz,.16,11.3)
       solid(tx,tz,.42,.42)
-      box(iron,ink,tx,12.18,tz,.46,1.96,4.38)
-      for(let i=-2;i<=2;i++)for(const j of [-1,1])
-        box(glow,cream,tx-s*.24,12.18+j*.45,tz+i*.84,.12,.69,.65)
+      // Open rack with two diagonal stays below the lamp banks.
+      for(const side of [-1,1]){
+        box(iron,ink,tx,11.79,tz+side*2.08,.14,1.09,.12)
+        box(iron,ink,tx,10.75,tz+side*.88,.09,.09,2.14,0,0,-side*.59)
+      }
+      for(const j of [-1,1]){
+        const y=12.18+j*.45
+        box(iron,ink,tx,y-.39,tz,.17,.13,4.31)
+        for(let i=-2;i<=2;i++){
+          const dz=tz+i*.84
+          const yaw=-s*Math.atan2(dz-z,Math.abs(tx-x))
+          const pitch=Math.atan2(y-2.6,Math.hypot(tx-x,dz-z))-.085*j
+          const tilt=s*(Math.PI/2+pitch)
+          post(iron,ink,tx,y-.19,dz,.069,.38)
+          // Local cylinder axis points from the socket toward the ring.
+          const lamp=(geo,mat,tint,depth,r,h)=>part(geo,mat,tint,
+            tx-s*depth*Math.cos(pitch)*Math.cos(yaw),y-depth*Math.sin(pitch),
+            dz+s*depth*Math.cos(pitch)*Math.sin(yaw),r,h,r,yaw,tilt)
+          lamp(housing,iron,0x455158,.14,1,1)
+          lamp(bezel,iron,0xb6b8af,.359,1,1)
+          lamp(disc,glow,j>0?0xfff5dc:0xffe6bd,.35,.313,.03)
+        }
+      }
     }
   }
   sign('RIPPED ROAD   /   ATHLETIC CLUB',x,6.97,z+25.32,9.59)
