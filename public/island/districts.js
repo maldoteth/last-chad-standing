@@ -412,13 +412,21 @@ export function districts(stage,blocks,surface,low,riverbed){
   for(const side of [-1,1]){
     const x=16+side*1.94
     rail(x,43,.18,9.96)
-    for(let i=0;i<7;i++){
-      const z=38+i*1.44
+    // Close the last rope span on the end pile, just inside the stop rail.
+    for(let i=0;i<=7;i++){
+      const z=i===7?47.82:38+i*1.44
+      post(wood,0xb5966b,x,dock-.82,z,.145,2.52)
+      post(iron,dark,x,dock+.15,z,.15,.077)
       post(iron,0x706f60,x,dock+.47,z,.161,.114)
+      if(i===7)break
+      const span=Math.min(1.44,47.82-z)
+      const rake=Math.atan2(1.04,span)
+      box(wood,0x805a41,x-side*.17,dock-.91,z+span/2,
+        Math.hypot(span,1.04),.156,.136,PI/2,i%2?rake:-rake)
       for(let j=0;j<6;j++){
-        const u=(j+.5)/6
-        const dip=.113*sin(PI*u)
-        part(line,wood,0xb69b6f,x,dock+.37-dip,z+1.44*u,1,.26,1,0,0,PI/2+.24*cos(PI*u))
+        const a=.113*sin(PI*j/6),b=.113*sin(PI*(j+1)/6)
+        part(line,wood,0xb69b6f,x,dock+.37-(a+b)/2,z+span*(j+.5)/6,
+          1,Math.hypot(span/6,b-a)+.006,1,0,0,PI/2+Math.atan2(b-a,span/6))
       }
       if(i%2===1){
         part(fender,iron,0x232429,x+side*.167,dock-.24,z,1,1,1,PI/2)
@@ -439,9 +447,11 @@ export function districts(stage,blocks,surface,low,riverbed){
   }
   for(let j=0;j<28;j++){
     const z=38+j*.36
-    box(wood,0xab8061,16,dock-.05,z,4,.16,.349)
-    if(j%4===0)for(const s of [-1,1])post(wood,dark,16+s*1.94,dock-.5,z,.145,2)
+    const tint=[0xab8061,0xb78d6a,0x997458,0xaf8468,0xa67d5e][(j*3)%5]
+    box(wood,tint,16,dock-.05,z,4,.16,.349)
+    for(const s of [-1,1])post(iron,dark,16+s*1.73,dock+.03,z,.026,.008)
   }
+  for(const x of [14.27,16,17.73])box(wood,0x644933,x,dock-.27,42.86,.24,.28,10.06)
   const hoist=quayCrane(stage,{box,post,iron,cement,glow,gold,dark})
   // Squat concrete shelters and open-air training court.
   area=10
