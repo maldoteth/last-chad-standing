@@ -99,7 +99,17 @@ function ridge(x,z,uncut=false){
   const fissure=abs(sin(a*23+sin(a*9)+.004*d))
   const crown=366+23*sin(5*a)+17*cos(11*a)
   const wall=550+72*sin(7*a)+44*cos(13*a)+39*fissure+12*folds
-  const cone=wall*smooth(d,190,crown)*Math.pow(1-smooth(d,crown,936),1.32)
+  // Follow the same winding faults as the incandescent seams below.
+  // Leave the cataract lips and the floor of the chamber untouched.
+  const fault=abs(sin(17*a+1.6*sin(6*a)+.011*d))
+  const run=smooth(d,314,378)*(1-smooth(d,586,765))
+  const scour=(1-smooth(fault,.035,.68))*(18+22*cos(5*a+.006*d)**2)
+  // Isolated remnants of the old rim rise above the softer shoulders.
+  // Sample the mantle over the south gate from this profile too.
+  const crest=1-smooth(abs(d-crown),8,71)
+  const stack=max(0,cos(14*a+.57*sin(9*a)+.009*(d-crown)))
+  const tooth=crest*stack**3*(38+81*sin(4*a+.77)**4)*smooth(d,317,352)
+  const cone=wall*smooth(d,190,crown)*Math.pow(1-smooth(d,crown,936),1.32)+tooth-run*scour
   if(uncut)return 9+cone
   const gate=v>0?1-smooth(abs(x),39,134):0
   // The cut peaks at the second grid column on either side. Its
@@ -327,8 +337,13 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
       if(abs(m.x)<64.)totalEmissiveRadiance+=bankLight(hillside+vec3(0.,0.,2028.),furnaceTime)*(.34+bed.r);
       if(d<840.&&hillside.y>68.){
         float az=atan(m.x,m.y+2028.);
-        float vein=abs(sin(17.*az+1.6*sin(6.*az)+.011*d+.61*coarse.g+.14*bed.r));
-        float channel=(1.-smoothstep(.019,.12,vein))*smoothstep(68.,357.,hillside.y);
+        float faultPhase=17.*az+1.6*sin(6.*az)+.011*d;
+        float vein=abs(sin(faultPhase+.32*(coarse.g-.25)+.14*(bed.r-.25)));
+        // Keep narrow seams stable across the bay. Spread their energy
+        // over the pixel footprint instead of blinking between samples.
+        float spread=min(.48,pavingPixel*17./max(190.,d));
+        float seamHeat=1.-smoothstep(.019,.12+spread,vein);
+        float channel=seamHeat*(.14/(.14+spread))*smoothstep(68.,357.,hillside.y);
         float rush=.72+.28*sin(.12*d-1.42*furnaceTime+coarse.r*6.);
         totalEmissiveRadiance+=vec3(3.2,.26,.009)*channel*rush*(1.-gate);
       }
@@ -356,16 +371,27 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
   // samples, including every border point where a finer neighbour joins.
   function horizonIndex(i,j){
     const coarse=[]
+    // Keep the summit on the collision grid even from the far coast.
+    // Neighbouring fans share every vertex on a detailed block's edge.
+    const cx=(i+2-n/2)*step,cz=(j+2-n/2)*step-summitZ
+    const summit=(a,b)=>(cx+a*step)**2+(cz+b*step)**2<515**2
     for(let b=0;b<cells;b+=4)for(let a=0;a<cells;a+=4){
       const start=(j+b)*stride+i+a,centre=start+2*stride+2
+      if(summit(a,b)){
+        for(let row=0;row<4;row++)for(let col=0;col<4;col++){
+          const v=start+row*stride+col
+          coarse.push(v,v+stride,v+1,v+stride,v+stride+1,v+1)
+        }
+        continue
+      }
       function edge(from,step,dense){
         const skip=dense?1:4
         for(let k=0;k<4;k+=skip)coarse.push(centre,from+k*step,from+(k+skip)*step)
       }
-      edge(start,stride,a===0)
-      edge(start+4*stride,1,b===cells-4)
-      edge(start+4*stride+4,-stride,a===cells-4)
-      edge(start+4,-1,b===0)
+      edge(start,stride,a===0||summit(a-4,b))
+      edge(start+4*stride,1,b===cells-4||summit(a,b+4))
+      edge(start+4*stride+4,-stride,a===cells-4||summit(a+4,b))
+      edge(start+4,-1,b===0||summit(a,b-4))
     }
     return new T.BufferAttribute(new Uint32Array(coarse),1)
   }
