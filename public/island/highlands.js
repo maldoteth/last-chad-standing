@@ -176,6 +176,8 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
   const terrain=new T.PlaneGeometry(n*step,n*step,n,n).rotateX(-Math.PI/2)
   const clock={value:0},tiles=[]
   const p=terrain.attributes.position,uv=terrain.attributes.uv
+  const shelterMap=new T.BufferAttribute(new Float32Array(p.count),1)
+  terrain.setAttribute('pineCover',shelterMap)
   for(let i=0;i<p.count;i++){
     const x=p.getX(i),z=p.getZ(i)
     heights[i]=ridge(x,z)
@@ -207,10 +209,12 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
     s.uniforms.furnaceTime=clock
     s.uniforms.outlets={value:outlets}
     s.fragmentShader=runup+'uniform sampler2D strandSand;uniform float tide;\n'+spillLight+s.fragmentShader
-    s.vertexShader='attribute vec4 roadCoord;varying vec4 carriageway;varying vec3 hillside,faceUp;\n'+s.vertexShader.replace('#include <begin_vertex>',`
+    s.vertexShader='attribute float pineCover;varying float forest;attribute vec4 roadCoord;varying vec4 carriageway;varying vec3 hillside,faceUp;\n'+s.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
+      forest=pineCover;
       hillside=position;faceUp=normal;carriageway=roadCoord;
     `)
+    s.fragmentShader='varying float forest;\n'+s.fragmentShader
     s.fragmentShader=vaultShade+'varying vec4 carriageway;uniform sampler2D roadSurface;\n'+s.fragmentShader
     s.fragmentShader='varying vec3 hillside,faceUp;uniform sampler2D sward;uniform float furnaceTime;\n'+s.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
@@ -226,6 +230,10 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
       float frost=smoothstep(212.,302.,hillside.y+coarse.g*68.)*(1.-ash)*w.y;
       vec3 turf=mix(vec3(.48,.75,.39),vec3(.99,.74,.38),smoothstep(.05,.46,coarse.g+.13*sin(m.x*.012)));
       vec3 base=mix(bed*(.73+coarse*1.14),fine*turf,meadow);
+      // Shade collects under groups of trees. Leave breaks in the
+      // canopy and let the road, shoreline and snow cover this layer.
+      float understory=smoothstep(.04,1.34,forest*(.78+.68*coarse.r+.39*fine.g));
+      base*=mix(vec3(1.),vec3(.39,.49,.43),understory);
       base=mix(base,vec3(.63,.69,.74)*(.64+bed),frost);
       base=mix(base,bed*vec3(.38,.31,.32)*(.64+coarse*1.6),ash);
       float gate=1.-smoothstep(4.,8.,abs(m.x)+2.4*coarse.r+.64*sin(.12*m.y));
@@ -299,6 +307,18 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
     `)
   }
   const cells=32
+  const wooded=new Set()
+  function registerPine(x,z,spread){
+    const u=x/step+n/2,v=z/step+n/2
+    const col=Math.floor(u),row=Math.floor(v)
+    wooded.add(Math.floor(row/cells)*cells*stride+Math.floor(col/cells)*cells)
+    // Accumulate at the four surrounding terrain samples just once.
+    for(let j=row;j<=row+1;j++)for(let i=col;i<=col+1;i++){
+      const density=spread*max(0,1.16-(i-u)**2-(j-v)**2)
+      const k=j*stride+i
+      shelterMap.array[k]=Math.min(2,shelterMap.array[k]+density)
+    }
+  }
   // Keep the entire skyline in view. Distant tiles reuse the original
   // samples, including every border point where a finer neighbour joins.
   function horizonIndex(i,j){
@@ -331,7 +351,7 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
     tile.boundingSphere=box.getBoundingSphere(new T.Sphere())
     const section=new T.Mesh(tile,ground)
     section.receiveShadow=section.castShadow=true
-    tiles.push({section,fine:tile.index,coarse:horizonIndex(i,j)})
+    tiles.push({section,fine:tile.index,coarse:horizonIndex(i,j),key:j*stride+i})
     scene.add(section)
   }
   const throat=new T.Group()
@@ -575,6 +595,7 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
   mantle.translate(0,0,summitZ)
   const offroad=new Float32Array(4*mantle.attributes.position.count).fill(-32768)
   mantle.setAttribute('roadCoord',new T.BufferAttribute(offroad,4))
+  mantle.setAttribute('pineCover',new T.BufferAttribute(new Float32Array(mantle.attributes.position.count),1))
   const crust=ground.clone()
   crust.onBeforeCompile=ground.onBeforeCompile
   crust.side=T.DoubleSide
@@ -653,15 +674,19 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
       const far=smooth(hypot(eye.x,eye.z),270,550)
       scene.fog.density=T.MathUtils.lerp(.0049,.00061+.00064*(1-smooth(distance,205,490)),far)
     }
-    for(const {section,fine,coarse} of tiles){
+    for(const {section,fine,coarse,key} of tiles){
       const g=section.geometry,sphere=g.boundingSphere
       const range=g.index===fine?1260:1030
       const close=sphere.center.distanceToSquared(eye)<(range+sphere.radius)**2
-      const index=close?fine:coarse
+      // Match the exact triangles used by outerHeight until even the
+      // last treetops have faded. The atlas shows all stands at once.
+      const trees=wooded.has(key)&&(tour||sphere.center.distanceToSquared(eye)<(sphere.radius+pineRange+24)**2)
+      const index=close||trees?fine:coarse
       if(g.index!==index)g.setIndex(index)
       section.renderOrder=close?2:4
       section.castShadow=close||!!tour
     }
   }
-  return {update,seabed,step}
+  const pineRange=low?920:1450
+  return {update,seabed,step,pineRange,registerPine,finishWoods(){shelterMap.needsUpdate=true}}
 }

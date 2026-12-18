@@ -81,11 +81,11 @@ function crown(close){
   return g
 }
 
-export function pineWoods(scene,bark,map,wind,low){
+export function pineWoods(scene,bark,map,wind,low,terrain){
   const leaves=new T.MeshStandardMaterial({map,vertexColors:true,side:T.DoubleSide,alphaTest:.315})
   const distant=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
   const depth=new T.MeshDepthMaterial({map,alphaTest:.315,side:T.DoubleSide,depthPacking:T.RGBADepthPacking})
-  const near=low?86:142,blend=low?36:58,horizon=low?920:1450
+  const near=low?86:142,blend=low?36:58,horizon=terrain.pineRange
   const ranges={value:new T.Vector4(near,near+blend,horizon*.78,horizon)}
   for(const material of [leaves,distant,bark,depth]){
     material.onBeforeCompile=s=>{
@@ -165,12 +165,22 @@ export function pineWoods(scene,bark,map,wind,low){
     const far=new T.InstancedMesh(silhouette,distant,trees.length)
     needles.customDepthMaterial=depth
     trees.forEach(({x,y,z,angle,scale,tint},i)=>{
-      dummy.position.set(x,y,z);dummy.rotation.y=angle;dummy.scale.setScalar(scale)
+      // Young trees fill gaps below the older crowns. Keep trunk
+      // diameter and the existing collision radius unchanged.
+      const maturity=.5+.5*sin(x*1.71+z*2.35)
+      const height=scale*(.52+.55*Math.sqrt(maturity))
+      const spread=scale*(1.36-.32*maturity+.09*cos(z))
+      terrain.registerPine(x,z,spread*.51)
+      dummy.position.set(x,y,z);dummy.rotation.y=angle;dummy.scale.set(spread,height,spread)
       dummy.updateMatrix()
-      for(const mesh of [wood,needles,far]){
+      for(const mesh of [needles,far]){
         mesh.setMatrixAt(i,dummy.matrix)
         mesh.setColorAt(i,color.setRGB(tint,tint,.93*tint))
       }
+      dummy.scale.set(scale,height,scale)
+      dummy.updateMatrix()
+      wood.setMatrixAt(i,dummy.matrix)
+      wood.setColorAt(i,color)
     })
     wood.receiveShadow=needles.receiveShadow=true
     wood.castShadow=needles.castShadow=true
@@ -179,6 +189,7 @@ export function pineWoods(scene,bark,map,wind,low){
     far.computeBoundingSphere()
     batches.push({wood,needles,far})
   }
+  terrain.finishWoods()
   return (eye,tour)=>{
     ranges.value.z=tour?40000:horizon*.78
     ranges.value.w=tour?41000:horizon
