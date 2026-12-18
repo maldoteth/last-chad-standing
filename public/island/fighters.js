@@ -235,12 +235,53 @@ export async function loadRoster(progress){
         }
       }
       if(o.material.name.includes('Cornea'))o.material.roughness=.21
-      if(o.material.isMeshStandardMaterial)catchFirelight(o.material)
+      if(o.material.isMeshStandardMaterial){
+        const group=/Skin|Body/.test(o.material.name)?1:
+          o.material.transparent||/Cornea|Eye|Teeth/.test(o.material.name)?3:2
+        o.material.defines={...o.material.defines,LCS_ROSTER_PASS:group}
+        catchFirelight(o.material)
+      }
     })
     progress(++count,names.length)
     return scene
   }))
   return [...models,clone(models[0])]
+}
+
+// Only inspect compiler output on a failed link. The normal path uses
+// the existing offscreen roster draw with no extra render or readback.
+export function warmRoster(renderer,models,draw){
+  const previous=renderer.debug.onShaderError
+  const rejected=new Set()
+  renderer.debug.onShaderError=(gl,program,vertex,fragment)=>{
+    const source=gl.getShaderSource(fragment)||''
+    const pass=source.match(/#define\s+LCS_ROSTER_PASS\s+(\d+)/)
+    if(pass)rejected.add(Number(pass[1]))
+    if(previous)previous(gl,program,vertex,fragment)
+    else console.error('Shader link failed',pass?.[0]||'',gl.getProgramInfoLog(program),
+      gl.getShaderInfoLog(vertex),gl.getShaderInfoLog(fragment))
+  }
+  try{
+    draw()
+  }finally{
+    renderer.debug.onShaderError=previous
+  }
+  if(!rejected.size)return
+  // Keep the original textures, normals, alpha settings and skinning.
+  // Cloning a standard material drops its custom compile hooks.
+  const replacements=new Map()
+  for(const model of models)model.traverse(o=>{
+    if(!o.isMesh||!rejected.has(o.material.defines?.LCS_ROSTER_PASS))return
+    const source=o.material
+    if(!replacements.has(source)){
+      const standard=source.clone()
+      standard.defines={...standard.defines}
+      delete standard.defines.LCS_ROSTER_PASS
+      replacements.set(source,standard)
+    }
+    o.material=replacements.get(source)
+  })
+  if(replacements.size)draw()
 }
 
 // Retarget in character space. Both bind poses have different arm angles,
@@ -455,6 +496,7 @@ function guardLighting(model,targets){
     const source=o.material
     if(!materials.has(source)){
       const local=source.clone()
+      local.defines={...source.defines}
       local.onBeforeCompile=(shader,renderer)=>{
         source.onBeforeCompile(shader,renderer)
         shader.uniforms.guardPoints={value:points}
