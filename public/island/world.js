@@ -469,15 +469,72 @@ export function build(scene,low){
   const outcrop=g=>g===reef||g===crag||g===headwall
   let blade
   const batches=new Map(),blocks=[],dummy=new T.Object3D()
-  const box=new T.BoxGeometry(),stone=new T.DodecahedronGeometry(1,1),log=new T.CylinderGeometry(.65,1,1,low?8:12,low?12:30)
-  const rings=log.attributes.position
-  for(let i=0;i<rings.count;i++){
-    const t=rings.getY(i)+.5
-    const sheath=.39*T.MathUtils.smoothstep(t,.84,.97)
-    const flare=1+sheath+.68*(1-T.MathUtils.smoothstep(t,.06,.21))+.043*cos(t*15*tau)
-    rings.setXYZ(i,rings.getX(i)*flare,t-.5,rings.getZ(i)*flare)
+  // The root and growing tip stay on the planted axis. Curve only the
+  // exposed shaft so the collision footprint and moving fronds still meet it.
+  function palmStem(low){
+    const sides=low?8:12,steps=low?18:36
+    const stem=new T.CylinderGeometry(.65,1,1,sides,steps)
+    const p=stem.attributes.position
+    const tone=[]
+    function centre(t){
+      const u=T.MathUtils.smoothstep(t,.22,1)
+      return Math.sin(Math.PI*u)
+    }
+    for(let i=0;i<p.count;i++){
+      const t=p.getY(i)+.5,x=p.getX(i),z=p.getZ(i)
+      const bend=centre(t)
+      const collar=T.MathUtils.smoothstep(t,.79,.97)
+      const base=1-T.MathUtils.smoothstep(t,.06,.22)
+      const scar=Math.cos(t*9*Math.PI*2+.73*x+.42*z)
+      const flare=1+.44*collar+.68*base+.042*scar
+      p.setXYZ(i,x*flare-1.09*bend,t-.5,z*flare+.34*bend*Math.sin(5*t))
+      const light=1-.29*base-.31*collar+.078*scar
+      tone.push(light,light,light)
+    }
+    // Old frond bases spiral up the shaft. Each flares from a buried
+    // heel to a folded dry lip, narrower on the wind-worn side.
+    const xyz=Array.from(p.array),uv=Array.from(stem.attributes.uv.array)
+    const indices=Array.from(stem.index.array)
+    const count=low?11:21
+    for(let i=0;i<count;i++){
+      const yaw=2.4*i,start=.804+.148*i/count
+      const width=.63+.12*Math.sin(7*i)
+      const reach=1.34+.36*Math.cos(i*13.4)+.38*i/count
+      const first=xyz.length/3
+      for(let row=0;row<3;row++)for(let j=-1;j<=1;j++){
+        const a=yaw+j*width*(row===2?.62:1)
+        const t=start+row*.023+(row===2?.007*Math.sin(i+3*j):0)
+        const r=[.56,1.08,reach][row]*(1-.16*Math.abs(j))
+        const bend=centre(t)
+        xyz.push(Math.sin(a)*r-1.09*bend,t-.5,Math.cos(a)*r+.34*bend*Math.sin(5*t))
+        uv.push(.34+j*.12+.09*Math.sin(i),t)
+        const light=(.52+.28*row)*(1+.18*Math.cos(4*i))
+        tone.push(light,light*.87,light*.67)
+        if(row&&j>-1){
+          const k=first+row*3+j+1
+          indices.push(k-4,k-3,k,k-4,k,k-1)
+        }
+      }
+    }
+    stem.clearGroups()
+    stem.setIndex(indices)
+    stem.setAttribute('position',new T.Float32BufferAttribute(xyz,3))
+    stem.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+    stem.setAttribute('color',new T.Float32BufferAttribute(tone,3))
+    stem.deleteAttribute('normal')
+    stem.computeVertexNormals()
+    // The wrap in the bark texture duplicates a vertex at each ring.
+    const normals=stem.attributes.normal
+    for(let i=0;i<=steps;i++){
+      const a=i*(sides+1),b=a+sides
+      const n=new T.Vector3().fromBufferAttribute(normals,a)
+        .add(new T.Vector3().fromBufferAttribute(normals,b)).normalize()
+      normals.setXYZ(a,n.x,n.y,n.z)
+      normals.setXYZ(b,n.x,n.y,n.z)
+    }
+    return stem
   }
-  log.computeVertexNormals()
+  const box=new T.BoxGeometry(),stone=new T.DodecahedronGeometry(1,1),log=palmStem(low)
   let palmShift=null
   function add(g,c,x,y,z,w,h,d,ry=0,rz=0){
     if(g===blade&&nearPlanks(x,z))return
@@ -908,6 +965,9 @@ export function build(scene,low){
   for(const t of [bark.map,bark.normalMap])t.repeat.set(1,4)
   // Driftwood shares the bark textures but stays opaque beside the lens.
   const washedBark=bark.clone()
+  const stemBark=bark.clone()
+  stemBark.vertexColors=true
+  stemBark.side=T.DoubleSide
   const wind={value:0},patches=[]
   const frondDepth=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,side:T.DoubleSide})
   const palmWind=(s,lit=false)=>{
@@ -987,7 +1047,7 @@ export function build(scene,low){
   cliff.onBeforeCompile=tidal.onBeforeCompile
   for(const [g,rows] of batches){
     if(outcrop(g))coastCamera.index(g,rows)
-    const mat=g===log?bark:g===driftwood?washedBark:outcrop(g)?cliff:g===stone?tidal:g===gravel||g===box?rock:new T.MeshStandardMaterial({side:T.DoubleSide,flatShading:true})
+    const mat=g===log?stemBark:g===driftwood?washedBark:outcrop(g)?cliff:g===stone?tidal:g===gravel||g===box?rock:new T.MeshStandardMaterial({side:T.DoubleSide,flatShading:true})
     if(g===frond||g===blade)mat.vertexColors=true
     if(g===frond){
       mat.flatShading=false
