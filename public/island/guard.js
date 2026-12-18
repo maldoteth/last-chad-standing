@@ -1,23 +1,26 @@
 import {Vector3,Line3,MathUtils} from 'three'
 
-// Sample both body kicks before posing either skeleton. Take the
+// Sample body strikes before posing either skeleton. Take the
 // strongest request per direction so a crowd cannot amplify the tuck.
 export function prepareBodyCover(fighters){
-  for(const f of fighters)f.ribCover=f.frontCover=0
+  for(const f of fighters)f.ribCover=f.frontCover=f.hookCover=0
   for(const attacker of fighters){
-    const kick=attacker.attack
-    if(kick?.kind!=='k'||kick.round&&!kick.rib||attacker.down!=null)continue
-    const f=kick.target
+    const strike=attacker.attack
+    if(!strike||attacker.down!=null)continue
+    if(!strike.hook&&(strike.kind!=='k'||strike.round&&!strike.rib))continue
+    const f=strike.target
     if(f.attack||f.heldBy||f.down!=null||f.fall||f.evade>0||f.hp<=0)continue
-    if(!kick.guarded&&(kick.landed||!f.block||f.en<=7))continue
-    const u=kick.age/kick.duration
-    const tuck=kick.rib?MathUtils.smoothstep(u,.155,.399)*(1-MathUtils.smoothstep(u,.588,.854)):
+    if(!strike.guarded&&(strike.landed||!f.block||f.en<=7))continue
+    const u=strike.age/strike.duration
+    const tuck=strike.hook?MathUtils.smoothstep(u,.21,.425)*(1-MathUtils.smoothstep(u,.54,.784)):
+      strike.rib?MathUtils.smoothstep(u,.155,.399)*(1-MathUtils.smoothstep(u,.588,.854)):
       MathUtils.smoothstep(u,.188,.414)*(1-MathUtils.smoothstep(u,.565,.796))
     if(!tuck)continue
     const facing=-Math.cos(f.root.rotation.y-attacker.root.rotation.y)
-    const reach=kick.guarded?1:1-MathUtils.smoothstep(f.p.distanceTo(attacker.p),kick.reach,kick.reach+.16)
+    const reach=strike.guarded?1:1-MathUtils.smoothstep(f.p.distanceTo(attacker.p),strike.reach,strike.reach+.16)
     const amount=tuck*reach*MathUtils.smoothstep(facing,.52,.92)
-    if(kick.rib)f.ribCover=Math.max(f.ribCover,amount)
+    if(strike.hook)f.hookCover=Math.max(f.hookCover,amount)
+    else if(strike.rib)f.ribCover=Math.max(f.ribCover,amount)
     else f.frontCover=Math.max(f.frontCover,amount)
   }
 }

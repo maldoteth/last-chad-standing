@@ -492,7 +492,7 @@ function resolve(f,a,tip,contact){
   b.hp-=guard?3:a.damage
   if(guard){
     a.guarded=true;b.en-=7;b.flinch=.18;b.guardArm=a.guardArm
-    if(a.kind==='k')a.blockedAt=a.age
+    a.blockedAt=a.age
     b.guardKick=a.kind==='k'
     b.guardLow=a.hook||b.guardKick&&(!a.round||a.rib)
     // Keep the incoming direction in world space while the guard
@@ -871,11 +871,11 @@ function impactFrame(){
       blocked=guard.gap<=0
       if(blocked){
         contact=guard.point
-        if(kick)a.blockSurface=guard
+        a.blockSurface=guard
       }
     }
     if(blocked||gap<=(kick?body?.405:.34:body?.365:.302))resolve(f,a,tip,contact)
-    if(kick&&blocked&&a.guarded)a.contact=tip.clone()
+    if(blocked&&a.guarded)a.contact=tip.clone()
     a.done=!!a.landed||u>=contactEnd(a)-1e-6||b.evade>0
     a.checkFinish=!a.done&&b.p.distanceTo(f.p)<=a.reach+.06
   }
