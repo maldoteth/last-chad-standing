@@ -128,6 +128,14 @@ export const height=(x,z)=>{
   if(Math.abs(x-13)<1.65&&Math.abs(z-riverZ(13))<3.5)return Math.max(1.24,triangleFloor(x,z))
   return triangleFloor(x,z)
 }
+// One moving waterline on both sides of the sand and sea intersection.
+const runup=`
+  float swashHeight(vec2 p,float time){
+    float cycle=sin(dot(p,vec2(.107,-.163))+.68*time);
+    float crest=.5+.5*sin(time*1.43+.64*cycle+.31*sin(dot(p,vec2(.61,.45))));
+    return .012+(.193+.052*cycle)*crest*crest;
+  }
+`
 export function build(scene,low){
   let seed=47
   const random=()=> (seed=seed*16807%2147483647)/2147483647
@@ -207,7 +215,7 @@ export function build(scene,low){
     s.uniforms.lavaRock={value:rock.map};s.uniforms.basalt={value:rock.normalMap};s.uniforms.swell=wind
     s.uniforms.litter={value:litter};s.uniforms.litterN={value:litterN}
     s.uniforms.lawn={value:grass};s.uniforms.lawnN={value:grassNormal}
-    s.fragmentShader=lightSites+`float pathDistance(vec2 p,vec2 a,vec2 b){
+    s.fragmentShader=lightSites+runup+`float pathDistance(vec2 p,vec2 a,vec2 b){
       vec2 d=b-a;return length(p-a-d*clamp(dot(p-a,d)/dot(d,d),0.,1.));
     }
     vec2 plateSeed(vec2 cell){
@@ -292,6 +300,25 @@ export function build(scene,low){
       float damp=(1.-smoothstep(.15,.65,strand))*(1.-ash);
       float tideGloss=(1.-smoothstep(.07,.29,strand))*(1.-ash);
       diffuseColor.rgb*=mix(vec3(1.),vec3(.43,.51,.54),damp);
+      float shorePixel=clamp(fwidth(altitude),.008,.09);
+      if(radius>39.&&altitude<1.12&&ash<.99){
+        float beach=smoothstep(39.,42.,radius)*(1.-ash)*(1.-worn)*rockAxis.y;
+        float reach=swashHeight(metres,swell);
+        float waveline=altitude-reach+.051*(grit-.36)+.019*variation;
+        float sheet=1.-smoothstep(-shorePixel,shorePixel,waveline);
+        float lace=1.-smoothstep(.006,.026+shorePixel,abs(waveline));
+        float bubbles=smoothstep(.22,.58,pebbles.g+.22*variation+.19*fallenLeaves.r);
+        float residue=1.-smoothstep(.035,.18,waveline);
+        vec3 shallows=mix(diffuseColor.rgb,vec3(.092,.235,.213),.56*sheet);
+        shallows=mix(shallows,vec3(.79,.94,.93),(.31+.63*bubbles)*lace+.05*sheet);
+        diffuseColor.rgb=mix(diffuseColor.rgb,shallows,beach);
+        tideGloss=max(tideGloss,beach*residue);
+        tideGloss*=1.-.39*beach*lace;
+        // A broken line of dried weed remains above the reach of the surf.
+        float wrack=abs(strand-.48-.081*variation);
+        float driftBand=(1.-smoothstep(.014,.116,wrack))*smoothstep(.18,.65,grit+.29*variation);
+        diffuseColor.rgb=mix(diffuseColor.rgb,fallenLeaves*vec3(.51,.43,.23),beach*driftBand*.82);
+      }
       float scree=smoothstep(.035,.51,1.-rockAxis.y)*(1.-ash)*(1.-worn);
       vec3 basal=texture2D(lavaRock,site*1.27).rgb*rockAxis.y;
       basal+=texture2D(lavaRock,vec2(metres.x,altitude)*.148).rgb*rockAxis.z;
@@ -694,6 +721,41 @@ export function build(scene,low){
       }
     }
   }
+  // Follow the beach contour in metres. Centre each driftwood fragment
+  // between its two ground samples so the ends lie on sloping sand.
+  const driftwood=new T.CylinderGeometry(.56,1,1,6).rotateZ(-PI/2)
+  const deposits=low?176:328
+  for(let i=0;i<deposits;i++){
+    const a=tau*(i+.33*sin(i*31.7))/deposits-PI/2
+    const sx=sin(a),sz=cos(a)
+    let lo=268,hi=332
+    for(let j=0;j<8;j++){
+      const r=(lo+hi)*.5
+      if(earth(sx*r,sz*r)>.49)lo=r
+      else hi=r
+    }
+    const x=lo*sx,z=lo*sz
+    if(corridor(x,z)||nearPlanks(x/scale,z/scale)||hypot(x-130,z+221)<95||
+      Math.abs(earth(x,z)-.49)>.19||paths.distance(x/scale,z/scale)<.83)continue
+    for(let k=0;k<(low?7:15);k++){
+      const along=sin(k*4.77+i)*Math.sqrt(k)*.76,across=cos(k*3.71+i)*.37
+      const px=x+sz*along+sx*across,pz=z-sx*along+sz*across
+      const y=earth(px,pz)
+      if(y<.1||y>.84)continue
+      const angle=a+.48*sin(k*7.9+i)
+      if(k===0||k===4){
+        const half=(k?.115:.33)*(.74+.62*sin(i*4.3)**2)
+        const dx=half*cos(angle),dz=-half*sin(angle)
+        const l=earth(px-dx,pz-dz),r=earth(px+dx,pz+dz)
+        const w=.013+half*.079
+        if(Math.abs(l-r)<half&&Math.abs((l+r)*.5-y)<w)
+          place(driftwood,i%3?0xc2a275:0x96836a,px,(l+r)*.5,pz,2*half,w,w,angle,Math.atan2(r-l,2*half))
+      }else{
+        const w=.026+.085*cos(i*1.36+k*4.79)**4
+        place(gravel,k%4===0?0xe4d6b8:k%3?0x82766a:0x504b3a,px,y-w*.09,pz,w*1.36,w*.54,w*.85,angle,.17)
+      }
+    }
+  }
   // Plant in metres so each tier on the climb reads as a separate
   // group. Preserve the broad lane between the beach and the bars.
   function coastalPalm(x,z,size,angle){
@@ -744,7 +806,7 @@ export function build(scene,low){
   }
   frondDepth.onBeforeCompile=palmWind
   for(const [g,rows] of batches){
-    const mat=g===log?bark:g===reef||g===crag||g===stone?tidal:g===gravel||g===box?rock:new T.MeshStandardMaterial({side:T.DoubleSide,flatShading:true})
+    const mat=g===log||g===driftwood?bark:g===reef||g===crag||g===stone?tidal:g===gravel||g===box?rock:new T.MeshStandardMaterial({side:T.DoubleSide,flatShading:true})
     if(g===frond||g===blade)mat.vertexColors=true
     if(g===frond)mat.onBeforeCompile=palmWind
     if(g===blade)mat.onBeforeCompile=s=>{
@@ -878,7 +940,7 @@ function ocean(scene,low,reefs){
   const mat=new T.ShaderMaterial({
     uniforms:{t:{value:0},field:{value:field},shoals:{value:shoals},reefs:{value:reefs}},
     vertexShader:`varying vec3 wp;void main(){wp=position;gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);}`,
-    fragmentShader:`varying vec3 wp;uniform float t;uniform sampler2D field,shoals,reefs;
+    fragmentShader:runup+`varying vec3 wp;uniform float t;uniform sampler2D field,shoals,reefs;
     float noiseSea(vec2 p){return texture2D(shoals,p/float(${shoreSize})).g;}
     float swellNoise(vec2 p){
       vec2 cell=floor(p);
@@ -946,6 +1008,13 @@ function ocean(scene,low,reefs){
       col+=vec3(.22,.32,.34)*foam*(1.-smoothstep(.08,.32,footprint));
       col+=vec3(2.63,2.31,1.89)*spec;
       col=mix(col,vec3(.83,.96,.97),clamp(.58*wash+breaker*(.21+.61*froth),0.,.89));
+      if(depth<.56&&length(p)>39.){
+        float run=swashHeight(wp.xz,t);
+        float spent=1.-smoothstep(.02,.19,run);
+        float backwash=1.-smoothstep(.009,.074,abs(depth-.21*spent+.063*(chop-.5)));
+        float foamLine=backwash*(.21+.66*froth)*smoothstep(39.,42.,length(p));
+        col=mix(col,vec3(.79,.94,.93),foamLine);
+      }
       // Carry the colour of the outer shelves out over the shallows.
       // Project back along the view ray for a broken dark reflection.
       float rangeXZ=length(p);
