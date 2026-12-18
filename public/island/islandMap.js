@@ -10,6 +10,51 @@ const entries=[
   [2,6],[-16,42],[-24,31],[-32,26],[-36,3.42],[-21,-11],[-18,-31],[20,-23.8],[34,-10],[21,2],[34,12],[16,30]
 ]
 const descriptions=['Hotel arcades and garden court','Lifeguard tower and seawalls','Hillside bars and beach stairs','Foundry yard and steel arches','Irrigation lanes and seed barn','Loading yard and river passage','Plunge pool and high bridge','South entrance · 1 vs 1 inside crater','Canopy trail','Athletic club and sprint lanes','Containment yard and passage','Freight lanes and ferry pier']
+// One second per station. The camera accelerates after clearing the
+// steelwork and slows again as the stone span comes into view.
+function approachRail(reach){
+  const stations=[
+    [0,3,-244],[.4,6,-262],[.8,7.7,-284],[.5,6.8,-307],[0,5,-333],
+    [-2,13,-374],[-11,33,-435],[-51,56,-525],[-112,79,-637],
+    [-126,99,-772],[-49,127,-923],[16,158,-1080],[39,174,-1220],
+    [13,118,-1330],[2,91,-1419],[-6,98,-1495],[-10,113,-1565],
+    [-6,128,-1631],[2,138,-1692],[6,137,-1742],[4,131,-1785],
+    [1,128,-1823],[-5,130,-1858],[-14,135,-1889],
+    [-24*reach,146,summitZ+105*reach],[-37*reach,154,summitZ+83*reach]
+  ]
+  const path=new CatmullRomCurve3(stations.map(p=>new V(...p)),false,'catmullrom',.42)
+  return {path,duration:stations.length-1}
+}
+const rails=[approachRail(1),approachRail(1.32)]
+const look=new V()
+function approach(seconds,narrow,cam,scene,shadow){
+  const {path,duration}=rails[narrow?1:0]
+  const t=MathUtils.clamp(seconds,0,duration)
+  const ease=MathUtils.smoothstep
+  const stop=ease(t,duration-2,duration)
+  const station=MathUtils.lerp(t,duration,stop)
+  path.getPoint(station/duration,cam.position)
+  const p=cam.position
+  // Follow the deck first. Let the road lead the eye until the ridge
+  // fills the frame, then look through the gate rather than at its roof.
+  const coast=ease(t,3,7),gate=ease(t,11,14),lake=ease(t,18,24)
+  const rise=coast*(1-gate)
+  const floor=height(p.x,p.z)
+  p.y=Math.max(p.y,floor+2.25+rise*18)
+  path.getPoint(Math.min(1,(station+1.6)/duration),look)
+  look.y=MathUtils.lerp(look.y,285,rise*.52)
+  look.x*=1-lake
+  look.y=MathUtils.lerp(look.y,121,lake)
+  look.z=MathUtils.lerp(look.z,summitZ,lake)
+  cam.lookAt(look)
+  cam.near=.32+rise*2.7+.68*lake
+  scene.fog.density=.00045+.00115*lake
+  shadow.centre.set(p.x*(1-lake),MathUtils.lerp(floor,122,lake),
+    MathUtils.lerp(p.z-25,summitZ+57,lake))
+  shadow.span=92+rise*415+gate*148
+  return t===duration
+}
+
 export function islandMap(scene,cam,open,back,start){
   const el=id=>document.getElementById(id)
   const buttons=[],pins=[]
@@ -31,8 +76,9 @@ export function islandMap(scene,cam,open,back,start){
     const key=[w,h,left,margin,wide].join('/')
     if(layout===key)return
     layout=key
-    const named=!wide&&w>710&&h>=440&&w>h*1.18
+    const named=wide?w>=284&&h>=264:w>710&&h>=440&&w>h*1.18
     root.classList.toggle('named',named)
+    root.classList.toggle('wide',wide)
     const reach=Math.min(w*.5-14,h*.54+154)
     const rows=[.5,.882,.739,.604,.466,.298,.106,.108,.323,.49,.674,.862]
     zones.forEach(([,x,z],i)=>{
@@ -40,13 +86,39 @@ export function islandMap(scene,cam,open,back,start){
       pins[i].hidden=!visible
       lines[i].style.display=visible?'':'none'
       if(!visible)return
-      if(i===0)pins[i].firstChild.nodeValue=wide?'＋':'01'
+      if(i===0){
+        pins[i].firstChild.nodeValue=wide?'＋':'01'
+        tags[i].textContent=wide?'Central island':zones[i][0]
+        pins[i].setAttribute('aria-label',wide?'Zoom to 12 central districts':zones[i][0])
+      }
       const v=new V(x,height(x,z)+.5,z).project(cam)
       const px=(v.x+1)*innerWidth*.5,py=(1-v.y)*innerHeight*.5
       const pin=pins[i]
       pin.style.left=px+'px'
       pin.style.top=py+'px'
       if(!named)return
+      if(wide){
+        const tag=tags[i]
+        const major=i===inner||i===0
+        const across=Math.min(w,h)
+        const show=major||across>=570
+        tag.hidden=!show
+        lines[i].style.display=show?'':'none'
+        if(!show)return
+        // Side labels point inward so coast names stay inside the map.
+        // Keep the summit and the centre off the north-south road.
+        const sign=x>0?-1:1
+        const shift=major||Math.abs(x)<300?0:Math.sign(z)*14
+        const gap=across<440?18:32
+        const overhead=i===inner&&across>=570
+        const tx=overhead?px:px+sign*gap,ty=py+(overhead?-42:shift)
+        tag.style.left='calc(50% + '+(tx-px)+'px)'
+        tag.style.top='calc(50% + '+(ty-py)+'px)'
+        tag.style.transform='translate('+(overhead?'-50%':sign<0?'-100%':'0')+',-50%)'
+        lines[i].setAttribute('d','M'+px+' '+py+' L'+tx+' '+ty)
+        return
+      }
+      tags[i].hidden=false
       const sign=x<0?-1:1
       const ty=i?h*rows[i]:py+49
       const tx=i?left+w*.5+sign*(reach-128):px
@@ -59,6 +131,8 @@ export function islandMap(scene,cam,open,back,start){
     })
   }
   const routes={
+    [inner]:['North bridge',0,-249,0,-332],
+    [inner+5]:['South bridge',0,249,0,332],
     0:['Gallery stairs',14.5,11.31,14.5,0],
     2:['Beach stairs',-156,214,-156,172],
     4:['Farm track',-234,13,-234,-51],
@@ -106,8 +180,16 @@ export function islandMap(scene,cam,open,back,start){
     passage.textContent='Skip to bridge'
   }
   const extent=document.createElement('button')
+  const fly=document.createElement('button')
+  fly.textContent='Fly through volcano ↗'
+  fly.onclick=()=>{
+    pick(inner+1)
+    if(reduced.matches)return
+    flight={approach:true,start:null}
+    passage.textContent='Skip to bridge'
+  }
   extent.onclick=()=>atlas(!wide)
-  el('starts').before(route,summit,passage,extent)
+  el('starts').before(route,summit,passage,fly,extent)
   route.onclick=()=>{
     const [,x,z,tx,tz]=routes[current]
     exit();start([x,z],zones[current],[tx,tz],false,true)
@@ -121,7 +203,7 @@ export function islandMap(scene,cam,open,back,start){
     current=i;overview=false
     el('landing').textContent=zones[i][0]
     el('terrain').textContent=i<inner?descriptions[i]:regions[i-inner][3]
-    extent.hidden=true
+    fly.hidden=extent.hidden=true
     summit.hidden=i!==7
     route.hidden=!routes[i]
     if(routes[i])route.textContent=routes[i][0]+' ↗'
@@ -156,6 +238,7 @@ export function islandMap(scene,cam,open,back,start){
   })
   function atlas(full=true){
     wide=full
+    fly.hidden=!wide||reduced.matches
     extent.hidden=false
     extent.textContent=wide?'Zoom to 12 central districts':'Show all 6.4 km'
     flight=null
@@ -195,6 +278,15 @@ export function islandMap(scene,cam,open,back,start){
     }
     if(flight){
       flight.start??=time
+      if(flight.approach){
+        const done=approach(time-flight.start,narrow,cam,scene,shadow)
+        if(done){
+          flight=null
+          arrival=time
+          passage.textContent='South gate'
+        }
+        return
+      }
       const progress=Math.min(1,(time-flight.start)/14)
       const u=progress*progress*(3-2*progress)
       flight.path.getPoint(u,cam.position)
