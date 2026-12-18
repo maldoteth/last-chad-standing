@@ -1000,11 +1000,16 @@ function render(now){
     const wide=kicking||settling||elapsed<wideUntil&&me.attack?.kind!=='j'&&rival?.attack?.kind!=='j'
     // A critically damped move starts gently, clears the knee before
     // extension and keeps the landing visible through the next jab.
-    const goal=wide?1:0,rate=wide?18:8
+    // Open the frame on the player's visible guard, before a strike
+    // starts. No opponent intent is needed to anticipate the exchange.
+    // Keep a constant full-body composition with reduced motion.
+    const covering=close&&me.block&&!me.attack
+    const goal=reducedCamera.matches||wide?1:covering ? .62 : 0
+    const rate=wide&&!reducedCamera.matches?18:goal>kickView?10:8
     const delta=kickView-goal,decay=Math.exp(-rate*dt)
     const carry=kickRate+rate*delta
-    kickView=clamp(goal+(delta+carry*dt)*decay)
-    kickRate=(kickRate-rate*carry*dt)*decay
+    kickView=reducedCamera.matches?1:clamp(goal+(delta+carry*dt)*decay)
+    kickRate=reducedCamera.matches?0:(kickRate-rate*carry*dt)*decay
     // Ride through the gaps between punches. Release the close-up as
     // the knee chambers, before the leg has crossed the frame.
     const boxing=close&&!kicking&&!reducedCamera.matches&&
@@ -1219,7 +1224,7 @@ function render(now){
         if(top.z<-.28)highest=Math.max(highest,Math.atan2(top.y,-top.z))
       }
       const wanted=T.MathUtils.clamp(highest-edge,0,.146)*blend
-      headroom=Math.max(wanted,headroom*Math.exp(-dt*2.75))
+      headroom=Math.min(.146*blend,Math.max(wanted,headroom*Math.exp(-dt*2.75)))
       // A wall or uphill stance can move a planted foot closer to the
       // lens than either head. Fit the vertical arc after solving the legs.
       const full=blend*(1-crowd)*T.MathUtils.smoothstep(kickView,.18,.81)
@@ -1253,7 +1258,11 @@ function render(now){
       shotZoom(zoom<cam.zoom||zoom-ease<.0005?zoom:ease)
     }else{
       headroom=facePan=0
-      shotZoom(1)
+      // Releasing target lock mid-kick can leave the lens wide for
+      // a moment. Restore the normal field of view at the same rate
+      // as the landing instead of snapping back at the lock threshold.
+      const restore=(1-cam.zoom)*Math.exp(-dt*4.8)
+      shotZoom(reducedCamera.matches||restore<.0005?1:1-restore)
     }
     if(state==='fight')impactFrame()
     if(state==='fight')hud()
