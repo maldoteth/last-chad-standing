@@ -38,6 +38,7 @@ const [models]=await Promise.all([fightersReady,world.ready])
 performance.mark('island-assets')
 // Cull whole branches near a flyover camera instead of slicing leaves across the view.
 const canopy=scene.children.filter(o=>o.userData.canopy)
+const opponentSight={value:new T.Vector4(0,0,0,0)}
 for(const o of canopy){
   const m=o.material
   if(m.userData.flyover)continue
@@ -49,20 +50,35 @@ for(const o of canopy){
   m.onBeforeCompile=function(shader,renderer){
     compile.call(this,shader,renderer)
     shader.uniforms.flyover=clip;shader.uniforms.sight=sight
-    const stem=palm?'attribute vec3 palmBase;attribute vec3 palmCrown;\n':''
+    if(palm)shader.uniforms.opponentSight=opponentSight
+    const stem=palm?`
+      attribute vec3 palmBase;
+      attribute vec3 palmCrown;
+      uniform vec4 opponentSight;
+      bool blocksView(vec3 target,vec3 axis,float span){
+        vec3 ray=target-cameraPosition;
+        vec3 across=ray-axis*dot(ray,axis);
+        float u=clamp(dot(palmBase-cameraPosition,across)/max(.00001,dot(across,across)),0.,1.);
+        float h=clamp(dot(cameraPosition+ray*u-palmBase,axis),0.,span);
+        // Reproject after clamping to the base or crown. This also
+        // handles steep views almost parallel to the palm.
+        vec3 centre=palmBase+axis*h-cameraPosition;
+        u=clamp(dot(centre,ray)/max(.00001,dot(ray,ray)),0.,1.);
+        vec3 separation=centre-ray*u;
+        return dot(separation,separation)<.3136;
+      }
+    `:''
     shader.vertexShader=stem+'uniform vec4 sight;uniform float flyover;\n'+shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
       ${palm?`
       vec4 crown=vec4(palmCrown,1.);
       if(sight.w>0.){
         // Find the closest point on the sightline to the tilted stem.
         // Every frond uses the exact same endpoints as its parent.
-        vec3 axis=normalize(palmCrown-palmBase);
-        vec3 ray=sight.xyz-cameraPosition;
-        vec3 across=ray-axis*dot(ray,axis);
-        float u=clamp(dot(palmBase-cameraPosition,across)/max(.00001,dot(across,across)),0.,1.);
-        vec3 eyeRay=cameraPosition+ray*u;
-        float h=clamp(dot(eyeRay-palmBase,axis),0.,length(palmCrown-palmBase));
-        if(distance(eyeRay,palmBase+axis*h)<.56)gl_Position=vec4(2.,2.,2.,1.);
+        float span=length(palmCrown-palmBase);
+        vec3 axis=(palmCrown-palmBase)/max(.00001,span);
+        if(blocksView(sight.xyz,axis,span)||
+           (opponentSight.w>0.&&blocksView(opponentSight.xyz,axis,span)))
+          gl_Position=vec4(2.,2.,2.,1.);
       }`:`
       vec4 crown=instanceMatrix[3];
       if(sight.w>0.){
@@ -805,6 +821,7 @@ function render(now){
   // Keep droplets in the same time domain as the fighters on impact.
   spray.update(dt-.84*Math.min(dt,impactTime),state==='fight')
   time+=dt
+  opponentSight.value.w=0
   if(state==='fight'){
     const slowed=Math.min(dt,impactTime)
     impactTime-=slowed
@@ -837,6 +854,9 @@ function render(now){
     }
     const rival=nearest(me)
     const range=rival?me.p.distanceTo(rival.p):Infinity
+    if(rival&&range<3.25){
+      opponentSight.value.set(rival.p.x,rival.p.y+(rival.fall?.51:1.22),rival.p.z,1)
+    }
     const close=rival&&range<3.25&&elapsed>manualUntil&&!portal.gate.visible&&me.moving<.2
     // Open up the shot before a third fighter crosses the near plane.
     // Keep a consistent screen direction as the group breaks apart.
@@ -1069,7 +1089,7 @@ function render(now){
     // Reserve one crown radius beyond the near plane. Scaling the
     // clearance with orbit distance hid entire rows of planted palms.
     u.flyover.value=state==='map'&&cam.near>1?cam.near+7.8:0
-    u.sight.value.set(me.p.x,me.p.y+1.22,me.p.z,state==='fight'||state==='finish'?1:0)
+    u.sight.value.set(me.p.x,me.p.y+(me.fall?.51:1.22),me.p.z,state==='fight'||state==='finish'?1:0)
   }
   drawFence(state==='menu'?initialWall:radius,cam.position,time,state==='menu'?0:elapsed)
   portal.draw(cam,time)
