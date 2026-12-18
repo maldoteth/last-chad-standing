@@ -189,47 +189,6 @@ export function bindMotion(model,bones,get,cc){
       return
     }
     let weight=kind==='k'?ramp(.238,.474)*(1-ramp(.507,.722)):ramp(.25,.445)*(1-ramp(.54,.73))
-    if(kind==='k'&&attack.round){
-      // Stabilise the guard relative to the face through the hip turn.
-      // The other wrist sweeps behind the ribs, trailing the knee.
-      const front=new V(0,0,1).applyQuaternion(f.root.quaternion)
-      const side=new V(front.z,0,-front.x)
-      const guard=ramp(.08,.32)*(1-ramp(.64,.92))
-      const swing=ramp(.14,.33)*(1-ramp(.7,.91))
-      const face=targets.head.getWorldPosition(new V())
-      const near=face.addScaledVector(front,.236).addScaledVector(side,.117)
-      near.y-=.048
-      const pole=side.clone().multiplyScalar(.13)
-      pole.y=-.3
-      if(guard)solve(...arms[0],near,guard,pole,false,true)
-      if(swing){
-        // Let the elbow lead out of guard. The hand passes below it,
-        // carries through the strike and folds back inside on recovery.
-        const [shoulder,elbow,wrist]=arms[1].map(o=>o.getWorldPosition(new V()))
-        const span=shoulder.distanceTo(elbow)+elbow.distanceTo(wrist)
-        const throwBack=ramp(.222,.581)*(1-ramp(.6,.858))
-        const open=ramp(.27,.55)*(1-ramp(.58,.775))
-        const pass=ramp(.215,.409)*(1-ramp(.442,.64))
-        const fold=ramp(.574,.752)*(1-ramp(.79,.925))
-        const far=shoulder.clone()
-        far.addScaledVector(front,span*(.48-.97*throwBack))
-        far.addScaledVector(side,-span*(.16+.49*open+.13*pass-.06*fold))
-        far.y-=span*(.09+.24*throwBack+.35*pass+.26*fold)
-        // Ease the wrist into the end of its arc without locking the
-        // elbow as the lateral sweep and downward pass overlap.
-        const arc=far.sub(shoulder)
-        const extension=arc.length()/span
-        if(extension>.72){
-          const reach=.72+.17*Math.tanh((extension-.72)/.17)
-          arc.setLength(span*reach)
-        }
-        far.add(shoulder)
-        pole.copy(front).multiplyScalar(-.19-.13*pass)
-        pole.addScaledVector(side,-.11+.17*throwBack)
-        pole.y=-.33+.08*pass
-        solve(...arms[1],far,swing,pole,false,true)
-      }
-    }
     if(kind==='k'&&!attack.round){
       const boot=legs[0][2]
       // A push kick presents the sole. Derive the ankle from the
@@ -1478,28 +1437,40 @@ export function bindMotion(model,bones,get,cc){
         }
       }
       if(kicking&&f.attack.round){
-        // Keep the near glove with the cheek as the shoulders turn.
-        // The free arm trails the hip through impact, then takes a
-        // shorter path back inside while the knee is still folding.
+        // Set both hands before either fighter tests contact. Build
+        // the counter-swing and recovery as one continuous wrist path.
         const hold=ramp(.034,.211)*(1-ramp(.78,.967))
         if(hold>0){
           const facing=f.root.quaternion
           const chin=targets.head.getWorldPosition(new V())
-          const screen=ramp(.136,.365)*(1-ramp(.48,.717))
-          const leadWrist=new V(.154-.041*screen,-.083+.037*screen,.211-.048*screen)
+          const screen=ramp(.136,.365)*(1-ramp(.56,.788))
+          const leadWrist=new V(.154-.037*screen,-.083+.035*screen,.211+.025*screen)
             .multiplyScalar(height).applyQuaternion(facing).add(chin)
-          const leadPole=new V(.132-.044*screen,-.32,-.078).applyQuaternion(facing)
-          solve(...arms[0],leadWrist,.94*hold,leadPole,false,true)
+          const leadPole=new V(.132,-.32,-.078*(1-screen)).applyQuaternion(facing)
+          solve(...arms[0],leadWrist,hold*(.94+.06*screen),leadPole,false,true)
 
-          const sweep=ramp(.205,.528)*(1-ramp(.542,.802))
-          const open=ramp(.166,.413)*(1-ramp(.527,.708))
-          const shoulder=arms[1][0].getWorldPosition(new V())
-          const counter=new V(f.attack.rib?-.351:-.404,-.284,-.204)
-            .multiplyScalar(height).applyQuaternion(facing).add(shoulder)
-          const rearWrist=new V(-.166-.086*open,-.079-.124*open,.184+.059*open)
-            .multiplyScalar(height).applyQuaternion(facing).add(chin).lerp(counter,sweep)
-          const rearPole=new V(-.129+.105*sweep,-.332,-.094-.229*sweep).applyQuaternion(facing)
-          solve(...arms[1],rearWrist,.91*hold,rearPole,false,true)
+          // The hip stops first on a block. Let the elbow fold before
+          // the glove comes back to the cheek, even on a late catch.
+          const age=f.attack.blockedAt==null?0:f.attack.age-f.attack.blockedAt
+          const brake=T.MathUtils.smoothstep(age,.018,.121)
+          const back=ramp(.222,.581)*(1-ramp(.6,.858))*(1-.28*brake)
+          const open=ramp(.27,.55)*(1-ramp(.58,.775))
+          const pass=ramp(.215,.409)*(1-ramp(.442,.64))
+          const fold=ramp(.574,.752)*(1-ramp(.79,.925))
+          const swing=ramp(.14,.33)*(1-ramp(.662,.89))
+          const [shoulder,elbow,wrist]=arms[1].map(o=>o.getWorldPosition(new V()))
+          const span=shoulder.distanceTo(elbow)+elbow.distanceTo(wrist)
+          const arc=new V(-.16-.49*open-.13*pass+.06*fold,
+            -.09-.24*back-.35*pass-.26*fold,.48-.97*back)
+          const extension=arc.length()
+          if(extension>.72)arc.setLength(.72+.17*Math.tanh((extension-.72)/.17))
+          const far=arc.multiplyScalar(span).applyQuaternion(facing).add(shoulder)
+          const rearWrist=new V(-.166,-.079,.184).multiplyScalar(height)
+            .applyQuaternion(facing).add(chin).lerp(far,swing)
+          const rearPole=new V(-.129,-.332,-.094)
+            .lerp(new V(-.11+.17*back,-.33+.08*pass,-.19-.13*pass),swing)
+            .applyQuaternion(facing)
+          solve(...arms[1],rearWrist,hold*(.91+.09*swing),rearPole,false,true)
         }
       }
       if(kicking&&!f.attack.round){
