@@ -1,10 +1,12 @@
 import {Vector4} from 'three'
-import {lips,vents,sprayCentre,sprayPower} from './magma.js'
+import {lips,vents,sprayCentre,sprayPower,fallMotion} from './magma.js'
 import {ridgeX,ridgeZ} from './scale.js'
 
 // Two moving vents and the tall spill behind the fighting shelf.
 // The same world positions serve every rig and both faces of the deck.
 const sources=[new Vector4(),new Vector4(),new Vector4()]
+const sheets=lips.map(([a,w,h])=>new Vector4(Math.sin(a),Math.cos(a),w,h))
+const sheetScale={value:new Vector4(9,12,9,0)}
 const lakeZ={value:0},calderaSite={value:new Vector4(ridgeX,12,ridgeZ,66)}
 export const vaultShade=`
   float underArch(vec3 p){
@@ -16,6 +18,7 @@ const [angle,,drop]=lips.reduce((a,b)=>a[2]>b[2]?a:b)
 
 export function updateVentLight(clock,origin,scale,flowTime=clock){
   lakeZ.value=origin
+  sheetScale.value.set(scale.x,scale.y,scale.z,flowTime)
   for(let i=0;i<vents.length;i++){
     const vent=vents[i]
     const age=(clock+vent.z)%vent.w
@@ -42,7 +45,13 @@ export function catchFirelight(material){
     shader.uniforms.ventLights={value:sources}
     shader.uniforms.lakeZ=lakeZ
     shader.uniforms.calderaSite=calderaSite
-    shader.fragmentShader=vaultShade+'uniform vec4 ventLights[3],calderaSite;uniform float lakeZ;\n'+shader.fragmentShader.replace(
+    shader.uniforms.lavaSheets={value:sheets}
+    shader.uniforms.sheetScale=sheetScale
+    shader.fragmentShader=vaultShade+fallMotion+`
+      uniform vec4 ventLights[3],calderaSite;
+      uniform float lakeZ;
+      uniform vec4 lavaSheets[${sheets.length}],sheetScale;
+    `+shader.fragmentShader.replace(
       '#include <lights_fragment_end>',`
       #include <lights_fragment_end>
       // Other material hooks share main(). Confine the vent calculations
@@ -119,6 +128,34 @@ export function catchFirelight(material){
         reflectedLight.directDiffuse*=1.-.19*exposureToSky*skylightWeight;
         reflectedLight.directDiffuse+=skyLightColor*diffuseColor.rgb*.52*exposureToSky;
         reflectedLight.directSpecular+=skyLightColor*exposureToSky*(highlight+grazing*(.16+.24*polish));
+        // Reflect a strip of the falling stream instead of a fixed
+        // point. Project the view reflection onto its height, then
+        // bend the sampled strip back toward the lip of the cliff.
+        vec3 basin=smallOpening>0.?vec3(basinSite.x,fireSite.y,basinSite.z):tunnel;
+        vec3 sizeOfUnit=smallOpening>0.?vec3(1.):sheetScale.xyz;
+        vec3 mirrorRay=reflect(-viewer,normal)*mat3(viewMatrix);
+        float risePerMetre=mirrorRay.y/max(.08,length(mirrorRay.xz));
+        float streaks=0.;
+        for(int j=0;j<${sheets.length};j++){
+          vec4 spillBand=lavaSheets[j];
+          vec2 offset=spillBand.xy*19.7*sizeOfUnit.xz-basin.xz;
+          float height=spillBand.w*sizeOfUnit.y;
+          float u=clamp((basin.y+length(offset)*risePerMetre-3.15*sizeOfUnit.y)/height,.03,.97);
+          float ring=17.8+3.9*u+9.3*pow(u,6.);
+          vec3 pointOnFall=vec3(spillBand.x*ring,3.15+u*spillBand.w,spillBand.y*ring)*sizeOfUnit;
+          vec3 ray=pointOnFall-basin;
+          float distanceToFall=max(.01,length(ray));
+          vec3 incomingRay=ray/distanceToFall;
+          float width=clamp(.27*spillBand.z*sizeOfUnit.x/distanceToFall,.008,.18);
+          float spread=width+.028+.25*(1.-polish)*(1.-polish);
+          float angularError=1.-clamp(dot(incomingRay,mirrorRay),0.,1.);
+          float sheen=exp(-angularError/(spread*spread))*width/spread;
+          float facing=smoothstep(-.05,.31,dot(normal,mat3(viewMatrix)*incomingRay));
+          float pulse=.82+.18*sin(lavaPhase(height*(1.-u),height,sheetScale.w));
+          streaks+=sheen*facing*pulse;
+        }
+        float glint=(1.-exp(-streaks))*(.21+.53*polish+.43*grazing);
+        reflectedLight.directSpecular+=vec3(1.,.216,.036)*skylightWeight*glint;
       }
       #endif
       }
