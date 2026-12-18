@@ -767,7 +767,8 @@ export function districts(stage,blocks,surface,low,riverbed){
   compound({box,post,solid,sign,iron,glow,cement})
   athletics({box,part,post,solid,iron,cement,glow,wood,sign})
   resort({clock,box,part,post,sign,solid,wood,cement,tiles,plaster,iron,glow})
-  const irrigate=valley(stage,{box,part,post,sign,solid,cargo,wood,cement,tiles,plaster,iron,glow,low,earth})
+  const mulch=surface('forest_leaves_03',1)
+  const irrigate=valley(stage,{box,part,post,sign,solid,cargo,wood,cement,tiles,plaster,iron,glow,low,earth,mulch})
   southern({box,post,part,sign,solid,rail,cargo,wood,iron,tiles,plaster,cement,glow,earth})
   area=null
   landmarks(scene,{part,post,box,iron,wood,glow,solid,sign,clock})
@@ -783,6 +784,7 @@ export function districts(stage,blocks,surface,low,riverbed){
       const set=new T.InstancedMesh(geo,mat,tile.length)
       tile.forEach(([matrix,tint],j)=>{set.setMatrixAt(j,matrix);set.setColorAt(j,tint)})
       set.castShadow=mat!==glow&&mat.userData.castShadow!==false;set.receiveShadow=true
+      if(mat.userData.windDepth)set.customDepthMaterial=mat.userData.windDepth
       if(geo===rock&&tile.some(([m])=>m.elements[14]<-227&&Math.abs(m.elements[12]+104)<52))
         set.userData.fallsRock=true
       set.computeBoundingSphere()

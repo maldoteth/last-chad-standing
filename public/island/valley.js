@@ -12,13 +12,15 @@ export const valleyLane=(x,z)=>x< -200&&x> -268&&z> -56&&z<16||
 
 function leaves(count=8){
   // A fluted blade with a folded central vein and a drooping tip.
-  const vertices=[],indices=[]
+  const vertices=[],indices=[],colors=[]
   for(let j=0;j<count;j++){
     const a=j*2.4,r=.24+.12*cos(j*4),h=.46+.19*sin(j*5)
     for(let i=0;i<=4;i++){
       const t=i/4,w=.088*sin(PI*t)+.002,d=r*t
       for(const k of [-1,0,1]){
         vertices.push(d*cos(a)-w*k*sin(a),h*sin(t*1.96)-abs(k)*w*.58,d*sin(a)+w*k*cos(a))
+        const light=(.39+.65*t)*(k===0?1.14:.93)+.07*sin(8*j)
+        colors.push(light*(.86+.25*t),light,light*.87)
         if(i&&k<1){
           const b=vertices.length/3-1
           indices.push(b-3,b,b+1,b-3,b+1,b-2)
@@ -28,14 +30,55 @@ function leaves(count=8){
   }
   const g=new T.BufferGeometry()
   g.setAttribute('position',new T.Float32BufferAttribute(vertices,3))
+  g.setAttribute('color',new T.Float32BufferAttribute(colors,3))
   g.setIndex(indices);g.computeVertexNormals()
+  g.computeBoundingSphere()
+  g.boundingSphere.radius+=.13
   return g
 }
 
-export function valley(scene,{box,part,post,sign,solid,cargo,wood,cement,tiles,plaster,iron,glow,low,earth}){
+function seedBed(low){
+  // Two planted ridges above a shallow centre furrow. Lower the soil
+  // against the boards and keep the rim vertices shared in height.
+  const soil=new T.BoxGeometry(1,1,1,12,1,low?16:36)
+  const {position,uv,normal}=soil.attributes
+  for(let i=0;i<position.count;i++){
+    const x=position.getX(i),z=position.getZ(i)
+    if(position.getY(i)>0){
+      const ridge=sin(2*PI*x)**2
+      const lump=.043*sin(73*z+14*x)+.036*cos(133*z-3*x)
+      position.setY(i,.29+.23*ridge+lump)
+    }
+    if(normal.getY(i)>.5)uv.setXY(i,x*.92,z*6.1)
+  }
+  soil.computeVertexNormals()
+  return soil
+}
+
+export function valley(scene,{box,part,post,sign,solid,cargo,wood,cement,tiles,plaster,iron,glow,low,earth,mulch}){
   let seed=9141
   const random=()=> (seed=seed*16807%2147483647)/2147483647
-  const leaf=leaves(),greens=new T.MeshStandardMaterial({side:T.DoubleSide,roughness:.89})
+  const leaf=leaves(),greens=new T.MeshStandardMaterial({side:T.DoubleSide,roughness:.83,vertexColors:true})
+  const soil=seedBed(low),windTime={value:0}
+  const windDepth=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,side:T.DoubleSide})
+  // Root the stems and carry the same wave across neighbouring plots.
+  // Resolve the breeze in local axes so randomly rotated plants agree.
+  function rustle(shader){
+    shader.uniforms.cropTime=windTime
+    shader.vertexShader='uniform float cropTime;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+      #include <begin_vertex>
+      vec2 plot=instanceMatrix[3].xz;
+      float phase=cropTime*1.8-dot(plot,vec2(.31,.19));
+      float wave=sin(phase)+.36*sin(phase*2.7+.61*cropTime);
+      float tip=position.y*position.y;
+      vec3 breeze=vec3(.85,0.,.527);
+      vec2 axes=vec2(dot(normalize(instanceMatrix[0].xyz),breeze),dot(normalize(instanceMatrix[2].xyz),breeze));
+      transformed.xz+=axes*tip*(.081*wave+.038*sin(5.3*cropTime+position.z*7.+phase));
+      transformed.y-=tip*.038*wave*wave;
+    `)
+  }
+  greens.onBeforeCompile=windDepth.onBeforeCompile=rustle
+  greens.userData.windDepth=windDepth
   const fruit=new T.IcosahedronGeometry(1,0)
   const vine=leaves(low?3:4)
   const water=new T.MeshStandardMaterial({color:0x48796d,roughness:.19,metalness:.32})
@@ -48,7 +91,8 @@ export function valley(scene,{box,part,post,sign,solid,cargo,wood,cement,tiles,p
     const x=-234+s*(7.6+3.47*i),z=2.5-j*13.7
     const y=earth(x,z)
     const kind=(i+2*j+(s>0?1:0))%4
-    box(wood,0x49311d,x,y+.021,z,1.58,.21,10.36)
+    part(soil,mulch,kind%2?0xa5805e:0x92755c,x,y+.021,z,1.58,.21,10.36)
+    for(const end of sides)box(wood,oak,x,y+.096,z+end*5.17,1.61,.22,.076)
     for(const side of sides)box(wood,oak,x+side*.8,y+.096,z,.084,.22,10.39)
     solid(x,z,1.61,10.4)
     // Flowering vines over the four beds flanking the market approach.
@@ -104,7 +148,7 @@ export function valley(scene,{box,part,post,sign,solid,cargo,wood,cement,tiles,p
     for(let k=0;k<(low?13:19);k++)for(const side of sides){
       const px=x+side*.37+.13*(random()-.5),pz=z-4.86+9.72*k/(low?12:18)
       const size=.88+.43*random(),h=size*[1.05,1.48,.75,1.93][kind]
-      part(leaf,greens,[0x6e932f,0x42682a,0x909e3e,0x647733][kind],px,y+.119,pz,size,h,size,random()*PI)
+      part(leaf,greens,[0x6e932f,0x42682a,0x909e3e,0x647733][kind],px,y+.097,pz,size,h,size,random()*PI)
       if(kind===0||kind===2){
         part(fruit,plaster,kind===0?0xe78020:0xa63223,px+.14,y+.19+h*.15,pz,.137,.124,.134,random())
       }
@@ -235,7 +279,11 @@ export function valley(scene,{box,part,post,sign,solid,cargo,wood,cement,tiles,p
     sign(z> -130?'JON LOCH   ↑':'WATT’S ALLEY',-136.5,5.84,z+(z> -130?.17:-.17),7.68,'#ffd28f',z> -130?0:PI)
   }
   const still=matchMedia('(prefers-reduced-motion: reduce)')
-  return time=>{if(!still.matches)rotor.rotation.z=-time*.41}
+  return time=>{
+    if(still.matches)return
+    windTime.value=time
+    rotor.rotation.z=-time*.41
+  }
 }
 
 // The rail span crosses the southern end of the loading yard. The
