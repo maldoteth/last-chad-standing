@@ -1287,6 +1287,31 @@ export function bindMotion(model,bones,get,cc){
           solve(...arms[i],target,T.MathUtils.lerp(amount,1,brace),pole,false,true)
         }
       }
+      if(kicking&&f.attack.round){
+        // Keep the near glove with the cheek as the shoulders turn.
+        // The free arm trails the hip through impact, then takes a
+        // shorter path back inside while the knee is still folding.
+        const hold=ramp(.034,.211)*(1-ramp(.78,.967))
+        if(hold>0){
+          const facing=f.root.quaternion
+          const chin=targets.head.getWorldPosition(new V())
+          const screen=ramp(.136,.365)*(1-ramp(.48,.717))
+          const leadWrist=new V(.154-.041*screen,-.083+.037*screen,.211-.048*screen)
+            .multiplyScalar(height).applyQuaternion(facing).add(chin)
+          const leadPole=new V(.132-.044*screen,-.32,-.078).applyQuaternion(facing)
+          solve(...arms[0],leadWrist,.94*hold,leadPole,false,true)
+
+          const sweep=ramp(.205,.528)*(1-ramp(.542,.802))
+          const open=ramp(.166,.413)*(1-ramp(.527,.708))
+          const shoulder=arms[1][0].getWorldPosition(new V())
+          const counter=new V(f.attack.rib?-.351:-.404,-.284,-.204)
+            .multiplyScalar(height).applyQuaternion(facing).add(shoulder)
+          const rearWrist=new V(-.166-.086*open,-.079-.124*open,.184+.059*open)
+            .multiplyScalar(height).applyQuaternion(facing).add(chin).lerp(counter,sweep)
+          const rearPole=new V(-.129+.105*sweep,-.332,-.094-.229*sweep).applyQuaternion(facing)
+          solve(...arms[1],rearWrist,.91*hold,rearPole,false,true)
+        }
+      }
       if(kicking&&!f.attack.round){
         // As the front knee rises, bring the lead elbow outside it.
         // Recover the hand ahead of the descending leg. Keep the rear
