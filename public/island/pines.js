@@ -85,6 +85,8 @@ export function pineWoods(scene,bark,map,wind,low){
   const leaves=new T.MeshStandardMaterial({map,vertexColors:true,side:T.DoubleSide,alphaTest:.315})
   const distant=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
   const depth=new T.MeshDepthMaterial({map,alphaTest:.315,side:T.DoubleSide,depthPacking:T.RGBADepthPacking})
+  const near=low?86:142,blend=low?36:58,horizon=low?920:1450
+  const ranges={value:new T.Vector4(near,near+blend,horizon*.78,horizon)}
   for(const material of [leaves,distant,bark,depth]){
     material.onBeforeCompile=s=>{
       s.uniforms.pineTime=wind
@@ -95,7 +97,25 @@ export function pineWoods(scene,bark,map,wind,low){
         transformed.x+=.001*position.y*position.y*(sin(phase)+.22*sin(phase*2.8));
         hillside=(instanceMatrix*vec4(transformed,1.)).xyz;
       `)
-      if(material!==depth)s.fragmentShader='varying vec3 hillside;\n'+s.fragmentShader.replace('#include <fog_fragment>',`
+      if(material===depth)return
+      // Both representations see the same root and screen sample. A
+      // pixel belongs to one or the other during the handover.
+      s.uniforms.pineRanges=ranges
+      s.vertexShader='uniform vec4 pineRanges;varying vec2 pineFade;\n'+s.vertexShader.replace('#include <project_vertex>',`
+        #include <project_vertex>
+        float pineRange=distance(cameraPosition,root);
+        pineFade=vec2(smoothstep(pineRanges.x,pineRanges.y,pineRange),
+                      smoothstep(pineRanges.z,pineRanges.w,pineRange));
+        if(${material===distant?'pineFade.x<=0.||pineFade.y>=1.':'pineFade.x>=1.'})
+          gl_Position=vec4(2.,2.,2.,1.);
+      `)
+      s.fragmentShader='varying vec3 hillside;varying vec2 pineFade;\n'+s.fragmentShader.replace('#include <clipping_planes_fragment>',`
+        #include <clipping_planes_fragment>
+        float pineSample=fract(52.982*fract(dot(floor(gl_FragCoord.xy),vec2(.06711,.005837))));
+        ${material===distant?
+          'if(pineSample>=pineFade.x||pineSample<pineFade.y)discard;':
+          'if(pineSample<pineFade.x)discard;'}
+      `).replace('#include <fog_fragment>',`
         float airLift=6.;
         ${mountainAir}
       `)
@@ -130,6 +150,14 @@ export function pineWoods(scene,bark,map,wind,low){
     stand(x,z,107,81,172)
     for(let i=0;i<19;i++)stand(x+random()*860-430,z+random()*590-295,74+random()*92,40+random()*45,81)
   }
+  // Follow the bends beyond the north bridge. Leave the outside of
+  // each bend open so the road and the summit reappear between stands.
+  for(const [x,z,rx,rz,count] of [
+    [35,-518,65,57,58],[-146,-537,62,41,46],
+    [-198,-674,78,112,118],[-63,-732,54,76,71],
+    [31,-851,94,58,66],[-149,-956,84,53,62],
+    [88,-1003,57,47,37]
+  ])stand(x,z,rx,rz,count)
   const batches=[],dummy=new T.Object3D(),color=new T.Color()
   for(const trees of tiles.values()){
     const wood=new T.InstancedMesh(trunk,bark,trees.length)
@@ -152,10 +180,14 @@ export function pineWoods(scene,bark,map,wind,low){
     batches.push({wood,needles,far})
   }
   return (eye,tour)=>{
+    ranges.value.z=tour?40000:horizon*.78
+    ranges.value.w=tour?41000:horizon
     for(const {wood,needles,far} of batches){
-      const d=far.boundingSphere.distanceToPoint(eye)
-      needles.visible=d<(low?88:148)+(needles.visible?20:0)
-      far.visible=!needles.visible&&(tour||d<(low?920:1450))
+      const sphere=far.boundingSphere
+      const distance=sphere.center.distanceTo(eye)
+      const d=distance-sphere.radius
+      needles.visible=d<near+blend
+      far.visible=distance+sphere.radius>near&&(tour||d<horizon)
       wood.visible=needles.visible
       wood.castShadow=d<110
     }
