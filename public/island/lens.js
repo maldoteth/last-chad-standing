@@ -181,6 +181,12 @@ export function lens(renderer,camera,low){
             float opening=1.-smoothstep(1.6,5.4,gladeDistance(projected(world)-vec2(1.35,.67)));
             float beam=smoothstep(.61,.78,.82*leaves+.18*detail);
             float sun=max(smoothstep(.543,.652,shade+.047*opening),beam*opening)*(1.-.91*rim);
+            // Thin branches split broad pools of sun across the guard.
+            // Keep them on the canopy plane as the camera moves.
+            vec2 bough=mat2(.94,-.342,.342,.94)*twig;
+            float branch=abs(pattern(bough*vec2(.95,2.4)+.17*leaves)-.48);
+            float shadeLine=(1.-smoothstep(.012,.068,branch))*smoothstep(.29,.64,crown);
+            sun*=1.-.79*shadeLine*woodlandFocus*(1.-blur);
             vec3 shafts=mix(vec3(.183,.217,.224),vec3(2.66,2.61,2.31),sun);
             vec3 forest=mix(shafts,vec3(.32,.397,.315),smoothstep(4.,13.,z));
             vec3 lit=c*forest;
@@ -189,7 +195,7 @@ export function lens(renderer,camera,low){
             // Roll the three channels off together ahead of the film curve.
             float excess=max(energy-.36,0.);
             lit=mix(lit,vec3(energy),.115+.11*sun);
-            lit*=mix(1.,inversesqrt(1.+2.35*excess),sun);
+            lit*=mix(1.,inversesqrt(1.+(2.35+1.12*woodlandFocus)*excess),sun);
             lit+=skylight(world)*vec3(1.,.96,.76);
             // Dilute the projected shadow on heavily defocused pixels.
             // The sky beyond a leaf has a different depth than its edge.

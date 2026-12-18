@@ -982,6 +982,8 @@ function render(now){
       f.pose(elapsed,f.moving||0,cam,true)
     }
     for(const f of alive)f.align(cam)
+    // Sample both rigs after the last blocking wrist has been aligned.
+    for(const f of alive)f.lightGuard(alive)
     // A recoil can come toward the lens on a slope. Reserve space over
     // the higher skull in camera coordinates, then ease back to the
     // standard composition so a jab chain doesn't bob the horizon.
