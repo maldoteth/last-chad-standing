@@ -7,6 +7,7 @@ import {scale,bay,bayLevel,bridge,pier,spawn,region} from './scale.js'
 import {profile} from './caldera.js'
 import {outerHeight,causewayHeight,regions} from './highlands.js'
 import {reefHeight} from './headlands.js'
+import {spanHeight} from './viaduct.js'
 
 const N=512,width=110*scale
 const smooth=T.MathUtils.smoothstep
@@ -42,7 +43,11 @@ function relief(x,z){
     h=T.MathUtils.lerp(Math.min(h,basin),h,smooth(bank,26,38))
   }
   h=abutments(x,z,h)
-  return profile(x,z,grade(x,z,coastalGround(x,z,h)))
+  const ground=profile(x,z,grade(x,z,coastalGround(x,z,h)))
+  const bank=Math.max(Math.abs(x)-8,236-Math.abs(z),Math.abs(z)-315)
+  if(bank>=10)return ground
+  const channel=1.1-4.1*smooth(Math.abs(z),249,279)
+  return T.MathUtils.lerp(channel,ground,smooth(bank,0,10))
 }
 const pads=[[-117,-201.5,7.8,6.3,.95],[0,0,38,36,1.1],[-156,173.5,9,5,1.96],[-214.5,76,7,5,1.03],
   [-234,-20,27,32,1.15],[-136.5,-124,24,27,1.03],[136.5,-26,26,34,1.1],
@@ -119,6 +124,8 @@ export function earth(x,z){
   return samples.getY(i+N+2)*(a+b-1)+right*(1-b)+below*(1-a)
 }
 export function land(x,z){
+  const span=spanHeight(x,z)
+  if(span!==null)return span
   const radius=Math.hypot(x,z)
   if(radius>260){
     const crossing=causewayHeight(x,z)

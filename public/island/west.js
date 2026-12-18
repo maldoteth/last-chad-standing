@@ -6,6 +6,7 @@ import * as T from 'three'
 
 // Southbound arterial, westbound exit and the foundry yard.
 export const corridor=(x,z)=>spansLane(x,z)||Math.hypot(x+117,z+201.5)<13||Math.abs(x-195)<26&&Math.abs(z-120.25)<27||Math.abs(x-136.5)<27&&Math.abs(z+26)<35||Math.abs(x)<38&&Math.abs(z)<36||Math.abs(x-221)<5.81&&Math.abs(z+91)<48||valleyLane(x,z)||reserved(x,z)||Math.abs(x+108)<10&&z> -64&&z<247||
+  Math.abs(x)<10&&Math.abs(z)>233||
   x< -108&&x> -209&&Math.abs(z-92)<10||
   x< -204&&x> -267&&z>61&&z<124
 

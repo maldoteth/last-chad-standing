@@ -98,6 +98,10 @@ export function gradeRoads(mesh,heights,step,n,ground){
 }
 
 const radar=new Path2D()
+for(const side of [-1,1]){
+  radar.moveTo(0,side*246)
+  radar.lineTo(0,side*300)
+}
 for(const path of paths){
   radar.moveTo(path[0].x,path[0].z)
   for(let i=4;i<path.length;i+=4)radar.lineTo(path[i].x,path[i].z)

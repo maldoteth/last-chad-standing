@@ -5,6 +5,7 @@ import {landscape,earth,land} from './field.js'
 import {caldera} from './caldera.js'
 import {scale,shift,bay} from './scale.js'
 import {headlands} from './headlands.js'
+import {viaducts} from './viaduct.js'
 import {pineWoods} from './pines.js'
 import {highlands,summitZ} from './highlands.js'
 import {wakes} from './wakes.js'
@@ -843,6 +844,7 @@ export function build(scene,low){
     }
   }
   const islands=headlands(scene,low,sun,rock.map)
+  viaducts(scene,blocks,asphalt,roadN)
   const sea=ocean(scene,low,islands.shoal,outer)
   const contacts=wakes(scene,low,land,bay,sea.fluid)
   const drift=leafFloor(scene,low,land,(x,z)=>paths.distance(x/scale,z/scale))
