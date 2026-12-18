@@ -63,6 +63,21 @@ export function rockOrbit(material){
     tops.set(id,y)
     return y
   }
+  // Interpolate neighbouring probes for the ankle solver. Treat
+  // empty samples as sand and exclude walls from the support plane.
+  function footing(x,z,base){
+    const nearby=cells.get(key(cell(x),cell(z)))
+    if(!nearby)return base
+    const u=Math.floor(x*8)/8,v=Math.floor(z*8)/8
+    const a=8*(x-u),b=8*(z-v)
+    const lift=(px,pz)=>{
+      const rise=top(nearby,px,pz)-base
+      return rise>0&&rise<=.29?rise:0
+    }
+    const near=lift(u,v)*(1-a)+lift(u+.125,v)*a
+    const far=lift(u,v+.125)*(1-a)+lift(u+.125,v+.125)*a
+    return base+near*(1-b)+far*b
+  }
   function blocked(x,z,pad,ground){
     const nearby=cells.get(key(cell(x),cell(z)))
     if(!nearby)return false
@@ -88,5 +103,5 @@ export function rockOrbit(material){
     }
     p.x=x;p.z=z
   }
-  return {index,room,blocked,slide}
+  return {index,room,blocked,slide,footing}
 }
