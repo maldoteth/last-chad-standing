@@ -168,6 +168,7 @@ for(const o of foreground){
 const roster=models.map((model,id)=>fighter(scene,id,model))
 performance.mark('island-rigs')
 let me=roster[0],selection=0,crowd=0,duel=0,manualUntil=0,kickView=0,kickRate=0,wideUntil=0,handView=0
+let punchPartner=null,punchUntil=0
 const shot=new V()
 const portraits=['Luchador','BMF Fighter','Dave','John','BMF Blue','Malik','Mike']
 function select(step){
@@ -287,6 +288,7 @@ function reset(){
     if(drop.route==='rim')pitch=.095
   }
   boom=Infinity;railLift=0;headroom=0;facePan=0;crowd=0;duel=0;kickView=0;wideUntil=0;handView=0;manualUntil=0;shot.set(0,0,0)
+  punchPartner=null;punchUntil=0
   const spawns=[[-76.96,127.3],[-212,83],[-136,-110],[-97,-202],[137,-20],[199,113],[104,250]]
   craterView=spanView=gateView=kickRate=0
   scree.clear()
@@ -1135,7 +1137,16 @@ function render(now){
       const cover=1-T.MathUtils.smoothstep(range,3.25,4.6)
       opponentSight.value.set(rival.p.x,rival.p.y+(rival.fall?.51:1.22),rival.p.z,cover)
     }
-    const close=rival&&range<3.25&&elapsed>manualUntil&&!portal.gate.visible&&me.moving<.2
+    // A held direction still moves the player during a punch. Carry
+    // the same two-shot through the short gap into a cross or hook.
+    // Break the hold immediately on a dodge, manual orbit or new rival.
+    const automatic=rival&&elapsed>manualUntil&&!portal.gate.visible
+    if(!automatic||reducedCamera.matches||me.evade>0||me.fall>0||range>2.08){
+      punchPartner=null;punchUntil=0
+    }else if(me.attack?.kind==='j'&&me.attack.target===rival&&range<1.78){
+      punchPartner=rival;punchUntil=elapsed+.115
+    }else if(punchPartner!==rival||elapsed>=punchUntil)punchPartner=null
+    const close=automatic&&range<3.25&&(me.moving<.2||punchPartner===rival)
     // Open up the shot before a third fighter crosses the near plane.
     // Keep a consistent screen direction as the group breaks apart.
     let pressure=0
