@@ -937,7 +937,7 @@ export function build(scene,low){
     .then(grove=>{
       updateGrove=grove.update
       branchMask.value=grove.branchMask
-      updatePines=pineWoods(scene,bark.clone(),grove.branchMask,wind,low)
+      updatePines=pineWoods(scene,bark.clone(),grove.branchMask,wind,low,outer)
     })
   // The fern geometry loads asynchronously. Wait for textures that its
   // materials registered after the geometry request completed as well.
