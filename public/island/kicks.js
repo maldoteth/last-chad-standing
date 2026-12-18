@@ -29,7 +29,13 @@ export function kickClip(guard,round,rib=false){
     const hips=pivot-.097*coil
     const chest=round?(rib?.71:.48)*trail-.162*coil:pivot*.38
     const gather=round?ramp(.62,.749)*(1-ramp(.75,.963)):0
-    const arc=rib?-1.34+1.51*ramp(.19,.53)-.98*ramp(.56,.77):round?-1.12+1.27*ramp(.22,.54)-.83*ramp(.56,.76):-.12
+    // As the shin folds back past vertical, the outward swing plane
+    // would carry the heel in toward the standing calf. Unwind the
+    // whole hinge toward the line of travel before the boot descends.
+    const sweep=rib?-1.34+1.51*ramp(.19,.53)-.98*ramp(.56,.77):round?-1.12+1.27*ramp(.22,.54)-.83*ramp(.56,.76):-.12
+    const square=round?ramp(.632,.811):0
+    const arc=MathUtils.lerp(sweep,-.105,square)
+    const retract=round?ramp(.65,.778)*(1-ramp(.778,.932)):0
     const bank=ramp(.14,.415)*(1-ramp(.57,.855))
     const lean=rib?.12+.17*bank:round?.18+.31*bank:.12
     const pose={
@@ -42,8 +48,8 @@ export function kickClip(guard,round,rib=false){
       calf_l:point(.09,-1,-.24-.38*load,-pivot*.64),
       foot_l:turn(0,.18+pivot,0)
     }
-    const pitch=rib?.48+chamber*.995+snap*.43:.48+chamber*1.18+snap*(round?.62:.24)
-    const knee=.96+.84*curl-(rib?1.48:1.62)*snap
+    const pitch=.48+chamber*(rib?.995:1.18)+snap*(rib?.43:round?.62:.24)-.112*retract
+    const knee=.96+.84*curl-(rib?1.48:1.62)*snap+.318*retract
     const leg=a=>point(Math.sin(arc)*Math.sin(a),-Math.cos(a),Math.cos(arc)*Math.sin(a),round?-.85*snap:0)
     pose.thigh_r=leg(pitch)
     // Fold the heel behind the knee, then turn the bent leg into
@@ -58,8 +64,10 @@ export function kickClip(guard,round,rib=false){
       shin.slerp(folded,.78*fold*(1-snap))
     }
     pose.calf_r=shin
+    // Take up the extra bend at the ankle so the toe doesn't spear
+    // downward while the heel passes behind the supporting foot.
     pose.foot_r=round
-      ?shin.clone().multiply(turn(1.22*curl*(1-.35*ramp(.54,.74)),0,0))
+      ?shin.clone().multiply(turn(1.22*curl*(1-.35*ramp(.54,.74))-.36*retract,0,0))
       :turn(.38-1.41*snap,arc,0)
     const counter=round?turn(.32,-1.12*snap,1.08*snap):turn(.1,-.23,.1)
     // Reflect the front kick into the lead leg before blending with
