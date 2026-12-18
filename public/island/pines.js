@@ -40,7 +40,7 @@ function crown(close){
     const count=close?8:9
     for(let i=0;i<count;i++){
       const n=pos.length/3,a=i*2*Math.PI/count+k*2.39
-      const length=r*(.94+.14*sin(i*7+k*4)),h=y+.26*cos(a*7)
+      const length=r*(.94+.14*sin(i*7+k*4)+.092*cos(a*3+k)),h=y+.38*cos(a*7+k)
       const dx=cos(a),dz=sin(a)
       if(close){
         for(let row=0;row<3;row++){
@@ -54,11 +54,16 @@ function crown(close){
         }
         for(const m of [n,n+1,n+3,n+4])indices.push(m,m+3,m+1,m+1,m+3,m+4)
       }else{
-        const shade=.64+.18*t+.12*cos(3*a)
-        point(0,y+2.6,0,0,0,[.052,.128,.071])
+        // Overlap the whorls to keep the centre dense. Break up the
+        // skirt around each tip instead of drawing five regular cones.
+        const shade=.47+.42*t+.18*cos(3*a+k)
+        const cap=k===4?16.15:y+3.45
+        point(0,cap,0,0,0,[.05*shade,.122*shade,.067*shade])
         for(const b of [-.42,0,.42]){
-          const d=length*(b ? .77 : 1)
-          point(d*cos(a+b),h+(b?0:-.92),d*sin(a+b),0,0,[.055*shade,.15*shade,.088*shade])
+          const d=length*(b ? .79 : 1)
+          const edge=shade*(b?.92:1.28)
+          const drop=b?.26+.18*sin(a*5):1.24-.92*t
+          point(d*cos(a+b),h-drop,d*sin(a+b),0,0,[.071*edge,.168*edge,.084*edge])
         }
         indices.push(n,n+2,n+1,n,n+3,n+2)
       }
@@ -94,6 +99,21 @@ export function pineWoods(scene,bark,map,wind,low,terrain){
       s.vertexShader='varying vec3 hillside;uniform float pineTime;\n'+s.vertexShader.replace('#include <begin_vertex>',`
         #include <begin_vertex>
         vec3 root=instanceMatrix[3].xyz;
+        // Adjacent trees share exposure to the prevailing coastal wind.
+        // Bend the trunk and both crown meshes in the same world direction.
+        // The first two metres stay plumb at the collision cylinder.
+        float pineExposure=.5+.25*sin(root.x*.037+root.z*.021)+.25*cos(root.z*.054);
+        float growth=length(instanceMatrix[1].xyz);
+        float girth=length(instanceMatrix[0].xyz);
+        float skirt=smoothstep(.1024,1.82,dot(position.xz,position.xz))*(1.-smoothstep(4.,13.,position.y));
+        float thicket=1.-smoothstep(.46,1.38,growth);
+        float habit=sin(dot(root.xz,vec2(.71,.34)));
+        transformed.y+=skirt*max(.95-position.y,.83*habit-1.68*thicket);
+        transformed.xz*=1.+skirt*(.14*thicket-.094*habit);
+        vec2 drift=vec2(.94,.34);
+        vec2 localWind=vec2(dot(instanceMatrix[0].xz,drift),dot(instanceMatrix[2].xz,drift));
+        float bend=max(0.,transformed.y*growth-2.);
+        transformed.xz+=localWind*(bend*bend*(.0007+.0054*pineExposure*pineExposure)/(girth*girth));
         float phase=dot(root.xz,vec2(.13,.21))+pineTime*1.3;
         transformed.x+=.001*position.y*position.y*(sin(phase)+.22*sin(phase*2.8));
         hillside=(instanceMatrix*vec4(transformed,1.)).xyz;
@@ -202,20 +222,25 @@ export function pineWoods(scene,bark,map,wind,low,terrain){
       terrain.registerPine(x,z,spread*.51)
       dummy.position.set(x,y,z);dummy.rotation.y=angle;dummy.scale.set(spread,height,spread)
       dummy.updateMatrix()
+      const sun=.5+.5*cos(.081*x-.032*z)
       for(const mesh of [needles,far]){
         mesh.setMatrixAt(i,dummy.matrix)
-        mesh.setColorAt(i,color.setRGB(tint,tint,.93*tint))
+        mesh.setColorAt(i,color.setRGB(tint*(.81+.42*sun),tint*(.89+.19*sun),tint*(1.09-.36*sun)))
       }
       dummy.scale.set(scale,height,scale)
       dummy.updateMatrix()
       wood.setMatrixAt(i,dummy.matrix)
-      wood.setColorAt(i,color)
+      wood.setColorAt(i,color.setRGB(tint,tint,.93*tint))
     })
     wood.receiveShadow=needles.receiveShadow=true
     wood.castShadow=needles.castShadow=true
     wood.visible=needles.visible=far.visible=false
     scene.add(wood,needles,far)
     far.computeBoundingSphere()
+    // Include displaced tips in the frustum and batch distance tests.
+    far.boundingSphere.radius+=5
+    needles.boundingSphere=far.boundingSphere.clone()
+    wood.boundingSphere=far.boundingSphere.clone()
     batches.push({wood,needles,far})
   }
   terrain.finishWoods()
