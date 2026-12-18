@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {magma,lips,rampFlows,fallMotion,channelPulse} from './magma.js'
 import {gradeRoads} from './roads.js'
+import {gradeSalt,saltMaterial,saltX,saltZ} from './saltSteps.js'
 import {updateVentLight,vaultShade} from './ventLight.js'
 import {causeway,brokenLip} from './causeway.js'
 import {gateArches} from './gateArches.js'
@@ -67,7 +68,7 @@ export const regions=[
   ['Pine Sound',-2250,-312,'Forested ridges',-2250,-312,0,0],
   ['Sunset Bluffs',-1742,1729,'Wind farm · western slopes',-1742,1729,0,0],
   ['South Cape',104,2938,'Headland above the sea',104,2938,104,240],
-  ['Salt Steps',1859,1664,'Terraced highlands',1859,1664,0,0],
+  ['Salt Steps',saltX,saltZ,'Mineral pools · terraced highlands',saltX,saltZ,saltX+130,saltZ+130],
   ['Eastwatch',2821,-156,'Lookout tower · eastern coast',2821,-156,2782,-146],
   ['Ash Vale',1638,-1742,'Northern foothills',1638,-1742,0,summitZ]
 ]
@@ -201,6 +202,7 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
     p.setY(i,heights[i]);uv.setXY(i,x/9,-z/9)
   }
   gradeRoads(terrain,heights,step,n,outerHeight)
+  gradeSalt(terrain,heights,step,n)
   // Keep the tidal channel open beneath both arches and flatten the exits.
   for(const side of [-1,1])for(let row=20;row<=28;row++)for(let col=-3;col<=3;col++){
     const i=(n/2+side*row)*stride+n/2+col
@@ -264,6 +266,7 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
       float worn=0.;
       vec2 pathDx=dFdx(m),pathDy=dFdy(m);
       float pavingPixel=max(.001,length(abs(pathDx)+abs(pathDy)));
+      ${saltMaterial}
       if(gate>.001){
         // Remnants of the old crossing. Offset courses and let broken
         // shoulders disappear into ash before they reach the asphalt.
@@ -331,6 +334,16 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
       #include <roughnessmap_fragment>
       roughnessFactor=mix(roughnessFactor,.29,wet);
       roughnessFactor=mix(roughnessFactor,.57,worn);
+      roughnessFactor=mix(roughnessFactor,.156,brineFilm);
+    `).replace('#include <normal_fragment_maps>',`
+      #include <normal_fragment_maps>
+      if(brineFilm>.001){
+        float rippleFade=1.-smoothstep(.08,.51,pavingPixel);
+        float washA=sin(dot(m,vec2(4.3,1.9))-tide*2.7+.6*sin(m.y*.53));
+        float washB=sin(dot(m,vec2(-1.7,6.1))-tide*1.92);
+        vec3 poolNormal=normalize(vec3(.021*washA*rippleFade,1.,.017*washB*rippleFade));
+        normal=normalize(mix(normal,mat3(viewMatrix)*poolNormal,brineFilm));
+      }
     `).replace('#include <emissivemap_fragment>',`
       #include <emissivemap_fragment>
       float lit=(1.-smoothstep(182.,392.,d))*(1.-smoothstep(55.,290.,hillside.y));
@@ -387,6 +400,7 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
     for(let b=0;b<cells;b+=4)for(let a=0;a<cells;a+=4){
       const centre=(j+b+2)*stride+i+a+2
       if((cx+a*step)**2+(cz+b*step)**2<515**2||
+         (cx+a*step-saltX-130)**2+(cz+b*step+summitZ-saltZ-130)**2<315**2||
          bent(centre,stride+1)||bent(centre,stride-1)||
          bent(centre,-stride+1)||bent(centre,-stride-1)||
          bent(centre,stride)||bent(centre,-stride)||bent(centre,1)||bent(centre,-1)){
