@@ -11,6 +11,20 @@ export function resort({clock,box,part,post,sign,solid,wood,cement,tiles,plaster
   arch.lineTo(2.5,1.67)
   arch.closePath()
   const span=new T.ExtrudeGeometry(arch,{depth:.54,bevelEnabled:false,curveSegments:9}).translate(0,0,-.27)
+  // Keep the curved stones on a single shared mesh. Follow the
+  // underside of the arcade and leave narrow mortar joints.
+  const stones=[]
+  for(let i=0;i<15;i++){
+    const a=Math.PI*(i+.034)/15,b=Math.PI*(i+.966)/15
+    const stone=new T.Shape()
+    stone.moveTo(2.24*Math.cos(a),1.49*Math.sin(a))
+    stone.lineTo(2.24*Math.cos(b),1.49*Math.sin(b))
+    stone.lineTo(2.46*Math.cos(b),1.65*Math.sin(b))
+    stone.lineTo(2.46*Math.cos(a),1.65*Math.sin(a))
+    stone.closePath()
+    stones.push(stone)
+  }
+  const surround=new T.ExtrudeGeometry(stones,{depth:.102,bevelEnabled:false}).translate(0,0,-.051)
   const leaves=new T.MeshStandardMaterial({roughness:.91})
   const basin=new T.MeshStandardMaterial({roughness:.235,metalness:.015})
   // Both tiers spill over the lip and clear the stone plinth. Parameterise
@@ -93,9 +107,49 @@ export function resort({clock,box,part,post,sign,solid,wood,cement,tiles,plaster
     for(const y of [1.25,1.57,h+.84,h+1])box(cement,cream,x,y,z,.91,.21,.91)
     solid(x,z,.84,.84)
   }
+  // Close the attic under the tiles. The spring line is inset so
+  // the edge of each roof casts a shadow over the plaster.
+  const end=new T.Shape()
+  end.moveTo(-.5,0)
+  end.lineTo(.5,0)
+  end.lineTo(0,1)
+  end.closePath()
+  const attic=new T.ExtrudeGeometry(end,{depth:1,bevelEnabled:false})
+    .translate(0,0,-.5)
   function roof(x,z,w,d,y){
-    for(const s of [-1,1])box(tiles,cream,x,y,z+s*d/4,w,.23,d*.53,0,0,s*.29)
+    const tower=w<12
+    const width=tower?8.4:30,depth=tower?8.4:12
+    const spring=y+(d/4-depth/2)*Math.tan(.29)
+    const floor=tower?15.505:10.135
+    part(attic,plaster,tower?clay:cream,x,spring,z,depth,depth*.5*Math.tan(.29),width,Math.PI/2)
+    box(wood,ink,x,(spring+floor)/2,z,width+.18,spring-floor+.045,depth+.18)
+    for(const s of [-1,1]){
+      box(tiles,cream,x,y,z+s*d/4,w,.23,d*.53,0,0,s*.29)
+      box(wood,ink,x,y-d*.074-.15,z+s*d*.492,w,.16,.13)
+      // The end grain and braces are visible under the overhang.
+      for(const k of [-1,1]){
+        box(wood,ink,x+k*(width/2+.065),y-.16,z+s*d/4,.14,.18,d*.51,0,0,s*.29)
+      }
+    }
     box(tiles,clay,x,y+d*.075,z,w+.2,.32,.36)
+  }
+  function towerBays(tx,angle){
+    const c=Math.cos(angle),s=Math.sin(angle)
+    function face(mat,tint,u,y,out,w,h,d,pitch=0){
+      box(mat,tint,tx+u*c+out*s,y,-24-u*s+out*c,w,h,d,angle,0,pitch)
+    }
+    for(let j=-1;j<=1;j++){
+      const u=j*2.31
+      face(wood,ink,u,13.84,4.21,1.49,2.46,.06)
+      for(const k of [-1,1])face(plaster,clay,u+k*.83,13.84,4.28,.17,2.45,.24)
+      face(cement,cream,u,15.08,4.31,1.97,.18,.39)
+      // Leave deep shade at the top and between the pitched slats.
+      for(let i=0;i<8;i++){
+        if(i===3&&j===1&&angle<0)continue
+        face(wood,(i+j)%3?green:0x376a61,u,12.8+i*.28,4.34,1.47,.07,.29,.64)
+      }
+      face(wood,ink,u,13.84,4.47,.065,2.4,.08)
+    }
   }
   function opening(x,z,y,side,ruined){
     box(wood,ink,x,y,z,1.84,2.63,.18)
@@ -130,6 +184,8 @@ export function resort({clock,box,part,post,sign,solid,wood,cement,tiles,plaster
       if(j===6)break
       const cx=u+s*2.5
       part(span,plaster,cream,cx,4.02,-18.7,1,1,1)
+      part(surround,cement,0xeccba3,cx,4.02,-18.4,1,1,1)
+      box(cement,cream,cx,5.57,-18.35,.32,.29,.19)
       opening(cx,-21.98,2.66,s,true)
       opening(cx,-20.17,7.28,s,j===2||j===4&&s<0)
       box(plaster,j%2?clay:0xedc69a,cx,7.91,-21.07,5,4.03,1.86)
@@ -138,16 +194,19 @@ export function resort({clock,box,part,post,sign,solid,wood,cement,tiles,plaster
     // Tower above each corner and a partly collapsed east cloister.
     const tx=s*30
     box(plaster,cream,tx,13.04,-24,8.4,4.93,8.4)
-    for(let j=-1;j<=1;j++){
-      box(wood,ink,tx+j*2.31,13.84,-19.76,1.49,2.46,.17)
-      box(wood,ink,s*34.22,13.84,-24+j*2.31,.17,2.46,1.49)
-    }
+    box(cement,cream,tx,12.52,-24,8.83,.22,8.83)
+    box(cement,clay,tx,15.23,-24,8.75,.12,8.75)
+    for(const angle of [0,Math.PI/2,Math.PI,-Math.PI/2])towerBays(tx,angle)
     roof(tx,-24,9.94,10,16.17)
     for(let j=0;j<8;j++){
       const z=-17+j*5,broken=s>0&&j>=4&&j<=6
       for(const d of [26,32])column(s*d,z,broken?1.37+.86*Math.sin(j*d):4.6)
       if(j===7||s>0&&j>=3&&j<=6)continue
-      for(const d of [26,32])part(span,plaster,cream,s*d,4.02,z+2.5,1,1,1,Math.PI/2)
+      for(const d of [26,32]){
+        part(span,plaster,cream,s*d,4.02,z+2.5,1,1,1,Math.PI/2)
+        const face=s*(d+(d===26?-.3:.3))
+        part(surround,cement,0xeccba3,face,4.02,z+2.5,1,1,1,Math.PI/2)
+      }
       box(wood,ink,s*29,5.79,z,7,.31,.29)
       for(const k of [-1,1]){
         box(tiles,cream,s*29+k*1.76,6.32,z+2.5,3.86,.19,5.06,0,-k*.29)
