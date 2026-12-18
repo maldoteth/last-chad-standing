@@ -7,7 +7,7 @@ const {sin,cos,abs}=Math
 export function gateArches(root,material,ground){
   const radius=37,angle=Math.PI/31
   const block=new T.Object3D(),inner=new T.Vector3(),p=new T.Vector3()
-  const courses=[],wedges=[]
+  const courses=[],wedges=[],stations=[]
   function place(batch,x,y,z,w,h,d,turn,seed){
     block.position.set(x,y,z)
     block.scale.set(w,h,d)
@@ -19,6 +19,7 @@ export function gateArches(root,material,ground){
   // the grade but keep the spring line level across each station.
   for(const [index,z] of [596,493,406,309].entries()){
     const floor=ground(0,z)
+    stations.push({floor,z})
     const spring=floor+[49,35,29,18][index]
     for(const side of [-1,1]){
       const x=side*radius
@@ -74,4 +75,5 @@ export function gateArches(root,material,ground){
     masonry.receiveShadow=masonry.castShadow=true
     root.add(masonry)
   }
+  return stations
 }
