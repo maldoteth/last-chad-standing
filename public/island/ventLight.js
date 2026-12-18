@@ -1,10 +1,11 @@
 import {Vector4,MathUtils} from 'three'
 import {lips,vents} from './magma.js'
+import {ridgeX,ridgeZ} from './scale.js'
 
 // Two moving vents and the tall spill behind the fighting shelf.
 // The same world positions serve every rig and both faces of the deck.
 const sources=[new Vector4(),new Vector4(),new Vector4()]
-const lakeZ={value:0}
+const lakeZ={value:0},calderaSite={value:new Vector4(ridgeX,12,ridgeZ,66)}
 export const vaultShade=`
   float underArch(vec3 p){
     float depth=smoothstep(251.,326.,p.z)*(1.-smoothstep(553.,635.,p.z));
@@ -43,7 +44,8 @@ export function catchFirelight(material){
     compile.call(this,shader,renderer)
     shader.uniforms.ventLights={value:sources}
     shader.uniforms.lakeZ=lakeZ
-    shader.fragmentShader=vaultShade+'uniform vec4 ventLights[3];uniform float lakeZ;\n'+shader.fragmentShader.replace(
+    shader.uniforms.calderaSite=calderaSite
+    shader.fragmentShader=vaultShade+'uniform vec4 ventLights[3],calderaSite;uniform float lakeZ;\n'+shader.fragmentShader.replace(
       '#include <lights_fragment_end>',`
       #include <lights_fragment_end>
       // Other material hooks share main(). Confine the vent calculations
@@ -86,6 +88,31 @@ export function catchFirelight(material){
           reflectedLight.directSpecular+=light*spec*(.39+.65*fresnel)*(1.-.73*rough);
         }
       }
+      #if LCS_ROSTER_PASS != 3
+      // The north-west opening is visible from both decks. Let its
+      // reflection travel over the posed skin and equipment as they turn.
+      vec3 basinSite=fireSite-calderaSite.xyz;
+      float smallOpening=(1.-smoothstep(20.,32.,length(basinSite.xz)))*
+        (1.-smoothstep(4.,13.,abs(basinSite.y)));
+      float largeOpening=hearth*(1.-smoothstep(186.,260.,tunnel.z));
+      float skylightWeight=max(smallOpening,largeOpening);
+      if(skylightWeight>.001){
+        vec3 gapRay=smallOpening>0.?
+          vec3(-17.,calderaSite.w-calderaSite.y,-9.)-basinSite:
+          vec3(-147.,577.,-82.)-tunnel;
+        vec3 gapLight=mat3(viewMatrix)*normalize(gapRay);
+        vec3 viewer=normalize(vViewPosition);
+        float exposureToSky=smoothstep(-.12,.87,dot(normal,gapLight));
+        float grazing=pow(1.-clamp(dot(viewer,normal),0.,1.),2.);
+        float reflection=clamp(dot(reflect(-viewer,normal),gapLight),0.,1.);
+        float polish=1.-clamp(roughnessFactor,0.,1.);
+        float highlight=pow(reflection,4.+15.*polish)*(.09+.33*polish);
+        vec3 skyLightColor=vec3(.49,.72,1.)*skylightWeight;
+        reflectedLight.directDiffuse*=1.-.19*exposureToSky*skylightWeight;
+        reflectedLight.directDiffuse+=skyLightColor*diffuseColor.rgb*.52*exposureToSky;
+        reflectedLight.directSpecular+=skyLightColor*exposureToSky*(highlight+grazing*(.16+.24*polish));
+      }
+      #endif
       }
     `)
   }
