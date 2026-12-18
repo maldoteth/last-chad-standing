@@ -1,6 +1,7 @@
 import {ridgePoint} from './rimTrail.js'
 import {CatmullRomCurve3,MathUtils} from 'three'
 import {regions,summitZ} from './highlands.js'
+import {saltX,saltZ} from './saltSteps.js'
 import {zones as source,V,fallsBridgeZ} from './world.js'
 import {land as height} from './field.js'
 import {shift,spawn,across,scale} from './scale.js'
@@ -440,7 +441,9 @@ export function islandMap(scene,cam,open,back,start){
       cam.updateMatrixWorld()
       plot(left,margin)
     }else if(current>=inner){
-      const [,x,z]=zones[current]
+      const [,pinX,pinZ]=zones[current]
+      const salt=pinX===saltX&&pinZ===saltZ
+      const x=pinX+(salt?130:0),z=pinZ+(salt?130:0)
       const crown=current===inner,inside=current===inner+1
       cam.up.set(0,1,0)
       if(inside){
@@ -449,7 +452,7 @@ export function islandMap(scene,cam,open,back,start){
       }
       else{
         const y=crown?281:height(x,z)
-        const dist=(crown?1140:237)*(narrow?1.39:1)
+        const dist=(crown?1140:salt?382:237)*(narrow?1.39:1)
         const angle=(crown?.08:.53)+(reduced.matches?0:Math.sin(time*.18)*.17)
         scene.fog.density=crown?.00036:.00092
         shadow.centre.set(x,y,z);shadow.span=crown?930:dist*1.2
