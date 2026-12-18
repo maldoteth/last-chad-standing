@@ -114,3 +114,120 @@ export function drawRoads(ctx,scale){
   ctx.strokeStyle='#dfc991';ctx.lineWidth=1.35/scale;ctx.stroke(radar)
   ctx.restore()
 }
+
+// Mount the signs on the graded surface, using the same centre lines
+// as the radar. Text on the reverse faces traffic in the other lane.
+export function roadside(scene,blocks,ground,regions){
+  const steel=new T.MeshStandardMaterial({color:0x555d59,metalness:.48,roughness:.62})
+  const concrete=new T.MeshStandardMaterial({color:0x918879,roughness:.96})
+  const cube=new T.BoxGeometry()
+  const faces=new Map(),boards=[]
+  function face(title,caption){
+    const key=title+caption
+    if(faces.has(key))return faces.get(key)
+    const sheet=document.createElement('canvas')
+    sheet.width=512;sheet.height=128
+    const c=sheet.getContext('2d')
+    c.fillStyle='#153735';c.fillRect(0,0,512,128)
+    c.strokeStyle='#e6e1bf';c.lineWidth=4;c.strokeRect(7,7,498,114)
+    c.fillStyle='#efb254';c.fillRect(16,16,8,96)
+    c.font='bold 22px sans-serif'
+    c.fillText(caption,41,43,439)
+    c.fillStyle='#fff9dc';c.font='bold 55px sans-serif'
+    c.fillText(title.toUpperCase(),38,101,449)
+    // Worn enamel and exposed fasteners.
+    for(let i=1;i<=560;i++){
+      c.fillStyle=i%2?'#191c193d':'#fffde222'
+      c.fillRect(i*139%512,i*i*31%127,1+i%4,1)
+    }
+    for(const x of [30,494])for(const y of [16,112]){
+      c.fillStyle='#899491';c.beginPath();c.arc(x,y,3,0,Math.PI*2);c.fill()
+    }
+    const map=new T.CanvasTexture(sheet)
+    map.colorSpace=T.SRGBColorSpace
+    const enamel=new T.MeshStandardMaterial({map,roughness:.49,emissiveMap:map,emissive:0x636363})
+    faces.set(key,enamel)
+    return enamel
+  }
+  const panel=new T.PlaneGeometry(4.16,1.04)
+  function board(path,index,name,back=null){
+    const p=path[index],v=path[index+1].clone().sub(path[index-1]).normalize()
+    const x=p.x-v.z*6.92,z=p.z+v.x*6.92
+    const group=new T.Group()
+    group.position.set(x,ground(x,z),z)
+    group.rotation.y=Math.atan2(-v.x,-v.z)
+    blocks.push({x,z,w:.245,d:.245,metric:true})
+    function beam(mat,y,depth,w,h,d){
+      const o=new T.Mesh(cube,mat)
+      o.position.set(0,y,depth);o.scale.set(w,h,d)
+      o.castShadow=o.receiveShadow=true
+      group.add(o)
+    }
+    beam(concrete,.14,0,.49,.79,.49)
+    beam(steel,1.84,0,.16,3.54,.18)
+    beam(steel,3.19,0,4.24,1.12,.21)
+    for(const y of [2.64,3.74])beam(steel,y,0,4.29,.061,.32)
+    for(const side of [-1,1]){
+      const label=side<0&&back?back:name
+      const plate=new T.Mesh(panel,face(label,back?'AHEAD   /   ISLAND ROAD':'OUTER CIRCUIT'))
+      plate.rotation.y=side<0?Math.PI:0
+      plate.position.set(0,3.19,side*.11)
+      plate.receiveShadow=true
+      group.add(plate)
+    }
+    scene.add(group);boards.push(group)
+  }
+  const [loop,north,south]=paths
+  for(const [name,x,z] of regions.slice(2)){
+    let nearest=1
+    for(let i=2;i<loop.length-1;i++){
+      if(Math.hypot(loop[i].x-x,loop[i].z-z)<Math.hypot(loop[nearest].x-x,loop[nearest].z-z))nearest=i
+    }
+    // Leave the Cape junction clear of the incoming feeder.
+    board(loop,Math.max(1,nearest-2),name)
+  }
+  for(const index of [21,106,166])board(north,index,regions[0][0],'Central Island')
+  for(const index of [22,102,187])board(south,index,'South Cape','Central Island')
+
+  // Flexible shoulder blades are batched by location. Follow the
+  // curve at fixed metre intervals independent of spline sampling.
+  const cells=new Map(),obj=new T.Object3D()
+  for(const path of paths){
+    let next=19
+    for(let i=1;i<path.length;i++){
+      const a=path[i-1],v=path[i].clone().sub(a),length=v.length()
+      if(length<.001)continue
+      v.normalize()
+      for(;next<length;next+=38){
+        const p=a.clone().addScaledVector(v,next)
+        if(Math.hypot(p.x,p.z)<345||Math.hypot(p.x,p.z+1010)<24||Math.hypot(p.x-104,p.z-2938)<34)continue
+        for(const side of [-1,1]){
+          const x=p.x+side*v.z*5.52,z=p.z-side*v.x*5.52
+          if(boards.some(b=>Math.hypot(b.position.x-x,b.position.z-z)<3))continue
+          const key=Math.floor(x/320)+','+Math.floor(z/320)
+          if(!cells.has(key))cells.set(key,[])
+          const rows=cells.get(key),y=ground(x,z)
+          obj.rotation.set(0,Math.atan2(v.x,v.z),.036*side,'YXZ')
+          for(const [lift,w,h,d,color] of [[.36,.127,1.26,.072,0xb6b298],[.804,.14,.27,.09,0x29302d],[.84,.104,.09,.11,0xffac32]]){
+            obj.position.set(x,y+lift,z)
+            obj.scale.set(w,h,d);obj.updateMatrix()
+            rows.push([obj.matrix.clone(),new T.Color(color).multiplyScalar(color===0xffac32?2.3:1)])
+          }
+        }
+      }
+      next-=length
+    }
+  }
+  const paint=new T.MeshStandardMaterial({roughness:.73}),markers=[]
+  for(const rows of cells.values()){
+    const mesh=new T.InstancedMesh(cube,paint,rows.length)
+    rows.forEach(([m,c],i)=>{mesh.setMatrixAt(i,m);mesh.setColorAt(i,c)})
+    mesh.computeBoundingSphere()
+    mesh.receiveShadow=true
+    scene.add(mesh);markers.push(mesh)
+  }
+  return eye=>{
+    for(const b of boards)b.visible=b.position.distanceToSquared(eye)<380**2
+    for(const m of markers)m.visible=m.boundingSphere.distanceToPoint(eye)<310
+  }
+}
