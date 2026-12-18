@@ -23,6 +23,7 @@ import {districts} from './districts.js'
 import {woodland} from './woodland.js'
 import * as T from 'three'
 import {horizon} from './horizon.js'
+import {rockOrbit} from './rockOrbit.js'
 import {createFluid} from './fluid/fluid.js'
 
 export const {sin,cos,hypot,PI}=Math, tau=2*PI, V=T.Vector3
@@ -881,7 +882,9 @@ export function build(scene,low){
       #include <opaque_fragment>
     `)
   }
+  const coastCamera=rockOrbit(tidal)
   for(const [g,rows] of batches){
+    if(outcrop(g))coastCamera.index(g,rows)
     const mat=g===log?bark:g===driftwood?washedBark:outcrop(g)||g===stone?tidal:g===gravel||g===box?rock:new T.MeshStandardMaterial({side:T.DoubleSide,flatShading:true})
     if(g===frond||g===blade)mat.vertexColors=true
     if(g===frond)mat.onBeforeCompile=palmSurface
@@ -956,7 +959,7 @@ export function build(scene,low){
   })
   const lightRight=new V().crossVectors(new V(0,1,0),sun).normalize()
   const lightUp=new V().crossVectors(sun,lightRight).normalize()
-  return {blocks,sea,ready,branchMask,animate(t,dt,eye,menu,player,radius=50,fighters=[],tour=null){
+  return {blocks,sea,ready,branchMask,rockRoom:coastCamera.room,animate(t,dt,eye,menu,player,radius=50,fighters=[],tour=null){
     weather(t);islands.update(t);mountain(t,eye);outer.update(t,eye,tour)
     mooring(t,eye,tour)
     // Inside Furnace Crown the lake replaces the daylight bouncing off
