@@ -165,7 +165,9 @@ export function islandMap(scene,cam,open,back,start){
       // Look upstream along the channel and clear the high canopy.
       // The nearest crowns are now below the eye, so keep both the
       // leaves and their supporting branches inside the near plane.
-      cam.near=dist*(current===7?.23:current===8?.12:.46)
+      // The elevated resort orbit also clears its tallest palms.
+      const elevated=current===8||current===0
+      cam.near=dist*(current===7?.23:elevated?.12:.46)
       cam.setViewOffset(innerWidth,innerHeight,narrow?0:-panel.width/2,narrow?panel.height/2:0,innerWidth,innerHeight)
     }
   }}

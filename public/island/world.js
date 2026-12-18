@@ -788,6 +788,9 @@ export function build(scene,low){
   const scenery=districts(scene,blocks,surface,low,(x,z)=>earth(x*scale,z*scale))
   const bark=surface('bark_brown_02',1)
   for(const t of [bark.map,bark.normalMap])t.repeat.set(1,4)
+  // Only standing palms have the per-instance stem attributes used by
+  // the camera. Share bark textures without inheriting their shader.
+  const washedBark=bark.clone()
   const wind={value:0},patches=[]
   const frondDepth=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,side:T.DoubleSide})
   const palmWind=s=>{
@@ -806,7 +809,7 @@ export function build(scene,low){
   }
   frondDepth.onBeforeCompile=palmWind
   for(const [g,rows] of batches){
-    const mat=g===log||g===driftwood?bark:g===reef||g===crag||g===stone?tidal:g===gravel||g===box?rock:new T.MeshStandardMaterial({side:T.DoubleSide,flatShading:true})
+    const mat=g===log?bark:g===driftwood?washedBark:g===reef||g===crag||g===stone?tidal:g===gravel||g===box?rock:new T.MeshStandardMaterial({side:T.DoubleSide,flatShading:true})
     if(g===frond||g===blade)mat.vertexColors=true
     if(g===frond)mat.onBeforeCompile=palmWind
     if(g===blade)mat.onBeforeCompile=s=>{
