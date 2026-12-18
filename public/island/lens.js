@@ -92,7 +92,7 @@ export function lens(renderer,camera,low,branchMask,weather){
         if(projected.w<=.01||ray.y<=0.)return water;
         vec2 horizon=.5+.5*projected.xy/projected.w;
         vec2 sampleUV=horizon;
-        float weight=1.;
+        float weight=smoothstep(.0,.034,ray.y);
         for(int i=0;i<${low?1:2};i++){
           vec2 border=min(sampleUV,1.-sampleUV);
           weight*=smoothstep(.006,.045,min(border.x,border.y));
@@ -101,12 +101,14 @@ export function lens(renderer,camera,low,branchMask,weather){
           // Reject a fighter, rock or tree in front of the reflecting
           // point. Off-screen scenery falls back to the sky colour.
           weight*=1.-smoothstep(.76,1.,ratio);
-          if(weight<=0.||depth>=1.)return water;
+          if(weight<=0.)return water;
           sampleUV=mix(horizon,vUv,ratio);
         }
         float bankDepth=textureLod(depthMap,sampleUV,0.).r;
-        if(bankDepth>=1.)return water;
         float bankRatio=waterDepth*(1.-bankDepth+bankDepth*nearClip/farClip)/nearClip;
+        // Blend the skyline into the water colour over the same depth
+        // interval as the distant haze. Never switch on one depth code.
+        weight*=smoothstep(nearClip/2800.,nearClip/930.,1.-bankDepth);
         weight*=1.-smoothstep(.76,1.,bankRatio);
         vec4 bank=textureLod(color,sampleUV,${low?'0.':'1.42+abs(slope-.35)*4.'});
         weight*=smoothstep(.71,.99,bank.a)*(1.-smoothstep(.56,.82,slope));
@@ -201,9 +203,13 @@ export function lens(renderer,camera,low,branchMask,weather){
           float depth=texture2D(depthMap,vUv).r;
           vec4 point=inverseViewProjection*vec4(vUv*2.-1.,depth*2.-1.,1.);
           vec3 world=point.xyz/point.w;
-          if(scenePixel.a<.82&&abs(world.y)<.06&&eyePosition.y>.1&&blur<.36&&focus<60.){
+          if(scenePixel.a<.82&&abs(world.y)<.48&&eyePosition.y>.1&&blur<.36&&focus<60.){
             float seaDepth=nearClip/(1.-depth+depth*nearClip/farClip);
-            c=mix(coastReflection(c,world,scenePixel.a,seaDepth),c,smoothstep(.03,.36,blur));
+            // Reconstructed sea level loses precision at shallow angles.
+            // Feather uncertainty over depth instead of clipping a row.
+            float confidence=1.-smoothstep(.04,.48,abs(world.y));
+            confidence*=1.-smoothstep(.03,.36,blur);
+            c=mix(c,coastReflection(c,world,scenePixel.a,seaDepth),confidence);
           }
           if(moving>0&&z<5.5)c=integrate(world,c,z);
           if(depth<1.&&focus<100.){
