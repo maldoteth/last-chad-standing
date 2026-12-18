@@ -782,7 +782,7 @@ export function districts(stage,blocks,surface,low,riverbed){
     for(const tile of grid.values()){
       const set=new T.InstancedMesh(geo,mat,tile.length)
       tile.forEach(([matrix,tint],j)=>{set.setMatrixAt(j,matrix);set.setColorAt(j,tint)})
-      set.castShadow=mat!==glow;set.receiveShadow=true
+      set.castShadow=mat!==glow&&mat.userData.castShadow!==false;set.receiveShadow=true
       if(geo===rock&&tile.some(([m])=>m.elements[14]<-227&&Math.abs(m.elements[12]+104)<52))
         set.userData.fallsRock=true
       set.computeBoundingSphere()
