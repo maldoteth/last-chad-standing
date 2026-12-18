@@ -857,8 +857,9 @@ export function build(scene,low){
   const contacts=wakes(scene,low,earth,bay,sea.fluid)
   const drift=leafFloor(scene,low,land,(x,z)=>paths.distance(x/scale,z/scale))
   let updateGrove
+  const branchMask={value:null}
   const vegetation=woodland(scene,blocks,low,random,loadMap,wind,paths.distance)
-    .then(update=>{updateGrove=update})
+    .then(grove=>{updateGrove=grove.update;branchMask.value=grove.branchMask})
   // The fern geometry loads asynchronously. Wait for textures that its
   // materials registered after the geometry request completed as well.
   west(scene,blocks,surface)
@@ -879,7 +880,7 @@ export function build(scene,low){
   })
   const lightRight=new V().crossVectors(new V(0,1,0),sun).normalize()
   const lightUp=new V().crossVectors(sun,lightRight).normalize()
-  return {blocks,sea,ready,animate(t,dt,eye,menu,player,radius=50,fighters=[],tour=null){
+  return {blocks,sea,ready,branchMask,animate(t,dt,eye,menu,player,radius=50,fighters=[],tour=null){
     weather(t);islands.update(t);mountain(t,eye)
     scenery(t,eye,player,radius)
     drift(t,dt,eye,fighters)

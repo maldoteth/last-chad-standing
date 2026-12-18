@@ -718,7 +718,7 @@ export async function woodland(scene,blocks,low,random,loadMap,wind,trail){
       scene.add(mesh)
     }
   }
-  return (eye,tour)=>{
+  function update(eye,tour){
     fernRange.value=tour?2000:135
     for(const {mesh,roots} of bedsInView){
       mesh.visible=tour||roots.distanceToPoint(eye)<fernRange.value+2
@@ -732,4 +732,5 @@ export async function woodland(scene,blocks,low,random,loadMap,wind,trail){
       tree.geometry=tree.boundingBox.distanceToPoint(eye)<range?trunk:distant
     }
   }
+  return {update,branchMask:leaf.map}
 }

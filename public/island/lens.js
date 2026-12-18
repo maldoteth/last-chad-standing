@@ -3,7 +3,7 @@ import {shutter} from './shutter.js'
 import * as T from 'three'
 
 // One depth sample keeps foreground silhouettes sharp while distant scenery softens.
-export function lens(renderer,camera,low){
+export function lens(renderer,camera,low,branchMask){
   const target=new T.WebGLRenderTarget(1,1,{
     depthTexture:new T.DepthTexture(1,1),samples:low?0:2,
     type:!low&&renderer.extensions.has('EXT_color_buffer_float')?T.HalfFloatType:T.UnsignedByteType
@@ -29,7 +29,7 @@ export function lens(renderer,camera,low){
   const uniforms={
     limbs:{value:exposure.segments},moving:{value:0},
     eyePosition:{value:camera.position},canopy:{value:noise},inverseViewProjection:{value:new T.Matrix4()},clock:{value:0},woods:{value:0},
-    color:{value:target.texture},depthMap:{value:target.depthTexture},
+    color:{value:target.texture},depthMap:{value:target.depthTexture},branchMask,
     nearClip:{value:camera.near},focus:{value:2},pixel:{value:new T.Vector2()}
   }
   const material=new T.ShaderMaterial({
@@ -41,7 +41,7 @@ export function lens(renderer,camera,low){
       uniform sampler2D color,depthMap;
       uniform float nearClip,focus;
       uniform vec2 pixel;
-      uniform sampler2D canopy;
+      uniform sampler2D canopy,branchMask;
       uniform vec3 eyePosition;
       uniform mat4 inverseViewProjection;
       uniform float clock,woods;
@@ -98,6 +98,14 @@ export function lens(renderer,camera,low){
       }
       float clearing(vec2 uv){
         return .63*pattern(uv*1.54)+.37*pattern(uv*4.2);
+      }
+      // Reuse the crown's alpha at a softer mip level. Fade the card
+      // perimeter so no straight edge travels over a shoulder or face.
+      float leafShadow(vec2 p,float level){
+        vec2 edge=abs(fract(p)-.5);
+        float weight=1.-smoothstep(.38,.49,max(edge.x,edge.y));
+        float cover=textureLod(branchMask,p,level).a;
+        return weight*smoothstep(.12,.72,cover);
       }
       float skylight(vec3 point){
         vec3 ray=point-eyePosition;
@@ -183,12 +191,18 @@ export function lens(renderer,camera,low){
             float beam=smoothstep(.61,.78,.82*leaves+.18*detail);
             float sun=max(smoothstep(.543,.652,shade+(.047-.034*woodlandFocus)*opening),
               beam*opening*(1.-.38*woodlandFocus))*(1.-.91*rim);
-            // Thin branches split broad pools of sun across the guard.
-            // Keep them on the canopy plane as the camera moves.
-            vec2 bough=mat2(.94,-.342,.342,.94)*twig;
-            float branch=abs(pattern(bough*vec2(.95,2.4)+.17*leaves)-.48);
-            float shadeLine=(1.-smoothstep(.012,.068,branch))*smoothstep(.29,.64,crown);
-            sun*=1.-.79*shadeLine*woodlandFocus*(1.-blur);
+            // Stagger the forks at two heights. Wind moves the shadows
+            // over the fighters and floor in the same sunlight plane.
+            if(woodlandFocus>.001&&blur<1.){
+              vec2 bough=mat2(.94,-.342,.342,.94)*twig;
+              float penumbra=smoothstep(2.7,6.,z);
+              float lower=leafShadow(bough*.416+vec2(.23,.41),2.82+penumbra);
+              vec2 upper=mat2(-.61,.79,.79,.61)*uv;
+              upper.x+=.057*sin(.91*clock+upper.y*.72);
+              float higher=leafShadow(upper*.319+vec2(.67,.14),3.49+penumbra);
+              float shadeLine=1.-(1.-.86*lower)*(1.-.68*higher);
+              sun*=1.-shadeLine*woodlandFocus*(1.-blur);
+            }
             vec3 shafts=mix(vec3(.183,.217,.224),vec3(2.66,2.61,2.31),sun);
             vec3 forest=mix(shafts,vec3(.32,.397,.315),smoothstep(4.,13.,z));
             vec3 lit=c*forest;
