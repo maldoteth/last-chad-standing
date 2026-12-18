@@ -4,11 +4,12 @@ import {Vector3,Vector4} from 'three'
 // the current camera so pans and a change of framing cannot smear a fist.
 export function shutter(camera){
   const segments=[0,1].map(()=>({
-    joint:new Vector3(),tip:new Vector3(),motion:new Vector4(),radius:0
+    joint:new Vector3(),tip:new Vector3(),motion:new Vector4(),radius:0,
+    toe:new Vector3(),toeMotion:new Vector3()
   }))
   const history=new WeakMap()
   const start=new Vector3(),end=new Vector3()
-  const deltaA=new Vector3(),deltaB=new Vector3()
+  const deltaA=new Vector3(),deltaB=new Vector3(),toe=new Vector3(),deltaToe=new Vector3()
   let frame=0
   function project(point,previous,out,dt,exposure){
     out.copy(point).project(camera).sub(previous.project(camera))
@@ -26,22 +27,37 @@ export function shutter(camera){
       const chain=kick?fighter.targets.legs[action.round?1:0]:fighter.targets.arms[action.cross?1:0]
       chain[1].getWorldPosition(start)
       chain[2].getWorldPosition(end)
+      // Sample the same bone throughout the kick. The sole shadow
+      // switches between a pressure pad and the toe as the foot rises.
+      const joint=kick&&chain[2].children.find(b=>b.isBone)
+      if(joint)joint.getWorldPosition(toe)
+      else toe.copy(end)
+      const reach=toe.distanceTo(end)
+      const boot=reach>.044&&reach<.32
+      if(!boot)toe.copy(end)
       const prev=history.get(action)
       if(prev&&prev.frame===frame-1&&dt>.001&&dt<.09&&count<2){
-        const impact=kick?.475:.45
+        // A late block can land after the nominal extension frame.
+        // Keep the exact contact sharp, then reopen over the recoil.
+        if(action.landed&&prev.impact==null)prev.impact=action.age/action.duration
+        const impact=prev.impact??(kick?.475:.45)
         const span=Math.min(1,Math.abs(action.age/action.duration-impact)*12)
-        const exposure=(1+span*span*(3-2*span))/110
+        const minimum=prev.impact==null?1:.19
+        const exposure=(minimum+(2-minimum)*span*span*(3-2*span))/110
         project(start,prev.start,deltaA,dt,exposure)
         project(end,prev.end,deltaB,dt,exposure)
-        if(deltaB.lengthSq()>.000012||deltaA.lengthSq()>.000012){
+        if(boot)project(toe,prev.toe,deltaToe,dt,exposure)
+        else deltaToe.copy(deltaB)
+        if(Math.max(deltaB.lengthSq(),deltaA.lengthSq(),deltaToe.lengthSq())>.000012){
           const s=segments[count++]
           s.joint.copy(start);s.tip.copy(end)
+          s.toe.copy(toe);s.toeMotion.copy(deltaToe)
           s.motion.set(deltaA.x,deltaA.y,deltaB.x,deltaB.y)
           s.radius=kick?.172:.136
         }
       }
-      if(!prev)history.set(action,{frame,start:start.clone(),end:end.clone()})
-      else {prev.frame=frame;prev.start.copy(start);prev.end.copy(end)}
+      if(!prev)history.set(action,{frame,start:start.clone(),end:end.clone(),toe:toe.clone()})
+      else {prev.frame=frame;prev.start.copy(start);prev.end.copy(end);prev.toe.copy(toe)}
     }
     return count
   }

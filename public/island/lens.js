@@ -51,7 +51,7 @@ export function lens(renderer,camera,low,branchMask,weather){
       uniform mat4 seaProjection;
       uniform float farClip;
       uniform float clock,woods;
-      struct Limb {vec3 joint;vec3 tip;vec4 motion;float radius;};
+      struct Limb {vec3 joint;vec3 tip;vec4 motion;float radius;vec3 toe;vec3 toeMotion;};
       uniform Limb limbs[2];
       uniform int moving;
       vec3 integrate(vec3 world,vec3 base,float z){
@@ -60,9 +60,19 @@ export function lens(renderer,camera,low,branchMask,weather){
           if(i>=moving)break;
           Limb limb=limbs[i];
           vec3 bone=limb.tip-limb.joint;
-          float u=clamp(dot(world-limb.joint,bone)/max(.001,dot(bone,bone)),0.,1.35);
+          vec3 foot=limb.toe-limb.tip;
+          float lengthSqFoot=dot(foot,foot);
+          float u=clamp(dot(world-limb.joint,bone)/max(.001,dot(bone,bone)),0.,lengthSqFoot>.001?1.:1.35);
           float r=length(world-limb.joint-u*bone)/limb.radius;
-          vec2 v=(1.-smoothstep(.55,1.15,r))*mix(limb.motion.xy,limb.motion.zw,min(1.,u));
+          vec2 v=mix(limb.motion.xy,limb.motion.zw,min(1.,u));
+          if(lengthSqFoot>.001){
+            float along=clamp(dot(world-limb.tip,foot)/lengthSqFoot,0.,1.24);
+            float boot=length(world-limb.tip-along*foot)/mix(.136,.09,min(1.,along));
+            float blend=smoothstep(-.12,.12,r-boot);
+            v=mix(v,mix(limb.motion.zw,limb.toeMotion.xy,min(1.,along)),blend);
+            r=min(r,boot);
+          }
+          v*=1.-smoothstep(.55,1.15,r);
           if(dot(v,v)>dot(velocity,velocity))velocity=v;
         }
         if(dot(velocity,velocity)<.000004)return base;
