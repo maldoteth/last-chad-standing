@@ -26,6 +26,35 @@ function approachRail(reach){
   return {path,duration:stations.length-1}
 }
 const rails=[approachRail(1),approachRail(1.32)]
+// A continuous lap from the bridge overlook. Cross the deck line high,
+// descend beside the supports and rise above the far side of the shelf.
+// The low arc stays outside the basalt columns and inside the vent ring.
+function lakeOrbit(time,flight,narrow,cam,scene,shadow){
+  const t=MathUtils.clamp((time-flight.start)/26,0,1)
+  const ease=MathUtils.smoothstep
+  // Short acceleration ramps leave a steady angular velocity past the
+  // columns, where a change of speed is particularly visible.
+  const ramp=.13
+  const u=(t<ramp?t*t/(2*ramp):t>1-ramp?1-ramp-(1-t)**2/(2*ramp):t-ramp/2)/(1-ramp)
+  const reach=narrow?1.32:1
+  const entry=1-ease(u,0,.19),exit=ease(u,.78,1)
+  const azimuth=-Math.atan2(37,83)
+  const angle=azimuth-2*Math.PI*u+(flight.bearing-azimuth)*entry
+  const radius=82+13*ease(u,.32,.61)-12*ease(u,.64,.85)
+  const range=MathUtils.lerp(MathUtils.lerp(radius,flight.range,entry),Math.hypot(37,83)*reach,exit)
+  const dive=ease(u,.015,.24)*(1-ease(u,.31,.57))
+  const crest=ease(u,.4,.65)*(1-ease(u,.68,.94))
+  const y=154+(flight.height-154)*entry-93*dive+54*crest
+  cam.position.set(Math.sin(angle)*range,y,summitZ+Math.cos(angle)*range)
+  // Lower the aim with the lens so the surface remains visible beneath
+  // the far rim. Hold the bridge in view on the climb back out.
+  cam.lookAt(0,121-36*dive-14*crest,summitZ+27*crest)
+  cam.near=1-.64*dive
+  scene.fog.density=.0016+.00055*dive
+  shadow.centre.set(0,122,summitZ+57)
+  shadow.span=240
+  return t===1
+}
 const look=new V(),summitRay=new V(),probe=new V()
 // Sample both sides of the camera along the flight path. Begin lifting
 // before a crest instead of following every triangle at ground level.
@@ -215,6 +244,14 @@ export function islandMap(scene,cam,open,back,start){
   const fly=document.createElement('button')
   fly.textContent='Fly through volcano ↗'
   fly.onclick=()=>{
+    if(!overview&&current===inner+1){
+      if(reduced.matches||flight)return
+      const {x,y,z}=cam.position
+      flight={orbit:true,start:null,bearing:Math.atan2(x,z-summitZ),range:Math.hypot(x,z-summitZ),height:y}
+      fly.hidden=true
+      passage.textContent='Skip to bridge'
+      return
+    }
     pick(inner+1)
     if(reduced.matches)return
     flight={approach:true,start:null}
@@ -270,6 +307,7 @@ export function islandMap(scene,cam,open,back,start){
   })
   function atlas(full=true){
     wide=full
+    fly.textContent='Fly through volcano ↗'
     fly.hidden=!wide||reduced.matches
     extent.hidden=false
     extent.textContent=wide?'Zoom to 12 central districts':'Show all 6.4 km'
@@ -304,14 +342,19 @@ export function islandMap(scene,cam,open,back,start){
   el('faceoff').onclick=()=>engage(true)
   const shadow={centre:new V(),span:354,branchClearance:null}
   function crossing(time,narrow){
+    const hideOrbit=!!flight||reduced.matches
+    if(fly.hidden!==hideOrbit)fly.hidden=hideOrbit
+    if(!fly.hidden&&fly.textContent!=='Circle the lava lake ↗')fly.textContent='Circle the lava lake ↗'
     if(reduced.matches&&flight){
       flight=null
+      arrival=null
       passage.textContent='South gate'
     }
     if(flight){
       flight.start??=time
-      if(flight.approach){
-        const done=approach(time-flight.start,narrow,cam,scene,shadow)
+      if(flight.approach||flight.orbit){
+        const done=flight.orbit?lakeOrbit(time,flight,narrow,cam,scene,shadow):
+          approach(time-flight.start,narrow,cam,scene,shadow)
         if(done){
           flight=null
           arrival=time
