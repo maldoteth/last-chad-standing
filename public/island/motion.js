@@ -97,7 +97,23 @@ export function bindMotion(model,bones,get,cc){
     const fore=bone('lowerarm','Forearm')
     return [bone('upperarm','Upperarm')||fore.parent,fore,bone('hand','Hand')]
   })
-  const targets={head:get('head','Head').o,chest:get('spine_03','Spine02').o,arms}
+  const headBind=get('head','Head')
+  const targets={head:headBind.o,headHeight:headBind.p.y,chest:get('spine_03','Spine02').o,arms}
+  const faceAxis=new V(0,0,1).applyQuaternion(headBind.q.clone().invert())
+  const faceDirection=new V(),sightLine=new V(),headRotation=new Q()
+  function watchRival(f,amount,tuck){
+    // Measure the animated head in the fighter's frame. Compensate for
+    // shoulder roll and hip drive without straightening the torso.
+    const head=targets.head
+    const local=head.parent.getWorldQuaternion(headRotation).invert().multiply(f.root.quaternion)
+    faceDirection.copy(faceAxis).applyQuaternion(head.quaternion)
+    const yaw=f.lookYaw??0
+    sightLine.set(Math.sin(yaw),Math.tan((f.lookLift??0)-.105-.048*tuck),Math.cos(yaw))
+    sightLine.normalize().applyQuaternion(local)
+    sampled.setFromUnitVectors(faceDirection,sightLine)
+    const angle=2*Math.acos(Math.min(1,sampled.w))
+    head.quaternion.premultiply(headRotation.identity().slerp(sampled,amount*Math.min(1,.49/Math.max(.001,angle))))
+  }
   function solve(thigh,calf,foot,goal,amount,pole,carry=false,rotateTip=carry){
     const hip=thigh.getWorldPosition(new V()),knee=calf.getWorldPosition(new V())
     const end=foot.getWorldPosition(new V()),rotation=foot.getWorldQuaternion(new Q())
@@ -1260,6 +1276,9 @@ export function bindMotion(model,bones,get,cc){
         }
       }
       if(cover){
+        // Let the head move with the hit first, then reacquire the rival.
+        const recoverView=1-.46*T.MathUtils.smoothstep(f.flinch,0,.113)*(1-T.MathUtils.smoothstep(f.flinch,.113,.18))
+        watchRival(f,.86*cover*recoverView,guard)
         const chin=targets.head.getWorldPosition(new V())
         for(let i=0;i<2;i++){
           const side=i?-1:1
