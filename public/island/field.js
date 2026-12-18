@@ -109,6 +109,7 @@ export function landscape(scene,sand){
       new T.Vector3(samples.getX(b),max,samples.getZ(b)))
     tile.boundingSphere=tile.boundingBox.getBoundingSphere(new T.Sphere())
     const field=new T.Mesh(tile,sand)
+    field.renderOrder=2
     field.receiveShadow=true;field.castShadow=true
     scene.add(field)
   }
