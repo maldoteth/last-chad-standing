@@ -444,8 +444,16 @@ export function lens(renderer,camera,low,branchMask,weather){
             // individual leaves. Keep the floor and distant trunks dark.
             float aboveFloor=smoothstep(-1.16,-.28,world.y-eyePosition.y);
             float fill=woodlandFocus*aboveFloor*(1.-smoothstep(2.8,5.4,z))*(.36+.64*opening);
+            // Separate broken light through leaves from the open sky.
+            // Keep the darkest fabric readable and leave travel exposure
+            // alone. The light stays attached to the projected canopy.
+            float closeLight=woodlandFocus*opening*(1.-blur);
+            float openSun=smoothstep(.33,.86,sun);
+            float keyLight=mix(sun,sun*(.48+.85*openSun),closeLight);
             vec3 skylit=vec3(.183,.217,.224)+vec3(.125,.145,.164)*fill;
-            vec3 shafts=mix(skylit,vec3(2.66,2.61,2.31),sun);
+            float albedoLight=dot(c,vec3(.2126,.7152,.0722));
+            skylit*=1.-.34*closeLight*smoothstep(.045,.31,albedoLight);
+            vec3 shafts=skylit*(1.-sun)+vec3(2.66,2.61,2.31)*keyLight;
             shafts+=vec3(1.38,1.24,.96)*directGap*directGap;
             vec3 forest=mix(shafts,vec3(.32,.397,.315),smoothstep(4.,13.,z));
             vec3 lit=c*forest;
@@ -453,8 +461,9 @@ export function lens(renderer,camera,low,branchMask,weather){
             // Preserve mask colour and skin texture in the hottest gaps.
             // Roll the three channels off together ahead of the film curve.
             float excess=max(energy-.36,0.);
-            lit=mix(lit,vec3(energy),.115+.11*sun);
-            float rolloff=inversesqrt(1.+(2.35+1.12*woodlandFocus)*excess);
+            float brightGap=closeLight*openSun*smoothstep(.23,.89,energy);
+            lit=mix(lit,vec3(energy),.115+.11*sun+.17*brightGap);
+            float rolloff=inversesqrt(1.+(2.35+1.12*woodlandFocus-.68*brightGap)*excess);
             lit*=mix(1.,rolloff,mix(sun,1.,woodlandFocus));
             lit+=skylight(world)*vec3(1.,.96,.76);
             // Dilute the projected shadow on heavily defocused pixels.
@@ -478,7 +487,11 @@ export function lens(renderer,camera,low,branchMask,weather){
             // shore. Build the haze through the deeper rows of trees.
             float haze=(.009+.35*path*path)*woodlandFocus;
             vec3 air=mix(vec3(.115,.151,.139),vec3(.38,.339,.202),backlit);
-            soft=mix(soft,air,haze*.72*(1.-.94*gap));
+            // Leave narrow shafts of sky between dark trunks. Apply
+            // the same curve to defocused foliage on either side of
+            // a depth edge so an orbit cannot outline the branches.
+            soft=mix(soft,air,haze*.52*(1.-.94*gap));
+            soft*=mix(1.,.72+.49*smoothstep(.16,.76,gap),woodlandFocus);
             float shadeFloor=1.-smoothstep(.012,.19,energy);
             lit*=1.-.26*shadeFloor*woodlandFocus*(1.-sun);
             c=mix(c,mix(lit,soft,smoothstep(.28,.91,blur)*.84+.16*distant),woods);
