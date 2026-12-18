@@ -163,6 +163,63 @@ function approach(seconds,narrow,cam,scene,shadow,flank){
   return t===duration
 }
 
+// Start on the strand, follow the western shops and the falls to the
+// north rim, then travel down the eastern shore to the resort. Each
+// shot keeps the drop in view for a short arc before the next climb.
+const circuit=[1,2,3,4,5,6,7,8,9,10,11,0]
+const bearing=[.36,.23,.19,1.12,-.62,.43,.365,.18,1.76,.34,-2.79,.58]
+const distance=[56,42,45,71,64,56,85,147,42,49,47,59]
+const coverage=[68,63,68,105,74,69,94,153,65,60,56,64]
+function districtShot(i,angle,scale){
+  const [,x,z]=zones[i],y=height(x,z),range=distance[i]*scale
+  const raised=i===8||i===0
+  return {
+    x,z,y,angle,range,
+    lift:range*(i===0?.84:i===7?.64:i===8?1.22:.78),
+    focus:y+(i===3?7:i===7?17:i===6?2.45:1.2),
+    lightX:x+(i===3?24:i===6?12:0),lightY:y+(i===7?19:4),lightZ:z+(i===6?23:0),
+    span:coverage[i],clearance:range*(i===7?.23:raised?.12:.46)+7.8,
+    fog:i===3?.0034:i===7?.0026:i===6||i===8?.004:.0042
+  }
+}
+function districtCamera(shot,cam,scene,shadow){
+  const {x,y,z,angle,range,lift,focus}=shot
+  cam.up.set(0,1,0)
+  cam.position.set(x+Math.sin(angle)*range,y+lift,z+Math.cos(angle)*range)
+  cam.lookAt(x,focus,z)
+  scene.fog.density=shot.fog
+  shadow.centre.set(shot.lightX,shot.lightY,shot.lightZ)
+  shadow.span=shot.span
+  shadow.branchClearance=shot.clearance
+  cam.near=1
+}
+function circuitShot(index,seconds,time,scale){
+  const here=circuit[index],next=circuit[index+1]
+  const ease=MathUtils.smoothstep
+  // Keep the camera on the shore side of the bunker and avoid a
+  // half-turn crossing the running track. Rise above the jungle.
+  const heading=i=>i===10?.93:i===8?1.04:i===4?.04:bearing[i]
+  const arc=seconds<2.8?ease(seconds,0,2.8):1
+  const shot=districtShot(here,heading(here)-.19+.38*arc,scale)
+  if(next==null){
+    shot.angle=MathUtils.lerp(shot.angle,bearing[here]+Math.sin(time*.18)*.14,ease(seconds,1.5,4))
+    return shot
+  }
+  if(seconds<=2.8)return shot
+  const to=districtShot(next,heading(next)-.19,scale)
+  const u=ease(seconds,2.8,7.2)
+  const span=Math.hypot(to.x-shot.x,to.z-shot.z)
+  const crest=Math.sin(Math.PI*u)**2
+  for(const key of Object.keys(shot))shot[key]=MathUtils.lerp(shot[key],to[key],u)
+  // Pull up between districts so the player can see the intervening
+  // roads, river and ridgeline. Keep the two end poses unchanged.
+  shot.lift+=crest*(19+.23*span)
+  shot.range+=crest*.13*span
+  shot.span+=crest*span*.77
+  shot.fog*=1-.47*crest
+  return shot
+}
+
 export function islandMap(scene,cam,open,back,start){
   const el=id=>document.getElementById(id)
   const buttons=[],pins=[]
@@ -308,8 +365,20 @@ export function islandMap(scene,cam,open,back,start){
   }
   const extent=document.createElement('button')
   const fly=document.createElement('button')
+  let tour=null
   fly.textContent='Fly through volcano ↗'
   fly.onclick=()=>{
+    if(tour){
+      tour.paused=!tour.paused
+      fly.textContent=tour.paused?'Resume flight ↗':'Pause flight'
+      return
+    }
+    if(overview&&!wide){
+      if(reduced.matches)return
+      tour={age:0,last:null,paused:false}
+      pick(circuit[0],true)
+      return
+    }
     if(!overview&&current===inner+1){
       if(reduced.matches||flight)return
       const {x,y,z}=cam.position
@@ -332,7 +401,8 @@ export function islandMap(scene,cam,open,back,start){
     exit();start([x,z],zones[current],[tx,tz],false,current===inner+1?'furnace':true)
   }
   let current=-1,overview=true
-  function pick(i){
+  function pick(i,flying=false){
+    if(!flying)tour=null
     flight=null
     arrival=null
     passage.hidden=i!==inner&&i!==inner+1
@@ -341,11 +411,15 @@ export function islandMap(scene,cam,open,back,start){
     el('landing').textContent=zones[i][0]
     el('terrain').textContent=i<inner?descriptions[i]:regions[i-inner][3]
     extent.hidden=true
-    fly.hidden=reduced.matches||i!==inner+2&&i!==inner+8
-    if(!fly.hidden)fly.textContent='Fly to the south gate ↗'
+    fly.hidden=!flying&&(reduced.matches||i!==inner+2&&i!==inner+8)
+    if(!fly.hidden&&!flying)fly.textContent='Fly to the south gate ↗'
     summit.hidden=i!==7
     route.hidden=!routes[i]
     if(routes[i])route.textContent=routes[i][0]+' ↗'
+    if(flying){
+      summit.hidden=route.hidden=true
+      fly.textContent='Pause flight'
+    }
     el('confirm').disabled=el('faceoff').disabled=false
     el('island').classList.add('tour')
     buttons.forEach((b,j)=>b.setAttribute('aria-pressed',String(i===j)))
@@ -376,9 +450,10 @@ export function islandMap(scene,cam,open,back,start){
     el('districts').append(row);el('pins').append(pin)
   })
   function atlas(full=true){
+    tour=null
     wide=full
-    fly.textContent='Fly through volcano ↗'
-    fly.hidden=!wide||reduced.matches
+    fly.textContent=wide?'Fly through volcano ↗':'Fly over 12 districts ↗'
+    fly.hidden=reduced.matches
     extent.hidden=false
     extent.textContent=wide?'Zoom to 12 central districts':'Show all 6.4 km'
     flight=null
@@ -391,6 +466,7 @@ export function islandMap(scene,cam,open,back,start){
     el('confirm').disabled=el('faceoff').disabled=true
   }
   function exit(){
+    tour=null
     el('island').hidden=true
     scene.fog.density=fog
     cam.up.set(0,1,0)
@@ -536,24 +612,23 @@ export function islandMap(scene,cam,open,back,start){
       const panel=el('route').getBoundingClientRect()
       cam.setViewOffset(innerWidth,innerHeight,narrow?0:-panel.width/2,narrow?panel.height/2:0,innerWidth,innerHeight)
     }else{
-      scene.fog.density=[0,1,2,4,5,9,10,11].includes(current)?.0042:current===3?.0034:current===7?.0026:current===6||current===8?.004:.0105
-      const [,x,z]=zones[current],y=height(x,z)
-      const angle=[.36,.23,.19,1.12,-.62,.43,.365,.18,1.76,.34,-2.79,.58][current]+Math.sin(time*.18)*.14
-      const dist=[56,42,45,71,64,56,85,147,42,49,47,59][current]*(narrow?1.48:1)
-      // Track the ground under the orbit rather than the camera above it.
-      // The foundry and the falls extend back towards their bridges.
-      shadow.centre.set(x+(current===3?24:current===6?12:0),y+(current===7?19:4),z+(current===6?23:0))
-      shadow.span=[68,63,68,105,74,69,94,153,65,60,56,64][current]
-      cam.up.set(0,1,0)
-      cam.position.set(x+Math.sin(angle)*dist,y+dist*(current===0?.84:current===7?.64:current===8?1.22:.78),z+Math.cos(angle)*dist)
-      cam.lookAt(x,y+(current===3?7:current===7?17:current===6?2.45:1.2),z)
+      const reach=narrow?1.48:1
+      if(tour&&reduced.matches)pick(current)
+      if(tour){
+        if(!tour.paused&&tour.last!=null)tour.age+=Math.max(0,time-tour.last)
+        if(!tour.paused||tour.poseTime==null)tour.poseTime=time
+        tour.last=time
+        const index=Math.min(circuit.length-1,Math.floor(tour.age/7.2))
+        const seconds=tour.age-index*7.2
+        const zone=circuit[index+(seconds>=5&&index<circuit.length-1?1:0)]
+        if(zone!==current)pick(zone,true)
+        districtCamera(circuitShot(index,seconds,tour.poseTime,reach),cam,scene,shadow)
+        if(index===circuit.length-1&&seconds>=4)pick(current)
+      }else{
+        const angle=bearing[current]+(reduced.matches?0:Math.sin(time*.18)*.14)
+        districtCamera(districtShot(current,angle,reach),cam,scene,shadow)
+      }
       const panel=el('route').getBoundingClientRect()
-      // Cull obstructing woodland by branch, independently of the
-      // camera plane. The plane must also clear the windward leaf tips,
-      // pier rigging and roofs that enter the foreground during an orbit.
-      const elevated=current===8||current===0
-      shadow.branchClearance=dist*(current===7?.23:elevated?.12:.46)+7.8
-      cam.near=1
       cam.setViewOffset(innerWidth,innerHeight,narrow?0:-panel.width/2,narrow?panel.height/2:0,innerWidth,innerHeight)
     }
   }}
