@@ -2,7 +2,7 @@ import {guardSurface,bootGuard,prepareRibCover} from './guard.js'
 import {regions,inLake,summitZ,crossingWalk} from './highlands.js'
 import {pineContact} from './pines.js'
 import {waterLevel} from './current.js'
-import {drawRoads} from './roads.js'
+import {islandRadar} from './islandRadar.js'
 import {followRim} from './rimTrail.js'
 import {boundary} from './boundary.js'
 import {garden as inGarden,plant as underTruss,bay as passage,bayLevel as section,coast,initialWall,warning,closing,pier,molten} from './scale.js'
@@ -111,6 +111,8 @@ function select(step){
   me.preview=true;me.root.rotation.y=-.27
 }
 const ctx=$('map').getContext('2d'),input=new Set(),stick=new V()
+const drawIsland=islandRadar()
+const outerPins=regions.slice(2).map(([,x,z])=>({x,z}))
 let finish=null
 let state='menu',time=0,elapsed=0,radius=initialWall,yaw=0,pitch=.27,ttl=0,cool=0,notice=0,ko=0
 let sound,mix,muted=false,impactTime=0,shake=0,alive=[],lastStep=0
@@ -859,10 +861,8 @@ function hud(){
   }
   $('health').value=me.hp;$('energy').value=me.en
   $('power').textContent=radius<9?'Portals sealed':portal.gate.visible?'Portal open · '+Math.ceil(ttl)+'s':cool>0?'Portal · '+Math.ceil(cool)+'s':'Q  /  Portal ready'
-  ctx.fillStyle='#072835';ctx.fillRect(0,0,300,300)
-  ctx.fillStyle='#496149';ctx.beginPath();ctx.arc(150,150,124,0,tau);ctx.fill()
   const mapScale=124/Math.max(300,Math.min(radius,coast))
-  if(radius>284)drawRoads(ctx,mapScale)
+  drawIsland(ctx,mapScale)
   ctx.strokeStyle='#ff9059';ctx.lineWidth=4;ctx.beginPath()
   for(let i=0;i<=8;i++){
     const a=(i+.5)*PI/4
@@ -872,7 +872,7 @@ function hud(){
   const dot=(p,color,r)=>{ctx.fillStyle=color;ctx.beginPath();ctx.arc(150+p.x*mapScale,150+p.z*mapScale,r,0,tau);ctx.fill()}
   if(radius<680){
     for(const b of world.blocks)if(b.w>.6)dot(b,'#b1a68c',4)
-  }else for(const [,x,z] of regions)dot({x,z},'#b1a68c',3)
+  }else for(const pin of outerPins)dot(pin,'#b1a68c',3)
   for(const f of alive)dot(f.p,'#ff7061',5)
   if(portal.gate.visible)dot(portal.destination,'#53edff',9)
   dot(me.p,'#dcff49',8);dot(me.p.clone().addScaledVector(facing(),10/mapScale),'white',4)
