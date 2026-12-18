@@ -297,7 +297,12 @@ export function bindMotion(model,bones,get,cc){
       }
       // Recoil starts at contact. Draw the heel back under a raised
       // knee before dropping the thigh, with a shorter rebound on a miss.
-      const release=ramp(attack.landed?.479:.539,.688)
+      // The guard can catch the boot anywhere in the contact window.
+      // Start the fold from that frame, even when the catch is late.
+      const caught=attack.guarded&&Number.isFinite(attack.blockedAt)
+      const since=caught?Math.max(0,age-attack.blockedAt):0
+      const release=caught?ramp((attack.blockedAt+.021)/duration,.695)
+        :ramp(attack.landed?.479:.539,.688)
       goal.y-=release*(attack.round?.188:.067)
       goal.addScaledVector(forward,-release*(attack.round?.202:.263))
       if(attack.landed&&!attack.guarded&&attack.round){
@@ -310,20 +315,20 @@ export function bindMotion(model,bones,get,cc){
       // between elbow and glove. Let go before the guard springs back.
       const surfaceHit=attack.blockSurface
       let compression=0
-      if(attack.guarded&&surfaceHit&&attack.blockedAt!=null){
-        const since=age-attack.blockedAt
-        compression=(1-T.MathUtils.smoothstep(since,.033,.081))*(1-ramp(.56,.66))
+      if(caught&&surfaceHit){
+        compression=1-T.MathUtils.smoothstep(since,.022,.079)
         if(compression>0){
           const shift=guardTravel(surfaceHit,.067)
           destination.lerp(attack.contact.clone().add(shift),compression)
         }
       }
-      if(attack.guarded&&attack.round&&!attack.rib){
-        // Rebound outward before the leg folds. A straight blend back
-        // to the original arc sweeps the toes through the forearm.
-        const bounce=ramp(.505,.602)*(1-ramp(.63,.742))
-        destination.addScaledVector(new V(-forward.z,0,forward.x),.169*bounce)
-        destination.addScaledVector(forward,-.085*bounce)
+      if(caught&&attack.round){
+        // Peel sideways off the blocking arm as the padding unloads.
+        // At rib height the shin only has to clear the elbow. A high
+        // kick needs the longer outside arc around the raised glove.
+        const bounce=T.MathUtils.smoothstep(since,.022,.096)*(1-ramp(.63,.742))
+        destination.addScaledVector(new V(-forward.z,0,forward.x),(attack.rib?.069:.169)*bounce)
+        destination.addScaledVector(forward,-(attack.rib?.037:.085)*bounce)
       }
       // Test against the current silhouette as the boot descends,
       // independently of the fixed impact point or damage decision.

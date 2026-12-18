@@ -384,7 +384,7 @@ function act(f,k){
         f.cd=rib?.78:.84
       }
     }
-    f.attack={kind:k,round:f.round,rib,cross:combo===1,hook,age:0,duration:f.cd,damage,reach,target,done:false}
+    f.attack={kind:k,round:k==='k'&&f.round,rib,cross:combo===1,hook,age:0,duration:f.cd,damage,reach,target,done:false}
     f.lastMove=k
     if(k==='j'){
       f.attack.start=f.p.clone()
