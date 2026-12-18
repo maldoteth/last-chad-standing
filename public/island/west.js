@@ -238,7 +238,21 @@ export function west(scene,blocks,surface,wind){
     for(let i=0;i<11;i++)build(paint,i>8?white:black,x,2+i*3.1,z,1.8,.37,1.8,0,pipe)
     for(let i=0;i<3;i++){
       const x=-233-i*9
-      build(paint,black,x,8,92+s*6,.66,15,.66)
+      const line=92+s*6
+      build(girder,oxide,x,11.55,line,.54,21.2,.54)
+      for(const side of [-1,1])build(girder,black,x+side*.29,11.55,line,.075,21.2,.66)
+      build(iron,grey,x,1.42,line,.66,.94,.66)
+      // Knee braces carry each gallery without narrowing the truck lane.
+      for(const floor of [12,17,22]){
+        build(girder,black,x,floor-.56,92,.42,.52,16)
+        build(girder,oxide,x,floor-1.94,line-s*1.35,.27,.25,3.83,0,box,s*Math.PI/4)
+        build(paint,grey,x+.343,floor-3.24,line,.045,.64,.59)
+        if(i<2){
+          build(girder,oxide,x-4.5,floor-.58,line,9,.54,.32)
+          if(floor>12)for(const dir of [-1,1])
+            build(girder,black,x-4.5+dir*2.25,floor-2.6,line,6.12,.21,.23,dir*Math.atan2(4.15,4.5))
+        }
+      }
       solid(x,92+s*6,.66,.66)
     }
   }
@@ -249,7 +263,46 @@ export function west(scene,blocks,surface,wind){
     for(let i=0;i<=16;i++)build(paint,black,-233.4,y+.94,84+i,.09,1.6,.09)
     for(let i=0;i<4;i++)build(zinc,rust,-245+i*3.4,y+2,85,3,3.5,2.64)
   }
-  sign(-233,14.6,92,10,'FOUNDRY  04',Math.PI/2)
+  // The receiving bay sits in the sightline all the way across the river.
+  // Set the shutter back behind a pair of flanged jambs and a rain hood.
+  solid(-252.33,92,.39,7.68)
+  build(paint,black,-252.43,4.72,92,.22,7.56,8.48)
+  for(let i=0;i<24;i++){
+    const y=1.21+i*.292
+    build(paint,i===9||i===10?gold:0x684636,-252.27,y,92,.14,.255,7.63)
+    if(i>18)for(const side of [-1,1])
+      build(bulbs,i===19?0xffbc53:0xed712d,-252.19,y,92+side*1.8,.047,.14,3.33)
+  }
+  for(const s of [-1,1]){
+    const z=92+s*4.08
+    solid(-252.17,z,.66,.64)
+    build(girder,black,-252.18,4.86,z,.52,7.77,.41)
+    build(girder,oxide,-251.89,4.86,z,.09,7.77,.64)
+    build(paint,black,-251.8,8.46,z,1.46,.22,.21)
+    build(paint,black,-251.22,8.1,z,.66,.36,.53)
+    build(bulbs,0xffd697,-251.22,7.91,z,.55,.077,.43)
+  }
+  build(zinc,rust,-251.56,8.71,92,2.1,.19,9.6,-.13)
+  // Two dust collectors rise above the top deck. The return pipes
+  // disappear through the deck beside the hoppers.
+  const hopper=new T.CylinderGeometry(1,.21,1,16)
+  for(const s of [-1,1]){
+    const z=92+s*3.35,x=-246,top=s>0?32.8:29.9
+    build(paint,black,x,22.94,z,.36,1.32,.36,0,pipe)
+    build(paint,oxide,x,25,z,1.69,3,1.69,0,hopper)
+    build(paint,s>0?rust:grey,x,(top+26.5)/2,z,1.69,top-26.5,1.69,0,pipe)
+    for(const y of [26.5,top-.24,top])build(paint,black,x,y,z,1.79,.124,1.79,0,pipe)
+    for(const k of [-1,1]){
+      build(girder,black,x+k*1.68,24.53,z,.18,4.51,.24)
+      build(girder,oxide,x+k*1.68,23.41,z+s*1.11,.16,.18,3.14,0,box,s*Math.PI/4)
+    }
+    build(paint,grey,x,top+.51,z,.49,1.14,.49,0,pipe)
+    build(paint,grey,x+1.62,top+1,z,.49,4.14,.49,Math.PI/2,pipe)
+    build(paint,grey,x+3.24,(top+23)/2,z,.49,top-21,.49,0,pipe)
+    for(const y of [23,26,top+.42])build(paint,black,x+3.24,y,z,.58,.135,.58,0,pipe)
+  }
+  build(girder,black,-233.23,14.6,92,.18,2.46,10.36)
+  sign(-233.12,14.6,92,10,'FOUNDRY  04',Math.PI/2)
   // Hanging fabric is pinned at the four corners. Ragged edges
   // and deep folds cast broken shadows on the crossing below.
   const canvas=surface('damaged_plaster',1)
