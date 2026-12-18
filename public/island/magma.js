@@ -2,6 +2,15 @@ import * as T from 'three'
 
 // The same lips feed the cataracts, the hot upwellings and the ejecta.
 export const lips=[[-2.48,5.8,29],[-2.32,2.1,24],[2.04,4.2,27],[2.93,3.7,36],[-1.3,3,22]]
+// Invert distance = launch speed * time + gravity * time² / 2.
+// The same parcel passes a point on the stream and lights the rock
+// beside it. Distance is measured from each lip in world metres.
+export const fallMotion=`
+  float lavaPhase(float dropMetres,float heightMetres,float seconds){
+    float elapsed=(sqrt(4.+19.62*max(0.,dropMetres))-2.)/9.81;
+    return 3.72*(elapsed-seconds)+.73*heightMetres;
+  }
+`
 // Local x/z, time offset and cycle length. The reflected light, molten
 // surface and ejected droplets all follow the same eruption.
 export const vents=[new T.Vector4(-6.8,14.4,0,5.6),new T.Vector4(7.7,17.1,2.4,6.8)]
@@ -142,26 +151,29 @@ export function magma(root,stone,clock,low,eruption=clock){
   pool.position.y=3.4
   root.add(pool)
   const spill=new T.ShaderMaterial({
-    side:T.DoubleSide,uniforms,
-    vertexShader:`varying vec2 sheet;varying float seed;uniform float clock;
+    side:T.DoubleSide,uniforms:{...uniforms,eruption},
+    vertexShader:fallMotion+`varying vec2 sheet;varying float seed,travel;
+      attribute float lipHeight;
+      uniform float eruption;
       void main(){
         sheet=uv;seed=modelMatrix[3].y*4.3;
         vec3 p=position;
         float fall=1.-uv.y;
         // The heavy centre accelerates down the face. Thinner
         // rivulets separate laterally on the way to the lake.
-        float travel=sqrt(fall+.04)*10.-clock*3.72;
+        float stretch=length(modelMatrix[1].xyz);
+        float metres=lipHeight*stretch;
+        travel=lavaPhase(fall*metres,metres,eruption*sqrt(stretch));
         float finger=sin(17.*uv.x+seed);
         p.x+=fall*(.38*sin(seed-travel)+.16*sin(2.3*travel+finger));
         p.z+=fall*(.18*finger+.27*cos(uv.x*23.+travel));
         p.x+=.44*sin(uv.y*11.+seed)*sin(fall*3.14);
         gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
       }`,
-    fragmentShader:field+`varying vec2 sheet;varying float seed;
+    fragmentShader:field+`varying vec2 sheet;varying float seed,travel;
       void main(){
-        float t=clock*.31;
         float fall=1.-sheet.y;
-        vec2 p=vec2(sheet.x*6.+seed,sqrt(fall+.04)*5.-t*6.);
+        vec2 p=vec2(sheet.x*6.+seed,travel*.5);
         float streak=lobe(p*vec2(1.4,.68));
         float splash=smoothstep(.83,1.,fall);
         float edge=abs(sheet.x-.5+.18*(streak-.52)+.05*sin(19.*fall+seed));
@@ -182,7 +194,7 @@ export function magma(root,stone,clock,low,eruption=clock){
         float shell=smoothstep(.53,.72,crust);
         float split=1.-smoothstep(.015,.067,abs(crust-.53));
         float thread=1.-smoothstep(.04,.18,abs(sheet.x-.48+.16*sin(fold.y+seed)));
-        heat+=.17*split+.085*thread+.16*(streak-.55)-.46*shell;
+        heat+=.17*split+.085*thread+.16*(streak-.55)-.46*shell+.074*sin(travel)*mask;
         if(mask<.08||heat<.09&&edge>.22)discard;
         vec3 lava=thermal(heat);
         gl_FragColor=vec4(lava+shell*vec3(.066,.019,.009)*fine,1.);
@@ -192,6 +204,7 @@ export function magma(root,stone,clock,low,eruption=clock){
   for(const [a,w,h] of lips){
     const geo=new T.PlaneGeometry(w,h,18,62)
     const p=geo.attributes.position
+    geo.setAttribute('lipHeight',new T.BufferAttribute(new Float32Array(p.count).fill(h),1))
     for(let i=0;i<p.count;i++){
       const v=p.getY(i)/h+.5,u=p.getX(i)/w
       const ridge=Math.sin(31*u+a)+.33*Math.cos(73*u-4*v)
