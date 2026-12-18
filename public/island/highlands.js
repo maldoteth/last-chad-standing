@@ -2,7 +2,7 @@ import * as T from 'three'
 import {magma,lips,rampFlows,fallMotion,channelPulse} from './magma.js'
 import {gradeRoads} from './roads.js'
 import {updateVentLight,vaultShade} from './ventLight.js'
-import {causeway} from './causeway.js'
+import {causeway,brokenLip} from './causeway.js'
 import {gateArches} from './gateArches.js'
 import {shelfRadius} from './scale.js'
 
@@ -611,24 +611,7 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
       chunks.push(dummy.matrix.clone())
     }
   }
-  function flake(x,z,i,size,angle){
-    const h=size*(.35+.31*sin(i*7.41)**2)
-    dummy.position.set(x,121.03-h*.79,z)
-    dummy.rotation.set(.16*cos(i),angle,.19*sin(i*.88),'YXZ')
-    dummy.scale.set(size*.73,h,size)
-    dummy.updateMatrix()
-    chunks.push(dummy.matrix.clone())
-  }
-  for(let i=0;i<330;i++){
-    const a=2.4*i,r=ledge(a)-.04
-    if(cos(a)>0&&abs(sin(a)*r)<6.4)continue
-    flake(sin(a)*r,cos(a)*r,i,.61+sin(i*1.94)**2,a)
-  }
-  for(let i=0;i<322;i++)for(const side of [-1,1]){
-    const z=32+i*.64
-    flake(side*(6.03+.23*sin(i*2.7)),z,i,.46+.65*cos(i*side+2.6)**2,i*.19)
-    if(!low||i%3===0)flake(side*(5.34+.42*sin(i*7.2)),z+.18,i,.09+.26*cos(i*4.77)**4,i)
-  }
+  brokenLip(throat,basalt,true,low)
   const rubble=new T.InstancedMesh(new T.DodecahedronGeometry(1,0),basalt,chunks.length)
   chunks.forEach((m,i)=>rubble.setMatrixAt(i,m))
   rubble.castShadow=rubble.receiveShadow=true

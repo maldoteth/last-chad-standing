@@ -2,6 +2,73 @@ import * as T from 'three'
 import {catchFirelight} from './ventLight.js'
 import {shelfRadius,shelfSegments} from './scale.js'
 
+// Layer thin broken faces over the joint between deck and cliff.
+// Put the variation below the tread so a planted boot stays level.
+export function brokenLip(root,material,vault,low){
+  const geo=new T.CylinderGeometry(1,1,1,7,3).toNonIndexed()
+  const p=geo.attributes.position
+  for(let i=0;i<p.count;i++){
+    const x=p.getX(i),z=p.getZ(i),h=p.getY(i)
+    const ring=Math.round((.5-h)*3)
+    const fault=Math.sin(6*x+3*z)
+    const breadth=[.81,1,.92,.63][ring]*(1+.16*fault)
+    const depth=[0,.14,.53,1][ring]+.054*x+.027*z
+    p.setXYZ(i,x*breadth-.18*depth,-depth,z*breadth+.13*depth)
+  }
+  geo.computeVertexNormals()
+  const rows=[],piece=new T.Object3D()
+  let seed=3819
+  const next=()=> (seed=seed*16807%2147483647)/2147483647
+  const top=vault?121.03:12,span=vault?6:2.85,radius=vault?32:8.67
+  function shard(x,z,yaw,w,d,h,lift){
+    piece.position.set(x,top+lift,z)
+    piece.scale.set(w,h,d)
+    piece.rotation.y=yaw
+    piece.updateMatrix()
+    rows.push([piece.matrix.clone(),new T.Color(0xb5a497).multiplyScalar(.58+.61*next())])
+  }
+  function cluster(x,z,a,size){
+    const dx=Math.sin(a),dz=Math.cos(a)
+    const yaw=a+(next()-.5)*.8+(next()>.5?Math.PI:0)
+    const depth=.26+.38*next()
+    shard(x,z,yaw,size,depth*size,.39+.73*size,.012+.042*next())
+    // Delamination leaves a thinner tongue below the exposed joint.
+    if(next()<.52)shard(x+dx*.09*size,z+dz*.09*size,yaw+.14,
+      size*.81,depth*size,.57*size,-.21*size)
+    const count=low?1:1+Math.floor(next()*4)
+    for(let i=0;i<count;i++){
+      const side=(next()-.5)*1.8*size,inset=.18+next()*.59
+      const scale=.047+.14*next()**2
+      const px=x-dx*inset+dz*side,pz=z-dz*inset-dx*side
+      // Tangential scatter can cross a notch in the irregular rim.
+      const limit=radius*shelfRadius(Math.atan2(px,pz))/8.67
+      if((pz<0||Math.abs(px)>span)&&Math.hypot(px,pz)>limit-.04)continue
+      shard(px,pz,yaw+next()*3,scale,.68*scale,scale,scale*.33)
+    }
+  }
+  for(const side of [-1,1]){
+    for(let z=vault?33:9;z<(vault?259:30);){
+      const size=(.26+.65*next()**2)*(vault?1.58:1)
+      cluster(side*(span-.13+.19*next()),z,side*Math.PI*.5,size)
+      z+=size*(.84+1.14*next())+.97*next()**4
+    }
+  }
+  for(let a=0;a<Math.PI*2;){
+    const r=radius*shelfRadius(a)/8.67-.09
+    const size=(.34+.67*next())*(vault?1.52:1)
+    if(Math.cos(a)<0||Math.abs(r*Math.sin(a))>span+.14)
+      cluster(r*Math.sin(a),r*Math.cos(a),a,size)
+    a+=size*(.79+1.39*next())/radius
+  }
+  const chips=new T.InstancedMesh(geo,material,rows.length)
+  rows.forEach(([matrix,tint],i)=>{
+    chips.setMatrixAt(i,matrix)
+    chips.setColorAt(i,tint)
+  })
+  chips.castShadow=chips.receiveShadow=true
+  root.add(chips)
+}
+
 // The causeway and the central shelf use one rock field in metres.
 // Their top faces share the collision height and the same fracture lines.
 export function causeway(root,stone,clock,vault=false){
