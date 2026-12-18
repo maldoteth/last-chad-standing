@@ -2,6 +2,7 @@ import * as T from 'three'
 import {outerHeight,mountainAir} from './highlands.js'
 import {reefHeight} from './headlands.js'
 import {onRoad} from './roads.js'
+import {lookoutX,lookoutZ} from './eastwatch.js'
 
 const {sin,cos,hypot,floor}=Math
 const stems=new Map()
@@ -171,6 +172,20 @@ export function pineWoods(scene,bark,map,wind,low,terrain){
   for(const [x,z,rx,rz] of [[-592,98,93,65],[-637,-254,89,61],[-410,-566,127,51],
     [592,-202,67,44],[578,299,103,71],[-306,598,121,58]]){
     stand(x,z,rx,rz,138,true)
+  }
+  // Cut the lookout clearing after seeding the woods so the rest of
+  // the island keeps its tree positions. Clear both collision and art.
+  for(const [grid,size] of [[stems,12],[tiles,144]]){
+    for(let i=floor((lookoutX-14)/size);i<=floor(2826/size);i++){
+      for(let j=floor((lookoutZ-15)/size);j<=floor((lookoutZ+14)/size);j++){
+        const id=key(i,j),trees=grid.get(id)
+        if(!trees)continue
+        const kept=trees.filter(({x,z})=>hypot(x-lookoutX,z-lookoutZ)>13&&
+          !(x>=lookoutX&&x<=2821&&Math.abs(z-lookoutZ+(x-lookoutX)*10/39)<4))
+        if(kept.length)grid.set(id,kept)
+        else grid.delete(id)
+      }
+    }
   }
   const batches=[],dummy=new T.Object3D(),color=new T.Color()
   for(const trees of tiles.values()){

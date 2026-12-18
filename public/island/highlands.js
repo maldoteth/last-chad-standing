@@ -68,7 +68,7 @@ export const regions=[
   ['Sunset Bluffs',-1742,1729,'Wind farm · western slopes',-1742,1729,0,0],
   ['South Cape',104,2938,'Headland above the sea',104,2938,104,240],
   ['Salt Steps',1859,1664,'Terraced highlands',1859,1664,0,0],
-  ['Eastwatch',2821,-156,'Eastern coast',2821,-156,0,0],
+  ['Eastwatch',2821,-156,'Lookout tower · eastern coast',2821,-156,2782,-146],
   ['Ash Vale',1638,-1742,'Northern foothills',1638,-1742,0,summitZ]
 ]
 // Shared grid in metres. Interpolate the same triangle visible underfoot.
