@@ -166,7 +166,7 @@ function place(f,x,z){
   f.guardTime=0
   f.lastMove=null
   f.resetUntil=0
-  Object.assign(f,{hp:100,en:100,cd:0,evade:0,stun:0,fall:0,flinch:0,down:null,heldBy:null,round:false,lastRoundLow:false,previousRound:false,alertness:0,combo:0,attack:null,block:false})
+  Object.assign(f,{hp:100,en:100,cd:0,evade:0,stun:0,fall:0,flinch:0,down:null,heldBy:null,round:false,lastRoundLow:false,previousRound:false,alertness:0,lookYaw:0,lookLift:0,combo:0,attack:null,block:false})
   f.root.visible=true;f.v.setScalar(0)
 }
 function openGate(preview=false){
@@ -552,6 +552,13 @@ function update(dt){
     const squared=T.MathUtils.smoothstep(ahead/Math.max(.01,dist),.17,.78)
     const close=(1-T.MathUtils.smoothstep(dist,1.85,4.3))*squared
     f.alertness=T.MathUtils.lerp(f.alertness,close,1-Math.exp(-dt*(close>f.alertness?16:7)))
+    // Sample both fighters before posing either skeleton. Ease through
+    // a change of rival and release the gaze when they pass behind.
+    const across=(target.p.x-f.p.x)*cos(bearing)-(target.p.z-f.p.z)*sin(bearing)
+    const rise=target.p.y-f.p.y+(target.targets?.headHeight??1.6)-(f.targets?.headHeight??1.6)
+    const follow=1-Math.exp(-dt*13)
+    f.lookYaw=T.MathUtils.lerp(f.lookYaw,close*T.MathUtils.clamp(Math.atan2(across,ahead),-.44,.44),follow)
+    f.lookLift=T.MathUtils.lerp(f.lookLift,close*T.MathUtils.clamp(Math.atan2(rise,Math.max(.5,ahead)),-.25,.25),follow)
     f.block=false
     if(f===me){
       const x=Number(input.has('d'))-Number(input.has('a'))+stick.x
