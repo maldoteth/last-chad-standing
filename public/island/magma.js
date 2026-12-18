@@ -29,16 +29,18 @@ const field=`
 
 export function magma(root,stone,clock,low){
   const uniforms={clock,stone:{value:stone.map}}
+  // Position, eruption phase and period for the vents beside the span.
+  const vents=[new T.Vector4(-6.8,14.4,0,5.6),new T.Vector4(7.7,17.1,2.4,6.8)]
   const sources=lips.map(([a])=>new T.Vector2(17.8*Math.sin(a),17.8*Math.cos(a)))
   const lake=new T.ShaderMaterial({
-    uniforms:{...uniforms,sources:{value:sources}},
+    uniforms:{...uniforms,sources:{value:sources},vents:{value:vents}},
     vertexShader:`uniform float clock;varying vec2 basin;
       void main(){
         vec3 p=position;basin=p.xz;
         p.y+=.18*sin(p.x*.85+clock)*cos(p.z*.63-clock*.74)+.067*sin(p.z*2.+p.x+clock);
         gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
       }`,
-    fragmentShader:field+`varying vec2 basin;uniform vec2 sources[5];
+    fragmentShader:field+`varying vec2 basin;uniform vec2 sources[5];uniform vec4 vents[2];
       void main(){
         float t=clock*.14;
         vec2 p=basin;
@@ -56,6 +58,13 @@ export function magma(root,stone,clock,low){
         float core=lobe(p*.17+drift*.26+t*.12);
         float heat=.13+.58*smoothstep(.35,.74,core)+.31*crack+.17*skin-.17*grit;
         heat+=surge*(.38+.14*cos(6.*d-24.*t));
+        for(int i=0;i<2;i++){
+          float age=mod(clock+vents[i].z,vents[i].w);
+          float r=length(basin-vents[i].xy)+.23*(skin-.3);
+          float flare=(1.-smoothstep(.2,2.3,r))*(1.-smoothstep(.35,2.8,age));
+          float ripple=(1.-smoothstep(.05,.46,abs(r-1.37*age)))*(1.-smoothstep(1.,3.6,age));
+          heat+=.67*flare+.29*ripple;
+        }
         vec3 c=thermal(heat)+vec3(.08,.059,.047)*grit;
         gl_FragColor=vec4(c,1.);
       }`
@@ -147,5 +156,36 @@ export function magma(root,stone,clock,low){
     }`
   }))
   splash.frustumCulled=false;root.add(splash)
-  return near=>{splash.visible=near}
+  const drops=[]
+  for(let i=0;i<(low?76:192);i++){
+    const a=2.4*i,r=.34+1.83*(i*.319%1)
+    drops.push(i%2,i*.0671%1,i*.729%1,r*Math.cos(a),r*Math.sin(a),6+8*(i*.5117%1))
+  }
+  const plume=new T.BufferGeometry(),stream=new T.InterleavedBuffer(new Float32Array(drops),6)
+  plume.setAttribute('position',new T.InterleavedBufferAttribute(stream,3,0))
+  plume.setAttribute('velocity',new T.InterleavedBufferAttribute(stream,3,3))
+  const spray=new T.Points(plume,new T.ShaderMaterial({
+    transparent:true,depthWrite:false,blending:T.AdditiveBlending,uniforms:{clock,vents:{value:vents}},
+    vertexShader:`attribute vec3 velocity;uniform vec4 vents[2];uniform float clock;
+      varying float glow;
+      void main(){
+        vec4 vent=vents[int(position.x)];
+        float age=mod(clock+vent.z,vent.w)-position.y*.59;
+        float flight=2.*velocity.z/9.81;
+        float t=clamp(age,0.,flight);
+        vec2 point=vent.xy+velocity.xy*(.17+t);
+        vec4 eye=modelViewMatrix*vec4(point.x,3.43+t*(velocity.z-4.905*t),point.y,1.);
+        gl_Position=projectionMatrix*eye;
+        gl_PointSize=clamp((46.+131.*position.z)/max(.1,-eye.z),1.,22.);
+        glow=smoothstep(0.,.09,age)*(1.-smoothstep(.51,1.,age/flight));
+      }`,
+    fragmentShader:`varying float glow;
+      void main(){
+        vec2 d=gl_PointCoord-.5;
+        float core=exp(-19.*dot(d,d));
+        gl_FragColor=vec4(3.1,.19+.86*glow*core,.045,glow*core);
+      }`
+  }))
+  spray.frustumCulled=false;root.add(spray)
+  return near=>{splash.visible=spray.visible=near}
 }

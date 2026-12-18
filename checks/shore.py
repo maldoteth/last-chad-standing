@@ -36,6 +36,25 @@ def fight(page):
     }""")
 
 
+def crater(page):
+    page.keyboard.press("h")
+    page.wait_for_function("!!window.runner")
+    frames = []
+    for i in range(18):
+        frame, end = page.evaluate("""async i => {
+          const {land} = await import('/island/field.js')
+          const z = -197 - i * 1.13
+          runner.p.set(130, land(130,z), z)
+          await new Promise(requestAnimationFrame)
+          const canvas = document.querySelector('#world')
+          return [canvas.toDataURL('image/jpeg',.93).split(',')[1], runner.p.toArray()]
+        }""", i)
+        print("Crossing sample", i, end)
+        (out / f"view-{i:02}.jpg").write_bytes(base64.b64decode(frame))
+        frames.append(frame)
+    return frames, end
+
+
 def shore(page):
     page.keyboard.press("h")
     page.wait_for_function("!!window.runner")
@@ -74,10 +93,11 @@ with sync_playwright() as pw:
     page.on("pageerror", lambda e: (print(e), errors.append(str(e))))
     page.on("console", lambda m: errors.append(m.text[:500]) if m.type == "error" else None)
     with page.expect_response("**/island/world.js") as source, \
+            page.expect_response("**/island/magma.js") as magma, \
             page.expect_response("**/island/motion.js") as motion, \
             page.expect_response("**/island/game.js") as game:
         page.goto("https://lastchadstanding.com/play", wait_until="domcontentloaded")
-    for module, response in [("world", source), ("motion", motion), ("game", game)]:
+    for module, response in [("world", source), ("motion", motion), ("game", game), ("magma", magma)]:
         assert response.value.body() == Path(f"public/island/{module}.js").read_bytes(), module
     print("Published modules match", scene)
     page.wait_for_selector("#go:enabled", state="attached")
@@ -105,14 +125,15 @@ with sync_playwright() as pw:
     # render between navigation events on a software-only runner.
     page.evaluate("""scene => {
       document.querySelector('#atlas').click()
-      document.querySelectorAll('#districts button')[scene==='guard'?8:4].click()
+      document.querySelectorAll('#districts button')[{guard:8,shore:4,crater:7}[scene]].click()
+      const label = scene==='crater' ? 'Lava crossing' : 'Farm track'
       const start = scene==='guard' ? document.querySelector('#faceoff') :
-        [...document.querySelectorAll('#route button')].find(b=>b.textContent.includes('Farm track'))
+        [...document.querySelectorAll('#route button')].find(b=>b.textContent.includes(label))
       if(!start || start.hidden || start.disabled) throw Error('Route unavailable')
       start.click()
     }""", scene)
     print("Recording", scene)
-    frames, end = fight(page) if scene == "guard" else shore(page)
+    frames, end = {"guard": fight, "shore": shore, "crater": crater}[scene](page)
     browser.close()
 
 print("Frames", len(frames), "end", end, "errors", errors)
@@ -124,4 +145,9 @@ for i in range(12):
 sheet.save(out / f"{scene}.jpg", quality=96)
 images[0].save(out / f"{scene}.webp", save_all=True, append_images=images[1:], duration=100, quality=86)
 assert not errors and len(frames) >= 12
-assert end if scene == "guard" else end[0] < -298
+if scene == "guard":
+    assert end
+elif scene == "crater":
+    assert end[2] < -215 and abs(end[1] - 12) < .1
+else:
+    assert end[0] < -298
