@@ -213,7 +213,12 @@ export function lens(renderer,camera,low,branchMask,weather){
               float shadeLine=1.-(1.-.86*lower)*(1.-.68*higher);
               sun*=1.-shadeLine*woodlandFocus*(1.-blur);
             }
-            vec3 shafts=mix(vec3(.183,.217,.224),vec3(2.66,2.61,2.31),sun);
+            // A broad patch of open sky still fills the shadows beneath
+            // individual leaves. Keep the floor and distant trunks dark.
+            float aboveFloor=smoothstep(-1.16,-.28,world.y-eyePosition.y);
+            float fill=woodlandFocus*aboveFloor*(1.-smoothstep(2.8,5.4,z))*(.36+.64*opening);
+            vec3 skylit=vec3(.183,.217,.224)+vec3(.125,.145,.164)*fill;
+            vec3 shafts=mix(skylit,vec3(2.66,2.61,2.31),sun);
             vec3 forest=mix(shafts,vec3(.32,.397,.315),smoothstep(4.,13.,z));
             vec3 lit=c*forest;
             float energy=dot(lit,vec3(.2126,.7152,.0722));
