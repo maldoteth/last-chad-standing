@@ -44,11 +44,27 @@ for(const o of canopy){
   const clip={value:0},sight={value:new T.Vector4()},compile=m.onBeforeCompile
   m.userData.flyover=clip;m.userData.sight=sight
   const key=m.customProgramCacheKey()
-  m.customProgramCacheKey=()=>key+(o.userData.palmTrunk?'-trunk':'-canopy')
+  const palm=!!o.geometry.attributes.palmBase
+  m.customProgramCacheKey=()=>key+(palm?'-palm':'-canopy')
   m.onBeforeCompile=function(shader,renderer){
     compile.call(this,shader,renderer)
     shader.uniforms.flyover=clip;shader.uniforms.sight=sight
-    shader.vertexShader='uniform vec4 sight;uniform float flyover;\n'+shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+    const stem=palm?'attribute vec3 palmBase;attribute vec3 palmCrown;\n':''
+    shader.vertexShader=stem+'uniform vec4 sight;uniform float flyover;\n'+shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+      ${palm?`
+      vec4 crown=vec4(palmCrown,1.);
+      if(sight.w>0.){
+        // Find the closest point on the sightline to the tilted stem.
+        // Every frond uses the exact same endpoints as its parent.
+        vec3 axis=normalize(palmCrown-palmBase);
+        vec3 ray=sight.xyz-cameraPosition;
+        vec3 across=ray-axis*dot(ray,axis);
+        float u=clamp(dot(palmBase-cameraPosition,across)/max(.00001,dot(across,across)),0.,1.);
+        vec3 eyeRay=cameraPosition+ray*u;
+        float h=clamp(dot(eyeRay-palmBase,axis),0.,length(palmCrown-palmBase));
+        if(distance(eyeRay,palmBase+axis*h)<.56)gl_Position=vec4(2.,2.,2.,1.);
+      }`:`
+      vec4 crown=instanceMatrix[3];
       if(sight.w>0.){
         vec2 ray=sight.xz-cameraPosition.xz;
         vec2 delta=instanceMatrix[3].xz-cameraPosition.xz;
@@ -56,10 +72,7 @@ for(const o of canopy){
         float y=mix(cameraPosition.y,sight.y,along);
         if(length(delta-along*ray)<.56&&abs(y-instanceMatrix[3].y)<.52*length(instanceMatrix[1].xyz)+.35)
           gl_Position=vec4(2.,2.,2.,1.);
-      }
-      // Test a palm at the crown for both trunk and fronds.
-      vec4 crown=instanceMatrix[3];
-      ${o.userData.palmTrunk?'crown+=.5*instanceMatrix[1];':''}
+      }`}
       if(flyover>0.&&-(viewMatrix*crown).z<flyover)gl_Position=vec4(2.,2.,2.,1.);`)
   }
 }
