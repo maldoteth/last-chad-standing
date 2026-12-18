@@ -45,21 +45,26 @@ performance.mark('island-assets')
 // Keep foreground shadows intact while revealing the fighters through foliage.
 const foreground=scene.children.filter(o=>o.userData.canopy||o.userData.cliff)
 const opponentSight={value:new T.Vector4(0,0,0,0)}
-// Two poses, each with a chest, head and two elbow/hand/knee/foot chains.
+// Two poses, each with a chest, head and two elbow/hand/knee/heel/toe chains.
 // Update after the contact solve so the mask follows the actual guard.
-const palmPose={value:Array.from({length:20},()=>new V())}
+const palmPose={value:Array.from({length:24},()=>new V())}
 function trackPalmPose(actor,start){
   if(!actor?.root.visible)return
   const pose=palmPose.value,{head,chest,arms,legs,feet}=actor.targets
   chest.getWorldPosition(pose[start])
   head.getWorldPosition(pose[start+1])
   for(let i=0;i<2;i++){
-    const k=start+2+4*i,foot=feet[i]
+    const k=start+2+5*i,foot=feet[i]
     arms[i][1].getWorldPosition(pose[k])
     arms[i][2].getWorldPosition(pose[k+1]).lerp(pose[k],-.17)
     legs[i][1].getWorldPosition(pose[k+2])
-    if(foot.valid)pose[k+3].lerpVectors(foot.rear,foot.front,.5)
-    else legs[i][2].getWorldPosition(pose[k+3])
+    if(foot.valid){
+      pose[k+3].copy(foot.rear)
+      pose[k+4].lerpVectors(foot.rear,foot.front,1.15)
+    }else{
+      legs[i][2].getWorldPosition(pose[k+3])
+      pose[k+4].copy(pose[k+3])
+    }
   }
 }
 for(const o of foreground){
@@ -95,7 +100,7 @@ for(const o of foreground){
       // Keep the rest of the silhouette and its shadow.
       shader.fragmentShader=`
         uniform vec4 sight,opponentSight;
-        uniform vec3 palmPose[20];
+        uniform vec3 palmPose[24];
         vec3 palmJoint(int i){return (viewMatrix*vec4(palmPose[i],1.)).xyz;}
         float limbCover(vec3 p,vec3 joint,vec3 endPoint){
           if(p.z<=min(joint.z,endPoint.z))return 0.;
@@ -127,12 +132,14 @@ for(const o of foreground){
           float cover=max(torso,limbCover(p,chest,palmJoint(first+1)));
           for(int i=0;i<2;i++){
             if(cover>=1.)break;
-            int k=first+2+4*i;
+            int k=first+2+5*i;
             vec3 elbow=palmJoint(k),knee=palmJoint(k+2);
             cover=max(cover,limbCover(p,chest,elbow));
             cover=max(cover,limbCover(p,elbow,palmJoint(k+1)));
             cover=max(cover,limbCover(p,hip,knee));
-            cover=max(cover,limbCover(p,knee,palmJoint(k+3)));
+            vec3 heel=palmJoint(k+3);
+            cover=max(cover,limbCover(p,knee,heel));
+            if(cover<1.)cover=max(cover,limbCover(p,heel,palmJoint(k+4)));
           }
           return actor.w*cover;
         }
@@ -141,9 +148,11 @@ for(const o of foreground){
         float branchMasking=${woodland?'branchFade':'0.'};
         if(sight.w>0.&&vViewPosition.z<24.){
           vec3 leafEye=-vViewPosition;
-          float fade=1.-smoothstep(.23,.82,-leafEye.z);
+          float fade=${m.userData.palmBlade?
+            'max(1.-smoothstep(.13,.41,-leafEye.z),1.-smoothstep(.36,1.08,bladeDepth))':
+            '1.-smoothstep(.23,.82,-leafEye.z)'};
           if(fade<1.)fade=max(fade,palmCover(leafEye,sight,0));
-          if(fade<1.)fade=max(fade,palmCover(leafEye,opponentSight,10));
+          if(fade<1.)fade=max(fade,palmCover(leafEye,opponentSight,12));
           branchMasking=max(branchMasking,fade);
         }
         if(branchMasking>0.){
@@ -1524,7 +1533,7 @@ function render(now){
   world.animate(time,dt,cam.position,state==='menu',me,state==='fight'?radius:initialWall,state==='fight'?alive:[],state==='map'?atlas.shadow:null)
   if(state==='fight'||state==='finish'){
     trackPalmPose(me,0)
-    if(sightRival?.root.visible)trackPalmPose(sightRival,10)
+    if(sightRival?.root.visible)trackPalmPose(sightRival,12)
     else opponentSight.value.w=0
   }
   // A closing wall can push either fighter into a shelf after the
