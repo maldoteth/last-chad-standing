@@ -403,11 +403,12 @@ export function build(scene,low){
   const rings=log.attributes.position
   for(let i=0;i<rings.count;i++){
     const t=rings.getY(i)+.5
-    const flare=1+.68*(1-T.MathUtils.smoothstep(t,.06,.21))+.043*cos(t*15*tau)
+    const sheath=.39*T.MathUtils.smoothstep(t,.84,.97)
+    const flare=1+sheath+.68*(1-T.MathUtils.smoothstep(t,.06,.21))+.043*cos(t*15*tau)
     rings.setXYZ(i,rings.getX(i)*flare,t-.5,rings.getZ(i)*flare)
   }
   log.computeVertexNormals()
-  let palmShift=null
+  let palmShift=null,stem=null
   function add(g,c,x,y,z,w,h,d,ry=0,rz=0){
     if(g===blade&&nearPlanks(x,z))return
     if(palmShift){
@@ -426,7 +427,10 @@ export function build(scene,low){
   function place(g,c,x,y,z,w,h,d,ry,rz=0){
     if(!batches.has(g))batches.set(g,[])
     dummy.position.set(x,y,z);dummy.rotation.set(0,ry,rz);dummy.scale.set(w,h,d);dummy.updateMatrix()
-    batches.get(g).push([dummy.matrix.clone(),new T.Color(c)])
+    if(g===log){
+      stem=[new V(0,-.5,0).applyMatrix4(dummy.matrix),new V(0,.5,0).applyMatrix4(dummy.matrix)]
+    }
+    batches.get(g).push([dummy.matrix.clone(),new T.Color(c),g===log||g===frond?stem:null])
   }
   // A curved rib and paired, tapered leaflets form one palm frond.
   const frond=new T.BufferGeometry(),leafPoints=[],leafColors=[],faces=[]
@@ -462,6 +466,18 @@ export function build(scene,low){
   frond.setAttribute('color',new T.Float32BufferAttribute(leafColors,3))
   frond.setIndex(faces)
   frond.computeVertexNormals()
+  function crownLeaves(x,y,z,size,angle,count,tints){
+    // Young spears stand above the spreading fans. Older leaves
+    // droop below them, keeping the trunk junction in shade.
+    for(let i=0;i<count;i++){
+      const age=i/(count-1)
+      const scale=size*(.91+.14*sin(i*7+x))*(.59+.41*T.MathUtils.smoothstep(age,0,.24))
+      const elevation=.71-.98*age+.48*(1-T.MathUtils.smoothstep(age,0,.2))
+        -.31*T.MathUtils.smoothstep(age,.79,1)+.052*cos(i*13+z)
+      const tint=i<2?0x93aa49:i===count-1?0x96783d:tints[i%3]
+      add(frond,tint,x,y,z,scale,scale,scale,i*2.4+angle,elevation)
+    }
+  }
   function absRoad(x,z){
     return Math.min(Math.abs(hypot(x,z)-20-1.2*sin(Math.atan2(z,x)*4)+4*(1-T.MathUtils.smoothstep(hypot(x+12,z-20),0,11))),Math.max(Math.abs(x-16),26-z),Math.max(Math.abs(z+16),23-x))
   }
@@ -484,7 +500,7 @@ export function build(scene,low){
     const sink=.49+Math.max(0,y-Math.min(height(x-.33,z),height(x+.33,z),height(x,z-.33),height(x,z+.33)))
     const mid=(h-sink)*.5
     add(log,0xc1a98e,x+dx*mid,y+mid,z+dz*mid,.21,(h+sink)/cos(.11),.21,r,.11)
-    for(let i=0;i<11;i++)add(frond,[0x416829,0x538029,0x799936][i%3],x+dx*h,y+h,z+dz*h,size,size,size,i*2.4+r,.62-i*.095)
+    crownLeaves(x+dx*h,y+h,z+dz*h,size,r,11,[0x416829,0x538029,0x799936])
     palmShift=null
   }
   for(let i=0;i<98;i++){
@@ -685,10 +701,7 @@ export function build(scene,low){
     const rx=-Math.tan(.11)*cos(angle),rz=Math.tan(.11)*sin(angle)
     palmShift=new V(x,y,z)
     add(log,0xb89468,rx*(h-1)/2,(h-1)/2,rz*(h-1)/2,.186*size,(h+1)/cos(.11),.186*size,angle,.11)
-    for(let i=0;i<15;i++){
-      const l=size*(.87+.19*sin(7*i+x))
-      add(frond,[0x3b5528,0x688736,0x8e9e3b][i%3],rx*h,h,rz*h,l,l,l,angle+2.4*i,.69-.076*i)
-    }
+    crownLeaves(rx*h,h,rz*h,size,angle,15,[0x3b5528,0x688736,0x8e9e3b])
     blocks.push({x,z,w:.19*size,d:.19*size,metric:true})
     palmShift=null
   }
@@ -714,20 +727,36 @@ export function build(scene,low){
   const bark=surface('bark_brown_02',1)
   for(const t of [bark.map,bark.normalMap])t.repeat.set(1,4)
   const wind={value:0},patches=[]
+  const frondDepth=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,side:T.DoubleSide})
+  const palmWind=s=>{
+    s.uniforms.windTime=wind
+    s.vertexShader='uniform float windTime;\n'+s.vertexShader.replace('#include <begin_vertex>',`
+      #include <begin_vertex>
+      vec2 site=instanceMatrix[3].xz;
+      float phase=1.8*windTime+dot(site,vec2(.31,.19));
+      float travel=phase-position.x*1.14;
+      float flex=position.x*position.x*.1;
+      float gust=sin(travel)+.32*sin(travel*2.7+.61*phase);
+      float twist=sin(4.7*windTime+position.x*4.+dot(site,vec2(.56,.28)));
+      transformed.z+=.18*flex*gust;
+      transformed.y+=.092*flex*sin(travel+.74)+.087*position.z*twist;
+    `)
+  }
+  frondDepth.onBeforeCompile=palmWind
   for(const [g,rows] of batches){
     const mat=g===log?bark:g===reef||g===crag||g===stone?tidal:g===gravel||g===box?rock:new T.MeshStandardMaterial({side:T.DoubleSide,flatShading:true})
     if(g===frond||g===blade)mat.vertexColors=true
-    if(g===frond||g===blade)mat.onBeforeCompile=s=>{
+    if(g===frond)mat.onBeforeCompile=palmWind
+    if(g===blade)mat.onBeforeCompile=s=>{
       s.uniforms.windTime=wind
       s.vertexShader='uniform float windTime;\n'+s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
-      ${g===frond?`transformed.z+=.17*sin(windTime*1.8+instanceMatrix[3].x+position.x)*position.x*.42;`:`
       vec3 origin=instanceMatrix[3].xyz;
       float sway=sin(windTime*1.87+dot(origin.xz,vec2(.68,.42))+.32*position.x);
       float gust=.13*sway+.066*sin(windTime*3.36+origin.z+position.z);
       transformed.z+=gust*position.y;
       // Fade each root independently as the player passes. The old
       // batch-centre cutoff dropped tufts right beside the camera.
-      transformed*=1.-smoothstep(30.,56.,distance(cameraPosition,origin));`}`)
+      transformed*=1.-smoothstep(30.,56.,distance(cameraPosition,origin));`)
     }
     const groups=new Map()
     for(const row of rows){
@@ -738,10 +767,22 @@ export function build(scene,low){
       groups.get(key).push(row)
     }
     for(const batch of groups.values()){
-      const o=new T.InstancedMesh(g,mat,batch.length)
+      // Reuse the vertex buffers. Only the stem endpoints vary by tile.
+      let geometry=g
+      if(g===frond||g===log){
+        geometry=new T.BufferGeometry()
+        geometry.setIndex(g.index)
+        for(const [name,attribute] of Object.entries(g.attributes))geometry.setAttribute(name,attribute)
+        for(const [k,name] of ['palmBase','palmCrown'].entries()){
+          const data=new T.InstancedBufferAttribute(new Float32Array(batch.length*3),3)
+          batch.forEach((row,i)=>data.setXYZ(i,row[2][k].x,row[2][k].y,row[2][k].z))
+          geometry.setAttribute(name,data)
+        }
+      }
+      const o=new T.InstancedMesh(geometry,mat,batch.length)
       batch.forEach(([matrix,color],i)=>{o.setMatrixAt(i,matrix);o.setColorAt(i,color)})
       if(g===frond||g===log)o.userData.canopy=true
-      if(g===log)o.userData.palmTrunk=true
+      if(g===frond)o.customDepthMaterial=frondDepth
       o.castShadow=g!==blade&&g!==gravel;o.receiveShadow=true;scene.add(o)
       if(g===blade){o.computeBoundingSphere();patches.push(o)}
     }
