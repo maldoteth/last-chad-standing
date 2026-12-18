@@ -28,10 +28,36 @@ export function lens(renderer,camera,low,branchMask,weather){
   noise.minFilter=noise.magFilter=T.LinearFilter
   noise.needsUpdate=true
   const exposure=shutter(camera)
+  const sweepBounds=exposure.segments.map(()=>new T.Vector4())
+  const projected=new T.Vector3()
+  // Limit the extra depth samples to the swept glove or boot. Include
+  // the toe separately: the ankle can stop while the foot is turning.
+  function boundSweep(count){
+    for(let i=0;i<count;i++){
+      const {tip,toe,motion,toeMotion,radius}=exposure.segments[i]
+      const rect=sweepBounds[i].set(1,1,0,0)
+      const extent=radius*1.48
+      for(const point of [tip,toe]){
+        projected.copy(point).applyMatrix4(camera.matrixWorldInverse)
+        const depth=-projected.z
+        if(depth<extent+.04||depth>5.5)continue
+        projected.applyMatrix4(camera.projectionMatrix)
+        const x=projected.x*.5+.5,y=projected.y*.5+.5
+        const vx=point===tip?motion.z:toeMotion.x,vy=point===tip?motion.w:toeMotion.y
+        const scale=.5*extent/(depth-extent)
+        const w=scale*(camera.projectionMatrix.elements[0]+Math.abs(projected.x))
+        const h=scale*(camera.projectionMatrix.elements[5]+Math.abs(projected.y))
+        rect.x=Math.min(rect.x,x-w,x-vx-w)
+        rect.y=Math.min(rect.y,y-h,y-vy-h)
+        rect.z=Math.max(rect.z,x+w,x-vx+w)
+        rect.w=Math.max(rect.w,y+h,y-vy+h)
+      }
+    }
+  }
   const uniforms={
     ...weather.uniforms,
     ashBasin:{value:new T.Vector4()},ashStrength:{value:0},
-    limbs:{value:exposure.segments},moving:{value:0},
+    limbs:{value:exposure.segments},moving:{value:0},sweepBounds:{value:sweepBounds},
     eyePosition:{value:camera.position},canopy:{value:noise},inverseViewProjection:{value:new T.Matrix4()},clock:{value:0},woods:{value:0},
     color:{value:target.texture},depthMap:{value:target.depthTexture},branchMask,
     seaProjection:{value:new T.Matrix4()},farClip:{value:camera.far},
@@ -57,7 +83,52 @@ export function lens(renderer,camera,low,branchMask,weather){
       uniform float ashStrength;
       struct Limb {vec3 joint;vec3 tip;vec4 motion;float radius;vec3 toe;vec3 toeMotion;};
       uniform Limb limbs[2];
+      uniform vec4 sweepBounds[2];
       uniform int moving;
+      // Reconstruct previous coverage on the trailing side of the
+      // silhouette. A depth match alone could pick up a nearby face.
+      vec3 sweepTip(vec3 base,float z){
+        for(int i=0;i<2;i++){
+          if(i>=moving)break;
+          vec4 rect=sweepBounds[i];
+          if(any(lessThan(vUv,rect.xy))||any(greaterThan(vUv,rect.zw)))continue;
+          Limb limb=limbs[i];
+          vec3 foot=limb.toe-limb.tip;
+          float span2=dot(foot,foot);
+          vec2 speed=limb.motion.zw;
+          if(span2>.001){
+            vec4 ankle=seaProjection*vec4(limb.tip,1.);
+            vec4 toe=seaProjection*vec4(limb.toe,1.);
+            if(min(ankle.w,toe.w)<.18)continue;
+            vec2 start=ankle.xy/ankle.w;
+            vec2 line=toe.xy/toe.w-start;
+            float along=clamp(dot(vUv*2.-1.-start,line)/max(.00001,dot(line,line)),0.,1.);
+            speed=mix(speed,limb.toeMotion.xy,along);
+          }
+          float strength=smoothstep(.004,.018,length(speed));
+          if(strength<=0.)continue;
+          vec3 sum=vec3(0.);
+          float coverage=0.;
+          for(int k=1;k<=5;k++){
+            float age=float(k)*.19;
+            vec2 uv=vUv+speed*age;
+            if(any(lessThan(uv,vec2(0.)))||any(greaterThan(uv,vec2(1.))))continue;
+            float raw=textureLod(depthMap,uv,0.).r;
+            float depth=nearClip/max(.00001,1.-raw);
+            if(depth+.045>=z||depth>5.8)continue;
+            vec4 hit=inverseViewProjection*vec4(uv*2.-1.,raw*2.-1.,1.);
+            vec3 delta=hit.xyz/hit.w-limb.tip;
+            float t=clamp(dot(delta,foot)/max(.001,span2),0.,1.24);
+            float gap=length(delta-t*foot);
+            float mask=1.-smoothstep(.72,1.17,gap/limb.radius);
+            float weight=mask*(1.-age)*smoothstep(.045,.23,z-depth);
+            sum+=textureLod(color,uv,0.).rgb*weight;
+            coverage+=weight;
+          }
+          base+=strength*.19*(sum-coverage*base);
+        }
+        return base;
+      }
       vec3 integrate(vec3 world,vec3 base,float z){
         vec2 velocity=vec2(0.);
         for(int i=0;i<2;i++){
@@ -83,7 +154,7 @@ export function lens(renderer,camera,low,branchMask,weather){
         vec3 sum=base*2.;
         float total=2.;
         for(int j=1;j<=5;j++){
-          vec2 uv=vUv-velocity*(float(j)*.2);
+          vec2 uv=vUv+velocity*(float(j)*.2);
           float sampleZ=nearClip/max(.00001,1.-texture2D(depthMap,uv).r);
           float w=(1.-float(j)*.125)*smoothstep(z-.23,z-.04,sampleZ);
           sum+=w*textureLod(color,uv,0.).rgb;
@@ -413,6 +484,8 @@ export function lens(renderer,camera,low,branchMask,weather){
             c=mix(c,mix(lit,soft,smoothstep(.28,.91,blur)*.84+.16*distant),woods);
           }
         }
+        // The trailing edge is in front of the background haze.
+        if(moving>0)c=sweepTip(c,z);
         // Scatter only the brighter light around the focal subject.
         // The scene pyramid already exists for the depth-of-field pass.
         #ifdef LIGHT_SCATTER
@@ -443,6 +516,7 @@ export function lens(renderer,camera,low,branchMask,weather){
   return (scene,focus,time,menu,fighters=[],dt=0,warm=false)=>{
     camera.updateMatrixWorld()
     uniforms.moving.value=low||reduce.matches?0:exposure.sample(fighters,dt)
+    if(uniforms.moving.value)boundSweep(uniforms.moving.value)
     uniforms.inverseViewProjection.value.multiplyMatrices(camera.matrixWorld,camera.projectionMatrixInverse)
     uniforms.seaProjection.value.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
     uniforms.farClip.value=camera.far
