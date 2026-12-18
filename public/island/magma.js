@@ -188,21 +188,52 @@ export function rampFlows(root,stone,clock,spacing,floor,low){
 
 export function magma(root,stone,clock,low,eruption=clock){
   const uniforms={clock,stone:{value:stone.map}}
-  const sources=lips.map(([a])=>new T.Vector2(17.8*Math.sin(a),17.8*Math.cos(a)))
+  // Carry the pressure at the foot of each fall into the lake. One
+  // local second spans sqrt(vertical scale) seconds in the large vault.
+  const sources=lips.map(([a,w,h])=>new T.Vector4(17.8*Math.sin(a),17.8*Math.cos(a),w,h))
+  const undertow=fallMotion+`
+    float arrival(float height,float pulse,float stretch,float run){
+      float metres=height*stretch;
+      // Widen the surge in the deeper vault. Keep the crest resolved
+      // on the coarse lake grid even when the fall is 400 metres tall.
+      return lavaPhase(metres,metres,pulse*sqrt(stretch)-run*.28*pow(stretch,.115));
+    }
+  `
   const lake=new T.ShaderMaterial({
     uniforms:{...uniforms,eruption,sources:{value:sources},vents:{value:vents}},
-    vertexShader:lakeLevel+`varying vec2 basin;
+    vertexShader:lakeLevel+undertow+`varying vec2 basin;
+      uniform vec4 sources[5];
+      varying float wash;
       void main(){
         vec3 p=position;basin=p.xz;
         p.y+=poolHeight(basin,clock,eruption);
+        wash=0.;
+        float stretch=length(modelMatrix[1].xyz);
+        for(int i=0;i<5;i++){
+          vec4 port=sources[i];
+          vec2 offset=basin-port.xy;
+          if(dot(offset,offset)>64.)continue;
+          // A broad sheet leaves an oval disturbance. The wall side
+          // is sheltered and the longer wave rolls toward the deck.
+          vec2 axis=port.xy/17.8;
+          float inward=-dot(offset,axis);
+          float along=dot(offset,vec2(axis.y,-axis.x));
+          float run=length(vec2(inward,along/(.91+.14*port.z)));
+          float reach=smoothstep(-3.,.1,inward)*(1.-smoothstep(1.1,6.6,run))*
+            (1.-smoothstep(36.,64.,dot(offset,offset)));
+          float crest=sin(arrival(port.w,eruption,stretch,run));
+          float roll=reach*(.5+.5*crest);
+          wash=max(wash,roll);
+          p.y+=reach*(.21*crest+.19*roll);
+        }
         gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
       }`,
-    fragmentShader:field+pressure+`varying vec2 basin;uniform vec2 sources[5];
+    fragmentShader:field+pressure+`varying vec2 basin;varying float wash;uniform vec4 sources[5];
       void main(){
         float t=clock*.14;
         vec2 p=basin;
         float d=60.;
-        for(int i=0;i<5;i++)d=min(d,length(p-sources[i]));
+        for(int i=0;i<5;i++)d=min(d,length(p-sources[i].xy));
         float surge=1.-smoothstep(.4,5.,d);
         p+=vec2(.57*sin(p.y*.5+t),.48*cos(p.x*.72-t));
         vec2 drift=vec2(lobe(p*.27+vec2(t*.53,0.)),lobe(p*.36-vec2(0.,t*.47)))-.5;
@@ -214,7 +245,7 @@ export function magma(root,stone,clock,low,eruption=clock){
         float crack=1.-smoothstep(.0,.058,band);
         float core=lobe(p*.17+drift*.26+t*.12);
         float heat=.13+.58*smoothstep(.35,.74,core)+.31*crack+.17*skin-.17*grit;
-        heat+=surge*(.38+.14*cos(6.*d-24.*t));
+        heat+=surge*.29+wash*(.24+.25*crack+.19*skin);
         for(int i=0;i<2;i++){
           float age=mod(eruption+vents[i].z,vents[i].w);
           float r=length(basin-vents[i].xy)+.23*(skin-.3);
@@ -226,13 +257,20 @@ export function magma(root,stone,clock,low,eruption=clock){
         gl_FragColor=vec4(c,1.);
       }`
   })
-  const pool=new T.Mesh(new T.RingGeometry(.01,27.8,low?64:128,low?22:54).rotateX(-Math.PI/2),lake)
+  const pool=new T.Mesh(new T.RingGeometry(.01,27.8,low?80:144,low?32:54).rotateX(-Math.PI/2),lake)
   pool.position.y=3.4
   root.add(pool)
   const curtain=fallMotion+`
     vec3 curtainSite(vec3 p,vec2 coord,float seed,float travel){
       float fall=1.-coord.y;
       float finger=sin(17.*coord.x+seed);
+      // The dense crest fans out over the ledges. Hold the source
+      // against the rock and let the two margins shear independently.
+      float side=coord.x-.5;
+      float swell=.5+.5*sin(travel);
+      float spread=smoothstep(.03,.34,fall)*(1.-smoothstep(.76,1.,fall));
+      p.x+=side*spread*(.64+.95*swell+.29*sin(seed+side*7.+travel));
+      p.z-=spread*(.31*swell+.21*finger);
       p.x+=fall*(.38*sin(seed-travel)+.16*sin(2.3*travel+finger));
       p.z+=fall*(.18*finger+.27*cos(coord.x*23.+travel));
       p.x+=.44*sin(coord.y*11.+seed)*sin(fall*3.14);
@@ -263,7 +301,8 @@ export function magma(root,stone,clock,low,eruption=clock){
         float splash=smoothstep(.83,1.,fall);
         float edge=abs(sheet.x-.5+.18*(streak-.52)+.05*sin(19.*fall+seed));
         float fine=texture2D(stone,p*vec2(.86,.34)).r;
-        float width=.23+.15*sheet.y+.23*splash+.3*(streak-.5);
+        float pulse=.5+.5*sin(travel);
+        float width=.275+.137*sheet.y+.17*splash+.25*(streak-.5)+.082*pulse;
         float mask=1.-smoothstep(width-.16,width+.02,edge);
         float vein=lobe(vec2(p.x*2.25,p.y*.42));
         float fault=lobe(vec2(p.x*3.1,p.y*.82+streak));
@@ -280,6 +319,11 @@ export function magma(root,stone,clock,low,eruption=clock){
         float split=1.-smoothstep(.015,.067,abs(crust-.53));
         float thread=1.-smoothstep(.04,.18,abs(sheet.x-.48+.16*sin(fold.y+seed)));
         heat+=.17*split+.085*thread+.16*(streak-.55)-.46*shell+.074*sin(travel)*mask;
+        // Stretch the cool skin along the margins while the faster
+        // centre shows through, splitting into tongues on the way down.
+        float fork=abs(sheet.x-.5+.098*(vein-.5)+.042*sin(2.*travel+seed));
+        float core=1.-smoothstep(.06,.19+.071*pulse,fork);
+        heat+=mask*(.144*core*(1.-shell)+.084*pulse-.115*edge);
         if(mask<.08||heat<.09&&edge>.22)discard;
         vec3 lava=thermal(heat);
         gl_FragColor=vec4(lava+shell*vec3(.066,.019,.009)*fine,1.);
@@ -296,6 +340,8 @@ export function magma(root,stone,clock,low,eruption=clock){
       p.setZ(i,17.8+v*3.9+v**6*9.3+.24*ridge+.11*Math.sin(v*13+a))
       p.setX(i,p.getX(i)+.4*Math.cos(8*v+a))
     }
+    geo.computeBoundingSphere()
+    geo.boundingSphere.radius+=2.6
     const stream=new T.Mesh(geo,spill)
     stream.rotation.y=a;stream.position.y=h*.5+3.15
     root.add(stream)
