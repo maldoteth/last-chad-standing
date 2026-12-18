@@ -478,11 +478,16 @@ export function islandMap(scene,cam,open,back,start){
   el('return').onclick=exit
   function engage(pair){
     const z=inbound()
-    if(z!=null){
+    // The settled overlook is on the lake side of the bridge. Start
+    // there only after the crossing camera has drawn its first frame.
+    // Mid-orbit views can be beneath the deck or behind a chain.
+    const overlook=current===inner+1&&!flight&&arrival!=null&&!reduced.matches
+    if(z!=null||overlook){
       const descent={from:cam.position.clone(),rotation:cam.quaternion.clone(),
-        view:cam.view?.enabled?{...cam.view}:null,age:0}
+        view:cam.view?.enabled?{...cam.view}:null,age:0,overlook}
       exit()
-      start([0,z],zones[current],[0,summitZ],pair,'furnace',descent)
+      const [, , , ,x,bridgeZ]=regions[1]
+      start([x,z??bridgeZ],zones[current],[0,summitZ],pair,overlook?false:'furnace',descent)
       return
     }
     exit()

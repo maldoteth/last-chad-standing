@@ -1077,9 +1077,9 @@ const reducedCamera=matchMedia('(prefers-reduced-motion: reduce)')
 // input, including a tap that starts and ends between rendered frames.
 function descend(dt){
   if(!descent)return false
-  const {from,rotation,view}=descent
+  const {from,rotation,view,overlook}=descent
   descent.age+=dt
-  const duration=1.28
+  const duration=overlook?3.15:1.28
   if(descent.age>=duration||input.size||stick.lengthSq()||reducedCamera.matches){
     takeControl()
     return false
@@ -1090,10 +1090,30 @@ function descend(dt){
   const range=cam.aspect<1?3.9:3.05
   const end=facing().multiplyScalar(-range*cos(pitch)).add(shoulder)
   end.y+=range*sin(pitch)
-  cam.position.lerpVectors(from,end,u)
-  cam.position.y=Math.max(cam.position.y,height(cam.position.x,cam.position.z)+1.55)
-  cam.lookAt(shoulder.addScaledVector(facing(),1.7))
-  cam.quaternion.slerp(rotation,1-T.MathUtils.smoothstep(descent.age,0,.81))
+  const aim=shoulder.addScaledVector(facing(),1.7)
+  if(overlook){
+    // Pull back from above the lake before lowering behind the fighter.
+    // Travel down the gap between the wheels, with the basalt shelf
+    // in the distance until the two shoulders enter the foreground.
+    const control=new V(0,142,summitZ+165)
+    const v=1-u
+    cam.position.copy(from).multiplyScalar(v*v)
+      .addScaledVector(control,2*u*v).addScaledVector(end,u*u)
+    aim.lerp(new V(0,121,summitZ),v*v)
+    cam.lookAt(aim)
+    cam.quaternion.slerp(rotation,1-T.MathUtils.smoothstep(u,0,.18))
+  }else{
+    cam.position.lerpVectors(from,end,u)
+    cam.position.y=Math.max(cam.position.y,height(cam.position.x,cam.position.z)+1.55)
+    cam.lookAt(aim)
+    cam.quaternion.slerp(rotation,1-T.MathUtils.smoothstep(descent.age,0,.81))
+  }
+  // The drop starts with the map camera far from the roster. Refresh
+  // their camera-dependent poses and keep distant health bars hidden.
+  for(const f of alive){
+    f.bar.visible=false
+    if(f.p.distanceToSquared(cam.position)<10000)f.pose(0,0,cam)
+  }
   if(view)cam.setViewOffset(innerWidth,innerHeight,view.offsetX*(1-u),view.offsetY*(1-u),innerWidth,innerHeight)
   hud()
   return true
