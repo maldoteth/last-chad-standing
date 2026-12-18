@@ -310,11 +310,14 @@ export function bindMotion(model,bones,get,cc){
         const face=T.MathUtils.smoothstep(-front.dot(forward),.52,.92)
         const cover=face*ramp(.24,.426)*(1-ramp(.548,.731))
         if(cover>0){
-          const give=attack.guarded?wristGive(target):0
-          const cuff=new V(attack.rib?.096:.051,-.035+.039*give,.293-.057*give)
-            .applyQuaternion(target.root.quaternion).add(body.chest.getWorldPosition(new V()))
-          const pole=new V(.145,-.27,-.096).applyQuaternion(target.root.quaternion)
-          solve(...body.arms[0],cuff,cover,pole,false,true)
+          // The round kick meets a guard already set by the defender.
+          if(!attack.rib){
+            const give=attack.guarded?wristGive(target):0
+            const cuff=new V(.051,-.035+.039*give,.293-.057*give)
+              .applyQuaternion(target.root.quaternion).add(body.chest.getWorldPosition(new V()))
+            const pole=new V(.145,-.27,-.096).applyQuaternion(target.root.quaternion)
+            solve(...body.arms[0],cuff,cover,pole,false,true)
+          }
           if(!locked){
             const wrist=body.arms[0][2].getWorldPosition(new V())
             const near=1-T.MathUtils.smoothstep(wrist.distanceTo(goal),.26,.45)
@@ -1007,6 +1010,15 @@ export function bindMotion(model,bones,get,cc){
         neck.head.quaternion.premultiply(new Q().setFromAxisAngle(neck.turn,-.138*cover*lead))
         neck.head.quaternion.premultiply(new Q().setFromAxisAngle(neck.roll,.054*cover*Math.cos(rhythm)))
       }
+      const brace=cover*(f.ribCover||0)
+      if(brace){
+        // Turn the lead shoulder into the shin. The head counters the
+        // chest rotation so the defender keeps sight of the attacker.
+        model.position.y-=.036*brace
+        waist.quaternion.premultiply(new Q().setFromAxisAngle(swivel,-.235*brace))
+        waist.quaternion.premultiply(new Q().setFromAxisAngle(hinge,.101*brace))
+        neck.head.quaternion.premultiply(new Q().setFromAxisAngle(neck.turn,.183*brace))
+      }
       if(guard&&cover){
         const tuck=guard*cover
         model.position.y-=.063*tuck
@@ -1163,7 +1175,16 @@ export function bindMotion(model,bones,get,cc){
             target.addScaledVector(shift,give)
           }
           const pole=new V(side*.13,-.32,-.078).applyQuaternion(f.root.quaternion)
-          solve(...arms[i],target,cover*T.MathUtils.lerp(i?.87:.78,.97,guard),pole,false,true)
+          if(brace){
+            const give=f.flinch>0?wristGive(f):0
+            const offset=i?new V(-.094,-.112,.201):new V(.135,-.047+.043*give,.304-.064*give)
+            const anchor=i?chin:targets.chest.getWorldPosition(new V())
+            target.lerp(offset.multiplyScalar(height).applyQuaternion(f.root.quaternion).add(anchor),brace)
+            const elbow=i?new V(-.083,-.33,.012):new V(.179,-.29,-.079)
+            pole.lerp(elbow.applyQuaternion(f.root.quaternion),brace)
+          }
+          const amount=cover*T.MathUtils.lerp(i?.87:.78,.97,guard)
+          solve(...arms[i],target,T.MathUtils.lerp(amount,1,brace),pole,false,true)
         }
       }
       if(kicking&&!f.attack.round){
