@@ -9,6 +9,51 @@ import * as T from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {height,groundLevel,gallery,fallsBridgeZ,riverZ,bank,nearPlanks} from './world.js'
 
+// A trailing stem and its folded leaves share the same bend. Local
+// height runs from zero at the branch to -1 at the free end.
+function riverVine(){
+  const points=[],colors=[],faces=[]
+  const {sin,cos,PI}=Math
+  for(let i=0;i<=16;i++){
+    const u=i/16,r=.017-.012*u
+    for(let k=0;k<5;k++){
+      const a=k*2*PI/5
+      points.push(r*cos(a),-u,r*sin(a))
+      colors.push(.23,.18,.065)
+      if(i){
+        const p=5*i+k,q=5*i+(k+1)%5
+        faces.push(p-5,p,q,q,q-5,p-5)
+      }
+    }
+  }
+  for(let i=0;i<11;i++){
+    const u=.067+.077*i+.026*sin(i*7.82)
+    const a=2.4*i+.52*cos(5.1*i),dx=cos(a),dz=sin(a)
+    const reach=(.137+.081*sin(i*4.73)**2)*(1-.45*u)
+    const first=points.length/3
+    for(let j=0;j<=4;j++){
+      const t=j/4,fold=sin(t*PI)
+      for(let side=-1;side<=1;side++){
+        const w=side*(.002+reach*.35*fold)
+        const y=-u-.104*t*t+.029*fold-.018*fold*Math.abs(side)
+        points.push(dx*reach*t-dz*w,y,dz*reach*t+dx*w)
+        const light=.46+.36*t+(side===0?.18:0)
+        colors.push(.49*light,light,.19*light)
+        if(j&&side<1){
+          const p=first+3*j+side+1
+          faces.push(p-3,p-2,p,p,p-2,p+1)
+        }
+      }
+    }
+  }
+  const geo=new T.BufferGeometry()
+  geo.setAttribute('position',new T.Float32BufferAttribute(points,3))
+  geo.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+  geo.setIndex(faces)
+  geo.computeVertexNormals()
+  return geo
+}
+
 export async function woodland(scene,blocks,low,random,loadMap,wind,trail){
   function map(name,normal=false){
     const t=loadMap(name,name==='leaves.webp'?boughs:undefined)
@@ -686,10 +731,23 @@ export async function woodland(scene,blocks,low,random,loadMap,wind,trail){
   // from the banks, leaving a window down the middle of the crossing.
   // Stagger the trunks so they separate in profile during a fight.
   const [bankX,bankZ]=clearings[1]
+  const vine=riverVine(),ivy=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.71})
+  const ivyDepth=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,side:T.DoubleSide})
+  ivy.onBeforeCompile=ivyDepth.onBeforeCompile=shader=>{
+    shader.uniforms.riverWind=wind
+    shader.vertexShader='uniform float riverWind;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+      #include <begin_vertex>
+      float hang=clamp(-position.y,0.,1.);
+      vec2 rootXZ=instanceMatrix[3].xz;
+      float sway=dot(rootXZ,vec2(.59,.67))+1.87*riverWind-1.23*hang;
+      transformed.x+=hang*(.092*sin(hang*6.4+rootXZ.x)+.13*hang*sin(sway));
+      transformed.z+=hang*(.086*cos(hang*5.7+rootXZ.y)+.07*hang*sin(.73*sway));
+    `)
+  }
   for(const side of [-1,1])for(let i=0;i<5;i++){
     const phase=i*3.71+side
     const x=bankX+side*(6.78+1.85*Math.sin(phase)**2)
-    const z=bankZ-2.37-i*3.86+side*.81
+    const z=bankZ-2.37-i*3.86+side*.81+.84*Math.sin(phase*1.41)
     const y=earth(x,z)
     if(y<.36||corridor(x,z))continue
     const h=11.4+3.1*Math.cos(phase)
@@ -715,15 +773,19 @@ export async function woodland(scene,blocks,low,random,loadMap,wind,trail){
           z+dz*u+run*Math.cos(angle),size*.86,size,1,tilt,angle,0,k%2?0x769553:0x516e42)
       }
       if(j!==0)continue
-      // Hang tendrils from the lower fork, outside the bridge rails.
-      for(let k=0;k<(low?2:4);k++){
-        const u=.33+.13*k
-        const drop=.57+1.24*Math.sin(phase+k*2.47)**2
+      // Leave bare stretches between clusters. A long runner can
+      // carry a shorter offshoot near the same fork.
+      const count=1+(Math.cos(phase*2.17)>.12?1:0)
+      for(let k=0;k<count;k++){
+        const seed=phase*5.17+2.41*k
+        const u=.24+.57*Math.sin(seed)**2
+        const drop=.65+1.35*Math.cos(seed*1.38)**4
         const px=x+dx*u,pz=z+dz*u,py=base+rise*u
         if(Math.abs(px-bankX)<3.42)continue
-        add(trunk,bark,px,py-drop*.5,pz,.022,drop,.022,0,phase,Math.PI,0x58683b)
-        for(let n=0;n<3;n++)add(card,leaf,px,py-drop*(.25+.32*n),pz,
-          .42,.69,1,.34,phase+n*2.4,.22,0x779947)
+        const size=.76+.54*Math.sin(seed*3.2)**2
+        add(vine,ivy,px,py,pz,size,drop,size,0,seed,0,0x8db461)
+        if(!low&&drop>1.46)add(vine,ivy,px+.044*dx,py+.044*rise,pz+.044*dz,
+          size*.76,drop*.43,size*.76,0,seed+1.93,0,0xb7c67a)
       }
     }
   }
@@ -768,10 +830,12 @@ export async function woodland(scene,blocks,low,random,loadMap,wind,trail){
       const mesh=new T.InstancedMesh(g,m,tile.length)
       tile.forEach(([matrix,color],i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,color)})
       if(m===leaf)mesh.customDepthMaterial=leafDepth
-      if(m===leaf||m===bark)mesh.userData.canopy=true
+      if(m===ivy)mesh.customDepthMaterial=ivyDepth
+      if(m===leaf||m===bark||m===ivy)mesh.userData.canopy=true
       mesh.castShadow=m!==fern&&(!low||m!==wax);mesh.receiveShadow=true
       if(m===wax&&mesh.castShadow)mesh.customDepthMaterial=waxDepth
       mesh.computeBoundingSphere()
+      if(m===ivy)mesh.boundingSphere.radius+=.42
       if(m===fern){
         const roots=new T.Box3(),point=new T.Vector3()
         for(const [matrix] of tile)roots.expandByPoint(point.setFromMatrixPosition(matrix))
