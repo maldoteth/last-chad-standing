@@ -445,9 +445,35 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
     const a=j*2.4,r=ledge(a)+2+5*sin(j*7.13)
     pipe(r*sin(a),95+23*cos(a*8),r*cos(a),5,114,6,a,.08*sin(j))
   }
-  for(let i=0;i<60;i++)for(const side of [-1,1]){
-    const z=31+i*3.83
-    pipe(side*5.4,119.7+.92*sin(i*7.3),z,2.4,97,3.8,i*.12,.04*sin(i))
+  // Open the gaps between the surviving piers. Each span has a
+  // different fracture line where the basalt broke away underneath.
+  const piers=[33,68,114,153,196,231,259]
+  for(const [i,z] of piers.entries()){
+    const width=6.9+1.24*sin(5*i)
+    pipe(0,116,z,6.8,104,width,.12*sin(i),0)
+    for(const side of [-1,1]){
+      for(const end of [-1,1]){
+        const x=side*(4.8+.65*cos(3*i+end))
+        const top=117+1.45*sin(5*i+side+end)
+        pipe(x,top,z+end*width*.53,3.5,102,4.4,.31*i,.018*side)
+      }
+      // Shorter, splayed columns at the waterline buttress each foot.
+      for(let j=0;j<3;j++){
+        const top=55+28*sin(i*4.3+j*5.2+side)**2
+        pipe(side*(8.1+1.2*sin(i+j)),top,z+(j-1)*5,3.8,top-18,4.8,0,.085*side)
+      }
+    }
+    if(!i)continue
+    const start=piers[i-1],run=z-start,count=Math.ceil(run/3.6)
+    for(let j=0;j<count;j++){
+      const t=(j+.5)/count,station=start+run*t
+      const arch=1-Math.sqrt(4*t*(1-t))
+      for(const side of [-1,1]){
+        const drop=12+42*arch+3.1*sin(station*1.41+side)
+        pipe(side*(3.25+.46*sin(station)),119.3+.64*cos(station+side),station,
+          4.12,drop,2.96,.14*sin(j*4),.034*side)
+      }
+    }
   }
   for(let i=0;i<207;i++){
     const a=i*2.39996,r=206+28*sin(i*4.4)

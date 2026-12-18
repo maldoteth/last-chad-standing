@@ -79,7 +79,10 @@ export function causeway(root,stone,clock,vault=false){
       totalEmissiveRadiance+=vec3(.35,.036,.004)*cooling*edge*(.14+grain);
     `)
   }
-  if(vault)catchFirelight(surface)
+  if(vault){
+    surface.defines={...surface.defines,LCS_BRIDGE_STONE:1}
+    catchFirelight(surface)
+  }
   function shelf(geometry,z,broken=false){
     const {position,uv,normal}=geometry.attributes
     const planar=new T.BufferAttribute(new Float32Array(position.count*2),2)
@@ -94,7 +97,8 @@ export function causeway(root,stone,clock,vault=false){
         x*=ratio;v*=ratio
         position.setXYZ(i,x,y,v-z)
       }
-      if(normal.getY(i)>.5)uv.setXY(i,x/13.2,v/13.2)
+      if(Math.abs(normal.getY(i))>.5)uv.setXY(i,x/13.2,v/13.2)
+      else if(!broken)uv.setXY(i,(Math.abs(normal.getX(i))>.5?v:x)/13.2,y/13.2)
       else uv.setXY(i,uv.getX(i)*(vault?19:2.42),y/13.2)
     }
     geometry.setAttribute('shelfCoord',planar)

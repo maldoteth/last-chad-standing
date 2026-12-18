@@ -68,6 +68,14 @@ export function catchFirelight(material){
       if(hearth>0.){
         vec3 toEye=normalize(vViewPosition);
         float fresnel=pow(1.-clamp(dot(normal,toEye),0.,1.),4.);
+        #ifdef LCS_BRIDGE_STONE
+        // The underside sees the entire lake between the piers.
+        // Fade the bounce along the sides before it reaches the deck.
+        float belowLip=1.-smoothstep(112.,121.,fireSite.y);
+        float facingLake=clamp(.24-.76*(normal*mat3(viewMatrix)).y,0.,1.);
+        float bounce=hearth*belowLip*facingLake*(.78+.22*ventLights[2].w);
+        reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(3.8,.51,.035)*bounce;
+        #endif
         for(int i=0;i<3;i++){
           vec3 delta=ventLights[i].xyz-fireSite;
           float d2=max(dot(delta,delta),.01);
@@ -83,6 +91,9 @@ export function catchFirelight(material){
           float falloff=1./(1.+d2*(i==2?.000019:.000098));
           // Below the deck lip the slab shields boots from the lake.
           float mask=mix(smoothstep(120.9,122.,fireSite.y),1.,smoothstep(-.38,.04,sourceRay.y));
+          #ifdef LCS_BRIDGE_STONE
+          mask=max(mask,belowLip);
+          #endif
           vec3 light=vec3(1.,.165,.019)*hearth*ventLights[i].w*falloff*mask;
           reflectedLight.directDiffuse+=diffuseColor.rgb*light*wrap*.61;
           reflectedLight.directSpecular+=light*spec*(.39+.65*fresnel)*(1.-.73*rough);
