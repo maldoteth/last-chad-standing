@@ -345,33 +345,45 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
   rampFlows(throat,stone,clock,step,z=>outerHeight(0,summitZ+z))
   // The spray at the five impact sites rolls up into the chamber.
   // Wind pulls it inward from the cliff as it cools above the pool.
-  const steam=new T.BufferGeometry(),billows=[]
+  const steam=new T.InstancedBufferGeometry(),billows=[]
+  const veilPlane=new T.PlaneGeometry(1,1)
+  steam.setIndex(veilPlane.index)
+  steam.setAttribute('position',veilPlane.attributes.position)
   const count=low?18:42
   for(const port of outlets)for(let i=0;i<count;i++){
     const across=port.z*.78*sin(i*2.4)
     billows.push(port.x*160.2+port.y*across,i/count,port.y*160.2-port.x*across)
   }
-  steam.setAttribute('position',new T.Float32BufferAttribute(billows,3))
-  const vapor=new T.Points(steam,new T.ShaderMaterial({
-    transparent:true,depthWrite:false,uniforms:{clock,cloud:{value:stone.map}},
-    vertexShader:`uniform float clock;varying float age,phase;
+  steam.setAttribute('sourceSite',new T.InstancedBufferAttribute(new Float32Array(billows),3))
+  steam.instanceCount=billows.length/3
+  const vapor=new T.Mesh(steam,new T.ShaderMaterial({
+    transparent:true,depthWrite:false,uniforms:{clock,cloud:{value:stone.map},volumeScale:{value:low?1.26:1}},
+    vertexShader:`uniform float clock,volumeScale;attribute vec3 sourceSite;
+      varying float age,phase,visibility;
+      varying vec2 offset;
       void main(){
-        phase=dot(position.xz,vec2(.17,.21));
-        age=fract(position.y+clock*(.083+.019*sin(phase)));
+        phase=dot(sourceSite.xz,vec2(.17,.21));
+        age=fract(sourceSite.y+clock*(.083+.019*sin(phase)));
         vec2 drift=vec2(sin(phase+age*7.),cos(phase-age*9.));
-        vec2 centre=position.xz*(1.-.26*age*age)+(4.+age*15.)*drift;
+        vec2 centre=sourceSite.xz*(1.-.26*age*age)+(4.+age*15.)*drift;
         vec4 eye=modelViewMatrix*vec4(centre.x,40.+age*(74.+19.*sin(phase)),centre.y,1.);
+        // Project metres through the same lens as the falls, including
+        // when the camera sweeps past the centre of a cloud.
+        float width=(16.+48.*age)*volumeScale;
+        visibility=smoothstep(.22,.91,-eye.z/width);
+        offset=position.xy;
+        eye.xy+=offset*width*vec2(1.,1.24);
         gl_Position=projectionMatrix*eye;
-        gl_PointSize=clamp((8800.+25100.*age)/max(1.,-eye.z),1.,192.);
       }`,
-    fragmentShader:`uniform sampler2D cloud;varying float age,phase;
+    fragmentShader:`uniform sampler2D cloud;varying float age,phase,visibility;
+      varying vec2 offset;
       void main(){
-        vec2 q=gl_PointCoord-.5;
+        vec2 q=offset;
         float noise=texture2D(cloud,q*.43+vec2(phase,age*.28)).g;
         float mask=1.-smoothstep(.03,.49,length(q)+.21*noise);
         float fade=smoothstep(0.,.09,age)*(1.-smoothstep(.28,1.,age));
         vec3 colour=mix(vec3(1.,.31,.048),vec3(.146,.094,.084),smoothstep(.04,.67,age));
-        gl_FragColor=vec4(colour*(.82+.87*noise),mask*fade*(.17+.28*noise));
+        gl_FragColor=vec4(colour*(.82+.87*noise),visibility*mask*fade*(.17+.28*noise));
       }`
   }))
   vapor.frustumCulled=false
