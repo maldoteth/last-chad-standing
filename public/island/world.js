@@ -585,15 +585,18 @@ export function build(scene,low){
       const b=leaflet(x+width,y+width*(.77-1.93*f),0,light,1,0)
       const c=leaflet(x+sweep*.59,y+.043-droop*.18,side*reach*.54,light*1.19,0,.54)
       const d=leaflet(x+sweep*.59+width*.66,y-droop*.22,side*reach*.54,light,1,.54)
-      const e=leaflet(x+sweep,y-droop,side*reach,light*.82,.5,1)
+      const e=leaflet(x+sweep,y-droop,side*reach,light*(.82-.21*wear),.5,1)
       if(low)faces.push(a,b,c,c,b,d,c,d,e)
       else{
         // A folded blade has two planes facing the sun. Twist the
         // ridge down with the tapered tip, keeping its base on the rib.
         const fold=width*(.12+.16*sin(angle*1.83)**2)
-        const ridge=leaflet(x+sweep*.59+width*.33,y+.022-droop*.2+fold,
-          side*reach*.54,light*1.14,.5,.54)
-        faces.push(a,b,ridge,a,ridge,c,ridge,b,d,c,ridge,e,ridge,d,e)
+        // Split the normals at the crease so the two faces catch the
+        // afternoon light separately even when viewed edge-on.
+        const ridgeX=x+sweep*.59+width*.33,ridgeY=y+.022-droop*.2+fold
+        const ridge=leaflet(ridgeX,ridgeY,side*reach*.54,light*1.14,.5,.54)
+        const back=leaflet(ridgeX,ridgeY,side*reach*.54,light*1.14,.5,.54)
+        faces.push(a,b,ridge,a,ridge,c,back,b,d,c,ridge,e,back,d,e)
       }
       // All corners of this blade share one proximity sample. Leave
       // the long central stalk continuous through neighbouring blades.
@@ -996,7 +999,9 @@ export function build(scene,low){
       vec3 breeze=vec3(.85,0.,.527);
       float crosswind=dot(normalize(instanceMatrix[2].xyz),breeze);
       float lift=dot(normalize(instanceMatrix[1].xyz),breeze);
-      float phase=1.8*windTime-dot(site,vec2(.31,.19));
+      // Stiffer upright spears lag the heavy lower fans. Depth and
+      // colour passes must sample the same phase at each crown.
+      float phase=1.8*windTime-dot(site,vec2(.31,.19))-.48*normalize(instanceMatrix[0].xyz).y;
       float travel=phase-position.x*1.14+.51*crosswind;
       float flex=position.x*position.x*.1;
       float ripple=travel*2.7+.61*phase;
