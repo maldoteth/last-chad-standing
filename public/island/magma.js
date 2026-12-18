@@ -22,6 +22,20 @@ const pressure=`
     return exp(-front*front*1.86)*(1.-smoothstep(1.,3.6,age));
   }
 `
+const lakeLevel=pressure+`
+  uniform float clock;
+  float poolHeight(vec2 basin,float flow,float pulse){
+    float h=.18*sin(basin.x*.85+flow)*cos(basin.y*.63-flow*.74)
+      +.067*sin(basin.y*2.+basin.x+flow);
+    for(int i=0;i<2;i++){
+      float age=mod(pulse+vents[i].z,vents[i].w);
+      float r=length(basin-vents[i].xy);
+      float uplift=smoothstep(0.,.31,age)*(1.-smoothstep(.38,1.3,age));
+      h+=.88*exp(-r*r*.74)*uplift+.29*ring(r,age)*smoothstep(0.,.19,age);
+    }
+    return h;
+  }
+`
 const field=`
   uniform float clock;
   uniform sampler2D stone;
@@ -106,16 +120,10 @@ export function magma(root,stone,clock,low,eruption=clock){
   const sources=lips.map(([a])=>new T.Vector2(17.8*Math.sin(a),17.8*Math.cos(a)))
   const lake=new T.ShaderMaterial({
     uniforms:{...uniforms,eruption,sources:{value:sources},vents:{value:vents}},
-    vertexShader:pressure+`uniform float clock;varying vec2 basin;
+    vertexShader:lakeLevel+`varying vec2 basin;
       void main(){
         vec3 p=position;basin=p.xz;
-        p.y+=.18*sin(p.x*.85+clock)*cos(p.z*.63-clock*.74)+.067*sin(p.z*2.+p.x+clock);
-        for(int i=0;i<2;i++){
-          float age=mod(eruption+vents[i].z,vents[i].w);
-          float r=length(basin-vents[i].xy);
-          float uplift=smoothstep(0.,.31,age)*(1.-smoothstep(.38,1.3,age));
-          p.y+=.88*exp(-r*r*.74)*uplift+.29*ring(r,age)*smoothstep(0.,.19,age);
-        }
+        p.y+=poolHeight(basin,clock,eruption);
         gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
       }`,
     fragmentShader:field+pressure+`varying vec2 basin;uniform vec2 sources[5];
@@ -296,12 +304,13 @@ export function magma(root,stone,clock,low,eruption=clock){
         vec4 vent=vents[int(launch.x)];
         float age=mod(clock+vent.z,vent.w)-launch.y*.59;
         float flight=2.*speed.z/9.81;
-        float t=clamp(age,0.,flight);
-        float size=(.055+.42*(launch.z-.79))*smoothstep(0.,.09,age)*(1.-smoothstep(flight-.06,flight,age));
+        // Keep the rock intact until it passes beneath the trough.
+        float t=clamp(age,0.,flight+.16);
+        float size=(.055+.42*(launch.z-.79))*smoothstep(0.,.09,age)*(1.-smoothstep(flight+.11,flight+.16,age));
         vec2 lateral=vent.xy+speed.xy*(.17+t);
         vec3 centre=vec3(lateral.x,3.43+t*(speed.z-4.905*t),lateral.y);
         shellSite=position+launch;
-        cooling=t/flight;
+        cooling=min(1.,t/flight);
         vec3 piece=position*vec3(.76,1.,.61)*size;
         float a=t*(3.+launch.y*6.)+speed.x;
         piece.xy=mat2(cos(a),sin(a),-sin(a),cos(a))*piece.xy;
@@ -321,5 +330,66 @@ export function magma(root,stone,clock,low,eruption=clock){
   }))
   rocks.frustumCulled=false
   root.add(rocks)
-  return near=>{rocks.visible=splash.visible=spray.visible=near}
+  // Each heavy fragment throws up a broken lip of fresh melt. Reuse
+  // its launch data so the splash follows the returning rock through
+  // both scales of the crater, even when the lake is heaving.
+  const crowns=new T.InstancedBufferGeometry()
+  const rim=new T.CylinderGeometry(1,1,1,low?9:16,1,true)
+  crowns.setIndex(rim.index)
+  crowns.setAttribute('position',rim.attributes.position)
+  crowns.setAttribute('launch',clasts.attributes.launch)
+  crowns.setAttribute('speed',clasts.attributes.speed)
+  crowns.instanceCount=clasts.instanceCount
+  const returns=new T.Mesh(crowns,new T.ShaderMaterial({
+    side:T.DoubleSide,uniforms:{...uniforms,eruption,vents:{value:vents}},
+    vertexShader:lakeLevel+`
+      attribute vec3 launch,speed;
+      varying vec3 rimSite;
+      varying float warmth;
+      void main(){
+        vec4 vent=vents[int(launch.x)];
+        float age=mod(eruption+vent.z,vent.w)-launch.y*.59;
+        float flight=2.*speed.z/9.81;
+        float since=age-flight;
+        if(since<-.17||since>.96){
+          gl_Position=vec4(2.,2.,2.,1.);
+          return;
+        }
+        vec2 hit=vent.xy+speed.xy*(.17+flight);
+        // The descending vertical speed at the mean surface equals
+        // the launch speed. Correct the crossing for the local swell.
+        float flowRate=clock/max(.001,eruption);
+        float delay=(.03-poolHeight(hit,clock-since*flowRate,eruption-since))/speed.z;
+        float t=since-delay;
+        float strength=(launch.z-.79)/.21;
+        float lift=1.62+.093*speed.z+.68*strength;
+        float duration=2.*lift/9.81;
+        if(t<=0.||t>=duration){
+          gl_Position=vec4(2.,2.,2.,1.);
+          return;
+        }
+        vec2 dir=position.xz;
+        float crest=position.y+.5;
+        float seed=dot(dir,vec2(8.7,4.2))+launch.y*31.;
+        float height=t*(lift-4.905*t)*(.81+.22*sin(seed)+.13*cos(seed*2.7));
+        float radius=.07+.09*strength+t*(.74+.24*sin(seed*.7))+.39*height*crest;
+        vec2 loc=hit+speed.xy*(delay+.19*t)+dir*radius;
+        float y=3.4+poolHeight(loc,clock,eruption)+mix(-.36,height,crest);
+        rimSite=vec3(dir,crest);
+        warmth=1.-t/duration;
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(loc.x,y,loc.y,1.);
+      }`,
+    fragmentShader:field+`
+      varying vec3 rimSite;
+      varying float warmth;
+      void main(){
+        float grain=texture2D(stone,rimSite.xy*.49).g;
+        if(rimSite.z>1.-.43*grain-.33*(1.-warmth))discard;
+        float heat=.47+.52*warmth+.17*rimSite.z-.38*grain;
+        gl_FragColor=vec4(thermal(heat),1.);
+      }`
+  }))
+  returns.frustumCulled=false
+  root.add(returns)
+  return near=>{returns.visible=rocks.visible=splash.visible=spray.visible=near}
 }
