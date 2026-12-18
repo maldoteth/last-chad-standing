@@ -144,7 +144,7 @@ const BidDialog: React.FC<BidDialogProps> = ({ isOpen, onClose, item }) => {
                                 <div className="p-4 rounded-2xl bg-white/5 border border-white/5 text-center">
                                     <p className="text-white/40 text-xs uppercase tracking-wider mb-1">Your Balance</p>
                                     <div className="flex items-center justify-center gap-2">
-                                        <img src="/lovable-uploads/d85650a5-bc8a-4c1d-846e-8a281fe16ed0.png" alt="LCS" className="w-4 h-4" />
+                                        <img src="/media/d85650a5-bc8a-4c1d-846e-8a281fe16ed0.png" alt="LCS" className="w-4 h-4" />
                                         <span className="text-xl font-bold text-white">
                                             {formatNumberWithAbbreviation(userBalance.coins)}
                                         </span>
@@ -172,7 +172,7 @@ const BidDialog: React.FC<BidDialogProps> = ({ isOpen, onClose, item }) => {
                                             placeholder="0"
                                         />
                                         <div className="absolute right-6 flex items-center gap-2">
-                                            <img src="/lovable-uploads/d85650a5-bc8a-4c1d-846e-8a281fe16ed0.png" alt="LCS" className="w-6 h-6" />
+                                            <img src="/media/d85650a5-bc8a-4c1d-846e-8a281fe16ed0.png" alt="LCS" className="w-6 h-6" />
                                         </div>
                                     </div>
                                     <div className="flex justify-between mt-2 px-1">
@@ -229,7 +229,7 @@ const BidDialog: React.FC<BidDialogProps> = ({ isOpen, onClose, item }) => {
                                             </div>
                                             <div className="text-right">
                                                 <div className="flex items-center gap-1 justify-end">
-                                                    <img src="/lovable-uploads/d85650a5-bc8a-4c1d-846e-8a281fe16ed0.png" alt="" className="w-3 h-3" />
+                                                    <img src="/media/d85650a5-bc8a-4c1d-846e-8a281fe16ed0.png" alt="" className="w-3 h-3" />
                                                     <span className="text-white text-sm font-bold">{formatNumberWithAbbreviation(bid.bid_amount)}</span>
                                                 </div>
                                                 {i === 0 && <Badge className="bg-green-500/20 text-green-400 border-none text-[8px] h-4 py-0">Highest</Badge>}

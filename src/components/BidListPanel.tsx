@@ -97,7 +97,7 @@ const BidListPanel: React.FC<BidListPanelProps> = ({ lockerId, itemId, onBidAcce
 
                         <div className="flex flex-col items-end gap-2">
                             <div className="flex items-center gap-1.5">
-                                <img src="/lovable-uploads/d85650a5-bc8a-4c1d-846e-8a281fe16ed0.png" alt="" className="w-4 h-4" />
+                                <img src="/media/d85650a5-bc8a-4c1d-846e-8a281fe16ed0.png" alt="" className="w-4 h-4" />
                                 <span className="text-lg font-bold text-white leading-none">
                                     {formatNumberWithAbbreviation(bid.bid_amount)}
                                 </span>

@@ -163,7 +163,7 @@ const BuyDialogContent: React.FC<BuyDialogContentProps> = ({ selectedPlayer, onC
             >
               <div className="flex gap-1 items-center justify-center py-1">
                 <img
-                  src="/lovable-uploads/d85650a5-bc8a-4c1d-846e-8a281fe16ed0.png"
+                  src="/media/d85650a5-bc8a-4c1d-846e-8a281fe16ed0.png"
                   alt="LCS Coin"
                   className="w-4 h-4"
                 />
@@ -224,7 +224,7 @@ const BuyDialogContent: React.FC<BuyDialogContentProps> = ({ selectedPlayer, onC
           ) : (
             <>
               <img
-                src="/lovable-uploads/d85650a5-bc8a-4c1d-846e-8a281fe16ed0.png"
+                src="/media/d85650a5-bc8a-4c1d-846e-8a281fe16ed0.png"
                 alt="LCS Coin"
                 className="w-4 h-4 mr-2"
               />

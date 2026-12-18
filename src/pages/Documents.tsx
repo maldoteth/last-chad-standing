@@ -356,7 +356,7 @@ const Documents = () => {
               
               {/* Logo in the middle - visible on all screen sizes */}
               <div className="absolute left-1/2 transform -translate-x-1/2">
-                <img src="/lovable-uploads/896892f1-7ebc-4852-acea-80dcdbf7c545.png" alt="Last Chad Standing Logo" className="h-14 w-auto opacity-90" />
+                <img src="/media/896892f1-7ebc-4852-acea-80dcdbf7c545.png" alt="Last Chad Standing Logo" className="h-14 w-auto opacity-90" />
               </div>
               
               <Button variant="outline" size="sm" onClick={handleSearchClick} className="flex items-center gap-2 text-white border-gray-300 hover:text-black hover:border-gray-400">
@@ -433,7 +433,7 @@ const Documents = () => {
 
                       {/* Helicopter Drop Image */}
                       <div className="my-8 w-full">
-                        <img src="/lovable-uploads/1615e7da-29d5-454e-a2fe-57f5abf91d56.png" alt="Helicopter dropping players onto the island" className="w-full h-auto rounded-lg shadow-md" />
+                        <img src="/media/1615e7da-29d5-454e-a2fe-57f5abf91d56.png" alt="Helicopter dropping players onto the island" className="w-full h-auto rounded-lg shadow-md" />
                       </div>
 
                       {/* Game World */}
@@ -456,7 +456,7 @@ There are environmental traps like collapsing floors, explosive barrels, and nat
 
                       {/* Aerial Drop Combat Image */}
                       <div className="my-8 w-full">
-                        <img src="/lovable-uploads/b31c9ab4-6dcf-4a77-bdf6-7e82e5a8c66a.png" alt="Aerial view of combat on the island" className="w-full h-auto rounded-lg shadow-md" />
+                        <img src="/media/b31c9ab4-6dcf-4a77-bdf6-7e82e5a8c66a.png" alt="Aerial view of combat on the island" className="w-full h-auto rounded-lg shadow-md" />
                       </div>
 
                       {/* Gameplay Mechanics */}
@@ -573,7 +573,7 @@ There are environmental traps like collapsing floors, explosive barrels, and nat
 
                       {/* Character Model Image */}
                       <div className="my-8 w-full">
-                        <img src="/lovable-uploads/7d4ea94f-0c4d-459f-bded-b68a2bd272d6.png" alt="3D character models and customization options" className="w-full h-auto rounded-lg shadow-md" />
+                        <img src="/media/7d4ea94f-0c4d-459f-bded-b68a2bd272d6.png" alt="3D character models and customization options" className="w-full h-auto rounded-lg shadow-md" />
                       </div>
 
                       {/* Game Modes */}
@@ -628,7 +628,7 @@ There are environmental traps like collapsing floors, explosive barrels, and nat
 
                       {/* Fighter in Jungle Image */}
                       <div className="my-8 w-full">
-                        <img src="/lovable-uploads/f6dc2342-08e2-45a0-a94c-ad2e0db2efb0.png" alt="Fighter in jungle environment showcasing combat stance" className="w-full h-auto rounded-lg shadow-md" />
+                        <img src="/media/f6dc2342-08e2-45a0-a94c-ad2e0db2efb0.png" alt="Fighter in jungle environment showcasing combat stance" className="w-full h-auto rounded-lg shadow-md" />
                       </div>
 
                       {/* Marketing */}
@@ -1379,7 +1379,7 @@ This means fighters truly own their digital assets and can trade them freely wit
                           {/* Mike Hales */}
                           <div className="flex flex-col md:flex-row gap-6 p-6 bg-gray-50 rounded-lg">
                             <div className="md:w-1/4">
-                              <img src="/lovable-uploads/89896bcd-7068-4438-ba8d-95f8e577cb75.png" alt="Mike Hales" className="w-full aspect-[3/4] object-cover rounded-lg" />
+                              <img src="/media/89896bcd-7068-4438-ba8d-95f8e577cb75.png" alt="Mike Hales" className="w-full aspect-[3/4] object-cover rounded-lg" />
                             </div>
                             <div className="md:w-3/4">
                               <h3 className="text-2xl font-bold text-gray-900 mb-2">Mike Hales</h3>
@@ -1422,7 +1422,7 @@ This means fighters truly own their digital assets and can trade them freely wit
                           {/* Malik Jan */}
                           <div className="flex flex-col md:flex-row gap-6 p-6 bg-gray-50 rounded-lg">
                             <div className="md:w-1/4">
-                              <img src="/lovable-uploads/84ab9eed-00bc-425c-a953-3ea0478e464d.png" alt="Malik Jan" className="w-full aspect-[3/4] object-cover rounded-lg" />
+                              <img src="/media/84ab9eed-00bc-425c-a953-3ea0478e464d.png" alt="Malik Jan" className="w-full aspect-[3/4] object-cover rounded-lg" />
                             </div>
                             <div className="md:w-3/4">
                               <h3 className="text-2xl font-bold text-gray-900 mb-2">Malik Jan AKA mal.eth</h3>
@@ -1450,7 +1450,7 @@ This means fighters truly own their digital assets and can trade them freely wit
                           {/* Rayn Barrera */}
                           <div className="flex flex-col md:flex-row gap-6 p-6 bg-gray-50 rounded-lg">
                             <div className="md:w-1/4">
-                              <img src="/lovable-uploads/ea386eae-1f4f-44c0-ad78-7f038df224d3.png" alt="Rayn Barrera" className="w-full aspect-[3/4] object-cover rounded-lg" />
+                              <img src="/media/ea386eae-1f4f-44c0-ad78-7f038df224d3.png" alt="Rayn Barrera" className="w-full aspect-[3/4] object-cover rounded-lg" />
                             </div>
                             <div className="md:w-3/4">
                               <h3 className="text-2xl font-bold text-gray-900 mb-2">Rayn Barrera AKA RaynRaps</h3>
@@ -1485,7 +1485,7 @@ This means fighters truly own their digital assets and can trade them freely wit
                           {/* Bailey Young */}
                           <div className="flex flex-col md:flex-row gap-6 p-6 bg-gray-50 rounded-lg">
                             <div className="md:w-1/4">
-                              <img src="/lovable-uploads/1373b087-4cb8-43e3-ae69-f3ff5c05a5d1.png" alt="Bailey Young" className="w-full aspect-[3/4] object-cover rounded-lg" />
+                              <img src="/media/1373b087-4cb8-43e3-ae69-f3ff5c05a5d1.png" alt="Bailey Young" className="w-full aspect-[3/4] object-cover rounded-lg" />
                             </div>
                             <div className="md:w-3/4">
                               <h3 className="text-2xl font-bold text-gray-900 mb-2">Bailey Young</h3>
@@ -1512,11 +1512,11 @@ This means fighters truly own their digital assets and can trade them freely wit
                           {/* Logo Text */}
                           <div className="bg-gray-50 p-6 rounded-lg border">
                             <div className="mb-4">
-                              <img src="/lovable-uploads/c076819c-8944-483c-9fd4-336da5ebba11.png" alt="Last Chad Standing Logo Text" className="w-full h-auto" />
+                              <img src="/media/c076819c-8944-483c-9fd4-336da5ebba11.png" alt="Last Chad Standing Logo Text" className="w-full h-auto" />
                             </div>
                             <h3 className="font-semibold mb-2">Logo Text</h3>
                             <p className="text-sm text-gray-600 mb-4">Official Last Chad Standing text logo</p>
-                            <Button onClick={() => handleDownload('/lovable-uploads/c076819c-8944-483c-9fd4-336da5ebba11.png', 'lcs-logo-text.png')} size="sm" className="w-full flex items-center gap-2">
+                            <Button onClick={() => handleDownload('/media/c076819c-8944-483c-9fd4-336da5ebba11.png', 'lcs-logo-text.png')} size="sm" className="w-full flex items-center gap-2">
                               <Download size={16} />
                               Download PNG
                             </Button>
@@ -1525,11 +1525,11 @@ This means fighters truly own their digital assets and can trade them freely wit
                           {/* Fist Logo */}
                           <div className="bg-gray-50 p-6 rounded-lg border">
                             <div className="mb-4">
-                              <img src="/lovable-uploads/467b4b2b-4ef7-4259-8c00-cc82ac4255ae.png" alt="LCS Fist Logo" className="w-full h-auto" />
+                              <img src="/media/467b4b2b-4ef7-4259-8c00-cc82ac4255ae.png" alt="LCS Fist Logo" className="w-full h-auto" />
                             </div>
                             <h3 className="font-semibold mb-2">Fist Logo</h3>
                             <p className="text-sm text-gray-600 mb-4">LCS fist emblem logo</p>
-                            <Button onClick={() => handleDownload('/lovable-uploads/467b4b2b-4ef7-4259-8c00-cc82ac4255ae.png', 'lcs-fist-logo.png')} size="sm" className="w-full flex items-center gap-2">
+                            <Button onClick={() => handleDownload('/media/467b4b2b-4ef7-4259-8c00-cc82ac4255ae.png', 'lcs-fist-logo.png')} size="sm" className="w-full flex items-center gap-2">
                               <Download size={16} />
                               Download PNG
                             </Button>
@@ -1538,11 +1538,11 @@ This means fighters truly own their digital assets and can trade them freely wit
                           {/* LCS Letter Logo */}
                           <div className="bg-gray-50 p-6 rounded-lg border">
                             <div className="mb-4">
-                              <img src="/lovable-uploads/ac3e1f52-ba21-4588-9051-87eef47caf5c.png" alt="LCS Letter Logo" className="w-full h-auto" />
+                              <img src="/media/ac3e1f52-ba21-4588-9051-87eef47caf5c.png" alt="LCS Letter Logo" className="w-full h-auto" />
                             </div>
                             <h3 className="font-semibold mb-2">LCS Letters</h3>
                             <p className="text-sm text-gray-600 mb-4">LCS abbreviated letter logo</p>
-                            <Button onClick={() => handleDownload('/lovable-uploads/ac3e1f52-ba21-4588-9051-87eef47caf5c.png', 'lcs-letters-logo.png')} size="sm" className="w-full flex items-center gap-2">
+                            <Button onClick={() => handleDownload('/media/ac3e1f52-ba21-4588-9051-87eef47caf5c.png', 'lcs-letters-logo.png')} size="sm" className="w-full flex items-center gap-2">
                               <Download size={16} />
                               Download PNG
                             </Button>

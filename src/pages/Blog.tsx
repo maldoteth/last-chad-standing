@@ -11,7 +11,7 @@ const Blog = () => {
           {/* Left Icon - Minimalist Iris */}
           <div className="flex items-center justify-start">
             <Link to="/">
-              <img src="/lovable-uploads/ebc2efc2-8d89-4230-921a-5d8b6b3e2e17.png" alt="LCS Fist Logo" className="opacity-70 w-7 h-7 sm:w-6 sm:h-6" />
+              <img src="/media/ebc2efc2-8d89-4230-921a-5d8b6b3e2e17.png" alt="LCS Fist Logo" className="opacity-70 w-7 h-7 sm:w-6 sm:h-6" />
             </Link>
           </div>
 

@@ -38,7 +38,7 @@ const MarketplacePrices = ({ profile, player, getMarketplacePrices, isMobile, si
             <div className="flex items-center justify-end md:justify-between md:gap-4 rounded-lg p-3 min-w-[140px]">
                 <div className="flex flex-col items-end md:flex-row md:items-center md:gap-4">
                     <div className="flex items-center gap-1 mb-1 md:mb-0 justify-start">
-                        <img src="/lovable-uploads/d85650a5-bc8a-4c1d-846e-8a281fe16ed0.png" alt="LCS Coin" className={`${coin} flex-shrink-0 mt-1 md:mt-0`} />
+                        <img src="/media/d85650a5-bc8a-4c1d-846e-8a281fe16ed0.png" alt="LCS Coin" className={`${coin} flex-shrink-0 mt-1 md:mt-0`} />
                         <span className={`${text} font-bold text-foreground mt-1 md:mt-0`}>
                             {formatNumberWithAbbreviation(mockSellPrice)}
                         </span>
@@ -178,7 +178,7 @@ const MarketStatCard = ({ title, icon: Icon, value, chartData, dataKey }) => (
             </div>
             <div className="space-y-1 md:space-y-2">
                 <div className="flex items-center space-x-1">
-                    {title.includes('Market Value') && <img src="/lovable-uploads/d85650a5-bc8a-4c1d-846e-8a281fe16ed0.png" alt="LCS Coin" className="w-3 h-3 md:w-4 md:h-4" />}
+                    {title.includes('Market Value') && <img src="/media/d85650a5-bc8a-4c1d-846e-8a281fe16ed0.png" alt="LCS Coin" className="w-3 h-3 md:w-4 md:h-4" />}
                     {value && <span className="text-sm md:text-lg lg:text-xl font-bold text-white select-none">{value}</span>}
                 </div>
                 <div className="h-48">
