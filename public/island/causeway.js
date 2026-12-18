@@ -189,10 +189,8 @@ export function causeway(root,stone,clock,vault=false){
       }
     `)
   }
-  if(vault){
-    surface.defines={...surface.defines,LCS_BRIDGE_STONE:1}
-    catchFirelight(surface)
-  }
+  surface.defines={...surface.defines,LCS_BRIDGE_STONE:1}
+  catchFirelight(surface)
   function shelf(geometry,z,broken=false){
     const {position,uv,normal}=geometry.attributes
     const planar=new T.BufferAttribute(new Float32Array(position.count*2),2)
