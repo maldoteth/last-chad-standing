@@ -1,0 +1,71 @@
+import {Vector4,MathUtils} from 'three'
+import {lips,vents} from './magma.js'
+
+// Two moving vents and the tall spill behind the fighting shelf.
+// The same world positions serve every rig and both faces of the deck.
+const sources=[new Vector4(),new Vector4(),new Vector4()]
+const lakeZ={value:0}
+const smooth=MathUtils.smoothstep
+const [angle,,drop]=lips.reduce((a,b)=>a[2]>b[2]?a:b)
+
+export function updateVentLight(clock,origin,scale){
+  lakeZ.value=origin
+  for(let i=0;i<vents.length;i++){
+    const vent=vents[i]
+    // Track the luminous centre of the spray. The first droplets leave
+    // the pool before the bulk of the plume and cool on the way down.
+    const age=(clock+vent.z)%vent.w
+    const t=Math.max(0,age-.245)
+    const rise=Math.max(0,t*(12.4-4.905*t))
+    const pulse=smooth(age,0,.32)*(1-smooth(age,1.35,2.77))
+    sources[i].set(vent.x*scale.x,(3.43+rise)*scale.y,origin+vent.y*scale.z,.15+1.83*pulse)
+  }
+  const radius=17.8+.43*3.9+.43**6*9.3
+  const glow=.78+.12*Math.sin(clock*2.7)+.07*Math.sin(clock*4.9)
+  sources[2].set(Math.sin(angle)*radius*scale.x,(3.15+.43*drop)*scale.y,
+    origin+Math.cos(angle)*radius*scale.z,glow)
+}
+
+// Use the posed surface normals and roughness. The broad streams have
+// softer glints than the moving jets. Avoid adding scene lights to every
+// material on the island or changing the number of lights mid-match.
+export function catchFirelight(material){
+  const compile=material.onBeforeCompile
+  const key=material.customProgramCacheKey()
+  material.customProgramCacheKey=()=>key+'-furnace'
+  material.onBeforeCompile=function(shader,renderer){
+    compile.call(this,shader,renderer)
+    shader.uniforms.ventLights={value:sources}
+    shader.uniforms.lakeZ=lakeZ
+    shader.fragmentShader='uniform vec4 ventLights[3];uniform float lakeZ;\n'+shader.fragmentShader.replace(
+      '#include <lights_fragment_end>',`
+      #include <lights_fragment_end>
+      vec3 fireSite=cameraPosition-vViewPosition*mat3(viewMatrix);
+      float hearth=1.-smoothstep(194.,277.,length(fireSite.xz-vec2(0.,lakeZ)));
+      hearth*=1.-smoothstep(186.,280.,fireSite.y);
+      if(hearth>0.){
+        vec3 toEye=normalize(vViewPosition);
+        float fresnel=pow(1.-clamp(dot(normal,toEye),0.,1.),4.);
+        for(int i=0;i<3;i++){
+          vec3 delta=ventLights[i].xyz-fireSite;
+          float d2=max(dot(delta,delta),.01);
+          vec3 sourceRay=delta*inversesqrt(d2);
+          vec3 toward=mat3(viewMatrix)*sourceRay;
+          float facingFire=dot(normal,toward);
+          float wrap=max(0.,(facingFire+.14)/1.14);
+          float rough=clamp(roughnessFactor,.24,1.);
+          float exponent=mix(i==2?38.:83.,6.,rough*rough);
+          vec3 halfRay=toward+toEye;
+          float gloss=clamp(dot(normal,halfRay)*inversesqrt(max(.0001,dot(halfRay,halfRay))),0.,1.);
+          float spec=pow(gloss,exponent)*smoothstep(-.04,.18,facingFire);
+          float falloff=1./(1.+d2*(i==2?.000019:.000098));
+          // Below the deck lip the slab shields boots from the lake.
+          float mask=mix(smoothstep(120.9,122.,fireSite.y),1.,smoothstep(-.38,.04,sourceRay.y));
+          vec3 light=vec3(1.,.165,.019)*hearth*ventLights[i].w*falloff*mask;
+          reflectedLight.directDiffuse+=diffuseColor.rgb*light*wrap*.61;
+          reflectedLight.directSpecular+=light*spec*(.39+.65*fresnel)*(1.-.73*rough);
+        }
+      }
+    `)
+  }
+}

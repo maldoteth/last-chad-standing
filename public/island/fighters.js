@@ -1,4 +1,5 @@
 import {lightSites} from './clearings.js'
+import {catchFirelight} from './ventLight.js'
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
 import {bindMotion} from './motion.js'
 import * as T from 'three'
@@ -92,6 +93,7 @@ export async function loadRoster(progress){
   const models=await Promise.all(names.map(async name=>{
     const {scene}=await loader.loadAsync('/island/roster/'+name+'.glb')
     fitShorts(scene)
+    const surfaces=new Set()
     scene.traverse(o=>{
       if(!o.isMesh)return
       o.castShadow=o.receiveShadow=true
@@ -103,6 +105,8 @@ export async function loadRoster(progress){
           .applyMatrix4(o.matrixWorld.clone().invert())
       }
       o.frustumCulled=true
+      if(surfaces.has(o.material))return
+      surfaces.add(o.material)
       if(/Skin|Body/.test(o.material.name)){
         const mat=o.material
         mat.roughness=.58
@@ -198,6 +202,7 @@ export async function loadRoster(progress){
         }
       }
       if(o.material.name.includes('Cornea'))o.material.roughness=.21
+      if(o.material.isMeshStandardMaterial)catchFirelight(o.material)
     })
     progress(++count,names.length)
     return scene

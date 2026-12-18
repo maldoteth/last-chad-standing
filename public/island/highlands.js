@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {magma,lips} from './magma.js'
+import {updateVentLight} from './ventLight.js'
 import {causeway} from './causeway.js'
 import {shelfRadius} from './scale.js'
 
@@ -442,6 +443,7 @@ export function highlands(scene,stone,grass,low,sand,runup){
   function update(time,eye,tour){
     tide.value=time
     clock.value=time*.61
+    updateVentLight(clock.value,summitZ,lava.scale)
     const distance=hypot(eye.x,eye.z-summitZ)
     throat.visible=distance<1560||!!tour
     plume.visible=distance<3200

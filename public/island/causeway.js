@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {catchFirelight} from './ventLight.js'
 import {shelfRadius,shelfSegments} from './scale.js'
 
 // The causeway and the central shelf use one rock field in metres.
@@ -61,6 +62,7 @@ export function causeway(root,stone,clock,vault=false){
       totalEmissiveRadiance+=vec3(.35,.036,.004)*cooling*edge*(.14+grain);
     `)
   }
+  if(vault)catchFirelight(surface)
   function shelf(geometry,z,broken=false){
     const {position,uv,normal}=geometry.attributes
     const planar=new T.BufferAttribute(new Float32Array(position.count*2),2)
