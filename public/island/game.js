@@ -1073,7 +1073,9 @@ function render(now){
         centre.y+=1.23
         const sample=new V()
         function roomOn(sign){
+          const coastLimit=world.rockRoom(centre,side.clone().multiplyScalar(sign),2.4)
           for(let i=1;i<=11;i++){
+            if(i*.2>=coastLimit)return i
             sample.copy(centre).addScaledVector(side,sign*i*.2)
             if(!free(sample,.28,true)||sample.y<height(sample.x,sample.z)+.23)return i
           }
@@ -1177,9 +1179,10 @@ function render(now){
       }
       return free(test,.22,railLift>.12,true)&&test.y>=height(test.x,test.z)+.16
     }
+    const limit=world.rockRoom(head,back,distance)
     let room=0
-    while(room<distance){
-      let end=Math.min(distance,room+.16)
+    while(room<limit){
+      let end=Math.min(limit,room+.16)
       if(clearAt(end)){room=end;continue}
       for(let i=0;i<5;i++){
         const mid=(room+end)*.5
