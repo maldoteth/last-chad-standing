@@ -7,6 +7,7 @@ import {scale,shift,bay} from './scale.js'
 import {headlands} from './headlands.js'
 import {viaducts} from './viaduct.js'
 import {harbourTug} from './harbourTug.js'
+import {duneTuft,duneWind} from './dunes.js'
 import {pineWoods} from './pines.js'
 import {highlands,summitZ} from './highlands.js'
 import {wakes} from './wakes.js'
@@ -707,6 +708,7 @@ export function build(scene,low){
   }
   // Shingle falls in narrow fans below the reef. Use metre-scale
   // offsets so individual stones sit on the same triangles as feet.
+  const marram=duneTuft(low)
   for(let i=0;i<364;i++){
     const a=i*2.39996,r=282+15*sin(i*7.26)
     const x=r*sin(a),z=r*cos(a)
@@ -721,7 +723,18 @@ export function build(scene,low){
       const w=(.38+.21*cos(i*4.3))/(1+.39*k)
       if(k%4===2&&y>.58){
         const h=.68+.61*sin(t)**2
-        place(blade,k===2?0xa9985a:0x85814a,px,y-.056,pz,h,h,h,t)
+        const tint=k===2?0xd4b674:0x9d9c62
+        place(marram,tint,px,y-.055,pz,h,h,h,t)
+        // Grow short runners along the dune instead of repeating
+        // single isolated clumps across the tide line.
+        for(let l=1;l<=(low?1:3);l++){
+          const offset=(l%2?1:-1)*(.28+.23*l+.16*cos(t+l))
+          const sx=px+offset*cos(a)+.21*sin(t*l),sz=pz-offset*sin(a)+.18*cos(t+l)
+          const sandY=earth(sx,sz)
+          if(sandY<.52||Math.abs(sandY-y)>.21||corridor(sx,sz)||paths.distance(sx/scale,sz/scale)<.82)continue
+          const size=h*(.41+.38*sin(l*3.79+t)**2)
+          place(marram,tint,sx,sandY-.041,sz,size,size,size,t+l*2.4)
+        }
       }else{
         place(k<2?stone:gravel,k%3?0xb7a58d:0x91857a,px,y-w*.18,pz,
           w*1.41,w*.55,w*.87,a+.45*sin(t),.27*cos(t))
@@ -814,6 +827,10 @@ export function build(scene,low){
     `)
   }
   frondDepth.onBeforeCompile=palmWind
+  const duneEye={value:new V()}
+  const bendGrass=duneWind(wind,duneEye)
+  const duneDepth=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,side:T.DoubleSide})
+  duneDepth.onBeforeCompile=bendGrass
   function palmSurface(shader){
     palmWind(shader)
     shader.vertexShader='varying vec2 bladeUV;\n'+shader.vertexShader.replace('#include <uv_vertex>',`
@@ -845,6 +862,10 @@ export function build(scene,low){
     const mat=g===log?bark:g===driftwood?washedBark:g===reef||g===crag||g===stone?tidal:g===gravel||g===box?rock:new T.MeshStandardMaterial({side:T.DoubleSide,flatShading:true})
     if(g===frond||g===blade)mat.vertexColors=true
     if(g===frond)mat.onBeforeCompile=palmSurface
+    if(g===marram){
+      mat.vertexColors=true
+      mat.onBeforeCompile=bendGrass
+    }
     if(g===blade)mat.onBeforeCompile=s=>{
       s.uniforms.windTime=wind
       s.vertexShader='uniform float windTime;\n'+s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
@@ -859,7 +880,7 @@ export function build(scene,low){
     const groups=new Map()
     for(const row of rows){
       const e=row[0].elements
-      const span=g===blade?28:g===reef||g===crag?69:100
+      const span=g===blade?28:g===marram?44:g===reef||g===crag?69:100
       const key=Math.floor(e[12]/span)+','+Math.floor(e[14]/span)
       if(!groups.has(key))groups.set(key,[])
       groups.get(key).push(row)
@@ -869,8 +890,9 @@ export function build(scene,low){
       batch.forEach(([matrix,color],i)=>{o.setMatrixAt(i,matrix);o.setColorAt(i,color)})
       if(g===frond||g===log)o.userData.canopy=o.userData.palm=true
       if(g===frond)o.customDepthMaterial=frondDepth
+      if(g===marram)o.customDepthMaterial=duneDepth
       o.castShadow=g!==blade&&g!==gravel;o.receiveShadow=true;scene.add(o)
-      if(g===blade){o.computeBoundingSphere();patches.push(o)}
+      if(g===blade||g===marram){o.computeBoundingSphere();patches.push(o)}
     }
   }
   const islands=headlands(scene,low,sun,rock.map)
@@ -948,11 +970,12 @@ export function build(scene,low){
     center.addScaledVector(sun,anchor.dot(sun))
     key.position.copy(center).addScaledVector(sun,depth)
     wind.value=t
+    duneEye.value.copy(eye)
     updateGrove?.(eye,!!tour)
     updatePines?.(eye,!!tour)
     for(const patch of patches){
       const {center,radius}=patch.boundingSphere
-      patch.visible=eye.distanceToSquared(center)<(57+radius)**2
+      patch.visible=eye.distanceToSquared(center)<((patch.geometry===marram?63:57)+radius)**2
     }
     contacts(t,dt,eye,fighters)
     sea.update(t,dt)
