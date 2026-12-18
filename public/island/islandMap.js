@@ -1,4 +1,5 @@
 import {ridgePoint} from './rimTrail.js'
+import {CatmullRomCurve3,MathUtils} from 'three'
 import {regions,summitZ} from './highlands.js'
 import {zones as source,V,fallsBridgeZ} from './world.js'
 import {land as height} from './field.js'
@@ -78,15 +79,45 @@ export function islandMap(scene,cam,open,back,start){
   summit.onclick=()=>{
     exit();start(ridgePoint(0),zones[7],ridgePoint(.02),false,'rim')
   }
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)')
+  const passage=document.createElement('button')
+  let flight=null,arrival=null
+  passage.hidden=true
+  passage.onclick=()=>{
+    if(flight){
+      flight=null
+      arrival=null
+      passage.textContent='South gate'
+      return
+    }
+    if(current===inner+1){pick(inner);return}
+    const from=cam.position.clone()
+    pick(inner+1)
+    if(reduced.matches||from.z-summitZ<940||from.y<650)return
+    // Clear the outer buttresses before descending under the arch.
+    // Sample by station so the approach slows to walking scale at the deck.
+    const reach=innerWidth<720&&innerHeight>500?1.32:1
+    const path=new CatmullRomCurve3([from,...[
+      [from.x*.47,488,1000],[19,218,813],[4,104,688],
+      [-4,96,577],[-7,119,467],[1,137,360],[5,133,271],
+      [1,127,202],[-9,132,147],[-24*reach,148,104*reach],[-37*reach,154,83*reach]
+    ].map(([x,y,z])=>new V(x,y,summitZ+z))])
+    flight={path,start:null}
+    passage.textContent='Skip to bridge'
+  }
   const extent=document.createElement('button')
   extent.onclick=()=>atlas(!wide)
-  el('starts').before(route,summit,extent)
+  el('starts').before(route,summit,passage,extent)
   route.onclick=()=>{
     const [,x,z,tx,tz]=routes[current]
     exit();start([x,z],zones[current],[tx,tz],false,true)
   }
   let current=-1,overview=true
   function pick(i){
+    flight=null
+    arrival=null
+    passage.hidden=i!==inner&&i!==inner+1
+    passage.textContent=i===inner?'Enter volcano':'South gate'
     current=i;overview=false
     el('landing').textContent=zones[i][0]
     el('terrain').textContent=i<inner?descriptions[i]:regions[i-inner][3]
@@ -97,6 +128,7 @@ export function islandMap(scene,cam,open,back,start){
     el('confirm').disabled=el('faceoff').disabled=false
     el('island').classList.add('tour')
     buttons.forEach((b,j)=>b.setAttribute('aria-pressed',String(i===j)))
+    if(!passage.hidden)buttons[i].scrollIntoView({block:'nearest'})
   }
   zones.forEach(([label],i)=>{
     const row=document.createElement('button'),pin=document.createElement('button')
@@ -126,7 +158,8 @@ export function islandMap(scene,cam,open,back,start){
     wide=full
     extent.hidden=false
     extent.textContent=wide?'Zoom to 12 central districts':'Show all 6.4 km'
-    route.hidden=summit.hidden=true
+    flight=null
+    route.hidden=summit.hidden=passage.hidden=true
     overview=true;layout=''
     buttons.forEach((b,i)=>{b.setAttribute('aria-pressed','false');highlight(i,false)})
     el('island').classList.remove('tour')
@@ -155,6 +188,42 @@ export function islandMap(scene,cam,open,back,start){
   el('confirm').onclick=()=>engage(false)
   el('faceoff').onclick=()=>engage(true)
   const shadow={centre:new V(),span:354}
+  function crossing(time,narrow){
+    if(reduced.matches&&flight){
+      flight=null
+      passage.textContent='South gate'
+    }
+    if(flight){
+      flight.start??=time
+      const progress=Math.min(1,(time-flight.start)/14)
+      const u=progress*progress*(3-2*progress)
+      flight.path.getPoint(u,cam.position)
+      const v=cam.position.z-summitZ
+      const gate=MathUtils.smoothstep(u,0,.285)
+      const bridge=MathUtils.smoothstep(u,.51,.92)
+      const rise=MathUtils.smoothstep(u,.29,.62)
+      const y=MathUtils.lerp(281,106+23*rise-8*bridge,gate)
+      cam.lookAt(0,y,summitZ+gate*(1-bridge)*Math.max(0,v-161))
+      scene.fog.density=.00036+.00124*bridge
+      cam.near=26-25*gate
+      shadow.centre.set(0,200,summitZ+282);shadow.span=840
+      if(progress===1){
+        flight=null
+        arrival=time
+        passage.textContent='South gate'
+      }
+      return
+    }
+    // Remain on the lake side of the arch even in portrait orientation.
+    arrival??=time
+    const drift=reduced.matches?0:Math.sin((time-arrival)*.16)
+    const reach=narrow?1.32:1
+    cam.position.set((-37+26*drift)*reach,154+6*drift,summitZ+(83+11*drift)*reach)
+    cam.lookAt(0,121,summitZ)
+    cam.near=1
+    scene.fog.density=.0016
+    shadow.centre.set(0,122,summitZ+57);shadow.span=240
+  }
   return {exit,shadow,render(time){
     const narrow=innerWidth<720&&innerHeight>500
     cam.far=overview&&wide?36000:16000
@@ -176,15 +245,18 @@ export function islandMap(scene,cam,open,back,start){
     }else if(current>=inner){
       const [,x,z]=zones[current]
       const crown=current===inner,inside=current===inner+1
-      const y=crown?281:height(x,z)
-      const dist=(crown?1140:inside?108:237)*(narrow?1.39:1)
-      const angle=(crown?.08:inside?.11:.53)+Math.sin(time*.18)*.17
-      scene.fog.density=crown?.00036:inside?.0016:.00092
-      shadow.centre.set(x,y,z);shadow.span=crown?930:dist*1.2
       cam.up.set(0,1,0)
-      cam.position.set(x+Math.sin(angle)*dist,y+dist*(inside?.46:.59),z+Math.cos(angle)*dist)
-      cam.lookAt(x,y,inside?summitZ+61:z)
-      cam.near=crown?26:2
+      if(inside)crossing(time,narrow)
+      else{
+        const y=crown?281:height(x,z)
+        const dist=(crown?1140:237)*(narrow?1.39:1)
+        const angle=(crown?.08:.53)+(reduced.matches?0:Math.sin(time*.18)*.17)
+        scene.fog.density=crown?.00036:.00092
+        shadow.centre.set(x,y,z);shadow.span=crown?930:dist*1.2
+        cam.position.set(x+Math.sin(angle)*dist,y+dist*.59,z+Math.cos(angle)*dist)
+        cam.lookAt(x,y,z)
+        cam.near=crown?26:2
+      }
       const panel=el('route').getBoundingClientRect()
       cam.setViewOffset(innerWidth,innerHeight,narrow?0:-panel.width/2,narrow?panel.height/2:0,innerWidth,innerHeight)
     }else{
