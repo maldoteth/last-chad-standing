@@ -445,10 +445,32 @@ export function islandMap(scene,cam,open,back,start){
       const salt=pinX===saltX&&pinZ===saltZ
       const x=pinX+(salt?130:0),z=pinZ+(salt?130:0)
       const crown=current===inner,inside=current===inner+1
+      const overlook=current===inner+2||current===inner+8
       cam.up.set(0,1,0)
       if(inside){
         crossing(time,narrow)
         landingLabel()
+      }
+      else if(overlook){
+        // The two overlooks face one another across the caldera.
+        // Leave the local road low in frame and the plume above the rim.
+        const yaw=Math.atan2(x,z-summitZ)+(reduced.matches?0:.081*Math.sin(time*.14))
+        const distance=narrow?715:465
+        const px=x+Math.sin(yaw)*distance,pz=z+Math.cos(yaw)*distance
+        const floor=height(x,z)
+        // Clear intervening knolls as the orbit crosses a ridge.
+        let lift=Math.max(floor+174,height(px,pz)+62)
+        for(let i=1;i<=12;i++){
+          const u=i/16
+          const ridge=height(px+(x-px)*u,pz+(z-pz)*u)
+          lift=Math.max(lift,ridge+52+u*52)
+        }
+        cam.position.set(px,lift,pz)
+        cam.lookAt(x*.77,lift-distance*.083,summitZ+(z-summitZ)*.77)
+        scene.fog.density=.00045
+        shadow.centre.set(x,floor,z)
+        shadow.span=distance
+        cam.near=3
       }
       else{
         const y=crown?281:height(x,z)

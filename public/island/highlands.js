@@ -2,6 +2,7 @@ import * as T from 'three'
 import {magma,lips,rampFlows,fallMotion,channelPulse} from './magma.js'
 import {gradeRoads} from './roads.js'
 import {gradeSalt,saltMaterial,saltX,saltZ} from './saltSteps.js'
+import {valeX,valeZ,scour as valleyFloor,fallout,ashFlakes} from './ashVale.js'
 import {updateVentLight,vaultShade} from './ventLight.js'
 import {causeway,brokenLip} from './causeway.js'
 import {gateArches} from './gateArches.js'
@@ -70,7 +71,7 @@ export const regions=[
   ['South Cape',104,2938,'Headland above the sea',104,2938,104,240],
   ['Salt Steps',saltX,saltZ,'Mineral pools · terraced highlands',saltX,saltZ,saltX+130,saltZ+130],
   ['Eastwatch',2821,-156,'Lookout tower · eastern coast',2821,-156,2782,-146],
-  ['Ash Vale',1638,-1742,'Northern foothills',1638,-1742,0,summitZ]
+  ['Ash Vale',valeX,valeZ,'Ash pass · eastern foothills',valeX,valeZ,0,summitZ]
 ]
 // Shared grid in metres. Interpolate the same triangle visible underfoot.
 const n=512,step=13,stride=n+1
@@ -96,7 +97,7 @@ function ridge(x,z,uncut=false){
   const ford=1-smooth(abs(sin(angle*5)),.055,.17)
   const land=2+max(0,plateau)*smooth(r,inlet,1280)*(1-smooth(r,2510,shore))
   const shelf=T.MathUtils.lerp(-.28+1.12*ford,land,smooth(r,inlet-54,inlet))
-  const outer=T.MathUtils.lerp(-3,shelf,smooth(r,260,295))-7*smooth(r,shore,shore+82)
+  const outer=valleyFloor(x,z,T.MathUtils.lerp(-3,shelf,smooth(r,260,295))-7*smooth(r,shore,shore+82))
   const v=z-summitZ,d=hypot(x,v)
   if(d>=936)return outer
   const a=Math.atan2(x,v)
@@ -256,6 +257,7 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
       base*=mix(vec3(1.),vec3(.39,.49,.43),understory);
       base=mix(base,vec3(.63,.69,.74)*(.64+bed),frost);
       base=mix(base,bed*vec3(.38,.31,.32)*(.64+coarse*1.6),ash);
+      ${fallout}
       // The mountain skin also covers the vault. Confine the approach
       // to the ramp elevation so the trail cannot run over the summit.
       float station=m.y+2028.;
@@ -813,7 +815,7 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
         life=u;
         float cap=smoothstep(.43,.88,u);
         float width=26.+58.*u+113.*cap;
-        vec3 p=vec3(eddy.x*width+u*u*510.,146.+u*1110.-cap*95.,eddy.z*width-43.);
+        vec3 p=vec3(eddy.x*width+u*u*510.,146.+u*1110.-cap*95.,eddy.z*width-43.+u*u*89.);
         p.xz+=28.*sin(p.y*.014+eddy.zx*2.+clock*.17);
         float size=(119.+165.*u+59.*eddy.x*eddy.z)*bulk;
         vec4 eye=modelViewMatrix*vec4(p,1.);
@@ -846,7 +848,9 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
   }))
   plume.frustumCulled=false
   scene.add(plume);plume.position.z=summitZ
+  const updateFlakes=ashFlakes(scene,low)
   function update(time,eye,tour){
+    updateFlakes(time,eye,tour)
     tide.value=time
     clock.value=time*.61
     // Scale flight duration with the square root of the height so
