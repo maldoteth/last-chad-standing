@@ -140,6 +140,15 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
     p.setY(i,heights[i]);uv.setXY(i,x/9,-z/9)
   }
   gradeRoads(terrain,heights,step,n,outerHeight)
+  // Keep the tidal channel open beneath both arches and flatten the exits.
+  for(const side of [-1,1])for(let row=20;row<=28;row++)for(let col=-3;col<=3;col++){
+    const i=(n/2+side*row)*stride+n/2+col
+    const r=row*step,x=Math.abs(col)*step
+    const bed=-3+3.84*smooth(r,284,312)
+    const fade=Math.max(smooth(x,13,39),smooth(r,340,364))
+    heights[i]=T.MathUtils.lerp(bed,heights[i],fade)
+    p.setY(i,heights[i])
+  }
   terrain.computeVertexNormals()
   // Share the collision lattice directly with the sea. Fetch the
   // three corners of the visible triangle, including at the tidal flats.
