@@ -49,41 +49,41 @@ for(const o of canopy){
   const clip={value:0},sight={value:new T.Vector4()},compile=m.onBeforeCompile
   m.userData.flyover=clip;m.userData.sight=sight
   const key=m.customProgramCacheKey()
-  const palm=!!o.geometry.attributes.palmBase
+  const palm=!!o.userData.palm
   m.customProgramCacheKey=()=>key+(palm?'-palm':'-canopy')
   m.onBeforeCompile=function(shader,renderer){
     compile.call(this,shader,renderer)
     shader.uniforms.flyover=clip;shader.uniforms.sight=sight
-    if(palm)shader.uniforms.opponentSight=opponentSight
-    const stem=palm?`
-      attribute vec3 palmBase;
-      attribute vec3 palmCrown;
-      uniform vec4 opponentSight;
-      bool blocksView(vec3 target,vec3 axis,float span){
-        vec3 ray=target-cameraPosition;
-        vec3 across=ray-axis*dot(ray,axis);
-        float u=clamp(dot(palmBase-cameraPosition,across)/max(.00001,dot(across,across)),0.,1.);
-        float h=clamp(dot(cameraPosition+ray*u-palmBase,axis),0.,span);
-        // Reproject after clamping to the base or crown. This also
-        // handles steep views almost parallel to the palm.
-        vec3 centre=palmBase+axis*h-cameraPosition;
-        u=clamp(dot(centre,ray)/max(.00001,dot(ray,ray)),0.,1.);
-        vec3 separation=centre-ray*u;
-        return dot(separation,separation)<.3136;
-      }
-    `:''
-    shader.vertexShader=stem+'uniform vec4 sight;uniform float flyover;\n'+shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
-      ${palm?`
-      vec4 crown=vec4(palmCrown,1.);
-      if(sight.w>0.){
-        // Find the closest point on the sightline to the tilted stem.
-        // Every frond uses the exact same endpoints as its parent.
-        float span=length(palmCrown-palmBase);
-        vec3 axis=(palmCrown-palmBase)/max(.00001,span);
-        if(blocksView(sight.xyz,axis,span)||
-           (opponentSight.w>0.&&blocksView(opponentSight.xyz,axis,span)))
-          gl_Position=vec4(2.,2.,2.,1.);
-      }`:`
+    if(palm){
+      shader.uniforms.opponentSight=opponentSight
+      // Project each visible point on the wind-bent canopy onto the
+      // fighter's depth plane. Keep the rest of the tree and its shadow.
+      shader.fragmentShader=`
+        uniform vec4 sight,opponentSight;
+        float palmCover(vec3 p,vec4 actor){
+          if(actor.w<=0.)return 0.;
+          vec3 centre=(viewMatrix*vec4(actor.xyz,1.)).xyz;
+          float lead=p.z-centre.z;
+          if(lead<=0.)return 0.;
+          vec2 offset=p.xy*(centre.z/p.z)-centre.xy;
+          offset.y=max(0.,abs(offset.y)-.54);
+          return (1.-smoothstep(.42,.93,length(offset)))*smoothstep(0.,.26,lead);
+        }
+      `+shader.fragmentShader.replace('#include <clipping_planes_fragment>',`
+        #include <clipping_planes_fragment>
+        if(sight.w>0.&&vViewPosition.z<24.){
+          vec3 leafEye=-vViewPosition;
+          float fade=1.-smoothstep(.23,.82,-leafEye.z);
+          fade=max(fade,max(palmCover(leafEye,sight),palmCover(leafEye,opponentSight)));
+          // A stable screen-space threshold keeps depth writes and
+          // avoids sorting thousands of overlapping transparent leaves.
+          float threshold=fract(52.982*fract(dot(floor(gl_FragCoord.xy),vec2(.06711,.005837))));
+          if(fade>threshold)discard;
+        }
+      `)
+      return
+    }
+    shader.vertexShader='uniform vec4 sight;uniform float flyover;\n'+shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
       vec4 crown=instanceMatrix[3];
       if(sight.w>0.){
         vec2 ray=sight.xz-cameraPosition.xz;
@@ -92,7 +92,7 @@ for(const o of canopy){
         float y=mix(cameraPosition.y,sight.y,along);
         if(length(delta-along*ray)<.56&&abs(y-instanceMatrix[3].y)<.52*length(instanceMatrix[1].xyz)+.35)
           gl_Position=vec4(2.,2.,2.,1.);
-      }`}
+      }
       if(flyover>0.&&-(viewMatrix*crown).z<flyover)gl_Position=vec4(2.,2.,2.,1.);`)
   }
 }
@@ -124,8 +124,8 @@ function note(freq,len=.12,amp=.08,end=50){
 function message(text){$('notice').textContent=text;notice=1.7}
 const normals=Array.from({length:8},(_,i)=>new V(sin(i*PI/4),0,cos(i*PI/4)))
 const {fence,update:drawFence}=boundary(scene,normals)
-function free(p,pad=.65,overRail=false){
-  return !pineContact(p,pad)&&!world.blocks.some(b=>!(overRail&&b.rail)&&(!b.deck||p.y<4.59)&&Math.abs(p.x-b.x)<b.w+pad&&Math.abs(p.z-b.z)<b.d+pad)
+function free(p,pad=.65,overRail=false,camera=false){
+  return !pineContact(p,pad)&&!world.blocks.some(b=>!(camera&&b.palm)&&!(overRail&&b.rail)&&(!b.deck||p.y<4.59)&&Math.abs(p.x-b.x)<b.w+pad&&Math.abs(p.z-b.z)<b.d+pad)
 }
 function place(f,x,z){
   f.p.set(x,height(x,z),z)
@@ -1035,7 +1035,7 @@ function render(now){
       if(passage(test.x,test.z)){
         test.y=T.MathUtils.clamp(test.y,section(test.z)+.39,section(test.z)+2.21)
       }
-      return free(test,.22,railLift>.12)&&test.y>=height(test.x,test.z)+.16
+      return free(test,.22,railLift>.12,true)&&test.y>=height(test.x,test.z)+.16
     }
     let room=0
     while(room<distance){
@@ -1166,6 +1166,8 @@ function render(now){
     if(state==='fight')impactFrame()
     if(state==='fight')hud()
   }else if(state==='finish'){
+    const other=finish.winner===me?finish.loser:finish.winner
+    opponentSight.value.set(other.p.x,other.p.y+(other.down!=null ? .45 : 1.22),other.p.z,1)
     finishShot(dt)
   }else if(state==='map'){
     atlas.render(time)
@@ -1193,10 +1195,10 @@ function render(now){
   world.animate(time,dt,cam.position,state==='menu',me,state==='fight'?radius:initialWall,state==='fight'?alive:[],state==='map'?atlas.shadow:null)
   for(const tree of canopy){
     const u=tree.material.userData
-    // Reserve one crown radius beyond the near plane. Scaling the
-    // clearance with orbit distance hid entire rows of planted palms.
+    // The branch cutoff applies to woodland only. The palm shader
+    // keeps every crown in the map orbit.
     u.flyover.value=state==='map'&&cam.near>1?cam.near+7.8:0
-    u.sight.value.set(me.p.x,me.p.y+(me.fall?.51:1.22),me.p.z,state==='fight'||state==='finish'?1:0)
+    u.sight.value.set(me.p.x,me.p.y+(me.fall||me.down!=null ? .51 : 1.22),me.p.z,state==='fight'||state==='finish'?1:0)
   }
   drawFence(state==='menu'?initialWall:radius,cam.position,time,state==='menu'?0:elapsed)
   portal.draw(cam,time)

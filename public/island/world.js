@@ -441,7 +441,7 @@ export function build(scene,low){
     rings.setXYZ(i,rings.getX(i)*flare,t-.5,rings.getZ(i)*flare)
   }
   log.computeVertexNormals()
-  let palmShift=null,stem=null
+  let palmShift=null
   function add(g,c,x,y,z,w,h,d,ry=0,rz=0){
     if(g===blade&&nearPlanks(x,z))return
     if(palmShift){
@@ -460,10 +460,7 @@ export function build(scene,low){
   function place(g,c,x,y,z,w,h,d,ry,rz=0){
     if(!batches.has(g))batches.set(g,[])
     dummy.position.set(x,y,z);dummy.rotation.set(0,ry,rz);dummy.scale.set(w,h,d);dummy.updateMatrix()
-    if(g===log){
-      stem=[new V(0,-.5,0).applyMatrix4(dummy.matrix),new V(0,.5,0).applyMatrix4(dummy.matrix)]
-    }
-    batches.get(g).push([dummy.matrix.clone(),new T.Color(c),g===log||g===frond?stem:null])
+    batches.get(g).push([dummy.matrix.clone(),new T.Color(c)])
   }
   // A curved rib and paired, tapered leaflets form one palm frond.
   const frond=new T.BufferGeometry(),leafPoints=[],leafColors=[],faces=[]
@@ -526,7 +523,7 @@ export function build(scene,low){
     if(x>26&&x<40&&z>10&&z<25||paths.distance(x,z)<1.18)return
     if(corridor(x*scale,z*scale))return
     palmShift=new V(x*(scale-1),earth(x*scale,z*scale)-y,z*(scale-1))
-    blocks.push({x,z,w:.16,d:.16,natural:true})
+    blocks.push({x,z,w:.16,d:.16,natural:true,palm:true})
     // Anchor the lean at the collision footprint and bury the flared
     // base across the downhill side of the terrain triangle.
     const dx=-Math.tan(.11)*cos(r),dz=Math.tan(.11)*sin(r)
@@ -770,7 +767,7 @@ export function build(scene,low){
     palmShift=new V(x,y,z)
     add(log,0xb89468,rx*(h-1)/2,(h-1)/2,rz*(h-1)/2,.186*size,(h+1)/cos(.11),.186*size,angle,.11)
     crownLeaves(rx*h,h,rz*h,size,angle,15,[0x3b5528,0x688736,0x8e9e3b])
-    blocks.push({x,z,w:.19*size,d:.19*size,metric:true})
+    blocks.push({x,z,w:.19*size,d:.19*size,metric:true,palm:true})
     palmShift=null
   }
   for(const side of [-1,1]){
@@ -794,8 +791,7 @@ export function build(scene,low){
   const scenery=districts(scene,blocks,surface,low,(x,z)=>earth(x*scale,z*scale))
   const bark=surface('bark_brown_02',1)
   for(const t of [bark.map,bark.normalMap])t.repeat.set(1,4)
-  // Only standing palms have the per-instance stem attributes used by
-  // the camera. Share bark textures without inheriting their shader.
+  // Driftwood shares the bark textures but stays opaque beside the lens.
   const washedBark=bark.clone()
   const wind={value:0},patches=[]
   const frondDepth=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,side:T.DoubleSide})
@@ -838,21 +834,9 @@ export function build(scene,low){
       groups.get(key).push(row)
     }
     for(const batch of groups.values()){
-      // Reuse the vertex buffers. Only the stem endpoints vary by tile.
-      let geometry=g
-      if(g===frond||g===log){
-        geometry=new T.BufferGeometry()
-        geometry.setIndex(g.index)
-        for(const [name,attribute] of Object.entries(g.attributes))geometry.setAttribute(name,attribute)
-        for(const [k,name] of ['palmBase','palmCrown'].entries()){
-          const data=new T.InstancedBufferAttribute(new Float32Array(batch.length*3),3)
-          batch.forEach((row,i)=>data.setXYZ(i,row[2][k].x,row[2][k].y,row[2][k].z))
-          geometry.setAttribute(name,data)
-        }
-      }
-      const o=new T.InstancedMesh(geometry,mat,batch.length)
+      const o=new T.InstancedMesh(g,mat,batch.length)
       batch.forEach(([matrix,color],i)=>{o.setMatrixAt(i,matrix);o.setColorAt(i,color)})
-      if(g===frond||g===log)o.userData.canopy=true
+      if(g===frond||g===log)o.userData.canopy=o.userData.palm=true
       if(g===frond)o.customDepthMaterial=frondDepth
       o.castShadow=g!==blade&&g!==gravel;o.receiveShadow=true;scene.add(o)
       if(g===blade){o.computeBoundingSphere();patches.push(o)}
