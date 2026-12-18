@@ -3,17 +3,22 @@ import {shelfRadius,shelfSegments} from './scale.js'
 
 // The causeway and the central shelf use one rock field in metres.
 // Their top faces share the collision height and the same fracture lines.
-export function causeway(root,stone,clock){
+export function causeway(root,stone,clock,vault=false){
+  const radius=vault?32:8.67,half=vault?6:2.85
   const surface=stone.clone()
   surface.roughness=.79
   surface.normalScale.set(.97,.97)
   surface.onBeforeCompile=shader=>{
     shader.uniforms.craterTime=clock
+    shader.uniforms.shelfOrigin={value:root.position}
+    shader.uniforms.shelfSize={value:new T.Vector4(radius,half,vault?213:25,vault?260:32)}
     shader.vertexShader='attribute vec2 shelfCoord;varying vec2 shelfUV;\n'+shader.vertexShader.replace(
       '#include <begin_vertex>','#include <begin_vertex>\n shelfUV=shelfCoord;')
     shader.fragmentShader=`
       varying vec2 shelfUV;
       uniform float craterTime;
+      uniform vec3 shelfOrigin;
+      uniform vec4 shelfSize;
       vec2 columnSeed(vec2 p){
         vec3 a=fract(p.xyx*vec3(.1031,.103,.0973));
         a+=dot(a,a.yzx+33.33);
@@ -34,10 +39,10 @@ export function causeway(root,stone,clock){
       }
     `+shader.fragmentShader.replace('#include <emissivemap_fragment>',`
       #include <emissivemap_fragment>
-      vec3 site=(vec4(-vViewPosition,0.)*viewMatrix).xyz+cameraPosition-vec3(130.,0.,-221.);
+      vec3 site=(vec4(-vViewPosition,0.)*viewMatrix).xyz+cameraPosition-shelfOrigin;
       vec2 p=site.xz;
-      float lip=8.67-length(shelfUV);
-      if(p.y>0.)lip=max(lip,2.85-abs(p.x));
+      float lip=shelfSize.x-length(shelfUV);
+      if(p.y>0.)lip=max(lip,shelfSize.y-abs(p.x));
       vec2 warp=texture2D(map,p*.071).rg-.18;
       float grain=texture2D(map,p*.92).r;
       vec2 q=mat2(.61,.29,-.26,.84)*p;
@@ -50,7 +55,7 @@ export function causeway(root,stone,clock){
       diffuseColor.rgb*=vec3(.44,.44,.49)*flake*(1.-bevel*.53);
       float edge=1.-smoothstep(.04,2.65,lip+warp.x);
       float hot=smoothstep(.32,.86,field.y+warp.y+.14*sin(craterTime*1.27+p.y));
-      float cooling=1.-smoothstep(25.,32.,p.y);
+      float cooling=1.-smoothstep(shelfSize.z,shelfSize.w,p.y);
       float fire=hot*cooling*(.08+edge*.92);
       totalEmissiveRadiance+=vec3(1.,.103,.009)*fire*(fracture*2.43+bevel*.37);
       totalEmissiveRadiance+=vec3(.35,.036,.004)*cooling*edge*(.14+grain);
@@ -65,13 +70,13 @@ export function causeway(root,stone,clock){
       // Interpolate the original coordinates across the displaced fan
       // so hot seams track the lip while rock grain stays metre-scaled.
       planar.setXY(i,x,v)
-      if(broken&&y>0&&Math.hypot(x,v)>1){
+      if(broken&&y>(vault?120:0)&&Math.hypot(x,v)>1){
         const ratio=shelfRadius(Math.atan2(x,v))/8.67
         x*=ratio;v*=ratio
         position.setXYZ(i,x,y,v-z)
       }
       if(normal.getY(i)>.5)uv.setXY(i,x/13.2,v/13.2)
-      else uv.setXY(i,uv.getX(i)*2.42,y/13.2)
+      else uv.setXY(i,uv.getX(i)*(vault?19:2.42),y/13.2)
     }
     geometry.setAttribute('shelfCoord',planar)
     if(broken)geometry.computeVertexNormals()
@@ -80,7 +85,12 @@ export function causeway(root,stone,clock){
     o.castShadow=o.receiveShadow=true
     root.add(o)
   }
-  shelf(new T.CylinderGeometry(8.67,6.2,12,shelfSegments).translate(0,6,0),0,true)
+  if(vault){
+    shelf(new T.CylinderGeometry(radius,23,105,shelfSegments).translate(0,68.54,0),0,true)
+    shelf(new T.BoxGeometry(2*half,9,230).translate(0,116.53,0),145)
+    return
+  }
+  shelf(new T.CylinderGeometry(radius,6.2,12,shelfSegments).translate(0,6,0),0,true)
   // Terminate under the rim. Avoid a coplanar patch at the join.
   shelf(new T.BoxGeometry(5.7,2.41,24.24).translate(0,10.793,0),20.12)
 }

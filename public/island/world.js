@@ -5,7 +5,7 @@ import {landscape,earth,land} from './field.js'
 import {caldera} from './caldera.js'
 import {scale,shift,bay} from './scale.js'
 import {headlands} from './headlands.js'
-import {highlands} from './highlands.js'
+import {highlands,summitZ} from './highlands.js'
 import {wakes} from './wakes.js'
 import {leafFloor} from './leafFloor.js'
 import {lightSites} from './clearings.js'
@@ -143,6 +143,9 @@ export function build(scene,low){
   const sun=new V(-.52,.87,-.44).normalize()
   const weather=horizon(scene,sun)
   const skyFill=new T.HemisphereLight(0xc8d9ed,0xd5b492,1.14)
+  const groundTint=skyFill.groundColor.clone(),daylight=skyFill.color.clone()
+  const reflectedFire=new T.Color(0xff490e),ashSky=new T.Color(0x646781)
+  const airTint=new T.Color(0x889790),smokeTint=new T.Color(0x46201c)
   scene.add(skyFill)
   // Leave the direct sun to the shadow-casting key. Bound the HDR
   // highlight before convolution to avoid a second sharp light source.
@@ -884,6 +887,17 @@ export function build(scene,low){
   const lightUp=new V().crossVectors(sun,lightRight).normalize()
   return {blocks,sea,ready,branchMask,animate(t,dt,eye,menu,player,radius=50,fighters=[],tour=null){
     weather(t);islands.update(t);mountain(t,eye);outer(t,eye,tour)
+    // Inside Furnace Crown the lake replaces the daylight bouncing off
+    // the ground. Keep a cooler overhead fill to separate heads from ash.
+    const chamber=hypot(eye.x,eye.z-summitZ)
+    const inside=(1-T.MathUtils.smoothstep(chamber,202,376))*(1-T.MathUtils.smoothstep(eye.y,218,469))
+    const flicker=.14*sin(2.81*t)+.075*sin(5.17*t+eye.z*.057)
+    key.intensity=5.1-3.85*inside
+    skyFill.color.copy(daylight).lerp(ashSky,inside)
+    skyFill.groundColor.copy(groundTint).lerp(reflectedFire,inside)
+    const skylight=scene.environment ? .68 : 1.14
+    skyFill.intensity=T.MathUtils.lerp(skylight,3.54+flicker,inside)
+    scene.fog.color.copy(airTint).lerp(smokeTint,inside)
     scenery(t,eye,player,radius)
     drift(t,dt,eye,fighters)
     portrait.intensity=menu?7:0

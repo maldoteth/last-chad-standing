@@ -1,5 +1,7 @@
 import * as T from 'three'
 import {magma} from './magma.js'
+import {causeway} from './causeway.js'
+import {shelfRadius} from './scale.js'
 
 const {sin,cos,hypot,abs,max}=Math
 const smooth=T.MathUtils.smoothstep
@@ -52,10 +54,12 @@ function ridge(x,z){
   const mouth=T.MathUtils.lerp(9+cone,ramp,gate*smooth(v,175,235))
   return T.MathUtils.lerp(mouth,outer,smooth(d,746,936))
 }
+const ledge=a=>32*shelfRadius(a)/8.67
 export function causewayHeight(x,z){
   const v=z-summitZ
-  if(v< -34||v>260||abs(x)>35)return null
-  if(hypot(x,v)<=32||v>=0&&abs(x)<=6)return 121.04
+  if(v< -42||v>260||abs(x)>42)return null
+  if(v<=42&&hypot(x,v)<=ledge(Math.atan2(x,v)))return 121.04
+  if(v>=30&&abs(x)<=6)return 121.03
   return null
 }
 export function inLake(x,z){
@@ -141,7 +145,23 @@ export function highlands(scene,stone,grass,low){
   const spray=magma(lava,stone,clock,low)
   const basalt=stone.clone()
   basalt.color.set(0x65555a)
-  basalt.emissive.set(0x300b03)
+  basalt.onBeforeCompile=s=>{
+    s.uniforms.chamberTime=clock
+    s.fragmentShader='uniform float chamberTime;\n'+s.fragmentShader.replace('#include <emissivemap_fragment>',`
+      #include <emissivemap_fragment>
+      vec3 vaultPos=(vec4(-vViewPosition,0.)*viewMatrix).xyz+cameraPosition-vec3(0.,0.,-2028.);
+      vec3 facets=abs(normalize(cross(dFdx(vaultPos),dFdy(vaultPos))));
+      facets*=facets;facets/=max(.001,dot(facets,vec3(1.)));
+      vec3 chips=texture2D(map,vaultPos.zy*.17).rgb*facets.x+
+        texture2D(map,vaultPos.xz*.17).rgb*facets.y+texture2D(map,vaultPos.xy*.17).rgb*facets.z;
+      float band=sin(vaultPos.y*1.38+dot(vaultPos.xz,vec2(.13,.057))+chips.g*5.);
+      diffuseColor.rgb*=(.52+chips*2.7)*(.83+.17*band);
+      float hearth=1.-smoothstep(44.,226.,vaultPos.y);
+      float pool=1.-smoothstep(178.,364.,length(vaultPos.xz));
+      float drift=.88+.12*sin(chamberTime*3.1+vaultPos.x*.11+vaultPos.z*.033);
+      totalEmissiveRadiance+=vec3(1.,.092,.004)*hearth*hearth*pool*drift*(.29+1.23*chips.r);
+    `)
+  }
   const spires=[],dummy=new T.Object3D()
   function pipe(x,y,z,w,h,d,angle,lean){
     dummy.position.set(x,y-h*.5,z)
@@ -153,7 +173,7 @@ export function highlands(scene,stone,grass,low){
   // The colonnade bridges a deep chamber. Stagger the supports, never
   // the top of the walkable slabs, and expose the falls on both sides.
   for(let j=0;j<82;j++){
-    const a=j*2.4,r=34+7*sin(j*7.13)
+    const a=j*2.4,r=ledge(a)+2+5*sin(j*7.13)
     pipe(r*sin(a),95+23*cos(a*8),r*cos(a),5,114,6,a,.08*sin(j))
   }
   for(let i=0;i<60;i++)for(const side of [-1,1]){
@@ -177,16 +197,59 @@ export function highlands(scene,stone,grass,low){
   spires.forEach((m,i)=>grove.setMatrixAt(i,m))
   grove.receiveShadow=grove.castShadow=true
   throat.add(grove)
-  function slab(geo,y,z){
-    const tex=geo.attributes.uv
-    for(let i=0;i<tex.count;i++)tex.setXY(i,tex.getX(i)*8,tex.getY(i)*23)
-    const mesh=new T.Mesh(geo,basalt)
-    mesh.position.set(0,y,z)
-    mesh.castShadow=mesh.receiveShadow=true
-    throat.add(mesh)
+  causeway(throat,stone,clock,true)
+  // Keep the crossing clear down its centre. Stack broken scales of
+  // basalt below the lip, then scatter smaller chips at shoe height.
+  const chunks=[]
+  function flake(x,z,i,size,angle){
+    const h=size*(.35+.31*sin(i*7.41)**2)
+    dummy.position.set(x,121.03-h*.79,z)
+    dummy.rotation.set(.16*cos(i),angle,.19*sin(i*.88),'YXZ')
+    dummy.scale.set(size*.73,h,size)
+    dummy.updateMatrix()
+    chunks.push(dummy.matrix.clone())
   }
-  slab(new T.CylinderGeometry(32,23,105,64),68.54,0)
-  slab(new T.BoxGeometry(12,9,230),116.53,145)
+  for(let i=0;i<330;i++){
+    const a=2.4*i,r=ledge(a)-.04
+    if(cos(a)>0&&abs(sin(a)*r)<6.4)continue
+    flake(sin(a)*r,cos(a)*r,i,.61+sin(i*1.94)**2,a)
+  }
+  for(let i=0;i<322;i++)for(const side of [-1,1]){
+    const z=32+i*.64
+    flake(side*(6.03+.23*sin(i*2.7)),z,i,.46+.65*cos(i*side+2.6)**2,i*.19)
+    if(!low||i%3===0)flake(side*(5.34+.42*sin(i*7.2)),z+.18,i,.09+.26*cos(i*4.77)**4,i)
+  }
+  const rubble=new T.InstancedMesh(new T.DodecahedronGeometry(1,0),basalt,chunks.length)
+  chunks.forEach((m,i)=>rubble.setMatrixAt(i,m))
+  rubble.castShadow=rubble.receiveShadow=true
+  throat.add(rubble)
+  const sparks=new T.BufferGeometry(),seeds=[]
+  for(let i=0;i<(low?440:1390);i++){
+    const x=(i%2?1:-1)*(6.6+46*sin(i*13.72)**4)
+    seeds.push(x,(i*.61803399)%1,233*cos(i*2.4))
+  }
+  sparks.setAttribute('position',new T.Float32BufferAttribute(seeds,3))
+  const cinders=new T.Points(sparks,new T.ShaderMaterial({
+    transparent:true,blending:T.AdditiveBlending,depthWrite:false,uniforms:{clock},
+    vertexShader:`uniform float clock;varying float heat;
+      void main(){
+        float u=fract(position.y+clock*(.047+.026*fract(position.z)));
+        float rise=128.+36.*sin(position.x);
+        vec3 p=vec3(position.x,41.+u*rise,position.z);
+        p.xz+=u*vec2(4.2*sin(12.*u+p.z)+2.*cos(23.*u),6.*cos(7.*u+p.x));
+        vec4 eye=modelViewMatrix*vec4(p,1.);
+        gl_Position=projectionMatrix*eye;
+        gl_PointSize=clamp(107./max(.1,-eye.z),1.,11.);
+        heat=smoothstep(.0,.08,u)*(1.-smoothstep(.59,1.,u))*smoothstep(.7,3.5,-eye.z);
+      }`,
+    fragmentShader:`varying float heat;
+      void main(){
+        vec2 q=gl_PointCoord-.5;
+        gl_FragColor=vec4(2.7,.57,.047,heat*exp(-16.*dot(q,q)));
+      }`
+  }))
+  cinders.frustumCulled=false
+  throat.add(cinders)
   // The vault cuts through the south face. Join the arch ribs into a
   // continuous rock ceiling, with a different fracture at each station.
   const roof=new T.PlaneGeometry(1,1,38,64)
@@ -198,6 +261,7 @@ export function highlands(scene,stone,grass,low){
   }
   roof.computeVertexNormals()
   const cap=basalt.clone()
+  cap.onBeforeCompile=basalt.onBeforeCompile
   cap.side=T.DoubleSide
   const archUV=roof.attributes.uv
   for(let i=0;i<points.count;i++){
@@ -241,6 +305,7 @@ export function highlands(scene,stone,grass,low){
     throat.visible=distance<1560||!!tour
     plume.visible=distance<3200
     spray(distance<530)
+    cinders.visible=distance<490
     if(!tour){
       const far=smooth(hypot(eye.x,eye.z),270,550)
       scene.fog.density=T.MathUtils.lerp(.0049,.00061+.00064*(1-smooth(distance,205,490)),far)
