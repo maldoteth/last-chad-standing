@@ -575,10 +575,10 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
   const smoke=new T.InstancedBufferGeometry(),quad=new T.PlaneGeometry(1,1)
   smoke.setIndex(quad.index)
   smoke.setAttribute('position',quad.attributes.position)
-  const ash=[],billows=low?36:72
-  for(let i=0;i<billows;i++)ash.push(sin(i*2.4),i/billows,cos(i*2.4))
+  const ash=[],columnCount=low?36:72
+  for(let i=0;i<columnCount;i++)ash.push(sin(i*2.4),i/columnCount,cos(i*2.4))
   smoke.setAttribute('eddy',new T.InstancedBufferAttribute(new Float32Array(ash),3))
-  smoke.instanceCount=billows
+  smoke.instanceCount=columnCount
   const plume=new T.Mesh(smoke,new T.ShaderMaterial({
     transparent:true,depthWrite:false,uniforms:{clock,cloud:{value:stone.map},bulk:{value:low?1.26:1}},
     vertexShader:`uniform float clock,bulk;
