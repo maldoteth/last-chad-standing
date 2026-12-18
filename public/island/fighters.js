@@ -356,25 +356,39 @@ const footprint=new T.ShaderMaterial({
 function soleShadows(model,root){
   const world=new V(),normal=new V(),rotation=new Q()
   const rig=model.userData.contactRig
+  const feet=[]
+  rig.targets.feet=feet
   const soles=rig.legs.map(([, ,boot,clearance],i)=>{
     const mark=new T.Mesh(shadowPlane,footprint.clone())
     mark.scale.set(.84,1,.72)
     root.add(mark)
     const {heel,ball,touch}=mark.material.uniforms
-    return {boot,clearance,mark,heel:heel.value,ball:ball.value,touch:touch.value,sample:rig.floorPoints[i].sample}
+    const contact={rear:new V(),front:new V(),valid:false}
+    feet.push(contact)
+    return {boot,clearance,mark,contact,heel:heel.value,ball:ball.value,touch:touch.value,sample:rig.floorPoints[i].sample}
   })
   return (f,camera)=>{
     const near=f.p.distanceToSquared(camera.position)<144
-    for(const {boot,clearance,mark,heel,ball,touch,sample} of soles){
+    for(const {boot,clearance,mark,contact,heel,ball,touch,sample} of soles){
       mark.visible=false
+      contact.valid=near
       if(!near)continue
       boot.getWorldPosition(world)
-      if(world.y-f.p.y>.82)continue
+      if(world.y-f.p.y>.82){
+        contact.rear.copy(world)
+        const toe=boot.children.find(b=>b.isBone)
+        if(toe)toe.getWorldPosition(contact.front)
+        else contact.front.copy(world)
+        continue
+      }
       if(!sample(heel,ball,touch)){
         heel.copy(world);heel.y-=clearance
         ball.set(0,0,.14).applyQuaternion(root.quaternion).add(heel)
         touch.copy(ball)
       }
+      // Keep the posed world points before converting the shadow to
+      // ground-relative heights. The fight camera uses these same soles.
+      contact.rear.copy(heel);contact.front.copy(ball)
       world.lerpVectors(heel,ball,.5)
       const x=world.x,z=world.z,y=height(x,z)
       heel.y-=height(heel.x,heel.z)

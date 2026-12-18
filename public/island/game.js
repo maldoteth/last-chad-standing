@@ -184,7 +184,13 @@ function approach(distances){
 }
 
 let boom=Infinity,railLift=0,headroom=0,facePan=0,craterView=0
+function shotZoom(value){
+  if(cam.zoom===value)return
+  cam.zoom=value
+  cam.updateProjectionMatrix()
+}
 function reset(){
+  shotZoom(1)
   finish=null
   elapsed=0;radius=initialWall;ko=0;yaw=.36;pitch=.24;cool=ttl=impactTime=0;shake=0;lastStep=0
   place(me,...(drop?safePoint(...drop.spawn):[-78,130]))
@@ -818,6 +824,7 @@ function render(now){
   const dt=T.MathUtils.clamp((now-last)*.001,0,.08);last=now
   mix?.update(me.p,yaw,time,state==='fight')
   if(state==='paused')return
+  if(state!=='fight')shotZoom(1)
   // Keep droplets in the same time domain as the fighters on impact.
   spray.update(dt-.84*Math.min(dt,impactTime),state==='fight')
   time+=dt
@@ -1045,17 +1052,51 @@ function render(now){
         cam.rotateY(-facePan*blend)
         inverse.copy(cam.quaternion).invert()
       }else facePan=0
-      const edge=Math.atan(.835*Math.tan(cam.fov*PI/360))
-      let lift=0
+      const tangent=Math.tan(cam.fov*PI/360)
+      const edge=Math.atan(.835*tangent)
+      let highest=-Infinity
       for(const top of heads){
         top.y+=.21
         top.sub(cam.position).applyQuaternion(inverse)
-        if(top.z<-.28)lift=Math.max(lift,Math.atan2(top.y,-top.z)-edge)
+        if(top.z<-.28)highest=Math.max(highest,Math.atan2(top.y,-top.z))
       }
-      const wanted=Math.min(.146,lift)*blend
+      const wanted=T.MathUtils.clamp(highest-edge,0,.146)*blend
       headroom=Math.max(wanted,headroom*Math.exp(-dt*2.75))
-      cam.rotateX(headroom)
-    }else headroom=facePan=0
+      // A wall or uphill stance can move a planted foot closer to the
+      // lens than either head. Fit the vertical arc after solving the legs.
+      const full=blend*(1-crowd)*T.MathUtils.smoothstep(kickView,.18,.81)
+      let tilt=headroom,zoom=1
+      if(full>0&&Number.isFinite(highest)){
+        const p=new V()
+        let lowest=Infinity,across=0
+        for(const actor of [me,rival])for(const foot of actor.targets.feet){
+          if(!foot.valid)continue
+          for(const point of [foot.rear,foot.front]){
+            p.copy(point).sub(cam.position).applyQuaternion(inverse)
+            if(p.z>=-.28)continue
+            lowest=Math.min(lowest,Math.atan2(p.y-.047,-p.z))
+            highest=Math.max(highest,Math.atan2(p.y+.105,-p.z))
+            across=Math.max(across,(Math.abs(p.x)+.105)/(-p.z))
+          }
+        }
+        if(Number.isFinite(lowest)){
+          const middle=(highest+lowest)*.5
+          const slack=Math.max(0,edge-(highest-lowest)*.5)
+          const fit=T.MathUtils.clamp(headroom,middle-slack,middle+slack)
+          tilt=T.MathUtils.lerp(headroom,T.MathUtils.clamp(fit,-.17,.17),full)
+          // Widen only when tilting alone cannot fit the exchange.
+          const half=Math.min(1.38,Math.max(highest-tilt,tilt-lowest))
+          const extent=Math.max(Math.tan(half),across/cam.aspect,.001)
+          zoom=T.MathUtils.lerp(1,T.MathUtils.clamp(.89*tangent/extent,.79,1),full)
+        }
+      }
+      cam.rotateX(tilt)
+      const ease=T.MathUtils.lerp(cam.zoom,zoom,1-Math.exp(-dt*4.8))
+      shotZoom(zoom<cam.zoom||zoom-ease<.0005?zoom:ease)
+    }else{
+      headroom=facePan=0
+      shotZoom(1)
+    }
     if(state==='fight')impactFrame()
     if(state==='fight')hud()
   }else if(state==='finish'){
