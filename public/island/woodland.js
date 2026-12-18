@@ -632,6 +632,25 @@ export async function woodland(scene,blocks,low,random,loadMap,wind,trail){
       }
     }
   }
+  // Low clumps can grow inside the tree exclusion zone. Keep the
+  // crossing and the central pocket clear, even on the downhill side.
+  for(const [cx,cz] of clearings){
+    for(let i=0;i<32;i++){
+      const a=i*2.39996,r=5.1+3.4*Math.sin(i*1.94)**2
+      const bx=cx+Math.cos(a)*r,bz=cz+Math.sin(a)*r
+      for(let j=0;j<(low?2:4);j++){
+        const u=a+j*2.06,x=bx+.35*j*Math.sin(u),z=bz+.35*j*Math.cos(u)
+        const d=Math.hypot(x-cx,z-cz)
+        if(d<4.4||Math.abs(x-221)<4.8&&z< -66||trail(x/scale,z/scale)<.37)continue
+        const y=earth(x,z)
+        if(y<.48)continue
+        const size=.49+.47*Math.sin(u*3.1)**2+.21*(d-4.4)
+        if(!j&&d>5.6)add(plants[i%4].geometry,fern,x,y-.063,z,size,size*1.32,size,.06,u,.11,0x899e55)
+        else add(rosette,wax,x,y-.042,z,size*.74,size*.52,size*.74,.08,u,.11,
+          i%3?0x788b4d:0x9ca359)
+      }
+    }
+  }
   for(const [g,{m,items}] of batches){
     // Keep foliage batches local so the camera and shadow frusta can
     // reject entire groves, especially the dense fern meshes.

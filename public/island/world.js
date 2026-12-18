@@ -7,6 +7,7 @@ import {scale,shift,bay} from './scale.js'
 import {headlands} from './headlands.js'
 import {wakes} from './wakes.js'
 import {leafFloor} from './leafFloor.js'
+import {lightSites} from './clearings.js'
 import {trails,catwalk,spanZ} from './trails.js'
 import {section,passage} from './shelters.js'
 import {HDRLoader} from 'three/addons/loaders/HDRLoader.js'
@@ -206,7 +207,7 @@ export function build(scene,low){
     s.uniforms.lavaRock={value:rock.map};s.uniforms.basalt={value:rock.normalMap};s.uniforms.swell=wind
     s.uniforms.litter={value:litter};s.uniforms.litterN={value:litterN}
     s.uniforms.lawn={value:grass};s.uniforms.lawnN={value:grassNormal}
-    s.fragmentShader=`float pathDistance(vec2 p,vec2 a,vec2 b){
+    s.fragmentShader=lightSites+`float pathDistance(vec2 p,vec2 a,vec2 b){
       vec2 d=b-a;return length(p-a-d*clamp(dot(p-a,d)/dot(d,d),0.,1.));
     }
     vec2 plateSeed(vec2 cell){
@@ -238,7 +239,8 @@ export function build(scene,low){
       float woods=1.-smoothstep(12.,20.,length((vMapUv/17.-.5)*110.-vec2(-12.,-20.))+sin(vMapUv.x*4.));
       float inland=1.-smoothstep(29.,40.,radius+sin(vMapUv.x*3.)*2.+cos(vMapUv.y*3.));
       diffuseColor.rgb=mix(diffuseColor.rgb,texture2D(lawn,vMapUv*5.85).rgb*vec3(.75,1.12,.72),inland);
-      diffuseColor.rgb=mix(diffuseColor.rgb,texture2D(litter,vMapUv*15.5).rgb,woods);
+      vec3 fallenLeaves=texture2D(litter,vMapUv*15.5).rgb;
+      diffuseColor.rgb=mix(diffuseColor.rgb,fallenLeaves,woods);
       vec2 site=(vMapUv/17.-.5)*vec2(110.,-110.);
       float variation=sin(site.x*.54+sin(site.y*.82))*cos(site.y*.45)+.43*sin(site.x*1.73+site.y*2.17);
       vec3 grassland=texture2D(lawn,vMapUv*9.11+variation*.009).rgb;
@@ -252,6 +254,13 @@ export function build(scene,low){
       float rut=1.-smoothstep(.04,.18,abs(trail-.42+.05*variation));
       vec3 earth=mix(texture2D(litter,vMapUv*9.2).rgb,pebbles*vec3(.52,.417,.335),.76);
       diffuseColor.rgb=mix(diffuseColor.rgb,earth*(.95-.25*rut+.13*variation),worn);
+      // The fighting clearings have a worn centre and a thicker mat
+      // of leaves under the trees, broken by the approach trails.
+      float glade=gladeDistance(metres)+variation*1.7+.51*grit;
+      float mulch=(1.-smoothstep(8.,15.,glade))*(.49+.43*smoothstep(1.7,5.8,glade))*(1.-.54*worn);
+      woods=max(woods,mulch);
+      vec3 duff=fallenLeaves*vec3(.69,.78,.57);
+      diffuseColor.rgb=mix(diffuseColor.rgb,duff,mulch);
       // Follow the raised beds and irrigation lanes on the western
       // farm. Keep the potting shed approach clear of planted soil.
       vec2 plot=vec2(abs(metres.x+234.),metres.y+18.05);
@@ -767,7 +776,7 @@ export function build(scene,low){
   return {blocks,sea,ready,animate(t,dt,eye,menu,player,radius=50,fighters=[],tour=null){
     weather(t);islands.update(t);mountain(t,eye)
     scenery(t,eye,player,radius)
-    drift(t,dt,eye,player,menu)
+    drift(t,dt,eye,fighters)
     portrait.intensity=menu?7:0
     const anchor=tour?.centre??eye
     const span=tour?.span??(eye.y>11?29:16)
