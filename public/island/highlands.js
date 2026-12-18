@@ -1,11 +1,46 @@
 import * as T from 'three'
-import {magma} from './magma.js'
+import {magma,lips} from './magma.js'
 import {causeway} from './causeway.js'
 import {shelfRadius} from './scale.js'
 
 const {sin,cos,hypot,abs,max}=Math
 const smooth=T.MathUtils.smoothstep
 export const summitZ=-2028
+const lavaWidth=9,lavaHeight=12
+const outlets=lips.map(([a,w,h])=>new T.Vector4(sin(a),cos(a),w*lavaWidth*.5,(h+3.15)*lavaHeight))
+// Each fall curves from 31 local metres at the lip to 17.8 at the
+// pool. Cut a recess behind that curve and bury its top in the rim.
+function spillway(x,z,level){
+  let blend=0,target=0
+  for(const port of outlets){
+    const along=x*port.x+z*port.y
+    if(along<148||along>365)continue
+    const lateral=abs(x*port.y-z*port.x)
+    const weight=(1-smooth(lateral,port.z+9,port.z+35))*smooth(along,148,185)*(1-smooth(along,312,365))
+    if(weight<=blend)continue
+    const foot=along-226+3*sin(.27*x+.21*z)
+    const cut=9+(port.w+24)*smooth(foot,0,45)
+    target=cut+smooth(along,265,312)*(13*cos(x*.25)+9*sin(z*.31))
+    blend=weight
+  }
+  return T.MathUtils.lerp(level,target,blend)
+}
+const spillLight=`
+  uniform vec4 outlets[5];
+  vec3 reflectedFire(vec3 p,float time){
+    float light=0.;
+    for(int i=0;i<5;i++){
+      vec4 vent=outlets[i];
+      float u=clamp((p.y-37.8)/(vent.w-37.8),0.,1.);
+      float curve=160.2+35.1*u+83.7*pow(u,6.);
+      float edge=max(0.,abs(dot(p.xz,vec2(vent.y,-vent.x)))-vent.z*.77);
+      vec3 gap=vec3(dot(p.xz,vent.xy)-curve,edge,max(p.y-vent.w,0.));
+      float pulse=.84+.16*sin(17.*sqrt(1.04-u)-time*6.32+vent.w);
+      light+=pulse/(1.+dot(gap,gap)*.0019);
+    }
+    return light*vec3(1.54,.136,.006);
+  }
+`
 export const regions=[
   ['Furnace Crown',0,summitZ,'South gate · lava chasm',0,-1495,0,summitZ],
   ['Ember Crossing',0,summitZ+118,'Basalt spine · inner crater',0,summitZ+134,0,summitZ],
@@ -51,7 +86,8 @@ function ridge(x,z){
   const cone=wall*smooth(d,190,crown)*Math.pow(1-smooth(d,crown,936),1.32)
   const gate=v>0?1-smooth(abs(x),39,134):0
   const ramp=121-93*smooth(v,271,773)
-  const mouth=T.MathUtils.lerp(9+cone,ramp,gate*smooth(v,175,235))
+  const wallHeight=d<390?spillway(x,v,9+cone):9+cone
+  const mouth=T.MathUtils.lerp(wallHeight,ramp,gate*smooth(v,175,235))
   return T.MathUtils.lerp(mouth,outer,smooth(d,746,936))
 }
 const ledge=a=>32*shelfRadius(a)/8.67
@@ -93,6 +129,8 @@ export function highlands(scene,stone,grass,low){
   ground.onBeforeCompile=s=>{
     s.uniforms.sward={value:grass}
     s.uniforms.furnaceTime=clock
+    s.uniforms.outlets={value:outlets}
+    s.fragmentShader=spillLight+s.fragmentShader
     s.vertexShader='varying vec3 hillside,faceUp;\n'+s.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
       hillside=position;faceUp=normal;
@@ -121,6 +159,7 @@ export function highlands(scene,stone,grass,low){
       #include <emissivemap_fragment>
       float lit=(1.-smoothstep(182.,392.,d))*(1.-smoothstep(55.,290.,hillside.y));
       totalEmissiveRadiance+=lit*vec3(.62,.061,.003)*(.16+bed.r);
+      if(d<375.)totalEmissiveRadiance+=reflectedFire(hillside+vec3(0.,0.,2028.),furnaceTime)*(.32+bed.r);
       if(d<840.&&hillside.y>68.){
         float az=atan(m.x,m.y+2028.);
         float vein=abs(sin(17.*az+1.6*sin(6.*az)+.011*d+.61*coarse.g+.14*bed.r));
@@ -175,13 +214,48 @@ export function highlands(scene,stone,grass,low){
   throat.position.z=summitZ
   scene.add(throat)
   const lava=new T.Group()
-  lava.scale.set(9,12,9)
+  lava.scale.set(lavaWidth,lavaHeight,lavaWidth)
   throat.add(lava)
   const spray=magma(lava,stone,clock,low)
+  // The spray at the five impact sites rolls up into the chamber.
+  // Wind pulls it inward from the cliff as it cools above the pool.
+  const steam=new T.BufferGeometry(),billows=[]
+  const count=low?18:42
+  for(const port of outlets)for(let i=0;i<count;i++){
+    const across=port.z*.78*sin(i*2.4)
+    billows.push(port.x*160.2+port.y*across,i/count,port.y*160.2-port.x*across)
+  }
+  steam.setAttribute('position',new T.Float32BufferAttribute(billows,3))
+  const vapor=new T.Points(steam,new T.ShaderMaterial({
+    transparent:true,depthWrite:false,uniforms:{clock,cloud:{value:stone.map}},
+    vertexShader:`uniform float clock;varying float age,phase;
+      void main(){
+        phase=dot(position.xz,vec2(.17,.21));
+        age=fract(position.y+clock*(.083+.019*sin(phase)));
+        vec2 drift=vec2(sin(phase+age*7.),cos(phase-age*9.));
+        vec2 centre=position.xz*(1.-.26*age*age)+(4.+age*15.)*drift;
+        vec4 eye=modelViewMatrix*vec4(centre.x,40.+age*(74.+19.*sin(phase)),centre.y,1.);
+        gl_Position=projectionMatrix*eye;
+        gl_PointSize=clamp((8800.+25100.*age)/max(1.,-eye.z),1.,192.);
+      }`,
+    fragmentShader:`uniform sampler2D cloud;varying float age,phase;
+      void main(){
+        vec2 q=gl_PointCoord-.5;
+        float noise=texture2D(cloud,q*.43+vec2(phase,age*.28)).g;
+        float mask=1.-smoothstep(.03,.49,length(q)+.21*noise);
+        float fade=smoothstep(0.,.09,age)*(1.-smoothstep(.28,1.,age));
+        vec3 colour=mix(vec3(1.,.31,.048),vec3(.146,.094,.084),smoothstep(.04,.67,age));
+        gl_FragColor=vec4(colour*(.82+.87*noise),mask*fade*(.17+.28*noise));
+      }`
+  }))
+  vapor.frustumCulled=false
+  throat.add(vapor)
   const basalt=stone.clone()
   basalt.color.set(0x65555a)
   basalt.onBeforeCompile=s=>{
     s.uniforms.chamberTime=clock
+    s.uniforms.outlets={value:outlets}
+    s.fragmentShader=spillLight+s.fragmentShader
     s.fragmentShader='uniform float chamberTime;\n'+s.fragmentShader.replace('#include <emissivemap_fragment>',`
       #include <emissivemap_fragment>
       vec3 vaultPos=(vec4(-vViewPosition,0.)*viewMatrix).xyz+cameraPosition-vec3(0.,0.,-2028.);
@@ -195,6 +269,7 @@ export function highlands(scene,stone,grass,low){
       float pool=1.-smoothstep(178.,364.,length(vaultPos.xz));
       float drift=.88+.12*sin(chamberTime*3.1+vaultPos.x*.11+vaultPos.z*.033);
       totalEmissiveRadiance+=vec3(1.,.092,.004)*hearth*hearth*pool*drift*(.29+1.23*chips.r);
+      if(length(vaultPos.xz)<346.)totalEmissiveRadiance+=reflectedFire(vaultPos,chamberTime)*(.38+chips.r);
     `)
   }
   const spires=[],dummy=new T.Object3D()
@@ -218,6 +293,8 @@ export function highlands(scene,stone,grass,low){
   for(let i=0;i<207;i++){
     const a=i*2.39996,r=206+28*sin(i*4.4)
     if(cos(a)>.85)continue
+    // Keep the leaning columns on the shoulders of the cataracts.
+    if(outlets.some(o=>sin(a)*o.x+cos(a)*o.y>0&&abs(sin(a)*o.y-cos(a)*o.x)*r<o.z+32))continue
     pipe(r*sin(a),124+178*sin(a*5)**2+43*cos(i),r*cos(a),12+6*sin(i),360,19,a,.13*cos(i))
   }
   for(let i=0;i<44;i++)for(const side of [-1,1]){
@@ -340,6 +417,7 @@ export function highlands(scene,stone,grass,low){
     throat.visible=distance<1560||!!tour
     plume.visible=distance<3200
     spray(distance<530)
+    vapor.visible=distance<720
     cinders.visible=distance<490
     if(!tour){
       const far=smooth(hypot(eye.x,eye.z),270,550)
