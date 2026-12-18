@@ -325,13 +325,21 @@ export function bindMotion(model,bones,get,cc){
           destination.lerp(attack.contact.clone().add(shift),compression)
         }
       }
-      if(caught&&attack.round){
-        // Peel sideways off the blocking arm as the padding unloads.
-        // At rib height the shin only has to clear the elbow. A high
-        // kick needs the longer outside arc around the raised glove.
-        const bounce=T.MathUtils.smoothstep(since,.022,.096)*(1-ramp(.63,.742))
-        destination.addScaledVector(new V(-forward.z,0,forward.x),(attack.rib?.069:.169)*bounce)
-        destination.addScaledVector(forward,-(attack.rib?.037:.085)*bounce)
+      let rebound=0,normal=null
+      if(caught&&(attack.round||surfaceHit)){
+        // Keep the outside arc around a high glove. Let the angle of
+        // the caught instep steer the first part of the return path.
+        rebound=T.MathUtils.smoothstep(since,.022,.096)*(1-ramp(.63,.742))
+        if(attack.round){
+          destination.addScaledVector(new V(-forward.z,0,forward.x),(attack.rib?.069:.169)*rebound)
+          destination.addScaledVector(forward,-(attack.rib?.037:.085)*rebound)
+        }
+        if(surfaceHit&&rebound>0){
+          normal=surfaceHit.pad.clone().sub(surfaceHit.point)
+          // A deeply compressed pad must still recoil towards the hip.
+          normal.addScaledVector(forward,Math.min(0,-.076-normal.dot(forward))).normalize()
+          destination.addScaledVector(normal,(attack.round?.064:.106)*rebound)
+        }
       }
       // Test against the current silhouette as the boot descends,
       // independently of the fixed impact point or damage decision.
@@ -392,6 +400,19 @@ export function bindMotion(model,bones,get,cc){
           const steep=T.MathUtils.smoothstep(sole.y,.55,.88)
           const point=.55*steep*weight*ramp(.28,.432)*(1-ramp(.53,.69))
           if(point>0)aim(boot,sole,sole.clone().lerp(shin,point).normalize())
+        }
+      }
+      // Pressure near the toe rolls the boot away from the arm. At
+      // the ankle there is no lever, so keep the clip's foot angle.
+      if(normal){
+        const toe=boot.children.find(b=>b.isBone)
+        if(toe){
+          const axis=toe.getWorldPosition(new V()).sub(boot.getWorldPosition(new V()))
+          const lever=T.MathUtils.smoothstep(surfaceHit.pad.distanceTo(attack.contact),.018,.154)
+          if(lever>0&&axis.lengthSq()>.0019){
+            const deflected=axis.clone().normalize().addScaledVector(normal,.27*lever*rebound)
+            aim(boot,axis,deflected)
+          }
         }
       }
       // The roundhouse rolls the foot during the leg solve. Compensate
