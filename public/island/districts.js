@@ -11,7 +11,7 @@ import {quayCrane} from './quayCrane.js'
 import {airPlant} from './airPlant.js'
 import {launch} from './launch.js'
 import {freight} from './freight.js'
-import {current,channelHeight} from './current.js'
+import {current,channelHeight,falls as chutes,poolEntry} from './current.js'
 import {gardens} from './gardens.js'
 import {pumpHouse} from './pumpHouse.js'
 import {footbridge} from './trails.js'
@@ -608,10 +608,11 @@ export function districts(stage,blocks,surface,low,riverbed){
   }
   const stream=new T.ShaderMaterial({
     transparent:true,side:T.DoubleSide,depthWrite:false,uniforms:{time:clock},
-    vertexShader:`varying vec2 v;varying float phase;uniform float time;
+    vertexShader:`varying vec2 v;varying float phase,fallTime;uniform float time;
       void main(){
         v=uv;vec3 p=position;
         phase=modelMatrix[3].x*5.71;
+        fallTime=sqrt(4.*modelMatrix[3].y/9.81);
         float t=1.-uv.y;
         float lane=uv.x*9.+phase;
         float drop=t*t;
@@ -620,11 +621,11 @@ export function districts(stage,blocks,surface,low,riverbed){
         p.y+=(.12*sin(lane)+.076*cos(lane*3.))*(1.-drop);
         gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
       }`,
-    fragmentShader:`varying vec2 v;varying float phase;uniform float time;${turbulence}
+    fragmentShader:`varying vec2 v;varying float phase,fallTime;uniform float time;${turbulence}
       void main(){
         float t=1.-v.y;
         float d=t*t;
-        float advect=t-.48*time;
+        float advect=t-time/fallTime;
         float ridge=billow(vec2(v.x*5.+phase,t*.87));
         float roll=billow(vec2(13.*v.x+phase+ridge,advect*8.));
         float spray=billow(vec2(46.*v.x+ridge*2.+phase,advect*18.));
@@ -650,13 +651,15 @@ export function districts(stage,blocks,surface,low,riverbed){
     fragmentShader:`varying float alpha;void main(){vec2 uv=gl_PointCoord-.5;gl_FragColor=vec4(1.,.27,.03,alpha*exp(-11.*dot(uv,uv)));}`
   }))
   sparks.scale.set(scale,1,scale);sparks.frustumCulled=false;scene.add(sparks)
-  for(const [x,z,w,h] of [[-18.54,-37.37,1.41,5.25],[-17.95,-37.49,.88,6.3],[-16.32,-37.59,1.84,6.82],[-14.46,-37.56,1.36,5.98],[-13.82,-37.32,.79,4.72]]){
+  for(const [x,z,w,h] of chutes){
     const geometry=new T.PlaneGeometry(w,h,low?22:42,28)
     // Equal time steps along the arc, with vertical acceleration.
     const {position,uv}=geometry.attributes
     for(let j=0;j<position.count;j++)position.setY(j,h*(.5-(1-uv.getY(j))**2))
     part(rock,stone,0x536052,x,h-.36,z-.39,w*.82,.49,.66,x,.045)
     const falls=new T.Mesh(geometry,stream)
+    geometry.computeBoundingSphere()
+    geometry.boundingSphere.radius+=2.42
     falls.scale.set(scale,4,scale);falls.position.set(x*scale,h*2,z*scale);scene.add(falls)
   }
   // Summit ash uses world-sized billows so it keeps its scale from
@@ -711,7 +714,10 @@ export function districts(stage,blocks,surface,low,riverbed){
   scene.add(ashCloud)
   // Low mist from the falls and the foundry stacks.
   const clouds=new T.BufferGeometry(),seeds=[]
-  for(let i=0;i<(low?35:74);i++)if(sin(i*2.4)>=0)seeds.push(1,i*.618,cos(i*2.4))
+  for(let i=0;i<(low?20:39);i++){
+    const entry=poolEntry(i,.5+.36*sin(i*2.4))
+    seeds.push(-entry.x,i*.618,entry.y)
+  }
   for(const [x,y] of stacks){
     for(let i=0;i<(low?8:17);i++)seeds.push(x,i*.618+x*.13,y)
   }
@@ -722,7 +728,7 @@ export function districts(stage,blocks,surface,low,riverbed){
       void main(){
         fogBank=1.;
         float t=fract(position.y+time*.34);
-        vec3 p=vec3(-16.+sin(position.y*39.)*2.36+t*.71,.35+t*1.74,-35.69+.43*position.z+t*.83);
+        vec3 p=vec3(-position.x+t*.71,.39+t*1.74,position.z+t*.83);
         p.xz*=6.5;
         vec4 eye=modelViewMatrix*vec4(p,1.);
         opacity=.22*smoothstep(0.,.17,t)*(1.-smoothstep(.32,1.,t))*smoothstep(1.,5.,-eye.z);
@@ -751,15 +757,27 @@ export function districts(stage,blocks,surface,low,riverbed){
   }))
   plume.frustumCulled=false;scene.add(plume)
   const spray=new T.BufferGeometry(),drops=[]
-  for(let i=0;i<(low?230:520);i++)drops.push(-16+2.52*sin(i*4.5),i*.21,-35.8+cos(i*.15)*.76)
+  for(let i=0;i<(low?230:520);i++){
+    const entry=poolEntry(i,.1+.8*((i*.618034)%1))
+    drops.push(entry.x*scale,i*.2137,entry.y*scale)
+  }
   spray.setAttribute('position',new T.Float32BufferAttribute(drops,3))
+  // The attribute's middle value is a seed. Bound the full flight
+  // in world metres so the spray survives a turn on the high bridge.
+  spray.boundingSphere=new T.Sphere(new T.Vector3(-104,2,-228),32)
   scene.add(new T.Points(spray,new T.ShaderMaterial({
     transparent:true,depthWrite:false,uniforms:stream.uniforms,
     vertexShader:`uniform float time;varying float alpha;void main(){
-      float a=fract(time*.68+position.y);
-      vec3 p=vec3(position.x*6.5,.38+sin(3.14159*a)*(1.82+cos(position.y)),(position.z+a*1.2)*6.5);
+      float speed=4.8+2.65*sin(position.y*4.37);
+      float life=2.*speed/9.81;
+      float a=fract(time/life+position.y);
+      float age=a*life;
+      vec2 drift=vec2(2.7*sin(position.y*7.1),3.7+1.86*cos(position.y*3.1));
+      vec3 p=vec3(position.x,.39+age*(speed-4.905*age),position.z);
+      p.xz+=drift*age;
       vec4 eye=modelViewMatrix*vec4(p,1.);
-      alpha=(1.-a)*.34;gl_PointSize=clamp(68./-eye.z,1.,23.);gl_Position=projectionMatrix*eye;
+      alpha=.48*smoothstep(.0,.08,a)*(1.-smoothstep(.57,1.,a))*smoothstep(.4,2.,-eye.z);
+      gl_PointSize=clamp(68./max(.1,-eye.z),1.,23.);gl_Position=projectionMatrix*eye;
     }`,
     fragmentShader:`varying float alpha;void main(){vec2 uv=gl_PointCoord-.5;gl_FragColor=vec4(.85,.96,1.,alpha*exp(-14.*dot(uv,uv)));}`
   })))
