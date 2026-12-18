@@ -1,4 +1,4 @@
-import {causeway} from './causeway.js'
+import {causeway,brokenLip} from './causeway.js'
 import {magma,lips,vents,fallMotion,sprayCentre,sprayPower} from './magma.js'
 import {gradeRim} from './rimTrail.js'
 import * as T from 'three'
@@ -144,13 +144,13 @@ export function caldera(scene,stone,low){
   // Splintered basalt at the raised edges above the pool.
   for(const s of [-1,1])for(let j=0;j<53;j++){
     const z=8.2+.443*j,x=s*(2.86+.13*sin(j))
-    crag(x,11.39,z,.36+rnd()*.33,.44+.44*rnd(),.39+.22*rnd(),j,.22*sin(j))
+    crag(x,10.96,z,.36+rnd()*.33,.44+.44*rnd(),.39+.22*rnd(),j,.22*sin(j))
   }
   for(let j=0;j<91;j++){
     const a=j*2*PI/91
     if(cos(a)>.93)continue
     const r=shelfRadius(a)-.13
-    crag(r*sin(a),10.86,r*cos(a),.64,1.01+.36*rnd(),.59+rnd()*.65,a,.23*sin(j))
+    crag(r*sin(a),10.44,r*cos(a),.64,1.01+.36*rnd(),.59+rnd()*.65,a,.23*sin(j))
   }
   // Clinker piles break the straight seam between the floor and the vault.
   for(let j=0;j<(low?130:360);j++){
@@ -257,6 +257,7 @@ export function caldera(scene,stone,low){
   }
   for(const z of [11,19,27])deck(new T.CylinderGeometry(2.82,2,10,8),0,5,z)
   causeway(root,stone,clock)
+  brokenLip(root,basalt,false,low)
   const spray=magma(root,stone,clock,low)
   // Thin, layered ash softens the base of the far wall and reveals the
   // vertical distance between the lake and the crossing.
