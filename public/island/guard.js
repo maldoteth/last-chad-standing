@@ -21,7 +21,7 @@ export function prepareRibCover(fighters){
 
 // Work in world space after both fighters have sampled their poses.
 // A high cover presents the glove, a tucked elbow shields the ribs.
-export function guardSurface(arms,point){
+export function guardSurface(arms,point,padding=0){
   const segment=new Line3(),near=new Vector3()
   let best=null
   for(let i=0;i<arms.length;i++){
@@ -30,9 +30,27 @@ export function guardSurface(arms,point){
     wrist.getWorldPosition(segment.end)
     const along=segment.closestPointToPointParameter(point,true)
     segment.at(along,near)
-    const radius=.173+.072*MathUtils.smoothstep(along,.68,1)
+    const radius=.173+.072*MathUtils.smoothstep(along,.68,1)+padding
     const gap=near.distanceTo(point)-radius
     if(!best||best.gap>gap)best={arm:i,gap,point:near.clone(),radius}
+  }
+  return best
+}
+
+// The ankle can be well behind the glove at contact. Sample the boot
+// along its animated axis, tapering from the cuff toward the toe box.
+export function bootGuard(arms,boot,ankle){
+  const toe=boot.children.find(b=>b.isBone)
+  let best=guardSurface(arms,ankle)
+  if(!toe)return best
+  const axis=toe.getWorldPosition(new Vector3()).sub(ankle)
+  const length=axis.length()
+  if(length<.044||length>.32)return best
+  const sample=new Vector3()
+  for(const u of [.38,.76,1.12]){
+    sample.copy(ankle).addScaledVector(axis,u)
+    const hit=guardSurface(arms,sample,-.031*u)
+    if(hit.gap<best.gap)best=hit
   }
   return best
 }

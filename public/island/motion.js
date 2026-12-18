@@ -1,4 +1,4 @@
-import {intercept} from './guard.js'
+import {intercept,bootGuard} from './guard.js'
 import {footprints} from './soles.js'
 import {land as ground} from './field.js'
 import {kickClip} from './kicks.js'
@@ -420,6 +420,26 @@ export function bindMotion(model,bones,get,cc){
           const steep=T.MathUtils.smoothstep(sole.y,.55,.88)
           const point=.55*steep*weight*ramp(.28,.432)*(1-ramp(.53,.69))
           if(point>0)aim(boot,sole,sole.clone().lerp(shin,point).normalize())
+        }
+      }
+      // Resolve the cover after the foot has rolled into its final
+      // orientation. Carry the knee bend and keep the ankle rotation
+      // intact while the padding compresses against the forearm.
+      if(!attack.committed&&target.block&&target.en>7&&!target.attack&&
+        !target.heldBy&&!target.fall&&target.down==null&&target.evade<=0&&
+        (!attack.done||attack.guarded)&&phase>.32&&phase<.714){
+        const ankle=boot.getWorldPosition(new V())
+        const hit=bootGuard(body.arms,boot,ankle)
+        const press=ramp(.32,.454)*(1-ramp(.56,.714))
+        if(hit.gap<-.018){
+          const away=ankle.clone().sub(hit.point)
+          // Keep the boot on the incoming side even if a long toe
+          // passed the centre of the guard between display frames.
+          const plane=away.dot(forward)
+          away.addScaledVector(forward,Math.min(0,-.085-plane)).normalize()
+          const retreat=Math.min(.126,-hit.gap-.018)*press
+          ankle.addScaledVector(away,retreat)
+          solve(upper,lower,boot,ankle,1,null,true,false)
         }
       }
       // The relaxed lead glove sits in the path of a high roundhouse.
