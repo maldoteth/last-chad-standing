@@ -787,7 +787,7 @@ export function districts(stage,blocks,surface,low,riverbed){
   resort({clock,box,part,post,sign,solid,wood,cement,tiles,plaster,iron,glow})
   const mulch=surface('forest_leaves_03',1)
   const irrigate=valley(stage,{box,part,post,sign,solid,cargo,wood,cement,tiles,plaster,iron,glow,low,earth,mulch})
-  southern({box,post,part,sign,solid,rail,cargo,wood,iron,tiles,plaster,cement,glow,earth})
+  southern({box,post,part,sign,solid,rail,cargo,wood,iron,tiles,plaster,cement,glow,earth,clock})
   area=null
   landmarks(scene,{part,post,box,iron,wood,glow,solid,sign,clock})
   for(const {geo,mat,rows,side} of groups.values()){
