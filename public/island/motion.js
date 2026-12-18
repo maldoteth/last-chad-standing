@@ -838,7 +838,7 @@ export function bindMotion(model,bones,get,cc){
     }
   }
   const previous=[null,null],lastFoot=[new V(),new V()]
-  let coil=0
+  let coil=0,landingAge=Infinity,landingDepth=0,landingSide=0
   return {
     align,targets,legs,floorPoints,
     reset(){
@@ -949,7 +949,11 @@ export function bindMotion(model,bones,get,cc){
           const swing=T.MathUtils.smoothstep(progress,0,.26)*(1-T.MathUtils.smoothstep(progress,.61,.98))
           sampled.slerp(track.samples.Punch_Jab[0],1-swing*(lower?.12:upper?.92:.56))
         }
-        if(recover)sampled.slerp(track.samples.Punch_Jab[0],recover)
+        // Kick clips already blend the leg back to guard. A second
+        // fade pulled the shin to rest before the heel cleared the hip.
+        if(recover&&!(kicking&&/thigh|calf|foot/.test(track.key))){
+          sampled.slerp(track.samples.Punch_Jab[0],recover)
+        }
         bone.quaternion.slerp(sampled,name==='Hit_Head'&&!f.heldBy?1:weight)
         track.current.slerp(bone.quaternion,blend)
         bone.quaternion.copy(track.current)
@@ -1104,6 +1108,27 @@ export function bindMotion(model,bones,get,cc){
         waist.quaternion.premultiply(new Q().setFromAxisAngle(swivel,-.28*carry))
         waist.quaternion.premultiply(new Q().setFromAxisAngle(hinge,.15*carry))
       }
+      // The boot touches down at .936. Let the knees take the load
+      // after contact and carry the rebound across the clip boundary.
+      // Follow attack time through hit stop, then use simulation time.
+      if(dt<0||dt>.16||f.preview||f.down!=null||f.fall>0||f.heldBy||f.stun>0||f.evade>0){
+        landingAge=Infinity
+      }else if(kicking&&phase>=.862){
+        landingAge=(phase-.936)*f.attack.duration
+        landingDepth=f.attack.round?.045:.032
+        landingSide=f.attack.round?-1:1
+      }else landingAge+=dt
+      let sink=0
+      if(landingAge<.196){
+        const pulse=(rise,peak,end)=>T.MathUtils.smoothstep(landingAge,rise,peak)*
+          (1-T.MathUtils.smoothstep(landingAge,peak,end))
+        const follow=f.attack&&(!kicking||phase<.862)?1-ramp(0,.15):1
+        sink=supportLength*landingDepth*pulse(-.043,.044,.177)*follow
+        const settle=landingDepth*pulse(-.018,.066,.196)*follow
+        waist.quaternion.premultiply(new Q().setFromAxisAngle(hinge,settle*1.1))
+        waist.quaternion.premultiply(new Q().setFromAxisAngle(swivel,landingSide*settle*.86))
+        if(!anchor)model.position.y-=sink
+      }
       const release=kicking?ramp(.01,.155)*(1-ramp(.87,.99)):0
       if(!shuffle(f,dt,moving)&&!catchStep(f)){
         if(f.attack?.feet&&f.down==null)punchStep(f,progress,moving)
@@ -1195,8 +1220,7 @@ export function bindMotion(model,bones,get,cc){
         // Absorb the return through both legs after the kick unfolds.
         // Apply this before the sole solve so the boots stay on the floor.
         const load=ramp(.046,.167)*(1-ramp(.167,.353))
-        const absorb=ramp(.837,.932)*(1-ramp(.932,1))
-        model.position.y-=supportLength*((f.attack.round?.043:.031)*absorb+.039*load)
+        model.position.y-=sink+supportLength*.039*load
         if(plant&&phase<.874)pivotFoot(f,support,phase,plant)
         landKick(f,phase,support)
       }
