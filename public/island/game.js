@@ -130,6 +130,10 @@ function free(p,pad=.65,overRail=false,camera=false){
 }
 function place(f,x,z){
   f.p.set(x,height(x,z),z)
+  f.reading=null
+  f.guardTime=0
+  f.lastMove=null
+  f.resetUntil=0
   Object.assign(f,{hp:100,en:100,cd:0,evade:0,stun:0,fall:0,flinch:0,down:null,heldBy:null,round:false,lastRoundLow:false,previousRound:false,alertness:0,combo:0,attack:null,block:false})
   f.root.visible=true;f.v.setScalar(0)
 }
@@ -312,6 +316,7 @@ function act(f,k){
       }
     }
     f.attack={kind:k,round:f.round,rib,cross:combo===1,hook,age:0,duration:f.cd,damage,reach,target,done:false}
+    f.lastMove=k
     if(k==='j'){
       f.attack.start=f.p.clone()
       f.attack.feet=f.targets.legs.map(([, ,boot,sole])=>{
@@ -443,6 +448,53 @@ function resolve(f,a,tip){
     if(b.hp<=0&&f===me){ko++;message('Knockout  +1')}
   }
 }
+// Read a sustained cover, not a single frame of block input. Approach
+// behind the gloves and make space for the knee before committing.
+function pressure(f,target,dist,dt,walk){
+  if(f.reading!==target||dist>2.65){
+    f.reading=target
+    f.guardTime=0
+    f.lastMove=null
+    f.resetUntil=0
+  }
+  const ready=!f.heldBy&&!f.attack&&f.fall<=0&&f.stun<=0&&f.evade<=0
+  const covered=target.block&&!target.attack&&target.fall<=0&&target.stun<=0
+  if(!ready||dist>2.65||!covered)f.guardTime=0
+  else f.guardTime+=dt
+  if(!ready||dist>=2||f.p.length()>=radius-2)return false
+  const reset=elapsed<f.resetUntil
+  const read=f.guardTime>.18+.035*(f.id%4)&&f.guardTime<1.1&&f.en>=moves.k[1]&&f.lastMove!=='k'
+  if(!reset&&!read)return false
+  if(reset&&f.resetUntil-elapsed>.24){
+    walk.setScalar(0)
+    f.block=true
+    return true
+  }
+  const line=target.p.clone().sub(f.p)
+  line.y=0
+  line.normalize()
+  const facing=sin(f.root.rotation.y)*line.x+cos(f.root.rotation.y)*line.z
+  if(!reset&&dist>=1.07&&dist<=1.28&&facing>.86&&f.cd<=0){
+    act(f,'k')
+    if(f.attack)return true
+  }
+  // Use the guarded shuffle for a short diagonal gather. Stay in
+  // stance if the step would carry the rear foot over a drop.
+  const gap=reset?1.39:1.18
+  const angle=(f.id%2?1:-1)*(reset?.42:.19)
+  const step=line.clone().multiplyScalar(T.MathUtils.clamp((dist-gap)*3.6,-.52,.68))
+  step.x+=line.z*angle
+  step.z-=line.x*angle
+  const probe=f.p.clone().addScaledVector(step,.68)
+  if(!free(probe,.47)||Math.abs(height(probe.x,probe.z)-f.p.y)>.25||
+    inLake(probe.x,probe.z)||molten(probe.x,probe.z)){
+    if(!reset&&f.guardTime>.65)return false
+    step.setScalar(0)
+  }
+  walk.copy(step)
+  f.block=true
+  return true
+}
 function update(dt){
   elapsed+=dt
   const old=radius
@@ -496,9 +548,16 @@ function update(dt){
         if(out||target.p.z< -188||f.p.z< -188)walk.set(130-f.p.x,0,out?5:target.p.z-f.p.z)
       }
       walk.y=0;walk.normalize().multiplyScalar(.66)
-      if(dist<1.72&&Math.random()<dt*1.55)act(f,['j','j','k','f'][Math.floor(Math.random()*4)])
-      f.block=!f.attack&&dist<2&&sin(elapsed*3+f.id)> .74
-      if(f.block&&dist<1.55&&f.p.length()<radius-2){
+      const gathering=pressure(f,target,dist,dt,walk)
+      if(!gathering&&dist<1.72&&Math.random()<dt*1.55){
+        // A clinch needs a nearer entry than a strike. Vary the
+        // follow-up after a kick rather than repeating the same leg.
+        const options=dist<1.24?['j','j','k','f']:['j','k']
+        act(f,f.lastMove==='k'?(dist<1.12&&Math.random()<.3?'f':'j'):
+          options[Math.floor(Math.random()*options.length)])
+      }
+      if(!gathering)f.block=!f.attack&&dist<2&&sin(elapsed*3+f.id)> .74
+      if(!gathering&&f.block&&dist<1.55&&f.p.length()<radius-2){
         // Step across the line of the exchange while keeping the guard up.
         const side=sin(f.id*2.4+elapsed*.87)>0?1:-1
         const tangent=new V(target.p.z-f.p.z,0,f.p.x-target.p.x).normalize()
@@ -558,7 +617,10 @@ function update(dt){
         const reach=a.target.p.clone().sub(f.p);reach.y=0
         f.p.addScaledVector(reach.normalize(),dt*.85)
       }
-      if(a.age>=a.duration)f.attack=null
+      if(a.age>=a.duration){
+        if(f!==me&&a.kind==='k'&&a.guarded)f.resetUntil=elapsed+.32
+        f.attack=null
+      }
       walk.multiplyScalar(a.kind==='j'?.4:0)
     }else if(!f.fall&&!f.heldBy&&f.stun<=0){
       const moving=walk.lengthSq()>.01
