@@ -782,6 +782,45 @@ export async function woodland(scene,blocks,low,random,loadMap,wind,trail){
       transformed.z+=hang*(.086*cos(hang*5.7+rootXZ.y)+.07*hang*sin(.73*sway));
     `)
   }
+  // The river lane stays clear at deck height. Bend the lower canopy
+  // into the light above it, alternating open and leafy stretches.
+  const bough=new T.CylinderGeometry(.76,1,1,low?5:8)
+  function forkFrom(root,yaw,pitch,length,width){
+    const step=new T.Vector3(Math.sin(yaw)*Math.sin(pitch),Math.cos(pitch),
+      Math.cos(yaw)*Math.sin(pitch)).multiplyScalar(length)
+    const mid=root.clone().addScaledVector(step,.5)
+    add(bough,bark,mid.x,mid.y,mid.z,width,length+.45*width,width,pitch,yaw,0,0x897566)
+    return root.clone().add(step)
+  }
+  function riverArch(x,y,z,side,phase,width){
+    const yaw=-side*Math.PI*.5+.28*Math.sin(phase*1.52)
+    const start=new T.Vector3(x,Math.max(4.26,y+3.1)+.57*Math.cos(phase),z)
+    const knee=forkFrom(start,yaw,.92,2.24,width*.58)
+    const split=forkFrom(knee,yaw+.21*Math.cos(phase),1.37,2.15,width*.45)
+    for(const dir of [-1,1]){
+      const bearing=yaw+dir*(.41+.22*Math.sin(phase))
+      const bend=1.48+.38*Math.cos(phase+dir*1.34)
+      const tip=forkFrom(split,bearing,bend,1.8+.76*Math.sin(phase+dir),width*.34)
+      const end=forkFrom(tip,bearing+.36*dir,bend+.35,1.14,width*.24)
+      for(let k=0;k<(low?4:7);k++){
+        const seed=phase+dir*4.8+k*2.4
+        const point=k<3?tip.clone().lerp(end,k/2):split.clone().lerp(tip,(k-3)*.25)
+        const angle=bearing+.97*Math.cos(seed)
+        const size=1.14+.92*Math.sin(seed*.79)**2
+        // Even a downward spray must clear a fighter on the timber deck.
+        const limit=Math.acos(Math.max(-1,Math.min(1,(3.82-point.y)/size)))
+        const tilt=Math.min(limit,1.51+.91*Math.sin(seed*1.31))
+        const reach=size*.5*Math.sin(tilt)
+        add(card,leaf,point.x+reach*Math.sin(angle),point.y+.5*size*Math.cos(tilt),
+          point.z+reach*Math.cos(angle),size*.87,size,1,tilt,angle,0,
+          k%3===0?0xaaba68:k%3===1?0x618039:0x728a47)
+      }
+      if(dir===side){
+        const drop=Math.min(tip.y-3.85,1.38+1.1*Math.sin(phase*2)**2)
+        if(drop>.48)add(vine,ivy,tip.x,tip.y,tip.z,.95,drop,.95,0,bearing,0,0x9ca85a)
+      }
+    }
+  }
   for(const side of [-1,1])for(let i=0;i<5;i++){
     const phase=i*3.71+side
     const x=bankX+side*(6.78+1.85*Math.sin(phase)**2)
@@ -792,6 +831,7 @@ export async function woodland(scene,blocks,low,random,loadMap,wind,trail){
     const width=.29+.13*Math.cos(2.4*phase)**2
     add(trunk,bark,x,y+h*.5-.34,z,width,h+.68,width,0,phase,0,0x897456)
     blocks.push({x,z,w:width,d:width,metric:true})
+    if(side===1?(i===1||i===3):i===2)riverArch(x,y,z,side,phase,width)
     for(let j=0;j<3;j++){
       const yaw=-side*Math.PI*.5+.56*Math.sin(phase+j*2.7)
       const base=Math.max(3.92,y+2.94+.49*Math.cos(phase*3))+j*1.76
