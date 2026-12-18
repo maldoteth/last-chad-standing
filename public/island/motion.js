@@ -558,6 +558,10 @@ export function bindMotion(model,bones,get,cc){
   const lastBase=new V(),velocity=new V()
   const steps=[new V(),new V()]
   let stepping=-1,travel=0
+  const facingAtPlant=[null,null]
+  let turning=false,turnArc=0
+  const turnAxis=new V(0,1,0)
+  const angleGap=a=>Math.atan2(Math.sin(a),Math.cos(a))
   const takeoff=new V()
   function shuffle(f,dt,moving){
     velocity.subVectors(f.p,lastBase)
@@ -565,45 +569,68 @@ export function bindMotion(model,bones,get,cc){
     lastBase.copy(f.p)
     const distance=velocity.length()
     velocity.clampLength(0,Math.max(0,dt*2.25))
-    if(!f.block||f.preview||f.attack||f.fall>0||f.stun>0||f.down!=null||f.evade>0||dt<=0||distance>.48){
+    if(!f.block||f.preview||f.attack||f.fall>0||f.stun>0||f.down!=null||f.evade>0||dt<=0||dt>.16||distance>.48){
       stepping=-1
+      facingAtPlant.fill(null)
       return false
     }
+    const yaw=f.root.rotation.y
+    const advancing=moving>.05&&distance>.0001
+    for(let i=0;i<2;i++)facingAtPlant[i]??=yaw
     if(stepping<0){
-      if(moving<.05||distance<.0001)return false
-      for(let i=0;i<2;i++)legs[i][2].getWorldPosition(steps[i])
-      const local=velocity.clone().applyQuaternion(f.root.quaternion.clone().invert())
-      stepping=(Math.abs(local.x)>Math.abs(local.z)?local.x:local.z)>0?0:1
+      turning=!advancing
+      if(turning){
+        // A circling opponent can rotate a stationary guard. Step the
+        // foot furthest behind the turn before its ankle lock releases.
+        const left=angleGap(yaw-facingAtPlant[0]),right=angleGap(yaw-facingAtPlant[1])
+        if(Math.max(Math.abs(left),Math.abs(right))<.38)return false
+        stepping=Math.abs(left-right)<.01?(left>0?0:1):Math.abs(left)>Math.abs(right)?0:1
+        // Commit to one short arc. A reversal during the step must
+        // not swing the lifted foot back across the supporting leg.
+        turnArc=T.MathUtils.clamp(stepping===0?left:right,-.92,.92)
+      }else{
+        const local=velocity.clone().applyQuaternion(f.root.quaternion.clone().invert())
+        stepping=(Math.abs(local.x)>Math.abs(local.z)?local.x:local.z)>0?0:1
+      }
+      for(let i=0;i<2;i++){
+        if(soles[i]&&soles[i].distanceToSquared(f.p)<.81)steps[i].copy(soles[i])
+        else legs[i][2].getWorldPosition(steps[i])
+      }
       takeoff.copy(steps[stepping])
       travel=0
     }
     // Drive the swing from actual distance covered. When a wall stops
     // the fighter, complete the current step without cycling in place.
     const stride=.265*height
-    travel+=Math.max(distance,dt*.96)
+    if(advancing)turning=false
+    travel+=Math.max(distance,dt*(turning?1.64:.96))
     const phase=Math.min(1,travel/stride)
     const lift=Math.sin(Math.PI*phase)
     const side=stepping===0?1:-1
     const goal=new V(side*.205*height,0,side*.155*height)
       .applyQuaternion(f.root.quaternion).add(f.p)
       .addScaledVector(velocity,.072/Math.max(.001,dt))
-    steps[stepping].lerpVectors(takeoff,goal,T.MathUtils.smoothstep(phase,0,1))
+    const swing=T.MathUtils.smoothstep(phase,0,1)
+    if(turning){
+      steps[stepping].copy(takeoff).sub(f.p).applyAxisAngle(turnAxis,turnArc*swing).add(f.p)
+    }else steps[stepping].lerpVectors(takeoff,goal,swing)
     model.position.x-=side*.041*lift
     model.position.y+=.019*lift
     model.rotation.z+=side*.027*lift
     for(let i=0;i<2;i++){
       const [hip,knee,boot,sole]=legs[i],footprint=steps[i]
       const surface=ground(footprint.x,footprint.z)
-      footprint.y=T.MathUtils.clamp(surface,f.p.y-.19,f.p.y+.19)+sole+(i===stepping?.094*lift:0)
+      footprint.y=T.MathUtils.clamp(surface,f.p.y-.19,f.p.y+.19)+sole+(i===stepping?(turning?.054:.094)*lift:0)
       solve(hip,knee,boot,footprint.clone(),1)
       if(!soles[i])soles[i]=new V()
       soles[i].copy(footprint)
     }
     plantWeight=1
     if(phase>=1){
-      stepping=distance>.0001&&moving>.05?1-stepping:-1
+      facingAtPlant[stepping]=turning?facingAtPlant[stepping]+turnArc:yaw
+      stepping=advancing?1-stepping:-1
       if(stepping>=0)takeoff.copy(steps[stepping])
-      travel=0
+      travel=stepping>=0?Math.min(travel-stride,stride*.6):0
     }
     return true
   }
