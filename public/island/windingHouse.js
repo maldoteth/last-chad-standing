@@ -43,8 +43,8 @@ export function windingHouse(root,stone,low){
     for(let j=0;j<n;j++){
       const a=arc*(j+.5)
       const broken=side<0&&j>=5&&j<18
-      function segment(r,z,w,h,tint){
-        place(bars,x+r*cos(a),center+r*sin(a),z,w,h,.47,a,tint)
+      function segment(r,z,w,h,tint,depth=.47){
+        place(bars,x+r*cos(a),center+r*sin(a),z,w,h,depth,a,tint)
       }
       if(j%4===0){
         const span=broken?3.4+2.7*cos(j)**2:14.5
@@ -61,7 +61,9 @@ export function windingHouse(root,stone,low){
         segment(radius+.68,z+Math.sign(z)*.23,.26,chord*1.06,edge)
       }
       place(bars,x+radius*cos(a),center+radius*sin(a),0,1.22,chord*1.05,2.4,a,dark)
-      place(bars,x+19.81*cos(a),center+19.81*sin(a),0,1.12,.96,2.74,a,j%3?rust:edge)
+      // The surviving wheel has two flanges around a cable groove.
+      if(side<0)segment(19.81,0,1.12,.96,j%3?rust:edge,2.74)
+      else for(const face of [-1,1])segment(19.81,face*1.12,1.12,.96,j%3?rust:edge)
     }
     // A one-metre rail and 30 cm ladder spacing give a human scale
     // to the wheel from either side of the crossing.
@@ -81,6 +83,50 @@ export function windingHouse(root,stone,low){
         for(const y of [139.6,140.17])place(bars,x+k*2.92,y,face*8.94,4.65,.08,.08,0,edge)
       }
     }
+  }
+  // An abandoned two-person cage hangs just below bridge level. Run
+  // both ropes over the intact drum to the weight above the lake.
+  const groove=radius+.71,cage=33-groove,weight=33+groove
+  const floor=118.62,roof=floor+2.42
+  for(const s of [-1,1]){
+    const z=s*.49
+    for(let i=0;i<24;i++){
+      const a=PI*(i+.5)/24
+      place(bars,33+groove*cos(a),center+groove*sin(a),z,
+        .18,2*groove*Math.tan(PI/48)+.018,.18,a,edge)
+    }
+    for(const [x,y] of [[cage,roof+.24],[weight,72]]){
+      place(bars,x,(center+y)/2,z,.17,center-y,.17,0,dark)
+      place(bars,x,y+.25,z,.31,.76,.31,0,edge)
+      for(const h of [.11,.54])place(bars,x,y+h,z,.37,.09,.37,0,dark)
+    }
+    place(bars,weight+s*1.06,69.34,0,.24,5.8,1.84,0,rust)
+  }
+  for(let i=0;i<8;i++)place(bars,weight,66.94+i*.68,0,2.6,.64,1.65,0,i%3?dark:edge)
+
+  place(bars,cage,roof+.15,0,.52,.33,2.04,0,rust)
+  place(bars,cage,roof,0,2.39,.14,2.16,0,dark)
+  place(bars,cage,floor-.13,0,2.31,.24,2.05,0,dark)
+  for(const s of [-1,1]){
+    const z=s*.94,x=cage+s*1.06
+    for(const k of [-1,1]){
+      place(bars,x,floor+1.2,k*.94,.13,2.46,.13,0,rust)
+      place(bars,x,floor+.26,k*.94,.18,.51,.18,0,edge)
+    }
+    for(const h of [.14,.58,1.06,2.29]){
+      place(bars,cage,floor+h,z,2.17,.085,.09,0,edge)
+      place(bars,x,floor+h,0,.09,.085,1.92,0,edge)
+    }
+    // Riveted knee plates and open bars leave a clear silhouette
+    // against the lava. The bridge side has a central latch.
+    if(s<0)place(bars,x-.09,floor+1.06,0,.14,.19,.39,0,rust)
+    place(bars,cage,floor+.29,z,2.08,.48,.07,0,rust)
+    for(let i=-3;i<=3;i++){
+      place(bars,cage+i*.26,floor+1.43,z,.044,1.79,.044,0,dark)
+      place(bars,x,floor+1.19,i*.24,i===0?.12:.044,2.28,.05,0,dark)
+      if(!low)place(bars,cage+i*.26,floor+.35,z+s*.05,.062,.062,.055,0,edge)
+    }
+    place(bars,cage+s*.53,floor+1.65,-.99,1.59,.07,.07,s*.84,rust)
   }
   const group=new T.Group()
   group.position.z=153
