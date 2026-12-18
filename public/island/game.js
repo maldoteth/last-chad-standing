@@ -179,6 +179,7 @@ function message(text){$('notice').textContent=text;notice=1.7}
 const normals=Array.from({length:8},(_,i)=>new V(sin(i*PI/4),0,cos(i*PI/4)))
 const {fence,update:drawFence}=boundary(scene,normals)
 function free(p,pad=.65,overRail=false,camera=false){
+  if(!camera&&world.coastRocks.blocked(p.x,p.z,pad,height))return false
   return !pineContact(p,pad)&&!world.blocks.some(b=>!(camera&&b.palm)&&!(overRail&&b.rail)&&(!b.deck||p.y<4.59)&&Math.abs(p.x-b.x)<b.w+pad&&Math.abs(p.z-b.z)<b.d+pad)
 }
 function place(f,x,z){
@@ -738,6 +739,7 @@ function update(dt){
       }
     }
     pineContact(f.p,.4,true)
+    world.coastRocks.slide(f.p,oldX,oldZ,height)
     // Guide fighters up the inland ramp as the diagonal cage wall
     // sweeps the corridor. Keep the normal edge damage while inside.
     if(passage(f.p.x,f.p.z)){
