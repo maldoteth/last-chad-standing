@@ -71,6 +71,10 @@ meter::-webkit-meter-optimum-value{background:#dcff49}#energy::-webkit-meter-opt
 #pins span,#pins:not(.named) svg{display:none}
 #pins.named span{display:block;position:absolute;width:max-content;max-width:128px;white-space:normal;background:#03151bd9;border-left:2px solid #81d8de;padding:5px 8px;color:white;font:italic 400 clamp(12px,1.15vw,14px)/1.1 Impact,'Arial Narrow',sans-serif;text-transform:uppercase;letter-spacing:.045em;box-shadow:0 2px 8px #0005}
 #pins.named button.lit span{background:#dcff49;color:#02191b;border-color:white}
+#pins.wide.named span{max-width:108px;line-height:1.15}
+#pins.wide.named button[aria-label="Furnace Crown"] span{border-color:#ff9250}
+#pins.wide button[aria-label="Furnace Crown"]:not(.lit){border-color:#ff9250;color:#ffbb83}
+@media(max-width:440px){#pins.wide.named span{max-width:95px;font-size:11px;padding:4px 5px}}
 @media(pointer:coarse){#pins button:before{content:'';position:absolute;inset:-7px}#districts button{min-height:35px}}
 @media(max-height:540px){#route small{font-size:10px}#route{gap:4px}#districts button{font-size:12px}}
 </style>
