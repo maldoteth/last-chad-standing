@@ -473,6 +473,7 @@ function resolve(f,a,tip,contact){
   b.hp-=guard?3:a.damage
   if(guard){
     a.guarded=true;b.en-=7;b.flinch=.18;b.guardArm=a.guardArm
+    if(a.kind==='k')a.blockedAt=a.age
     b.guardKick=a.kind==='k'
     b.guardLow=a.hook||b.guardKick&&(!a.round||a.rib)
   }
