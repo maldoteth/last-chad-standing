@@ -5,6 +5,8 @@ import * as T from 'three'
 import {height,groundLevel,gallery,zones} from './world.js'
 import {scale,bay,bayLevel,bridge,pier,spawn,region} from './scale.js'
 import {profile} from './caldera.js'
+import {outerHeight,causewayHeight,regions} from './highlands.js'
+import {reefHeight} from './headlands.js'
 
 const N=512,width=110*scale
 const smooth=T.MathUtils.smoothstep
@@ -117,6 +119,15 @@ export function earth(x,z){
   return samples.getY(i+N+2)*(a+b-1)+right*(1-b)+below*(1-a)
 }
 export function land(x,z){
+  const radius=Math.hypot(x,z)
+  if(radius>260){
+    const crossing=causewayHeight(x,z)
+    if(crossing!==null)return crossing
+    const high=outerHeight(x,z)
+    if(radius>925)return high
+    if(radius>384)return Math.max(high,reefHeight(x,z))
+    if(radius>278&&!pier(x,z)&&!bridge(x,z))return Math.max(high,reefHeight(x,z),earth(x,z))
+  }
   const walk=promenade(x,z)
   if(walk!==null)return walk
   if(road(x,z))return 1.03
@@ -145,6 +156,14 @@ export function land(x,z){
   return earth(x,z)
 }
 export function location(x,z){
+  if(Math.hypot(x,z)>360){
+    let place=regions[0],distance=Infinity
+    for(const entry of regions){
+      const d=Math.hypot(x-entry[1],z-entry[2])
+      if(d<distance){place=entry;distance=d}
+    }
+    return place
+  }
   let best=Infinity,id=0
   zones.forEach(([,a,b],i)=>{
     const d=Math.hypot(x-a*scale,z-b*scale)

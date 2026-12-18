@@ -2,6 +2,12 @@ import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 
 const {sin,cos,PI,hypot}=Math
+const banks=[]
+export function reefHeight(x,z){
+  let floor=-Infinity
+  for(const sample of banks)floor=Math.max(floor,sample(x/6.5,z/6.5))
+  return floor
+}
 
 // Separate rock shelves beyond the cage. The camera can move almost
 // 100 metres across the island, so these need real parallax.
@@ -62,6 +68,18 @@ export function headlands(scene,low,sun,stone){
       p.setXYZ(j,x+rx*u*ca-rz*v*sa,level(u,v),z+rx*u*sa+rz*v*ca)
     }
     g.computeVertexNormals()
+    // The old distant silhouettes are now reachable across the sound.
+    // Undo the island rotation and sample the displaced mesh triangle.
+    banks.push((px,pz)=>{
+      const u=((px-x)*ca+(pz-z)*sa)/rx
+      const v=(-(px-x)*sa+(pz-z)*ca)/rz
+      const a=(u/2.84+.5)*res,b=(v/2.84+.5)*res
+      if(a<0||b<0||a>=res||b>=res)return -Infinity
+      const i=Math.floor(a),j=Math.floor(b),k=i+j*(res+1)
+      const s=a-i,t=b-j
+      return 3*(s+t<=1?p.getY(k)*(1-s-t)+p.getY(k+1)*s+p.getY(k+res+1)*t:
+        p.getY(k+res+2)*(s+t-1)+p.getY(k+1)*(1-t)+p.getY(k+res+1)*(1-s))
+    })
     const colors=new Float32Array(p.count*3)
     for(let j=0;j<p.count;j++){
       const y=p.getY(j),slope=g.attributes.normal.getY(j)
