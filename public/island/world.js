@@ -1368,6 +1368,20 @@ function ocean(scene,low,reefs,outer,mooring){
         float lace=smoothstep(.19,.37,bar+roll*.054+h*.14);
         col=mix(col,vec3(.68,.79,.81),lace*(.55+.32*chop));
       }
+      // Refract the southern swell around both feet of the arch.
+      // Keep the deeper channel between them open to the horizon.
+      if(abs(wp.z-3380.)<132.&&abs(wp.x-104.)<254.){
+        vec2 cape=wp.xz-vec2(104.,3380.);
+        float west=length((cape+vec2(118.,13.))*vec2(.78,1.));
+        float east=length((cape-vec2(108.,11.))*vec2(.76,1.));
+        float shore=min(west,east)+6.*(roll-.5)+9.*h;
+        float shoal=1.-smoothstep(41.,83.,shore);
+        float swell=sin(.49*shore+1.27*t+1.83*roll);
+        float spray=shoal*smoothstep(.31,.92,.44*swell+.68*chop+.39*froth);
+        col=mix(col,vec3(.044,.27,.25),.73*shoal);
+        col=mix(col,vec3(.81,.89,.83),spray);
+        foam=max(foam,spray);
+      }
       // The moored boat displaces the chop without a travelling wake.
       // Break up the contact line with the same crests as open water.
       #ifdef QUAY_WASH

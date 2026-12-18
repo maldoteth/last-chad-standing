@@ -578,6 +578,20 @@ export function islandMap(scene,cam,open,back,start){
         crossing(time,narrow)
         landingLabel()
       }
+      else if(current===inner+5){
+        // Look out along the feeder road, with the turnoff below
+        // the lens and clear water visible through the sea arch.
+        const yaw=.27+(reduced.matches?0:.19*Math.sin(time*.14))
+        const range=narrow?374:212
+        const px=x+range*Math.sin(yaw),pz=z-range*Math.cos(yaw)
+        const floor=height(x,z)
+        cam.position.set(px,Math.max(floor+121,height(px,pz)+74),pz)
+        cam.lookAt(x,35,z+238)
+        cam.near=2
+        scene.fog.density=.00066
+        shadow.centre.set(x,42,z+238)
+        shadow.span=620
+      }
       else if(overlook){
         // The two overlooks face one another across the caldera.
         // Leave the local road low in frame and the plume above the rim.
