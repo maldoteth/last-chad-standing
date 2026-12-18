@@ -1,7 +1,7 @@
 import * as T from 'three'
 import {magma,lips,rampFlows} from './magma.js'
 import {gradeRoads} from './roads.js'
-import {updateVentLight} from './ventLight.js'
+import {updateVentLight,vaultShade} from './ventLight.js'
 import {causeway} from './causeway.js'
 import {shelfRadius} from './scale.js'
 
@@ -75,7 +75,7 @@ export function outerHeight(x,z){
   if(a+b<=1)return heights[k]*(1-a-b)+heights[k+1]*a+heights[k+stride]*b
   return heights[k+stride+1]*(a+b-1)+heights[k+1]*(1-b)+heights[k+stride]*(1-a)
 }
-function ridge(x,z){
+function ridge(x,z,uncut=false){
   const r=hypot(x,z)
   if(r<260||r>3318)return -4
   const angle=Math.atan2(x,z)
@@ -96,6 +96,7 @@ function ridge(x,z){
   const crown=366+23*sin(5*a)+17*cos(11*a)
   const wall=550+72*sin(7*a)+44*cos(13*a)+39*fissure+12*folds
   const cone=wall*smooth(d,190,crown)*Math.pow(1-smooth(d,crown,936),1.32)
+  if(uncut)return 9+cone
   const gate=v>0?1-smooth(abs(x),39,134):0
   // The cut peaks at the second grid column on either side. Its
   // molten surface meets the inner bank beyond the walkable lane.
@@ -169,7 +170,7 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
       #include <begin_vertex>
       hillside=position;faceUp=normal;carriageway=roadCoord;
     `)
-    s.fragmentShader='varying vec4 carriageway;uniform sampler2D roadSurface;\n'+s.fragmentShader
+    s.fragmentShader=vaultShade+'varying vec4 carriageway;uniform sampler2D roadSurface;\n'+s.fragmentShader
     s.fragmentShader='varying vec3 hillside,faceUp;uniform sampler2D sward;uniform float furnaceTime;\n'+s.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
       vec2 m=hillside.xz;
@@ -230,13 +231,15 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
         base=mix(base,bed*vec3(.74,.61,.49),shoulder);
         base=mix(base,lane,paved);
       }
-      diffuseColor.rgb=base;
+      float shelter=underArch(hillside+vec3(0.,0.,2028.));
+      diffuseColor.rgb=base*mix(vec3(1.),vec3(.31,.26,.29),shelter);
     `).replace('#include <roughnessmap_fragment>',`
       #include <roughnessmap_fragment>
       roughnessFactor=mix(roughnessFactor,.29,wet);
     `).replace('#include <emissivemap_fragment>',`
       #include <emissivemap_fragment>
       float lit=(1.-smoothstep(182.,392.,d))*(1.-smoothstep(55.,290.,hillside.y));
+      totalEmissiveRadiance+=shelter*vec3(.082,.012,.002)*(.29+bed.r);
       totalEmissiveRadiance+=lit*vec3(.62,.061,.003)*(.16+bed.r);
       if(d<375.)totalEmissiveRadiance+=reflectedFire(hillside+vec3(0.,0.,2028.),furnaceTime)*(.32+bed.r);
       if(abs(m.x)<64.)totalEmissiveRadiance+=bankLight(hillside+vec3(0.,0.,2028.),furnaceTime)*(.34+bed.r);
@@ -466,7 +469,8 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
   for(let i=0;i<points.count;i++){
     const a=points.getX(i)*Math.PI,v=points.getY(i)+.5
     const radius=76+8*sin(v*32+4*a)+5*sin(18*a+v*61)+2*sin(i*4.7)
-    points.setXYZ(i,sin(a)*radius,104+cos(a)*radius,265+352*v+11*sin(7*a))
+    const root=114*Math.pow(abs(sin(a)),10)
+    points.setXYZ(i,sin(a)*radius,104+cos(a)*radius-root,265+352*v+11*sin(7*a))
   }
   roof.computeVertexNormals()
   const cap=basalt.clone()
@@ -479,6 +483,50 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
   const arch=new T.Mesh(roof,cap)
   arch.receiveShadow=arch.castShadow=true
   throat.add(arch)
+  // Carry the unbroken summit over the passage. Wrap both exposed
+  // ends back to the exact lip vertices, leaving the central bore open.
+  const mantle=roof.clone(),skin=mantle.attributes.position
+  const faces=Array.from(mantle.index.array)
+  const vertices=[],tex=[]
+  for(let i=0;i<points.count;i++){
+    const u=i%39/19-1,v=Math.floor(i/39)/64
+    const x=u*145,z=points.getZ(i)+13*sin(11*u+v*5)*sin(Math.PI*v)
+    const shoulder=1-smooth(abs(u),.47,1)
+    const crown=ridge(x,summitZ+z,true)
+    const capY=Math.max(210+11*sin(17*u+z*.12),crown+12*sin(z*.08+u*7))
+    skin.setXYZ(i,x,T.MathUtils.lerp(outerHeight(x,summitZ+z)-18,capY,shoulder),z)
+  }
+  // Fractured ledges on the portal faces cast shadows into the entry.
+  for(const row of [0,64]){
+    const dir=row===0?1:-1
+    for(let k=0;k<=8;k++)for(let j=0;j<=38;j++){
+      const i=row*39+j,t=k/8
+      const relief=k===0||k===8?0:sin(t*Math.PI)*(9+6*sin(4.7*j+k*.51)+4*cos(2.4*k+j))
+      const x=T.MathUtils.lerp(points.getX(i),skin.getX(i),t)
+      const y=T.MathUtils.lerp(points.getY(i),skin.getY(i),t)
+      const z=points.getZ(i)+dir*relief
+      const a=vertices.length/3
+      vertices.push(x,y,z);tex.push(x/14,y/14)
+      if(k&&j)faces.push(points.count+a-40,points.count+a-39,points.count+a,
+        points.count+a-40,points.count+a,points.count+a-1)
+    }
+  }
+  mantle.setAttribute('position',new T.Float32BufferAttribute([...skin.array,...vertices],3))
+  mantle.setAttribute('uv',new T.Float32BufferAttribute([...archUV.array,...tex],2))
+  mantle.deleteAttribute('normal')
+  mantle.setIndex(faces)
+  mantle.computeVertexNormals()
+  // Match the ridge shader at atlas distance, even when the interior
+  // props are culled. Its texture projections use world coordinates.
+  mantle.translate(0,0,summitZ)
+  const offroad=new Float32Array(4*mantle.attributes.position.count).fill(-32768)
+  mantle.setAttribute('roadCoord',new T.BufferAttribute(offroad,4))
+  const crust=ground.clone()
+  crust.onBeforeCompile=ground.onBeforeCompile
+  crust.side=T.DoubleSide
+  const massif=new T.Mesh(mantle,crust)
+  massif.receiveShadow=massif.castShadow=true
+  scene.add(massif)
   // Rising ash catches the lake light low in the throat. Wind carries
   // the cooler plume across the broken rim above the southern entrance.
   const smoke=new T.BufferGeometry(),ash=[]
