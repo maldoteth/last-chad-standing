@@ -114,7 +114,7 @@ export const mountainAir=`
   mist+=waterMist*vec3(.086,.08,.063);
   gl_FragColor.rgb=mix(gl_FragColor.rgb,mist,air);
 `
-export function highlands(scene,stone,grass,low){
+export function highlands(scene,stone,grass,low,sand,runup){
   heights=new Float32Array(stride*stride)
   const terrain=new T.PlaneGeometry(n*step,n*step,n,n).rotateX(-Math.PI/2)
   const clock={value:0},tiles=[]
@@ -125,12 +125,20 @@ export function highlands(scene,stone,grass,low){
     p.setY(i,heights[i]);uv.setXY(i,x/9,-z/9)
   }
   terrain.computeVertexNormals()
+  // Share the collision lattice directly with the sea. Fetch the
+  // three corners of the visible triangle, including at the tidal flats.
+  const seabed=new T.DataTexture(heights,stride,stride,T.RedFormat,T.FloatType)
+  seabed.minFilter=seabed.magFilter=T.NearestFilter
+  seabed.needsUpdate=true
+  const tide={value:0}
   const ground=stone.clone()
   ground.onBeforeCompile=s=>{
     s.uniforms.sward={value:grass}
+    s.uniforms.strandSand={value:sand}
+    s.uniforms.tide=tide
     s.uniforms.furnaceTime=clock
     s.uniforms.outlets={value:outlets}
-    s.fragmentShader=spillLight+s.fragmentShader
+    s.fragmentShader=runup+'uniform sampler2D strandSand;uniform float tide;\n'+spillLight+s.fragmentShader
     s.vertexShader='varying vec3 hillside,faceUp;\n'+s.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
       hillside=position;faceUp=normal;
@@ -154,7 +162,27 @@ export function highlands(scene,stone,grass,low){
       float gate=1.-smoothstep(4.,8.,abs(m.x)+2.4*coarse.r+.64*sin(.12*m.y));
       gate*=smoothstep(-1810.,-1740.,m.y)*(1.-smoothstep(-1310.,-1070.,m.y));
       base=mix(base,bed*vec3(.76,.55,.42),gate);
-      diffuseColor.rgb=base*mix(.48,1.,smoothstep(.05,1.4,hillside.y));
+      float wet=0.;
+      float pixel=clamp(fwidth(hillside.y),.004,.095);
+      if(hillside.y<4.){
+        vec3 grain=texture2D(strandSand,m*.22+.035*coarse.rg).rgb;
+        float strand=hillside.y+.58*(coarse.r-.25)+.14*(grain.g-.38);
+        float sandbank=(1.-smoothstep(.76,3.54,strand))*smoothstep(.74,.97,faceUp.y);
+        base=mix(base,grain*(.77+.67*bed.r),sandbank);
+        float line=hillside.y-swashHeight(m,tide)+.047*(grain.r-.34)+.031*(bed.r-.18);
+        float damp=1.-smoothstep(.16,.76,strand);
+        wet=1.-smoothstep(.012,.22,line);
+        base*=mix(vec3(1.),vec3(.42,.53,.58),damp);
+        float wash=1.-smoothstep(-pixel,pixel,line);
+        float foam=1.-smoothstep(.005,.021+pixel,abs(line));
+        float bubbles=smoothstep(.22,.62,grain.g+.47*bed.g);
+        base=mix(base,vec3(.072,.245,.21),.61*wash);
+        base=mix(base,vec3(.78,.93,.91),foam*(.32+.58*bubbles));
+      }
+      diffuseColor.rgb=base;
+    `).replace('#include <roughnessmap_fragment>',`
+      #include <roughnessmap_fragment>
+      roughnessFactor=mix(roughnessFactor,.29,wet);
     `).replace('#include <emissivemap_fragment>',`
       #include <emissivemap_fragment>
       float lit=(1.-smoothstep(182.,392.,d))*(1.-smoothstep(55.,290.,hillside.y));
@@ -411,7 +439,8 @@ export function highlands(scene,stone,grass,low){
   }))
   plume.frustumCulled=false
   scene.add(plume);plume.position.z=summitZ
-  return (time,eye,tour)=>{
+  function update(time,eye,tour){
+    tide.value=time
     clock.value=time*.61
     const distance=hypot(eye.x,eye.z-summitZ)
     throat.visible=distance<1560||!!tour
@@ -431,4 +460,5 @@ export function highlands(scene,stone,grass,low){
       section.castShadow=close||!!tour
     }
   }
+  return {update,seabed,step}
 }

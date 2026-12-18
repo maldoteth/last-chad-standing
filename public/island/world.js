@@ -426,7 +426,7 @@ export function build(scene,low){
   terrain=pos
   ground.computeVertexNormals()
   landscape(scene,sand)
-  const outer=highlands(scene,rock,grass,low)
+  const outer=highlands(scene,rock,grass,low,sand.map,runup)
   const mountain=caldera(scene,rock,low)
   const reef=new T.IcosahedronGeometry(1,low?2:4)
   const crag=new T.IcosahedronGeometry(1,low?4:8)
@@ -859,7 +859,7 @@ export function build(scene,low){
     }
   }
   const islands=headlands(scene,low,sun,rock.map)
-  const sea=ocean(scene,low,islands.shoal)
+  const sea=ocean(scene,low,islands.shoal,outer)
   const contacts=wakes(scene,low,earth,bay,sea.fluid)
   const drift=leafFloor(scene,low,land,(x,z)=>paths.distance(x/scale,z/scale))
   let updateGrove,updatePines
@@ -891,7 +891,7 @@ export function build(scene,low){
   const lightRight=new V().crossVectors(new V(0,1,0),sun).normalize()
   const lightUp=new V().crossVectors(sun,lightRight).normalize()
   return {blocks,sea,ready,branchMask,animate(t,dt,eye,menu,player,radius=50,fighters=[],tour=null){
-    weather(t);islands.update(t);mountain(t,eye);outer(t,eye,tour)
+    weather(t);islands.update(t);mountain(t,eye);outer.update(t,eye,tour)
     // Inside Furnace Crown the lake replaces the daylight bouncing off
     // the ground. Keep a cooler overhead fill to separate heads from ash.
     const chamber=hypot(eye.x,eye.z-summitZ)
@@ -941,7 +941,7 @@ export function build(scene,low){
   }}
 }
 
-function ocean(scene,low,reefs){
+function ocean(scene,low,reefs,outer){
   const fluid=createFluid({bounds:{min:{x:-29,y:31},max:{x:-1,y:53}},bed:(x,z)=>earth(x*scale,z*scale),level:0,cell:low?.65:.45})
   // Sample the actual bed, including inlets and headlands. Store the
   // shoreline band in one channel and a seamless wind field in the other.
@@ -964,9 +964,24 @@ function ocean(scene,low,reefs){
   const field=new T.DataTexture(data,n,n,T.RedFormat)
   field.magFilter=field.minFilter=T.LinearFilter
   const mat=new T.ShaderMaterial({
-    uniforms:{t:{value:0},field:{value:field},shoals:{value:shoals},reefs:{value:reefs}},
+    uniforms:{t:{value:0},field:{value:field},shoals:{value:shoals},reefs:{value:reefs},seabed:{value:outer.seabed}},
     vertexShader:`varying vec3 wp;void main(){wp=position;gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);}`,
     fragmentShader:runup+`varying vec3 wp;uniform float t;uniform sampler2D field,shoals,reefs;
+    uniform highp sampler2D seabed;
+    float shelfDepth(vec2 metres){
+      ivec2 last=textureSize(seabed,0)-1;
+      vec2 cell=metres/float(${outer.step})+.5*vec2(last);
+      ivec2 k=ivec2(floor(cell));
+      if(any(lessThan(k,ivec2(0)))||any(greaterThanEqual(k,last)))return 5.;
+      vec2 f=fract(cell);
+      bool upper=f.x+f.y>1.;
+      ivec2 a=upper?k+ivec2(1):k;
+      ivec2 dx=ivec2(upper?-1:1,0);
+      ivec2 dz=dx.yx;
+      if(upper)f=1.-f;
+      return -dot(vec3(1.-f.x-f.y,f),vec3(texelFetch(seabed,a,0).r,
+        texelFetch(seabed,a+dx,0).r,texelFetch(seabed,a+dz,0).r));
+    }
     float noiseSea(vec2 p){return texture2D(shoals,p/float(${shoreSize})).g;}
     float swellNoise(vec2 p){
       vec2 cell=floor(p);
@@ -1014,7 +1029,8 @@ function ocean(scene,low,reefs){
       float distanceSea=length(p-cameraPosition.xz/6.5);
       float bed=(texture2D(shoals,p/110.+.5).r-.5)*2.5;
       if(abs(wp.x+163.)<40.&&abs(wp.z-92.)<25.)bed=2.3;
-      float depth=mix(bed,max(1.,(length(p)-44.)*.21),smoothstep(49.,54.,length(p)));
+      float depth=bed;
+      if(length(p)>48.)depth=mix(bed,shelfDepth(wp.xz),smoothstep(48.,52.,length(p)));
       float roll=noiseSea(p*.86+vec2(t*.31,t*.16));
       float chop=noiseSea(p*13.7+N.xz*1.36+vec2(-t*.4,t*.66));
       float froth=noiseSea(p*39.7+N.xz*2.6+vec2(t*.93,t*.77));
@@ -1059,7 +1075,7 @@ function ocean(scene,low,reefs){
         float lace=smoothstep(.19,.37,bar+roll*.054+h*.14);
         col=mix(col,vec3(.68,.79,.81),lace*(.55+.32*chop));
       }
-      float haze=smoothstep(32.,235.,distanceSea);
+      float haze=smoothstep(32.,235.,distanceSea)*(1.-smoothstep(720.,2450.,cameraPosition.y));
       gl_FragColor=vec4(mix(col,vec3(.34,.472,.516),haze),1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
