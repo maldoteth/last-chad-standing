@@ -26,11 +26,27 @@ export const garden=p=>Math.abs(p.x+234)<3.45&&Math.abs(p.z+23.5)<2.6
 export const plant=p=>Math.abs(p.x+136.5)<2.12&&Math.abs(p.z+122.42)<3.4
 export const pier=(x,z)=>Math.abs(x-104)<2.01&&z>=257.82&&z<268
 export const ridgeX=130,ridgeZ=-221
+// The upper basalt shelf breaks along radial faults. Keep the bridge
+// joint intact and use the exact polygon chord for footing at the edge.
+export const shelfSegments=96
+const step=2*Math.PI/shelfSegments
+const shelfRadii=Array.from({length:shelfSegments},(_,i)=>{
+  const a=i*step
+  const spur=Math.max(0,Math.sin(3*a+.8)+.39*Math.sin(7*a-.7))
+  const chip=.28*Math.cos(11*a)+.17*Math.sin(23*a)+.12*Math.cos(37*a)
+  return 8.67+Math.min(1,Math.max(0,(.91-Math.cos(a))*6))*(1.16*spur+chip)
+})
+export function shelfRadius(angle){
+  const t=(angle/step+shelfSegments)%shelfSegments
+  const i=Math.floor(t),u=(t-i)*step
+  const a=shelfRadii[i],b=shelfRadii[(i+1)%shelfSegments]
+  return a*b*Math.sin(step)/(b*Math.sin(step-u)+a*Math.sin(u))
+}
 export function bridge(x,z){
   const u=x-ridgeX,v=z-ridgeZ
-  if(Math.abs(u)>11||v< -9||v>32)return null
+  if(Math.abs(u)>11||v< -11||v>32)return null
   const radius=Math.hypot(u,v)
-  if(radius<=8.6||v>0&&Math.abs(u)<2.85)return 12
+  if(radius<8||v>0&&Math.abs(u)<2.85||radius<=11&&radius<=shelfRadius(Math.atan2(u,v)))return 12
   return null
 }
 export function molten(x,z){

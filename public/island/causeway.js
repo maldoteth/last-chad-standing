@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {shelfRadius,shelfSegments} from './scale.js'
 
 // The causeway and the central shelf use one rock field in metres.
 // Their top faces share the collision height and the same fracture lines.
@@ -8,7 +9,10 @@ export function causeway(root,stone,clock){
   surface.normalScale.set(.97,.97)
   surface.onBeforeCompile=shader=>{
     shader.uniforms.craterTime=clock
+    shader.vertexShader='attribute vec2 shelfCoord;varying vec2 shelfUV;\n'+shader.vertexShader.replace(
+      '#include <begin_vertex>','#include <begin_vertex>\n shelfUV=shelfCoord;')
     shader.fragmentShader=`
+      varying vec2 shelfUV;
       uniform float craterTime;
       vec2 columnSeed(vec2 p){
         vec3 a=fract(p.xyx*vec3(.1031,.103,.0973));
@@ -32,7 +36,7 @@ export function causeway(root,stone,clock){
       #include <emissivemap_fragment>
       vec3 site=(vec4(-vViewPosition,0.)*viewMatrix).xyz+cameraPosition-vec3(130.,0.,-221.);
       vec2 p=site.xz;
-      float lip=min(8.6-length(p),8.6);
+      float lip=8.67-length(shelfUV);
       if(p.y>0.)lip=max(lip,2.85-abs(p.x));
       vec2 warp=texture2D(map,p*.071).rg-.18;
       float grain=texture2D(map,p*.92).r;
@@ -52,19 +56,31 @@ export function causeway(root,stone,clock){
       totalEmissiveRadiance+=vec3(.35,.036,.004)*cooling*edge*(.14+grain);
     `)
   }
-  function shelf(geometry,z){
+  function shelf(geometry,z,broken=false){
     const {position,uv,normal}=geometry.attributes
+    const planar=new T.BufferAttribute(new Float32Array(position.count*2),2)
     for(let i=0;i<position.count;i++){
-      const x=position.getX(i),y=position.getY(i),v=position.getZ(i)+z
+      let x=position.getX(i),v=position.getZ(i)+z
+      const y=position.getY(i)
+      // Interpolate the original coordinates across the displaced fan
+      // so hot seams track the lip while rock grain stays metre-scaled.
+      planar.setXY(i,x,v)
+      if(broken&&y>0&&Math.hypot(x,v)>1){
+        const ratio=shelfRadius(Math.atan2(x,v))/8.67
+        x*=ratio;v*=ratio
+        position.setXYZ(i,x,y,v-z)
+      }
       if(normal.getY(i)>.5)uv.setXY(i,x/13.2,v/13.2)
       else uv.setXY(i,uv.getX(i)*2.42,y/13.2)
     }
+    geometry.setAttribute('shelfCoord',planar)
+    if(broken)geometry.computeVertexNormals()
     const o=new T.Mesh(geometry,surface)
     o.position.z=z
     o.castShadow=o.receiveShadow=true
     root.add(o)
   }
-  shelf(new T.CylinderGeometry(8.6,6.2,12,72).translate(0,6,0),0)
+  shelf(new T.CylinderGeometry(8.67,6.2,12,shelfSegments).translate(0,6,0),0,true)
   // Terminate under the rim. Avoid a coplanar patch at the join.
   shelf(new T.BoxGeometry(5.7,2.41,24.24).translate(0,10.793,0),20.12)
 }
