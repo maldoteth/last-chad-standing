@@ -1,5 +1,5 @@
 import {guardSurface,bootGuard,prepareRibCover} from './guard.js'
-import {regions,inLake,summitZ} from './highlands.js'
+import {regions,inLake,summitZ,crossingWalk} from './highlands.js'
 import {pineContact} from './pines.js'
 import {waterLevel} from './current.js'
 import {drawRoads} from './roads.js'
@@ -490,10 +490,7 @@ function update(dt){
     }else{
       if(Math.hypot(f.p.x,f.p.z)>radius-2)walk.copy(f.p).negate()
       else if(dist>(target.attack?.kind==='k'?1.24:1.04))walk.copy(target.p).sub(f.p)
-      if(dist>5&&Math.abs(f.p.x)<38&&Math.abs(f.p.z-summitZ)<262){
-        const inward=target.p.z< summitZ+245&&Math.abs(target.p.x)<14
-        walk.set(-f.p.x,0,inward?target.p.z-f.p.z:14)
-      }
+      if(dist>2)crossingWalk(walk,f.p,target.p,Math.hypot(f.p.x,f.p.z)>radius-2)
       if(dist>4&&Math.abs(f.p.x-130)<9&&f.p.z< -154&&f.p.z> -231){
         const out=target.p.z> -154||f.p.length()>radius-2
         if(out||target.p.z< -188||f.p.z< -188)walk.set(130-f.p.x,0,out?5:target.p.z-f.p.z)
@@ -524,6 +521,9 @@ function update(dt){
     }
     if(f.fall>0)f.block=false
     if(f.stun>0||f.fall>0||f.evade>0||f.heldBy)walk.setScalar(0)
+    // Include the strike entry and throw step in the terrain sweep.
+    // A rejected move must restore the last grounded position.
+    const oldX=f.p.x,oldZ=f.p.z
     if(f.attack){
       const a=f.attack;a.age+=dt
       const u=a.age/a.duration
@@ -568,7 +568,7 @@ function update(dt){
         f.root.rotation.y+=Math.atan2(sin(delta),cos(delta))*(1-Math.exp(-dt*(moving?19:15)))
       }
     }
-    const oldX=f.p.x,oldZ=f.p.z
+    const strideX=f.p.x,strideZ=f.p.z
     f.p.addScaledVector(walk,dt*(f.block?2:5)*(f.p.y<.36&&!passage(f.p.x,f.p.z)?.72:1)).addScaledVector(f.v,dt)
     // Carry momentum until the back touches down, then brake on the ground.
     const drag=f.fall>1.59?6.4:f.fall>0?21:f.evade>0?3:12
@@ -657,7 +657,7 @@ function update(dt){
     // Advance a stride only by the portion that survived collision.
     // Impacts, separation and the moving fence cannot cause footsteps.
     const inputSpeed=walk.length()
-    const travel=Math.hypot(f.p.x-oldX,f.p.z-oldZ)
+    const travel=Math.min(Math.hypot(f.p.x-strideX,f.p.z-strideZ),Math.hypot(f.p.x-oldX,f.p.z-oldZ))
     const speed=f.block?2:5
     const moved=Math.min(inputSpeed,travel/(speed*Math.max(dt,.00001)))
     f.moving=moved<.045?0:Math.abs(moved-1)<.001?1:moved

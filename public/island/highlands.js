@@ -117,6 +117,47 @@ export function causewayHeight(x,z){
 export function inLake(x,z){
   return abs(x)<230&&abs(z-summitZ)<230&&causewayHeight(x,z)==null&&outerHeight(x,z)<44
 }
+// The shelf is wider than the bridge, and the tunnel widens again
+// beyond its foot. Keep the opponent's actual lateral position whenever
+// the line of approach fits through both ends of the narrow span.
+export function crossingWalk(walk,from,target,escaping){
+  const x=from.x,v=from.z-summitZ
+  if(v< -42||v>650||abs(x)>42)return
+  const onStone=causewayHeight(x,from.z)!==null
+  const inGate=v>=235&&abs(x)<=21
+  if(!onStone&&!inGate)return
+  const u=target.z-summitZ
+  const chase=!escaping&&(causewayHeight(target.x,target.z)!==null||
+    u>=235&&u<=650&&abs(target.x)<=21)
+  const tx=chase?target.x:0,tz=chase?u:668
+  const dx=tx-x,dz=tz-v
+  // Pass through the near mouth first. Aim a little beyond each
+  // opening so the approach never stalls exactly on its boundary.
+  const inward=dz<0
+  for(let i=0;i<2;i++){
+    const gate=(inward?1-i:i)===0?30:235
+    const narrowFrom=gate===30?v>gate:v<gate
+    const narrowTo=gate===30?tz>gate:tz<gate
+    if(narrowFrom===narrowTo)continue
+    const crossing=x+dx*(gate-v)/dz
+    if(abs(crossing)<=5.45)continue
+    const aim=T.MathUtils.clamp(tx,-3.6,3.6)
+    const lead=narrowFrom?3:1
+    walk.set(aim-x,0,gate-v+(inward?-lead:lead))
+    return
+  }
+  // A chord between two protrusions of the broken rim may cross a
+  // notch. Cut inside the rim until the straight pursuit clears it.
+  if(v<30&&tz<30&&max(hypot(x,v),hypot(tx,tz))>29){
+    for(let i=1;i<8;i++){
+      if(causewayHeight(x+dx*i/8,from.z+dz*i/8)===null){
+        walk.set(-x,0,-v)
+        return
+      }
+    }
+  }
+  walk.set(dx,0,dz)
+}
 // Keep distant crowns and their supporting slopes in the same air.
 export const mountainAir=`
   float travel=length(hillside-cameraPosition);
