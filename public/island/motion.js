@@ -20,6 +20,7 @@ clips.Hook=Object.fromEntries(Object.keys(rear).map(key=>{
   return [key,frames]
 }))
 const Q=T.Quaternion,V=T.Vector3
+const ribOffset=f=>f.id===0||f.id===7 ? .374 : .353
 
 // Convert world-space rotation changes from the common T pose into each
 // skeleton's local rotations once, including the sloped arms on the CC rigs.
@@ -282,7 +283,7 @@ export function bindMotion(model,bones,get,cc){
     if(kind==='k'){
       // The instep extends beyond the ankle, especially on the heavy
       // wrestling boots. Leave room under the forearm for the toe.
-      const instep=attack.rib?(f.id===0||f.id===7?.374:.353):0
+      const instep=attack.rib?ribOffset(f):0
       const goal=attack.rib?contact(body.chest,instep,-.081)
         :attack.round?contact(body.head,.235,-.018):contact(body.chest,.306,-.061)
       if(attack.rib&&!locked){
@@ -1131,6 +1132,24 @@ export function bindMotion(model,bones,get,cc){
         // support hip along the arc of the planted leg to keep the heel
         // on the floor even on a shorter rig.
         let push=0
+        if(f.attack.rib&&phase>.196&&phase<.813){
+          // Estimate reach from the striking hip before contact. Keep
+          // some bend at the knee, including against a short, low guard.
+          if(phase<.39||f.attack.ribDrive==null){
+            const hip=legs[1][0].getWorldPosition(new V())
+            const mark=f.attack.target.targets.chest.getWorldPosition(new V())
+            const forward=new V(0,0,1).applyQuaternion(f.root.quaternion)
+            hip.addScaledVector(forward,limit-model.position.z)
+            mark.addScaledVector(forward,-ribOffset(f))
+            mark.y-=.081
+            const reach=T.MathUtils.clamp(hip.distanceTo(mark)-.922*supportLength,-.092,.078)
+            f.attack.ribDrive=T.MathUtils.lerp(f.attack.ribDrive??reach,reach,1-Math.exp(-dt*24))
+          }
+          push=f.attack.ribDrive*ramp(.196,.461)*(1-ramp(.533,.813))
+          // The guard stops the shin first. Let the hips give ground
+          // a beat later without moving the support foot or the opponent.
+          if(f.attack.guarded)push-=.047*ramp(.495,.616)*(1-ramp(.624,.813))
+        }
         if(!f.attack.round&&phase>.22&&phase<.78){
           // Measure the gap as the knee lifts. Freeze the drive before
           // impact so the opponent's recoil cannot drag the hip forward.
@@ -1175,8 +1194,9 @@ export function bindMotion(model,bones,get,cc){
         }
         // Absorb the return through both legs after the kick unfolds.
         // Apply this before the sole solve so the boots stay on the floor.
-        const absorb=ramp(.875,.945)*(1-ramp(.948,1))
-        model.position.y-=(f.attack.round?.039:.028)*absorb
+        const load=ramp(.046,.167)*(1-ramp(.167,.353))
+        const absorb=ramp(.837,.932)*(1-ramp(.932,1))
+        model.position.y-=supportLength*((f.attack.round?.043:.031)*absorb+.039*load)
         if(plant&&phase<.874)pivotFoot(f,support,phase,plant)
         landKick(f,phase,support)
       }

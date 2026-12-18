@@ -98,7 +98,7 @@ for(const o of canopy){
 }
 const roster=models.map((model,id)=>fighter(scene,id,model))
 performance.mark('island-rigs')
-let me=roster[0],selection=0,crowd=0,duel=0,manualUntil=0,kickView=0,wideUntil=0,handView=0
+let me=roster[0],selection=0,crowd=0,duel=0,manualUntil=0,kickView=0,kickRate=0,wideUntil=0,handView=0
 const shot=new V()
 const portraits=['Luchador','BMF Fighter','Dave','John','BMF Blue','Malik','Mike']
 function select(step){
@@ -205,7 +205,7 @@ function reset(){
   }
   boom=Infinity;railLift=0;headroom=0;facePan=0;crowd=0;duel=0;kickView=0;wideUntil=0;handView=0;manualUntil=0;shot.set(0,0,0)
   const spawns=[[-76.96,127.3],[-212,83],[-136,-110],[-97,-202],[137,-20],[199,113],[104,250]]
-  craterView=spanView=0
+  craterView=spanView=kickRate=0
   scree.clear()
   const others=roster.filter(f=>f!==me)
   const pair=drop?.pair
@@ -923,7 +923,13 @@ function render(now){
     // Carry the wide shot over that gap unless a punch takes over.
     if(kicking)wideUntil=elapsed+.144
     const wide=kicking||elapsed<wideUntil&&me.attack?.kind!=='j'&&rival?.attack?.kind!=='j'
-    kickView=T.MathUtils.lerp(kickView,wide?1:0,1-Math.exp(-dt*(wide?8:4.6)))
+    // A critically damped move starts gently, clears the knee before
+    // extension and keeps the landing visible through the next jab.
+    const goal=wide?1:0,rate=wide?18:8
+    const delta=kickView-goal,decay=Math.exp(-rate*dt)
+    const carry=kickRate+rate*delta
+    kickView=clamp(goal+(delta+carry*dt)*decay)
+    kickRate=(kickRate-rate*carry*dt)*decay
     // Ride through the gaps between punches. Release the close-up as
     // the knee chambers, before the leg has crossed the frame.
     const boxing=close&&!kicking&&!reducedCamera.matches&&
