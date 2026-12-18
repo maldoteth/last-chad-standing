@@ -1,5 +1,6 @@
 import {riverZ,fallsBridgeZ} from './crossings.js'
 import {waystones} from './rimTrail.js'
+import {roadside} from './roads.js'
 import {west,corridor} from './west.js'
 import {landscape,earth,land} from './field.js'
 import {caldera} from './caldera.js'
@@ -10,7 +11,7 @@ import {harbourTug} from './harbourTug.js'
 import {duneTuft,duneWind} from './dunes.js'
 import {sandTracks} from './sandTracks.js'
 import {pineWoods} from './pines.js'
-import {highlands,summitZ} from './highlands.js'
+import {highlands,summitZ,outerHeight,regions} from './highlands.js'
 import {wakes} from './wakes.js'
 import {leafFloor} from './leafFloor.js'
 import {lightSites} from './clearings.js'
@@ -1004,6 +1005,7 @@ export function build(scene,low){
   // materials registered after the geometry request completed as well.
   west(scene,blocks,surface,wind)
   waystones(scene,blocks,earth)
+  const updateRoadside=roadside(scene,blocks,outerHeight,regions)
   const ready=Promise.all([environment,vegetation,dress(scene,blocks,low),...pending]).then(()=>{
     for(const b of blocks){
       if(b.metric)continue
@@ -1035,6 +1037,7 @@ export function build(scene,low){
     skyFill.intensity=T.MathUtils.lerp(skylight,3.54+flicker,inside)
     scene.fog.color.copy(airTint).lerp(smokeTint,inside)
     scenery(t,eye,player,radius)
+    updateRoadside(eye)
     drift(t,dt,eye,fighters)
     portrait.intensity=menu?7:0
     const anchor=tour?.centre??eye
