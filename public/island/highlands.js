@@ -238,9 +238,36 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
       base*=mix(vec3(1.),vec3(.39,.49,.43),understory);
       base=mix(base,vec3(.63,.69,.74)*(.64+bed),frost);
       base=mix(base,bed*vec3(.38,.31,.32)*(.64+coarse*1.6),ash);
-      float gate=1.-smoothstep(4.,8.,abs(m.x)+2.4*coarse.r+.64*sin(.12*m.y));
-      gate*=smoothstep(-1810.,-1740.,m.y)*(1.-smoothstep(-1310.,-1070.,m.y));
-      base=mix(base,bed*vec3(.76,.55,.42),gate);
+      // The mountain skin also covers the vault. Confine the approach
+      // to the ramp elevation so the trail cannot run over the summit.
+      float station=m.y+2028.;
+      float grade=121.-93.*smoothstep(271.,773.,station);
+      float floorMask=1.-smoothstep(2.,7.,abs(hillside.y-grade));
+      float gate=floorMask*smoothstep(227.,255.,station)*(1.-smoothstep(686.,727.,station));
+      gate*=1.-smoothstep(5.3,7.8,abs(m.x)+1.4*coarse.r+.41*sin(.12*m.y));
+      float worn=0.;
+      vec2 pathDx=dFdx(m),pathDy=dFdy(m);
+      float pavingPixel=max(.001,length(abs(pathDx)+abs(pathDy)));
+      if(gate>.001){
+        // Remnants of the old crossing. Offset courses and let broken
+        // shoulders disappear into ash before they reach the asphalt.
+        vec2 deck=m+vec2(.074*bed.g,.068*bed.r)+.023*sin(m.yx*6.);
+        float row=floor(deck.y/1.82);
+        float pitch=2.24+.38*sin(row*7.9);
+        float along=deck.x/pitch+.5*mod(row,2.)+.18*sin(row*2.7);
+        vec2 joints=abs(fract(vec2(along,deck.y/1.82)+.5)-.5)*vec2(pitch,1.82);
+        float seam=min(joints.x,joints.y);
+        float chip=1.-smoothstep(.01,.058+pavingPixel*.61,seam);
+        float bevel=1.-smoothstep(.04,.13+pavingPixel*.61,seam);
+        float tile=sin(23.73*floor(along)+16.36*row);
+        float scour=abs(m.x)+1.53*coarse.g+bed.r*.71+.47*sin(station*.17);
+        float intact=(1.-smoothstep(3.1,6.6,scour))*(1.-smoothstep(.085,.51,pavingPixel));
+        float gravel=textureGrad(map,m*.87,pathDx*.87,pathDy*.87).g;
+        worn=gate*intact*(1.-bevel);
+        vec3 slab=bed*vec3(.94,.78,.69)*(.84+.19*tile+.55*gravel);
+        slab*=1.-.56*chip-.21*bevel;
+        base=mix(base,mix(bed*vec3(.76,.55,.42),slab,intact),gate);
+      }
       float wet=0.;
       float pixel=clamp(fwidth(hillside.y),.004,.095);
       if(hillside.y<4.){
@@ -261,7 +288,7 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
       float loopWidth=carriageway.y<0.?128.:abs(carriageway.x);
       float feeder=carriageway.w<0.?128.:abs(carriageway.z);
       float lateral=min(loopWidth,feeder);
-      float footprint=clamp(length(fwidth(m)),.015,4.);
+      float footprint=clamp(pavingPixel,.015,4.);
       if(lateral<13.){
         float travel=loopWidth<feeder?carriageway.y:carriageway.w;
         vec3 tar=texture2D(roadSurface,m*.125).rgb;
@@ -287,6 +314,7 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
     `).replace('#include <roughnessmap_fragment>',`
       #include <roughnessmap_fragment>
       roughnessFactor=mix(roughnessFactor,.29,wet);
+      roughnessFactor=mix(roughnessFactor,.57,worn);
     `).replace('#include <emissivemap_fragment>',`
       #include <emissivemap_fragment>
       float lit=(1.-smoothstep(182.,392.,d))*(1.-smoothstep(55.,290.,hillside.y));
@@ -299,7 +327,7 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
         float vein=abs(sin(17.*az+1.6*sin(6.*az)+.011*d+.61*coarse.g+.14*bed.r));
         float channel=(1.-smoothstep(.019,.12,vein))*smoothstep(68.,357.,hillside.y);
         float rush=.72+.28*sin(.12*d-1.42*furnaceTime+coarse.r*6.);
-        totalEmissiveRadiance+=vec3(3.2,.26,.009)*channel*rush;
+        totalEmissiveRadiance+=vec3(3.2,.26,.009)*channel*rush*(1.-gate);
       }
     `).replace('#include <fog_fragment>',`
       // The dense local fog would saturate before the first ridge.
@@ -510,6 +538,19 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
   // Keep the crossing clear down its centre. Stack broken scales of
   // basalt below the lip, then scatter smaller chips at shoe height.
   const chunks=[]
+  // Rock fragments follow the downhill edge of each surviving course.
+  // Keep debris ankle-low and leave the middle open for the approach.
+  for(const side of [-1,1])for(let i=0;i<235;i++){
+    const z=262+i*1.82+.31*cos(i*11+side)
+    if(sin(z*.17+side)+cos(i*4.11)<.04)continue
+    const x=side*(5.48+.92*sin(z*.13)+2.64*cos(i*3.71+side)**4)
+    const r=.084+.39*sin(i*7.08+side)**4
+    dummy.position.set(x,outerHeight(x,summitZ+z)-.054,z)
+    dummy.rotation.set(.16*cos(i),.38*sin(i*11.4),.072*side,'YXZ')
+    dummy.scale.set(r*1.63,.068+.12*r,r)
+    dummy.updateMatrix()
+    chunks.push(dummy.matrix.clone())
+  }
   // Alternate shelves, broken edges and gravel along the outer fault
   // lines. Leave gaps where the bright current can be seen end-on.
   for(const side of [-1,1])for(let i=0;i<226;i++){
