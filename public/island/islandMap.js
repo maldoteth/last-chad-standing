@@ -132,6 +132,7 @@ export function islandMap(scene,cam,open,back,start){
   }
   const routes={
     [inner]:['North bridge',0,-249,0,-332],
+    [inner+1]:['South road to crater',0,summitZ+820,0,summitZ],
     [inner+5]:['South bridge',0,249,0,332],
     0:['Gallery stairs',14.5,11.31,14.5,0],
     2:['Beach stairs',-156,214,-156,172],
@@ -192,7 +193,7 @@ export function islandMap(scene,cam,open,back,start){
   el('starts').before(route,summit,passage,fly,extent)
   route.onclick=()=>{
     const [,x,z,tx,tz]=routes[current]
-    exit();start([x,z],zones[current],[tx,tz],false,true)
+    exit();start([x,z],zones[current],[tx,tz],false,current===inner+1?'furnace':true)
   }
   let current=-1,overview=true
   function pick(i){
