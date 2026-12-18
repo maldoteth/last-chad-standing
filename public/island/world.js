@@ -265,6 +265,11 @@ export function build(scene,low){
       vec3 groundCover=mix(grassland*vec3(.55,.78,.39),earth*vec3(.87,.72,.57),
         max(worn,smoothstep(-.56,.69,.72*variation+grit)));
       diffuseColor.rgb=mix(diffuseColor.rgb,mix(groundCover,earth*vec3(.42,.33,.25),soil),farm);
+      vec2 groveEdge=abs(metres+vec2(266.,21.))-vec2(6.3,30.);
+      float orchard=1.-smoothstep(-1.,4.,max(groveEdge.x,groveEdge.y)+variation*1.7+grit);
+      float aisle=1.-smoothstep(.65,1.85,abs(metres.x+266.)+.3*variation);
+      diffuseColor.rgb=mix(diffuseColor.rgb,mix(grassland*vec3(.57,.74,.36),earth*.85,
+        max(aisle,.52*grit)),orchard*(1.-worn));
       float crater=length(site-vec2(20.,-34.));
       float ash=1.-smoothstep(10.,14.,crater+.42*sin(site.x)*cos(site.y));
       vec3 rockAxis=abs(normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition)))*mat3(viewMatrix));
