@@ -34,6 +34,7 @@ const scree=rockfall(scene,low)
 // the landscape nor the district meshes depend on a loaded skeleton.
 performance.mark('island-start')
 const fightersReady=loadRoster((n,total)=>{
+  if(!$('go').disabled)return
   $('go').textContent=n===total?'FINISHING ISLAND…':'LOADING FIGHTERS  '+n+' / '+total
 })
 const world=build(scene,low),portal=makePortal(scene,renderer,low)

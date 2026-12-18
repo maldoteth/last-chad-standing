@@ -1,4 +1,5 @@
 import {clearings} from './clearings.js'
+import {islandAsset} from './islandAsset.js'
 import {boughs} from './boughs.js'
 import {corridor} from './west.js'
 import {earth} from './field.js'
@@ -65,7 +66,7 @@ export async function woodland(scene,blocks,low,random,loadMap,wind,trail){
   distant.clearGroups()
   distant.setIndex(barkIndices)
   const card=new T.PlaneGeometry(1,1)
-  const plants=(await new GLTFLoader().loadAsync('/island/fern.gltf')).scene.children
+  const plants=(await islandAsset(new GLTFLoader(),'/island/fern.gltf')).scene.children
   const batches=new Map(),dummy=new T.Object3D()
   let origin=null,decor=false,metric=false
   function treeOrigin(x,z,y){

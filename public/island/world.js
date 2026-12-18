@@ -1,4 +1,5 @@
 import {riverZ,fallsBridgeZ} from './crossings.js'
+import {islandAsset} from './islandAsset.js'
 import {waystones} from './rimTrail.js'
 import {roadside} from './roads.js'
 import {west,corridor} from './west.js'
@@ -156,7 +157,7 @@ export function build(scene,low){
   scene.add(skyFill)
   // Leave the direct sun to the shadow-casting key. Bound the HDR
   // highlight before convolution to avoid a second sharp light source.
-  const environment=new HDRLoader().loadAsync('/island/scenery/sky.hdr').then(map=>{
+  const environment=islandAsset(new HDRLoader(),'/island/scenery/sky.hdr').then(map=>{
     const pixels=map.image.data,limit=T.DataUtils.toHalfFloat(12)
     for(let i=0;i<pixels.length;i++)if(pixels[i]>limit)pixels[i]=limit
     map.mapping=T.EquirectangularReflectionMapping
@@ -179,17 +180,15 @@ export function build(scene,low){
   scene.add(portrait,portrait.target)
   const rim=new T.DirectionalLight(0xffe2be,1.25)
   rim.position.set(4,2,-3);scene.add(rim)
-  const loader=new T.TextureLoader()
+  const loader=new T.ImageLoader()
   const pending=[]
   function loadMap(name,prepare){
-    let texture
-    pending.push(new Promise((resolve,reject)=>{
-      texture=loader.load('/island/'+name,t=>{
-        try{
-          if(prepare){t.image=prepare(t.image);t.needsUpdate=true}
-          resolve(t)
-        }catch(err){reject(err)}
-      },undefined,reject)
+    // Keep the original texture source shared by every UV variant
+    // even when a second image request completes the transfer.
+    const texture=new T.Texture()
+    pending.push(islandAsset(loader,'/island/'+name).then(image=>{
+      texture.image=prepare?prepare(image):image
+      texture.needsUpdate=true
     }))
     return texture
   }

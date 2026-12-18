@@ -103,10 +103,18 @@ meter::-webkit-meter-optimum-value{background:#dcff49}#energy::-webkit-meter-opt
 <link rel="modulepreload" href="/island/motion.js">
 <script type="module">
 import('/island/game.js').catch(error=>{
-  console.error(error)
+  if(window.reportError)window.reportError(error)
+  else console.error(error)
+  document.querySelector('#atlas').hidden=true
+  document.querySelector('#choose').hidden=true
   document.querySelector('#go').textContent='RELOAD'
   document.querySelector('#go').disabled=false
   document.querySelector('#go').onclick=()=>location.reload()
-  document.querySelector('#summary').textContent='Island could not load. Check WebGL 2 and your connection.'
+  const summary=document.querySelector('#summary')
+  summary.style.display='block'
+  summary.setAttribute('role','alert')
+  summary.textContent=!navigator.onLine?'Connection lost. Reconnect and reload the island.':
+    /webgl|context/i.test(error?.message)?'The 3D view could not start. Check WebGL 2 support and reload.':
+    'The island could not finish loading. Reload to try again.'
 })
 </script></html>
