@@ -747,6 +747,27 @@ export function bindMotion(model,bones,get,cc){
     plantWeight=1
     return true
   }
+  // Follow the toe through compression, even when the next punch starts
+  // before the hips rise. Preserve the swing plane on a moving ankle.
+  function loadedKnee(f,i,anchor,p,load,carry){
+    if(!load)return null
+    const [hip,knee,boot]=legs[i]
+    const origin=hip.getWorldPosition(new V())
+    const axis=anchor.clone().sub(origin).normalize()
+    const source=carry?p.clone().sub(origin).normalize():axis
+    const bend=knee.getWorldPosition(new V()).sub(origin).projectOnPlane(source)
+    if(carry)bend.applyQuaternion(new Q().setFromUnitVectors(source,axis))
+    const line=new V(i?-.29:.14,0,1).normalize().applyQuaternion(f.root.quaternion)
+    const toe=boot.children.find(b=>b.isBone)
+    if(toe){
+      const direction=toe.getWorldPosition(new V()).sub(p)
+      direction.y=0
+      if(direction.lengthSq()>.0016&&direction.normalize().dot(line)>0)
+        line.lerp(direction,.64)
+    }
+    line.projectOnPlane(axis).normalize()
+    return bend.lerp(line.multiplyScalar(Math.max(.127,bend.length())),load)
+  }
   function stance(f,dt,moving,release,guardLoad){
     if(f.preview||f.down!=null||f.fall>0||moving>.06||f.evade>0||release>=1||dt<=0){
       plantWeight=0
@@ -762,25 +783,7 @@ export function bindMotion(model,bones,get,cc){
         anchor=soles[i]=p.clone()
       }
       anchor.y=ground(anchor.x,anchor.z)+sole
-      let pole=null
-      if(guardLoad>0){
-        // As the hip moves behind a planted heel the old knee position
-        // can cross the new leg axis. Keep the bend over the toe box
-        // through compression and ease back to the authored stance.
-        const origin=hip.getWorldPosition(new V())
-        const axis=anchor.clone().sub(origin).normalize()
-        const bend=knee.getWorldPosition(new V()).sub(origin).projectOnPlane(axis)
-        const line=new V(i?-.29:.14,0,1).normalize().applyQuaternion(f.root.quaternion)
-        const toe=boot.children.find(b=>b.isBone)
-        if(toe){
-          const direction=toe.getWorldPosition(new V()).sub(p)
-          direction.y=0
-          if(direction.lengthSq()>.0016&&direction.normalize().dot(line)>0)
-            line.lerp(direction,.64)
-        }
-        line.projectOnPlane(axis).normalize()
-        pole=bend.lerp(line.multiplyScalar(Math.max(.127,bend.length())),guardLoad)
-      }
+      const pole=loadedKnee(f,i,anchor,p,guardLoad,false)
       solve(hip,knee,boot,anchor.clone(),plantWeight*(1-release),pole)
     }
   }
@@ -831,7 +834,7 @@ export function bindMotion(model,bones,get,cc){
     boot.quaternion.copy(boot.parent.getWorldQuaternion(new Q()).invert().multiply(turn))
   }
   const floorPoints=footprints(model,legs)
-  function punchStep(f,phase,moving){
+  function punchStep(f,phase,moving,landingLoad){
     const attack=f.attack
     const {start,feet}=attack
     const ramp=(a,b)=>T.MathUtils.smoothstep(phase,a,b)
@@ -867,7 +870,8 @@ export function bindMotion(model,bones,get,cc){
       target.y=end.y+floor-bottom+shift*(i?.054:.073)*Math.sin(Math.PI*step)
       const blend=mark.airborne?1-ramp(0,.27):0
       target.lerp(end,blend)
-      solve(hip,knee,boot,target,1,null,true,false)
+      const pole=loadedKnee(f,i,target,end,landingLoad,true)
+      solve(hip,knee,boot,target,1,pole,true,false)
       const landed=soles[i]=boot.getWorldPosition(new V())
       const surface=f.p.y+T.MathUtils.clamp(ground(landed.x,landed.z)-f.p.y,-.22,.22)
       supportGap=Math.min(supportGap,floorPoints[i](landed,ground)-surface)
@@ -883,7 +887,7 @@ export function bindMotion(model,bones,get,cc){
   }
   const entry=[new V(),new V()]
   const touchdown=[null,null]
-  function landKick(f,phase,support){
+  function landKick(f,phase,support,landingLoad){
     // Foot rotations are already final here except during extension,
     // when the striking leg is free and its aim belongs to align().
     model.updateMatrixWorld(true)
@@ -946,9 +950,10 @@ export function bindMotion(model,bones,get,cc){
       // once the heel is passing under the pelvis on the return.
       const settle=ramp(.843,.936)
       const correction=striking&&dy<0?dy*(1-transfer+settle):dy
-      if(pinned||transfer<1||Math.abs(correction)>.0005){
+      if(pinned||transfer<1||landingLoad||Math.abs(correction)>.0005){
         at.y+=T.MathUtils.clamp(correction,-.24,.24)
-        solve(hip,knee,boot,at,1,null,true,false)
+        const pole=landingLoad?loadedKnee(f,i,at,boot.getWorldPosition(new V()),landingLoad,true):null
+        solve(hip,knee,boot,at,1,pole,true,false)
       }
       // Restore the stance anchors at touch-down, before the next
       // input can start a second kick from the opposite leg.
@@ -1267,12 +1272,13 @@ export function bindMotion(model,bones,get,cc){
         landingDepth=f.attack.round?.045:.032
         landingSide=f.attack.round?-1:1
       }else landingAge+=dt
-      let sink=0,transfer=0
+      let sink=0,transfer=0,landingLoad=0
       if(landingAge<.196){
         const pulse=(rise,peak,end)=>T.MathUtils.smoothstep(landingAge,rise,peak)*
           (1-T.MathUtils.smoothstep(landingAge,peak,end))
         const follow=f.attack&&(!kicking||phase<.862)?1-ramp(0,.15):1
         sink=supportLength*landingDepth*pulse(-.043,.044,.177)*follow
+        landingLoad=.74*pulse(-.043,.044,.177)*follow
         // Roll the hips onto the returning leg a beat after the knees
         // compress. The torso counterbalances until both feet settle.
         transfer=landingSide*supportLength*landingDepth*pulse(-.022,.079,.196)*follow
@@ -1286,8 +1292,8 @@ export function bindMotion(model,bones,get,cc){
       }
       const release=kicking?ramp(.01,.155)*(1-ramp(.87,.99)):0
       if(!shuffle(f,dt,moving)&&!catchStep(f)){
-        if(f.attack?.feet&&f.down==null)punchStep(f,progress,moving)
-        else stance(f,dt,moving,Math.max(release,carry),guardLoad)
+        if(f.attack?.feet&&f.down==null)punchStep(f,progress,moving,landingLoad)
+        else stance(f,dt,moving,Math.max(release,carry),Math.max(guardLoad,kicking?0:landingLoad))
       }
       if(name==='Jog_Fwd_Loop'||name==='Sprint_Loop')runContact(f,phase,name==='Sprint_Loop')
       else landings.fill(null)
@@ -1385,7 +1391,7 @@ export function bindMotion(model,bones,get,cc){
         model.position.y-=sink+supportLength*.039*load
         model.position.x+=transfer
         if(plant&&phase<.874)pivotFoot(f,support,phase,plant)
-        landKick(f,phase,support)
+        landKick(f,phase,support,landingLoad)
       }
       if(!f.bodyHit&&f.stun>0&&f.down==null&&!f.heldBy){
         const u=1-f.stun/.25
