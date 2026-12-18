@@ -1,6 +1,66 @@
+import * as T from 'three'
+
+// Build in bay coordinates so each pair of overhead pipes connects
+// to the same header on the adjacent tank bank.
+function vaultKit({box,post,part,iron,glow,cement}){
+  const arch=new T.Shape()
+  arch.moveTo(-4.22,0)
+  arch.bezierCurveTo(-3.85,3.54,3.85,3.54,4.22,0)
+  arch.closePath()
+  const roof=new T.ExtrudeGeometry(arch,{depth:8.52,curveSegments:18,
+    bevelSegments:2,bevelThickness:.062,bevelSize:.055}).translate(0,0,-4.26)
+  const rib=new T.TubeGeometry(new T.CubicBezierCurve3(
+    new T.Vector3(-4.22,0,0),new T.Vector3(-3.85,3.54,0),
+    new T.Vector3(3.85,3.54,0),new T.Vector3(4.22,0,0)),22,.115,7,false)
+  const header=new T.CylinderGeometry(1,1,1,16).rotateX(Math.PI/2)
+  const duct=new T.TubeGeometry(new T.CatmullRomCurve3([
+    [0,0,0],[0,0,1.25],[0,.24,1.84],[0,1.33,2.38],
+    [0,1.55,3.08],[0,1.55,4.1],[0,1.55,5.4]
+  ].map(p=>new T.Vector3(...p))),26,.224,12,false)
+  const carbon=0x293133,brass=0xc38c41
+  return (x,z,s,k)=>{
+    part(roof,cement,0xa7a292,x,5.4,z,1,1,1)
+    for(let i=-2;i<=2;i++){
+      part(rib,iron,i===-2*k?brass:carbon,x,5.44,z+i*2.15,1,1,1)
+    }
+    // Recessed vents on the end above each rolling door.
+    const face=z-k*4.34
+    box(iron,carbon,x,6.42,face,3.4,1.22,.19)
+    for(let i=0;i<5;i++)box(iron,0x69716a,x,5.97+i*.22,face-k*.15,3.15,.058,.29,0,0,k*.31)
+    const tank=x+s*4.48,band=s===k?0xc55330:0xd9a543
+    // Offset paired risers from the tank spine before turning up
+    // over the service aisle. Leave the paving entirely unobstructed.
+    const feed=z-k*7.38
+    box(iron,carbon,tank,7.15,feed,1.45,.53,.58)
+    for(const dir of [-1,1]){
+      const px=tank+dir*.43
+      part(duct,iron,dir===s?band:0x788783,px,7.15,feed,1,1,1,k<0?Math.PI:0)
+      for(const d of [.92,3.43,4.87]){
+        part(header,iron,carbon,px,d<1?7.15:8.7,feed+k*d,.298,.298,.116)
+      }
+    }
+    const top=9.74+(s===k?2.45:.44)
+    box(iron,carbon,tank,6.93,z-k*1.98,1.68,4.2,1.63)
+    for(const edge of [-.61,.61]){
+      box(iron,carbon,tank-s*.14,4.74,z-k*1.98+edge,1.94,.18,.16)
+      box(iron,0x596667,tank+s*.06,4.22,z-k*1.98+edge,1.53,.14,.15,0,s*.71)
+    }
+    box(iron,0x686f69,tank-s*.99,6.86,z-k*1.98,.65,1.44,1.42)
+    post(iron,0x697576,tank,(top+9)/2,z-k*1.98,.68,top-9)
+    for(const h of [9.13,top-.48,top])post(iron,h===top-.48?band:carbon,tank,h,z-k*1.98,.74,.18)
+    post(iron,0x121919,tank,top+.098,z-k*1.98,.61,.025)
+    for(const side of [-1,1]){
+      post(iron,carbon,tank+side*.56,top+.33,z-k*1.98,.045,.58)
+    }
+    post(iron,carbon,tank,top+.64,z-k*1.98,.95,.13)
+    post(glow,0xff8844,tank,top+.8,z-k*1.98,.087,.19)
+  }
+}
+
 // The service apron surrounds all three shafts. Keep the two open ends
 // of the sunken passage clear of concrete, including its sloping floors.
-export function compound({box,post,solid,sign,iron,glow,cement}){
+export function compound({box,post,part,solid,sign,iron,glow,cement}){
+  const vault=vaultKit({box,post,part,iron,glow,cement})
   const soot=0x313635,ochre=0xeb9f31,steel=0x607073,ash=0x939580,red=0xb14429
   const x=195,z=120.25
   for(const s of [-1,1]){
@@ -31,10 +91,10 @@ export function compound({box,post,solid,sign,iron,glow,cement}){
       post(iron,soot,tower,13.97,tz,.074,4.26)
       post(glow,0xff5037,tower,16.17,tz,.113,.21)
       const bay=x+s*12.3,bz=z+k*14.68
-      // Stepped concrete vaults with recessed shutter bays.
+      // Reinforced concrete vaults with recessed shutter bays.
       box(cement,0x797c69,bay,3.18,bz,8.16,4.62,8.2)
       solid(bay,bz,8.16,8.2)
-      for(let j=0;j<4;j++)box(cement,ash,bay,5.53+j*.39,bz,8.54-j*1.45,.46,8.7)
+      vault(bay,bz,s,k)
       for(let j=0;j<13;j++)box(iron,j%4?steel:soot,bay,1.26+j*.259,bz-k*4.16,4.13,.24,.18)
       box(iron,soot,bay,4.83,bz-k*4.42,5.1,.27,.97)
       box(glow,0xfacc83,bay,4.67,bz-k*4.67,3.4,.07,.37)
