@@ -1030,7 +1030,7 @@ export function build(scene,low){
   const islands=headlands(scene,low,sun,rock.map)
   viaducts(scene,blocks,asphalt,roadN,texture('damaged_plaster',1))
   const mooring=harbourTug(scene,blocks,groundLevel(16,38))
-  const sea=ocean(scene,low,islands.shoal,outer)
+  const sea=ocean(scene,low,islands.shoal,outer,mooring)
   const contacts=wakes(scene,low,land,bay,sea.fluid)
   const tracks=sandTracks(scene,low,earth,land,(x,z)=>
     paths.distance(x/scale,z/scale)>.95&&!nearPlanks(x/scale,z/scale)&&
@@ -1121,7 +1121,7 @@ export function build(scene,low){
   }}
 }
 
-function ocean(scene,low,reefs,outer){
+function ocean(scene,low,reefs,outer,mooring){
   const fluid=createFluid({bounds:{min:{x:-29,y:31},max:{x:-1,y:53}},bed:(x,z)=>earth(x*scale,z*scale),level:0,cell:low?.65:.45})
   // Sample the actual bed, including inlets and headlands. Store the
   // shoreline band in one channel and a seamless wind field in the other.
@@ -1156,10 +1156,12 @@ function ocean(scene,low,reefs,outer){
   const field=new T.DataTexture(data,n,n,T.RedFormat)
   field.magFilter=field.minFilter=T.LinearFilter
   const mat=new T.ShaderMaterial({
-    uniforms:{t:{value:0},field:{value:field},shoals:{value:shoals},reefs:{value:reefs},seabed:{value:outer.seabed}},
+    uniforms:{t:{value:0},field:{value:field},shoals:{value:shoals},reefs:{value:reefs},seabed:{value:outer.seabed},
+      tugFromWorld:{value:mooring.inverse},tugPosition:{value:mooring.position}},
     vertexShader:`varying vec3 wp;void main(){wp=position;gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);}`,
     fragmentShader:runup+`varying vec3 wp;uniform float t;uniform sampler2D field,shoals,reefs;
     uniform highp sampler2D seabed;
+    ${mooring.wash||''}
     float shelfDepth(vec2 metres){
       ivec2 last=textureSize(seabed,0)-1;
       vec2 cell=metres/float(${outer.step})+.5*vec2(last);
@@ -1266,6 +1268,23 @@ function ocean(scene,low,reefs,outer){
         float lace=smoothstep(.19,.37,bar+roll*.054+h*.14);
         col=mix(col,vec3(.68,.79,.81),lace*(.55+.32*chop));
       }
+      // The moored boat displaces the chop without a travelling wake.
+      // Break up the contact line with the same crests as open water.
+      #ifdef QUAY_WASH
+      vec2 berth=abs(wp.xz-tugPosition.xz);
+      if(berth.x<5.5&&berth.y<10.5&&distanceSea<41.){
+        vec3 localHull=(tugFromWorld*vec4(wp,1.)).xyz;
+        float gap=hullGap(localHull);
+        float detail=1.-smoothstep(.056,.25,footprint);
+        float contact=(1.-smoothstep(.0,1.16,gap))*detail;
+        float surge=smoothstep(-.11,.16,h+.52*localHull.y+.11*(chop-.5));
+        float lace=1.-smoothstep(.024,.14+.33*surge,abs(gap-.09-.17*(froth-.5)));
+        float bubbles=lace*smoothstep(.22,.79,froth+.29*surge)*detail;
+        col*=1.-.57*contact;
+        col=mix(col,vec3(.69,.86,.85),bubbles*.78);
+        foam=max(foam,bubbles);
+      }
+      #endif
       float haze=smoothstep(32.,235.,distanceSea)*(1.-smoothstep(720.,2450.,cameraPosition.y));
       // The opaque sea can carry its signed wave slope in the unused
       // alpha channel of the scene target. Keep the foam nearly opaque.

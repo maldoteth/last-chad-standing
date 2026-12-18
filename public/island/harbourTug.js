@@ -1,5 +1,30 @@
 import * as T from 'three'
 
+// Sample the same cross sections used to build the hull. Transform
+// the sea plane into the moving boat's frame before finding the chine.
+const stations=[[-7,1.88],[-6.3,2.52],[-5,2.68],[2,2.68],[4.5,2.37],[6,1.76],[7.3,.65],[7.65,.06]]
+const wash=`
+  #define QUAY_WASH
+  uniform mat4 tugFromWorld;
+  uniform vec3 tugPosition;
+  const vec2 station[8]=vec2[8](${stations.map(([z,w])=>'vec2('+z.toFixed(2)+','+w.toFixed(2)+')').join(',')});
+  float hullGap(vec3 local){
+    float chine=clamp((.14-local.y)/.69,0.,1.);
+    float along=local.z/(1.-.04*chine);
+    float across=abs(local.x)/(1.-.18*chine);
+    float nearest=100.;
+    for(int i=1;i<8;i++){
+      vec2 edge=station[i]-station[i-1];
+      vec2 delta=vec2(along,across)-station[i-1];
+      vec2 gap=delta-edge*clamp(dot(delta,edge)/dot(edge,edge),0.,1.);
+      nearest=min(nearest,dot(gap,gap));
+    }
+    vec2 ends=vec2(max(0.,across-station[0].y),along-station[0].x);
+    return sqrt(min(nearest,dot(ends,ends)));
+  }
+`
+
+
 export function harbourTug(scene,blocks,dock){
   const boat=new T.Group()
   boat.position.set(109.54,0,267.6)
@@ -16,7 +41,6 @@ export function harbourTug(scene,blocks,dock){
   }
   // Hull stations run aft to bow. Narrow the submerged chine and
   // raise the sheer towards the stem, carrying the rubbing strip with it.
-  const stations=[[-7,1.88],[-6.3,2.52],[-5,2.68],[2,2.68],[4.5,2.37],[6,1.76],[7.3,.65],[7.65,.06]]
   const section=([z,w],s)=>[[0,-1.62,z*.89],[s*w*.82,-.55,z*.96],[s*w,.14,z],
     [s*w,1.05,z],[s*(w+.09),1.09,z],[s*(w+.09),1.29,z],[s*w,1.32,z],[s*w,1.48,z],[0,1.48,z]]
   const bands=[red,red,navy,rubber,rubber,rubber,trim,0x646058]
@@ -100,25 +124,50 @@ export function harbourTug(scene,blocks,dock){
     blocks.push({x:boat.position.x,z:boat.position.z+z,w,d,metric:true})
   }
   const lines=[-5.47,4.07].map((z,i)=>{
-    const rope=new T.Mesh(new T.CylinderGeometry(.036,.036,1,7),new T.MeshStandardMaterial({color:0x967248}))
-    scene.add(rope)
-    return {rope,cleat:new T.Vector3(-1.95,2.02,z),post:new T.Vector3(105.94,dock+.46,i?266.64:260.88)}
+    const cleat=new T.Vector3(-1.95,2.02,z),post=new T.Vector3(105.94,dock+.46,i?266.64:260.88)
+    const length=post.distanceTo(cleat.clone().add(boat.position))+.12
+    return {cleat,post,length}
   })
-  const up=new T.Vector3(0,1,0),tip=new T.Vector3()
-  return (time,eye,tour)=>{
+  const links=12
+  const ropes=new T.InstancedMesh(new T.CylinderGeometry(.036,.036,1,7),
+    new T.MeshStandardMaterial({color:0x967248}),lines.length*links)
+  ropes.castShadow=true
+  ropes.instanceMatrix.setUsage(T.DynamicDrawUsage)
+  ropes.boundingSphere=new T.Sphere(new T.Vector3(107,2,266),10)
+  scene.add(ropes)
+  const inverse=new T.Matrix4()
+  const up=new T.Vector3(0,1,0),tip=new T.Vector3(),a=new T.Vector3(),b=new T.Vector3(),axis=new T.Vector3()
+  function update(time,eye,tour){
     const visible=!!tour||boat.position.distanceToSquared(eye)<640*640
-    boat.visible=visible
-    for(const {rope} of lines)rope.visible=visible
+    boat.visible=ropes.visible=visible
     if(!visible)return
     boat.position.y=.062*Math.sin(time*1.18)+.029*Math.sin(time*.68)
     boat.rotation.x=.011*Math.sin(time*.91)
     boat.rotation.z=.029*Math.sin(time*1.18+.8)
     boat.updateMatrixWorld()
-    for(const {rope,cleat,post} of lines){
+    inverse.copy(boat.matrixWorld).invert()
+    let slot=0
+    for(const {cleat,post,length} of lines){
       tip.copy(cleat).applyMatrix4(boat.matrixWorld)
-      rope.position.lerpVectors(post,tip,.5)
-      rope.scale.y=tip.distanceTo(post)
-      rope.quaternion.setFromUnitVectors(up,tip.sub(post).normalize())
+      // Short slack line approximation. Keep both ends fixed and
+      // take up the sag as the rolling boat pulls away from the pier.
+      const chord=post.distanceTo(tip)
+      const sag=Math.sqrt(.375*chord*Math.max(0,length-chord))
+      a.copy(post)
+      for(let j=1;j<=links;j++){
+        const u=j/links
+        b.lerpVectors(post,tip,u)
+        b.y-=4*sag*u*(1-u)
+        axis.subVectors(b,a)
+        dummy.position.lerpVectors(a,b,.5)
+        dummy.scale.set(1,axis.length()+.008,1)
+        dummy.quaternion.setFromUnitVectors(up,axis.normalize())
+        dummy.updateMatrix()
+        ropes.setMatrixAt(slot++,dummy.matrix)
+        a.copy(b)
+      }
     }
+    ropes.instanceMatrix.needsUpdate=true
   }
+  return Object.assign(update,{wash,inverse,position:boat.position})
 }
