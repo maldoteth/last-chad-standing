@@ -624,6 +624,28 @@ export async function woodland(scene,blocks,low,random,loadMap,wind,trail){
       const y=earth(x,z),h=8+scatter()*14,w=.21+.39*scatter()
       add(trunk,bark,x,y+h/2-.57,z,w,h+1.27,w,0,a,.029,0x998778)
       blocks.push({x,z,w,d:w,metric:true})
+      // Lower forks break up gaps under the high crowns. Root the
+      // branch on the leaning trunk and every spray on its own joint.
+      if(r<23&&i%3!==1){
+        const base=2.48+1.36*Math.sin(i*3.71)**2
+        const lean=.029*(h/2-.57-base)
+        const rootX=x+lean*Math.cos(a),rootZ=z-lean*Math.sin(a)
+        const yaw=a+Math.PI/2+.92*Math.cos(i*5.7)
+        const pitch=1.05+.31*Math.sin(i*1.72)
+        const length=1.24+2.01*w
+        const dx=length*Math.sin(pitch)*Math.sin(yaw),dy=length*Math.cos(pitch)
+        const dz=length*Math.sin(pitch)*Math.cos(yaw)
+        add(trunk,bark,rootX+dx*.5,y+base+dy*.5,rootZ+dz*.5,
+          w*.27,length,w*.27,pitch,yaw,0,0x756753)
+        for(let j=0;j<(low?3:5);j++){
+          const at=1-.145*j,u=yaw+(j%2?1:-1)*.43*j
+          const tilt=1.16+.76*Math.sin(i*3.2+j*1.3)
+          const size=1.16+.94*Math.cos(i+j*3.65)**2
+          const reach=size*.5*Math.sin(tilt)
+          add(card,leaf,rootX+dx*at+reach*Math.sin(u),y+base+dy*at+size*.5*Math.cos(tilt),
+            rootZ+dz*at+reach*Math.cos(u),size*.86,size,1,tilt,u,0,j%2?0x86a46b:0x68884a)
+        }
+      }
       for(let k=0;k<4;k++){
         const u=k*2.4+a,dx=Math.cos(u),dz=-Math.sin(u)
         const level=y+3.6+h*(.16+.093*k)

@@ -163,15 +163,19 @@ export async function loadRoster(progress){
             float trees=1.-smoothstep(4.,12.,gladeDistance(site.xz));
             if(trees>.001){
               vec3 opening=mat3(viewMatrix)*normalize(vec3(-.52,.87,-.44));
-              float top=smoothstep(-.21,.89,dot(normal,opening));
-              // Keep sky bounce on the underside of the jaw and arms
-              // from becoming a second key light in the clearing.
-              outgoingLight*=1.-trees*skin*(.12+.32*(1.-top));
+              float incidence=dot(normal,opening);
+              float top=smoothstep(-.14,.97,incidence);
+              // Projected gaps also cross the side facing away from the
+              // sun. Keep reflected light there, with a warmer terminator.
+              float turn=1.-smoothstep(.0,.48,abs(incidence));
+              vec3 bounce=vec3(.39,.37,.35)+vec3(.092,.034,.014)*turn;
+              vec3 key=mix(bounce,vec3(.86,.85,.82),top);
+              outgoingLight*=mix(vec3(1.),key,skin*trees);
               vec3 halfSun=normalize(opening+normalize(vViewPosition));
               float spec=max(0.,dot(halfSun,normal));
-              float gloss=.36*pow(spec,18.)+.64*pow(spec,87.);
-              vec3 warm=tint*vec3(.66,.62,.49)*top*shade;
-              vec3 sheen=vec3(.34,.30,.24)*(gloss+.32*top*rim);
+              float gloss=.22*pow(spec,21.)+.78*pow(spec,108.);
+              vec3 warm=tint*vec3(.54,.51,.42)*top*shade;
+              vec3 sheen=vec3(.42,.39,.33)*(gloss+.26*top*rim)*smoothstep(-.08,.24,incidence);
               outgoingLight+=trees*skin*(warm+sheen);
             }
             if(vViewPosition.z<6.){
