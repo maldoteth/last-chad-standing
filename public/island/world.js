@@ -644,10 +644,11 @@ export function build(scene,low){
     if(x>26&&x<40&&z>10&&z<25||paths.distance(x,z)<1.18)return
     if(corridor(x*scale,z*scale))return
     palmShift=new V(x*(scale-1),earth(x*scale,z*scale)-y,z*(scale-1))
-    blocks.push({x,z,w:.16,d:.16,natural:true,palm:true})
     // Anchor the lean at the collision footprint and bury the flared
     // base across the downhill side of the terrain triangle.
     const dx=-Math.tan(.11)*cos(r),dz=Math.tan(.11)*sin(r)
+    blocks.push({x,z,w:.16,d:.16,natural:true,palm:true,
+      stem:{dx,dz,base:y+palmShift.y,height:h,radius:.21}})
     const sink=.49+Math.max(0,y-Math.min(height(x-.33,z),height(x+.33,z),height(x,z-.33),height(x,z+.33)))
     const mid=(h-sink)*.5
     add(log,0xc1a98e,x+dx*mid,y+mid,z+dz*mid,.21,(h+sink)/cos(.11),.21,r,.11)
@@ -960,7 +961,8 @@ export function build(scene,low){
     palmShift=new V(x,y,z)
     add(log,0xb89468,rx*(h-1)/2,(h-1)/2,rz*(h-1)/2,.186*size,(h+1)/cos(.11),.186*size,angle,.11)
     crownLeaves(rx*h,h,rz*h,size,angle,15,[0x3b5528,0x688736,0x8e9e3b])
-    blocks.push({x,z,w:.19*size,d:.19*size,metric:true,palm:true})
+    blocks.push({x,z,w:.19*size,d:.19*size,metric:true,palm:true,
+      stem:{dx:rx,dz:rz,base:y,height:h,radius:.186*size}})
     palmShift=null
   }
   for(const side of [-1,1]){
