@@ -958,8 +958,16 @@ export function bindMotion(model,bones,get,cc){
         track.current.slerp(bone.quaternion,blend)
         bone.quaternion.copy(track.current)
       }
-      if(!f.fall&&!f.heldBy&&f.down==null&&moving<.05&&f.stun<=0&&(!f.attack||strike)&&!f.preview){
-        waist.quaternion.premultiply(new Q().setFromAxisAngle(hinge,.26*(1-active)))
+      // The guarded shuffle uses the same upper-body pose as a planted
+      // guard. Removing the hinge on the first step rocks the chest back.
+      const stancePose=(moving<.05||defending)&&!f.fall&&!f.heldBy&&f.down==null&&
+        f.stun<=0&&(!f.attack||strike)&&!f.preview
+      if(stancePose){
+        // Bring the ribs forward as the striking knee folds. Counter
+        // at the neck to keep the gaze level through the transfer.
+        const gather=kicking?ramp(.57,.76)*(1-ramp(.76,.966))*(f.attack.rib?.114:.066):0
+        waist.quaternion.premultiply(new Q().setFromAxisAngle(hinge,.26*(1-active)+gather))
+        if(gather)neck.head.quaternion.premultiply(new Q().setFromAxisAngle(neck.pitch,-.64*gather))
       }
       offset.fromArray(clip.root[a]).lerp(new V().fromArray(clip.root[b]),u).multiplyScalar(height)
       if(name==='Hook'){
@@ -1045,7 +1053,7 @@ export function bindMotion(model,bones,get,cc){
       }
       model.rotation.y*=1-weight*.85
       model.rotation.z*=1-weight
-      const ready=(!f.attack||strike)&&!f.heldBy&&f.evade<=0&&!f.fall&&!f.preview&&f.down==null&&(moving<.05||defending)&&f.stun<=0
+      const ready=stancePose&&f.evade<=0
       const cover=ready||approach?T.MathUtils.lerp(f.alertness,1,guard)*(1-active):0
       // The chest rolls under the guard while the head counter-turns.
       // Offset the rhythms so two idle fighters don't bob in lockstep.

@@ -983,10 +983,12 @@ function render(now){
     duel=mixShot(duel,desired,dt)
     const falling=me.fall>0||rival?.fall>0
     const kicking=falling||['k','f'].includes(me.attack?.kind)||['k','f'].includes(rival?.attack?.kind)
-    // A held input leaves a short gap between two attack objects.
-    // Carry the wide shot over that gap unless a punch takes over.
-    if(kicking)wideUntil=elapsed+.144
-    const wide=kicking||elapsed<wideUntil&&me.attack?.kind!=='j'&&rival?.attack?.kind!=='j'
+    // Keep the landing and the whole diagonal reset in frame. A punch
+    // can take over once both feet have settled, even in a fast chain.
+    const leg=me.attack?.kind==='k'||rival?.attack?.kind==='k'
+    if(kicking)wideUntil=elapsed+(leg?.24:.144)
+    const settling=close&&rival.resetUntil>elapsed
+    const wide=kicking||settling||elapsed<wideUntil&&me.attack?.kind!=='j'&&rival?.attack?.kind!=='j'
     // A critically damped move starts gently, clears the knee before
     // extension and keeps the landing visible through the next jab.
     const goal=wide?1:0,rate=wide?18:8
