@@ -1123,10 +1123,28 @@ export function bindMotion(model,bones,get,cc){
           const load=T.MathUtils.smoothstep(age,.034,.106)*(1-T.MathUtils.smoothstep(age,.114,end))
           const yieldWeight=force*(f.attack?1-T.MathUtils.smoothstep(f.attack.age,0,.082):1)
           guardLoad=.89*Math.max(drive,load)*yieldWeight
-          const local=f.guardImpact.impulse.clone().applyQuaternion(f.root.quaternion.clone().invert())
+          const inverse=f.root.quaternion.clone().invert()
+          const local=f.guardImpact.impulse.clone().applyQuaternion(inverse)
           model.position.addScaledVector(local,.084*drive*yieldWeight)
           model.position.y-=(f.guardLow?.078:.052)*load*yieldWeight
           waist.quaternion.premultiply(new Q().setFromAxisAngle(neck.torso,-.097*local.x*load*yieldWeight))
+          if(f.guardKick&&f.guardImpact.shift){
+            const weightShift=f.guardImpact.shift.clone().applyQuaternion(inverse)
+            const settle=T.MathUtils.smoothstep(age,.046,.138)*(1-T.MathUtils.smoothstep(age,.148,end))
+            const absorb=settle*yieldWeight*(1-T.MathUtils.smoothstep(moving,.05,.38))
+            model.position.addScaledVector(weightShift,.067*supportLength*absorb)
+            model.position.y-=.027*supportLength*absorb
+            // The rib cage turns over the loaded hip. Let the shoulder
+            // unwind before the knees straighten, keeping both ankles
+            // on their anchors through the change of direction.
+            const twist=f.guardImpact.turn*yieldWeight
+            const roll=T.MathUtils.smoothstep(age,.009,.071)*(1-T.MathUtils.smoothstep(age,.087,.236))
+            const chest=targets.chest
+            const axis=new V(0,1,0).applyQuaternion(chest.parent.getWorldQuaternion(new Q()).invert())
+            chest.quaternion.premultiply(new Q().setFromAxisAngle(axis,.174*twist*roll))
+            waist.quaternion.premultiply(new Q().setFromAxisAngle(swivel,.083*twist*settle))
+            neck.head.quaternion.premultiply(new Q().setFromAxisAngle(neck.turn,-.12*twist*roll))
+          }
         }
       }
       if(f.flinch>0){
@@ -1138,7 +1156,8 @@ export function bindMotion(model,bones,get,cc){
         const recoil=force*T.MathUtils.smoothstep(u,.045,.36)*(1-T.MathUtils.smoothstep(u,.41,.97))
         const load=force*T.MathUtils.smoothstep(u,.19,.59)*(1-T.MathUtils.smoothstep(u,.61,1))
         waist.quaternion.premultiply(new Q().setFromAxisAngle(hinge,(f.guardLow?.155:-.146)*recoil))
-        waist.quaternion.premultiply(new Q().setFromAxisAngle(swivel,side*.164*recoil))
+        const give=f.guardKick&&f.guardImpact?.shift ? .078*side : .164*side
+        waist.quaternion.premultiply(new Q().setFromAxisAngle(swivel,give*recoil))
         neck.head.quaternion.premultiply(new Q().setFromAxisAngle(neck.turn,-side*.097*recoil))
         neck.head.quaternion.premultiply(new Q().setFromAxisAngle(neck.pitch,.081*load))
       }

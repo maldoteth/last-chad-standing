@@ -509,7 +509,18 @@ function resolve(f,a,tip,contact){
         impulse.lerp(arc,sweep*T.MathUtils.smoothstep(travel,.008,.063)).normalize()
       }
     }
-    b.guardImpact={impulse,at:elapsed}
+    // Capture the lever and stance before either fighter moves away.
+    // A catch near the centre of the chest has little turning moment.
+    const chest=b.targets.chest.getWorldPosition(new V())
+    const lever=contact?contact.clone().sub(chest):null
+    const turn=lever?T.MathUtils.clamp((lever.z*impulse.x-lever.x*impulse.z)/.24,-1,1):0
+    const [left,right]=b.targets.legs.map(chain=>chain[2].getWorldPosition(new V()))
+    const base=right.sub(left)
+    base.y=0
+    // Project the force onto the stance line so a square stance
+    // shares the load and a staggered one settles onto the back leg.
+    const shift=base.clone().multiplyScalar(base.dot(impulse)/Math.max(.09,base.lengthSq()))
+    b.guardImpact={impulse,at:elapsed,turn,shift}
   }
   else{
     b.guardImpact=null
