@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {magma,lips,rampFlows,fallMotion} from './magma.js'
+import {magma,lips,rampFlows,fallMotion,channelPulse} from './magma.js'
 import {gradeRoads} from './roads.js'
 import {updateVentLight,vaultShade} from './ventLight.js'
 import {causeway} from './causeway.js'
@@ -27,7 +27,7 @@ function spillway(x,z,level){
   }
   return T.MathUtils.lerp(level,target,blend)
 }
-const spillLight=fallMotion+`
+const spillLight=fallMotion+channelPulse+`
   uniform float fallSeconds;
   vec3 bankLight(vec3 site,float time){
     float reach=smoothstep(261.,287.,site.z)*(1.-smoothstep(621.,650.,site.z));
@@ -37,7 +37,10 @@ const spillLight=fallMotion+`
     vec2 gap=vec2(bank,site.y-floorY);
     float s=site.z+87.*sign(site.x);
     float pulse=.82+.11*sin(.32*s-.55*time)+.07*sin(.79*s-1.36*time);
-    return vec3(1.13,.098,.006)*pulse*reach/(1.+.118*dot(gap,gap));
+    float flash=fractureHeat(site.xz,time/.61)*smoothstep(0.,14.,abs(site.x));
+    vec2 flare=gap-vec2(0.,4.);
+    return vec3(1.13,.098,.006)*pulse*reach/(1.+.118*dot(gap,gap))
+      +vec3(1.56,.23,.016)*flash/(1.+.034*dot(flare,flare));
   }
   uniform vec4 outlets[5];
   vec3 reflectedFire(vec3 p){
@@ -392,7 +395,7 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
   throat.add(lava)
   const eruption={value:0}
   const spray=magma(lava,stone,clock,low,eruption)
-  rampFlows(throat,stone,clock,step,z=>outerHeight(0,summitZ+z))
+  rampFlows(throat,stone,clock,step,z=>outerHeight(0,summitZ+z),low)
   // The spray at the five impact sites rolls up into the chamber.
   // Wind pulls it inward from the cliff as it cools above the pool.
   const steam=new T.InstancedBufferGeometry(),billows=[]
