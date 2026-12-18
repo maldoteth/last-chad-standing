@@ -737,7 +737,7 @@ export function bindMotion(model,bones,get,cc){
       if(trail.length()>.245)target.addScaledVector(trail,1-.245/trail.length())
       if(moving>.05)target.lerp(end,.38)
       const floor=f.p.y+T.MathUtils.clamp(ground(target.x,target.z)-f.p.y,-.22,.22)
-      const bottom=floorPoints[i]()
+      const bottom=floorPoints[i](target,ground)
       if(!Number.isFinite(bottom))continue
       target.y=end.y+floor-bottom+shift*(i?.054:.073)*Math.sin(Math.PI*step)
       const blend=mark.airborne?1-ramp(0,.27):0
@@ -745,7 +745,7 @@ export function bindMotion(model,bones,get,cc){
       solve(hip,knee,boot,target,1,null,true,false)
       const landed=soles[i]=boot.getWorldPosition(new V())
       const surface=f.p.y+T.MathUtils.clamp(ground(landed.x,landed.z)-f.p.y,-.22,.22)
-      supportGap=Math.min(supportGap,floorPoints[i]()-surface)
+      supportGap=Math.min(supportGap,floorPoints[i](landed,ground)-surface)
     }
     // A straight knee can run out of reach during entry. Settle the
     // shared root by the remaining gap without stretching either leg.
@@ -808,7 +808,7 @@ export function bindMotion(model,bones,get,cc){
         pinned=true
       }
       const floor=f.p.y+T.MathUtils.clamp(ground(at.x,at.z)-f.p.y,-.23,.23)
-      const gap=floorPoints[i]()-floor
+      const gap=floorPoints[i](at,ground)-floor
       if(!Number.isFinite(gap))continue
       const contactY=at.y-gap
       // Pick up the toe as the knee chambers. On recovery, let the
