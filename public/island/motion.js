@@ -622,7 +622,7 @@ export function bindMotion(model,bones,get,cc){
   }
   const ankle=side=>model.parent.worldToLocal(legs[side][2].getWorldPosition(new V()))
   let guardPhase=0
-  let last=-1,anchor=null,cycle=null,plant=null,ball=null
+  let last=-1,anchor=null,cycle=null,plant=null,ball=null,forefoot=null
   // The boot turns around the metatarsals. Use the rig's toe offset
   // so a long wrestling boot and a bare foot can share the same pivot.
   function pivotFoot(f,support,phase,plant){
@@ -711,6 +711,26 @@ export function bindMotion(model,bones,get,cc){
       if(striking&&phase>.312&&phase<.726)continue
       const [hip,knee,boot]=legs[i]
       const at=boot.getWorldPosition(new V())
+      // The toe joint sets the pivot arc, but the actual pressure pad
+      // moves with the skinned boot as the heel rolls up. Keep that
+      // patch in place until the knee starts coming back down.
+      let pinned=false
+      if(!striking&&phase>=.305&&phase<.824){
+        const pad=new V()
+        if(floorPoints[i].sample(new V(),pad)){
+          if(!forefoot&&phase<.5)forefoot=pad.clone()
+          if(forefoot){
+            const drift=forefoot.clone().sub(pad)
+            drift.y=0
+            const distance=drift.length()
+            const hold=(1-ramp(.69,.824))*(1-T.MathUtils.smoothstep(distance,.044,.108))
+            if(distance>.0003&&hold>0){
+              at.addScaledVector(drift,hold)
+              pinned=true
+            }
+          }
+        }
+      }
       // Step the pivot foot under the hip while the other foot still
       // carries weight. Release the kicking leg after the step lands.
       const step=ramp(0,.155)
@@ -732,7 +752,7 @@ export function bindMotion(model,bones,get,cc){
       const clearance=striking?Math.min(rise,sink):.038*4*step*(1-step)
       const dy=clearance-gap
       const correction=striking&&dy<0?dy*(1-transfer):dy
-      if(transfer<1||Math.abs(correction)>.0005){
+      if(pinned||transfer<1||Math.abs(correction)>.0005){
         at.y+=T.MathUtils.clamp(correction,-.24,.24)
         solve(hip,knee,boot,at,1,null,true,false)
       }
@@ -775,7 +795,7 @@ export function bindMotion(model,bones,get,cc){
         anchor=previous[support]?.clone()||ankle(support)
         anchor.z=T.MathUtils.clamp(anchor.z,-.085,.18)
         anchor.x=(support?-1:1)*T.MathUtils.clamp(Math.abs(anchor.x),.065,.27)
-        plant=null;ball=null
+        plant=null;ball=null;forefoot=null
       }
       if(!kicking)anchor=null
       if(f.preview){
