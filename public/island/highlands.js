@@ -570,29 +570,56 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
   scene.add(massif)
   // Rising ash catches the lake light low in the throat. Wind carries
   // the cooler plume across the broken rim above the southern entrance.
-  const smoke=new T.BufferGeometry(),ash=[]
-  for(let i=0;i<(low?115:260);i++)ash.push(sin(i*3.48),i/(low?115:260),cos(i*7.01))
-  smoke.setAttribute('position',new T.Float32BufferAttribute(ash,3))
-  const plume=new T.Points(smoke,new T.ShaderMaterial({
-    transparent:true,depthWrite:false,uniforms:{clock,cloud:{value:stone.map}},
-    vertexShader:`uniform float clock;varying float life,phase;
+  // Billboards in metres keep their silhouette when their centres pass
+  // the edge of the frame. Use fewer, larger billows on low settings.
+  const smoke=new T.InstancedBufferGeometry(),quad=new T.PlaneGeometry(1,1)
+  smoke.setIndex(quad.index)
+  smoke.setAttribute('position',quad.attributes.position)
+  const ash=[],count=low?36:72
+  for(let i=0;i<count;i++)ash.push(sin(i*2.4),i/count,cos(i*2.4))
+  smoke.setAttribute('eddy',new T.InstancedBufferAttribute(new Float32Array(ash),3))
+  smoke.instanceCount=count
+  const plume=new T.Mesh(smoke,new T.ShaderMaterial({
+    transparent:true,depthWrite:false,uniforms:{clock,cloud:{value:stone.map},bulk:{value:low?1.26:1}},
+    vertexShader:`uniform float clock,bulk;
+      attribute vec3 eddy;
+      varying vec2 offset,swirl;
+      varying vec3 hillside;
+      varying float life,opacity;
       void main(){
-        float u=fract(position.y+clock*.028);
-        life=u;phase=position.z;
-        float w=49.+u*139.;
-        vec3 p=vec3(position.x*w+u*u*480.,128.+u*990.,position.z*w-43.);
-        p.xz+=28.*sin(p.y*.014+position.zx*2.+clock*.17);
+        float u=fract(eddy.y+clock*.028);
+        life=u;
+        float cap=smoothstep(.43,.88,u);
+        float width=26.+58.*u+113.*cap;
+        vec3 p=vec3(eddy.x*width+u*u*510.,146.+u*1110.-cap*95.,eddy.z*width-43.);
+        p.xz+=28.*sin(p.y*.014+eddy.zx*2.+clock*.17);
+        float size=(119.+165.*u+59.*eddy.x*eddy.z)*bulk;
         vec4 eye=modelViewMatrix*vec4(p,1.);
+        opacity=smoothstep(.24,1.12,-eye.z/size)*smoothstep(0.,.17,u)*(1.-smoothstep(.72,1.,u));
+        offset=position.xy;
+        float a=eddy.x*4.+u*eddy.z*5.;
+        swirl=mat2(cos(a),sin(a),-sin(a),cos(a))*offset+eddy.xz+vec2(.13,-.41)*u;
+        hillside=(modelMatrix*vec4(p,1.)).xyz;
+        eye.xy+=offset*size;
         gl_Position=projectionMatrix*eye;
-        gl_PointSize=clamp((59000.+63000.*u)/max(1.,-eye.z),1.,196.);
       }`,
-    fragmentShader:`uniform sampler2D cloud;varying float life,phase;
+    fragmentShader:`uniform sampler2D cloud;
+      varying vec2 offset,swirl;
+      varying vec3 hillside;
+      varying float life,opacity;
       void main(){
-        vec2 q=gl_PointCoord-.5;
-        float density=texture2D(cloud,q*.56+vec2(phase,life)).g;
-        float veil=1.-smoothstep(.04,.49,length(q)+.19*density);
-        vec3 c=mix(vec3(.64,.103,.015),vec3(.078,.073,.077),smoothstep(.02,.38,life));
-        gl_FragColor=vec4(c*(.83+.56*density),veil*(.11+.28*density)*smoothstep(0.,.16,life)*(1.-smoothstep(.7,1.,life)));
+        vec2 n=texture2D(cloud,swirl*.53).rg;
+        float dust=texture2D(cloud,swirl*1.72+n*.11).g;
+        float edge=length(offset)+.27*(n.g-.26)+.12*(dust-.25);
+        float veil=(1.-smoothstep(.19,.46,edge))*(1.-smoothstep(.41,.5,length(offset)));
+        float light=smoothstep(-.28,.43,offset.y-.55*offset.x+.37*n.r);
+        vec3 soot=mix(vec3(.037,.029,.032),vec3(.29,.252,.222),light*(.48+n.g));
+        float heat=(1.-smoothstep(.04,.48,life))*(.86-offset.y+.41*dust);
+        gl_FragColor=vec4(soot+vec3(1.05,.17,.018)*heat,veil*opacity*(.33+.36*dust));
+        float airLift=0.;
+        ${mountainAir}
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
       }`
   }))
   plume.frustumCulled=false
@@ -603,7 +630,6 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
     updateVentLight(clock.value,summitZ,lava.scale)
     const distance=hypot(eye.x,eye.z-summitZ)
     throat.visible=distance<1560||!!tour
-    plume.visible=distance<3200
     spray(distance<530)
     vapor.visible=distance<720
     cinders.visible=distance<490
