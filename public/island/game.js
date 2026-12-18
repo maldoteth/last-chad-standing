@@ -194,7 +194,7 @@ function approach(distances){
   return best
 }
 
-let boom=Infinity,railLift=0,headroom=0,facePan=0,craterView=0,spanView=0
+let boom=Infinity,railLift=0,headroom=0,facePan=0,craterView=0,spanView=0,gateView=0
 function shotZoom(value){
   if(cam.zoom===value)return
   cam.zoom=value
@@ -212,7 +212,7 @@ function reset(){
   }
   boom=Infinity;railLift=0;headroom=0;facePan=0;crowd=0;duel=0;kickView=0;wideUntil=0;handView=0;manualUntil=0;shot.set(0,0,0)
   const spawns=[[-76.96,127.3],[-212,83],[-136,-110],[-97,-202],[137,-20],[199,113],[104,250]]
-  craterView=spanView=kickRate=0
+  craterView=spanView=gateView=kickRate=0
   scree.clear()
   const others=roster.filter(f=>f!==me)
   const pair=drop?.pair
@@ -857,7 +857,16 @@ function hud(){
   if(notice<=0){
     const inTunnel=passage(me.p.x,me.p.z)
     const trail=drop?.route==='rim'&&followRim(me.p,1)!==undefined
-    $('notice').textContent=trail&&me.p.y>65.4?'Tidy Mountain • 66 m summit':trail&&elapsed<5?'Follow the lights uphill':Math.abs(me.p.x-130)<9&&me.p.z< -154&&me.p.z> -231&&radius<284?'Exit south through the arch':inTunnel&&radius<246?'Cage closing • Exit via Bay 01':''
+    const along=me.p.z-summitZ
+    const onRoute=along>=-42&&along<875&&Math.abs(me.p.x)<42&&me.p.y<145
+    let hint=''
+    if(onRoute&&radius+me.p.z<105){
+      hint=along<235?'Cage closing • Take the bridge south':'Cage closing • Follow the road south'
+    }else if(onRoute&&drop?.route==='furnace'&&cos(yaw)>.76&&duel<.1){
+      if(along>617)hint='South gate • '+Math.ceil(along-617)+' m'
+      else if(along>260)hint='Ember Crossing • '+Math.ceil(along-260)+' m'
+    }
+    $('notice').textContent=hint||(trail&&me.p.y>65.4?'Tidy Mountain • 66 m summit':trail&&elapsed<5?'Follow the lights uphill':Math.abs(me.p.x-130)<9&&me.p.z< -154&&me.p.z> -231&&radius<284?'Exit south through the arch':inTunnel&&radius<246?'Cage closing • Exit via Bay 01':'')
   }
   $('health').value=me.hp;$('energy').value=me.en
   $('power').textContent=radius<9?'Portals sealed':portal.gate.visible?'Portal open · '+Math.ceil(ttl)+'s':cool>0?'Portal · '+Math.ceil(cool)+'s':'Q  /  Portal ready'
@@ -1044,21 +1053,32 @@ function render(now){
     // Let the arch fill the frame before the cavern opens below.
     // Return control as soon as the player drags or closes for a fight.
     const throat=me.p.z-summitZ
-    let span=0
-    if(elapsed>manualUntil&&!reducedCamera.matches&&throat>24&&throat<900&&Math.abs(me.p.x)<68){
-      const along=(1-duel)**2*(1-crowd)*T.MathUtils.smoothstep(cos(yaw),.54,.99)*
+    let span=0,gate=0
+    // Give control back before the close-up camera engages, including
+    // when the player is still moving and the duel blend is zero.
+    const approachSpace=T.MathUtils.smoothstep(range,3.8,9)*(1-duel)**2*(1-crowd)
+    if(elapsed>manualUntil&&!reducedCamera.matches&&!falling&&throat>24&&throat<970&&Math.abs(me.p.x)<68&&me.p.y<145){
+      const along=approachSpace*T.MathUtils.smoothstep(cos(yaw),.54,.99)*
         (1-T.MathUtils.smoothstep(Math.abs(me.p.x),16,68))
-      const vault=along*T.MathUtils.smoothstep(throat,310,560)*(1-T.MathUtils.smoothstep(throat,740,900))
+      gate=along*T.MathUtils.smoothstep(throat,310,560)*(1-T.MathUtils.smoothstep(throat,825,970))
       const chasm=along*T.MathUtils.smoothstep(throat,24,90)*(1-T.MathUtils.smoothstep(throat,184,275))
       span=chasm*(1-T.MathUtils.smoothstep(Math.abs(me.p.x),6,10))
+    }
+    // The south road opens onto the arch 617 m from the crater centre.
+    // Let the ridge fill the sky, then settle below the roof. Damp the
+    // return from manual orbit so the horizon doesn't jump after a drag.
+    gateView=throat<260||throat>1000||Math.abs(me.p.x)>85?0:mixShot(gateView,gate,dt)
+    const vault=gateView*approachSpace
+    const exterior=vault*T.MathUtils.smoothstep(throat,556,715)
+    if(vault>.001){
       back.y-=vault*.31
       back.normalize()
-      aim.y+=vault*.72
+      aim.y+=vault*.72+exterior*.63
     }
     // Swing the lens out past the lip, then come back to the shoulder
     // before contact. Keep aim on the route rather than the lake.
     spanView=Math.abs(me.p.x)>68||throat<0||throat>300?0:mixShot(spanView,span,dt)
-    const ledge=spanView*(1-duel)*(1-crowd)
+    const ledge=spanView*approachSpace
     if(ledge>.001){
       back.addScaledVector(new V(cos(yaw),0,sin(yaw)),ledge*1.52)
       back.y+=ledge*1.06
@@ -1089,7 +1109,7 @@ function render(now){
       head.y-=lower;aim.y-=lower
     }
     const framing=1.32-.149*inside+.664*kickView+.21*clamp(range-1)
-    const distance=T.MathUtils.lerp(cam.aspect<1?3.9:3.05,Math.max(framing,(2.02-.12*inside)/cam.aspect),duel)+crowd*duel*1.57+3.74*sweep+8.78*ledge
+    const distance=T.MathUtils.lerp(cam.aspect<1?3.9:3.05,Math.max(framing,(2.02-.12*inside)/cam.aspect),duel)+crowd*duel*1.57+3.74*sweep+8.78*ledge+2.55*exterior
     // Look across the rope instead of treating it as a full-height wall.
     // Ramp in as the camera comes around to the side of the bridge.
     const bridge=duel>.001&&world.blocks.some(b=>b.rail&&
