@@ -434,6 +434,8 @@ export function build(scene,low){
   const mountain=caldera(scene,rock,low)
   const reef=new T.IcosahedronGeometry(1,low?2:4)
   const crag=new T.IcosahedronGeometry(1,low?4:8)
+  const headwall=new T.IcosahedronGeometry(1,low?7:13)
+  const outcrop=g=>g===reef||g===crag||g===headwall
   let blade
   const batches=new Map(),blocks=[],dummy=new T.Object3D()
   const box=new T.BoxGeometry(),stone=new T.DodecahedronGeometry(1,1),log=new T.CylinderGeometry(.65,1,1,low?8:12,low?12:30)
@@ -453,7 +455,7 @@ export function build(scene,low){
     }else{
       const base=triangleFloor(x,z)
       x*=scale;z*=scale
-      if(g===reef||g===crag){w*=scale;d*=scale;h*=3}
+      if(outcrop(g)){w*=scale;d*=scale;h*=3}
       else{
         if(Math.hypot(x-130,z+221)<78||corridor(x,z))return
         y+=earth(x,z)-base
@@ -573,7 +575,7 @@ export function build(scene,low){
     if(bank(x,z)>1.65&&absRoad(x,z)>1.55&&hypot(x-20,z+34)>12&&hypot(x+12,z-20)>4&&sin(x*.5)+cos(z*.55)>-.5)add(blade,random()<.5?0x58622a:0x85833e,x,height(x,z)-.04,z,1,random()+.25,1,random()*tau)
   }
   // Broken basalt reefs with scattered talus on the exposed slopes.
-  for(const shelf of [reef,crag]){
+  for(const shelf of [reef,crag,headwall]){
     const verts=shelf.attributes.position
     for(let i=0;i<verts.count;i++){
       const x=verts.getX(i),y=verts.getY(i),z=verts.getZ(i)
@@ -591,15 +593,30 @@ export function build(scene,low){
         cap+=.16-.24*ledge-.29*cleft+.074*cos(7*x+5*z)
         width*=1-crest*(.15+.13*cleft-.048*sin(13*seam))
       }
-      verts.setXYZ(i,x*width+.21*y,Math.min(y,cap)*(.74+.26*k),z*width)
+      if(shelf===headwall){
+        // A stepped ridge split by two steep joints. The lower bed
+        // recedes under the lip where wave action hollows the face.
+        const cut=x-.29*z+.065*sin(6*z+2*y)
+        const joint=Math.exp(-66*cut*cut)+.58*Math.exp(-115*(cut+.48)**2)
+        const bed=y+.14*z-.09*x+.029*sin(11*z-5*x)
+        const weather=T.MathUtils.smoothstep(y,-.38,.54)
+        const hollow=Math.exp(-61*(bed-.06)**2)
+        const step=T.MathUtils.smoothstep(bed,.31,.43)
+        width=(1+.09*sin(5*x+3*z)+.05*cos(14*bed+4*x)+.021*cos(26*z-8*y))
+          *(1-.115*hollow-.065*step-.18*joint*weather)
+        cap=.79-.16*x+.07*z+.057*cos(9*x+6*z)-.22*joint
+        const top=Math.min(y,cap)-.032*Math.exp(-15*Math.abs(y-cap))
+        verts.setXYZ(i,x*width-.14*y,top+.018*sin(19*x-11*z)*weather,z*width+.07*y)
+      }else verts.setXYZ(i,x*width+.21*y,Math.min(y,cap)*(.74+.26*k),z*width)
     }
-    toCreasedNormals(shelf,.89)
+    toCreasedNormals(shelf,shelf===headwall?1.09:.89)
   }
   const tidal=rock.clone()
   tidal.onBeforeCompile=shader=>{
     // Keep strata and tidal staining at the same scale on everything
     // from loose stones to the large outcrops at the western shore.
-    shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
+    shader.uniforms.reefTime=wind
+    shader.fragmentShader=runup+'uniform float reefTime;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
       vec3 site=(vec4(-vViewPosition,0.)*viewMatrix).xyz+cameraPosition;
       vec3 face=normalize((vec4(normalize(vNormal),0.)*viewMatrix).xyz);
       vec3 weights=pow(abs(face),vec3(4.));
@@ -611,11 +628,15 @@ export function build(scene,low){
       float bed=site.y+.17*site.x-.066*site.z+.13*grain.g+.047*sin(site.x*2.4);
       float strata=bed*2.4+.22*sin(bed*3.1+grain.g);
       float vein=(1.-smoothstep(.015,.091,abs(fract(strata)-.5)))*(1.-smoothstep(.07,.46,fwidth(strata)));
-      float wet=1.-smoothstep(.16,.83,site.y+.21*grain.g);
+        float waterline=site.y-swashHeight(site.xz,reefTime)+.12*(grain.g-.32);
+        float wash=1.-smoothstep(.018,.19,waterline);
+        float wet=max(wash,.82*(1.-smoothstep(.16,.83,site.y+.21*grain.g)));
       float moss=smoothstep(.23,.62,grain.g+.18*stone.g)*smoothstep(.21,.82,face.y);
       vec3 base=stone*(.91+1.31*grain.g)*vec3(1.19,1.28,1.36);
       base=mix(base,vec3(.117,.158,.053)*(.51+grain.g),moss*.78);
-      base*=1.-.26*vein;
+        base*=1.-.26*vein;
+        float salt=smoothstep(.22,.31,site.y+.14*grain.r)*(1.-smoothstep(.36,.58,site.y+.21*grain.g));
+        base+=vec3(.09,.086,.073)*salt*smoothstep(.12,.48,grain.r)*(1.-wash);
       base*=mix(vec3(1.),vec3(.39,.58,.61),wet);
       diffuseColor.rgb*=base;
     `).replace('#include <normal_fragment_maps>',`
@@ -631,7 +652,7 @@ export function build(scene,low){
       normal=normalize(mat3(viewMatrix)*(face+relief*mix(.89,.51,wet)));
     `).replace('#include <roughnessmap_fragment>',`
       #include <roughnessmap_fragment>
-      roughnessFactor=mix(.91,.36,wet);
+        roughnessFactor=mix(.91,.36,wet)-.11*wash;
     `)
   }
   for(let j=0;j<85;j++){
@@ -643,7 +664,8 @@ export function build(scene,low){
       const scale=(.35+2*random()**2)*exposure
       if(r*sin(a)>12&&r*sin(a)<22&&r*cos(a)>41){random();random();random();continue}
       const rise=scale*(.8+random()*2)
-      add(rise>2.3?crag:reef,[0x96897b,0x777477,0xa09d90][i%3],r*sin(a),-.32,r*cos(a),1.5*scale,rise,scale*1.18,a+random(),random()-.5)
+      const shape=scale>1.28&&rise>1.75&&(i+j)%3!==0?headwall:rise>2.3?crag:reef
+      add(shape,[0x96897b,0x777477,0xa09d90][i%3],r*sin(a),-.32,r*cos(a),1.5*scale,rise,scale*1.18,a+random(),random()-.5)
     }
   }
   for(let i=0;i<100;i++){
@@ -860,7 +882,7 @@ export function build(scene,low){
     `)
   }
   for(const [g,rows] of batches){
-    const mat=g===log?bark:g===driftwood?washedBark:g===reef||g===crag||g===stone?tidal:g===gravel||g===box?rock:new T.MeshStandardMaterial({side:T.DoubleSide,flatShading:true})
+    const mat=g===log?bark:g===driftwood?washedBark:outcrop(g)||g===stone?tidal:g===gravel||g===box?rock:new T.MeshStandardMaterial({side:T.DoubleSide,flatShading:true})
     if(g===frond||g===blade)mat.vertexColors=true
     if(g===frond)mat.onBeforeCompile=palmSurface
     if(g===marram){
@@ -881,7 +903,7 @@ export function build(scene,low){
     const groups=new Map()
     for(const row of rows){
       const e=row[0].elements
-      const span=g===blade?28:g===marram?44:g===reef||g===crag?69:100
+      const span=g===blade?28:g===marram?44:outcrop(g)?69:100
       const key=Math.floor(e[12]/span)+','+Math.floor(e[14]/span)
       if(!groups.has(key))groups.set(key,[])
       groups.get(key).push(row)
