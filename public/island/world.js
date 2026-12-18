@@ -916,7 +916,7 @@ export function build(scene,low){
     })
   // The fern geometry loads asynchronously. Wait for textures that its
   // materials registered after the geometry request completed as well.
-  west(scene,blocks,surface)
+  west(scene,blocks,surface,wind)
   waystones(scene,blocks,earth)
   const ready=Promise.all([environment,vegetation,dress(scene,blocks,low),...pending]).then(()=>{
     for(const b of blocks){
