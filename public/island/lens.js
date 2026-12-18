@@ -1,6 +1,7 @@
 import {clearings,lightSites} from './clearings.js'
 import {shutter} from './shutter.js'
 import {cloudLayer} from './horizon.js'
+import {ridgeX,ridgeZ} from './scale.js'
 import * as T from 'three'
 
 // One depth sample keeps foreground silhouettes sharp while distant scenery softens.
@@ -29,6 +30,7 @@ export function lens(renderer,camera,low,branchMask,weather){
   const exposure=shutter(camera)
   const uniforms={
     ...weather.uniforms,
+    ashBasin:{value:new T.Vector4()},ashStrength:{value:0},
     limbs:{value:exposure.segments},moving:{value:0},
     eyePosition:{value:camera.position},canopy:{value:noise},inverseViewProjection:{value:new T.Matrix4()},clock:{value:0},woods:{value:0},
     color:{value:target.texture},depthMap:{value:target.depthTexture},branchMask,
@@ -51,6 +53,8 @@ export function lens(renderer,camera,low,branchMask,weather){
       uniform mat4 seaProjection;
       uniform float farClip;
       uniform float clock,woods;
+      uniform vec4 ashBasin;
+      uniform float ashStrength;
       struct Limb {vec3 joint;vec3 tip;vec4 motion;float radius;vec3 toe;vec3 toeMotion;};
       uniform Limb limbs[2];
       uniform int moving;
@@ -154,6 +158,51 @@ export function lens(renderer,camera,low,branchMask,weather){
         return 1.-shade*${low?'.18':'.093'};
       }
       float pattern(vec2 uv){return texture2D(canopy,uv/128.).r;}
+      // Intersect the view segment with the ash above the lake. Work
+      // in chamber units so the tall vault and the small crater share
+      // the same optical depth without fogging nearby fighters.
+      vec3 lakeAsh(vec3 source,vec3 world){
+        vec3 start=(eyePosition-ashBasin.xyz)/ashBasin.w;
+        vec3 ray=(world-eyePosition)/ashBasin.w;
+        float reach=length(ray);
+        if(reach<.001)return source;
+        vec3 dir=ray/reach;
+        float b=dot(start,dir);
+        float det=b*b+26.*26.-dot(start,start);
+        if(det<=0.)return source;
+        float chord=sqrt(det);
+        float front=max(2.4/ashBasin.w,-b-chord);
+        float back=min(reach,-b+chord);
+        if(back<=front)return source;
+        const int steps=${low?3:6};
+        float stride=(back-front)/float(steps);
+        vec3 scatter=vec3(0.);
+        float transmission=1.;
+        float seconds=clock*inversesqrt(ashBasin.w);
+        for(int i=0;i<steps;i++){
+          vec3 q=start+dir*(front+(float(i)+.5)*stride);
+          float layer=max(0.,q.y);
+          float bank=length(q.xz);
+          float limit=(1.-smoothstep(20.,26.,length(q)))*smoothstep(-2.,.2,q.y);
+          // Broad eddies advect upward. Two sloping projections keep
+          // the vapour volumetric even when looking straight down.
+          vec2 swirl=q.xz*.19+vec2(.13,-.09)*(q.y-seconds*.76);
+          float drift=pattern(swirl+vec2(.033*seconds,0.));
+          float soot=pattern(q.zy*.37+vec2(.16*q.x,-.31*seconds)+drift);
+          float warm=exp(-.173*layer);
+          float density=limit*warm*(.037+.041*drift+.029*soot);
+          float opacity=1.-exp(-density*stride);
+          float rim=smoothstep(8.,18.,bank);
+          vec3 glow=mix(vec3(.084,.047,.049),vec3(.92,.125,.014),warm);
+          glow*=.78+.38*drift+.19*rim;
+          scatter+=transmission*opacity*glow;
+          transmission*=1.-opacity;
+        }
+        // Keep the incandescent cores visible through the cooler ash.
+        float peak=max(source.r,max(source.g,source.b));
+        float hold=.32*smoothstep(.86,3.8,peak);
+        return mix(source,source*transmission+scatter,ashStrength*(1.-hold));
+      }
       // Project the same moving gaps in the crowns onto solids and air.
       vec2 projected(vec3 p){return p.xz+p.y*vec2(.598,.506);}
       vec2 sunPlane(vec3 p){
@@ -248,6 +297,7 @@ export function lens(renderer,camera,low,branchMask,weather){
               c*=mix(vec3(1.),light,daylight);
             }
           }
+          if(ashStrength>.001&&depth<1.)c=lakeAsh(c,world);
           if(woods>.001){
             vec2 uv=sunPlane(world);
             float crown=clearing(uv);
@@ -398,6 +448,12 @@ export function lens(renderer,camera,low,branchMask,weather){
     uniforms.farClip.value=camera.far
     uniforms.clock.value=time
     const {x,z}=camera.position
+    const giant=z< -1100
+    const basin=uniforms.ashBasin.value
+    if(giant)basin.set(0,40.8,-2028,9)
+    else basin.set(ridgeX,3.4,ridgeZ,1)
+    const range=Math.hypot(x-basin.x,camera.position.y-basin.y,z-basin.z)/basin.w
+    uniforms.ashStrength.value=1-T.MathUtils.smoothstep(range,32,68)
     const [[gx,gz],[jx,jz]]=clearings
     const grove=1-T.MathUtils.smoothstep(Math.hypot(x-gx,z-gz),6,17)
     const distance=Math.hypot(x-jx,z-jz)

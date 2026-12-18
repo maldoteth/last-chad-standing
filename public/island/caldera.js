@@ -259,29 +259,6 @@ export function caldera(scene,stone,low){
   causeway(root,stone,clock)
   brokenLip(root,basalt,false,low)
   const spray=magma(root,stone,clock,low)
-  // Thin, layered ash softens the base of the far wall and reveals the
-  // vertical distance between the lake and the crossing.
-  const spirals=new T.Group()
-  root.add(spirals)
-  const vapour=new T.ShaderMaterial({
-    transparent:true,depthWrite:false,side:T.DoubleSide,
-    uniforms:{clock,cloud:{value:stone.map}},
-    vertexShader:`varying vec2 v;void main(){
-      v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
-    }`,
-    fragmentShader:`uniform float clock;uniform sampler2D cloud;varying vec2 v;
-      void main(){
-        vec2 p=v*vec2(7.,1.6);
-        float soot=texture2D(cloud,p+vec2(clock*.014,-clock*.069)).r;
-        float veil=texture2D(cloud,p*vec2(2.,1.)-vec2(clock*.03,clock*.041)+.39*soot).g;
-        float fade=smoothstep(0.,.19,v.y)*(1.-smoothstep(.18,1.,v.y));
-        gl_FragColor=vec4(mix(vec3(.82,.075,.008),vec3(.066,.038,.027),smoothstep(0.,.53,v.y)),fade*(.088+.8*soot+.49*veil));
-      }`
-  })
-  for(const [r,h] of [[14,8],[21,21]]){
-    const mist=new T.Mesh(new T.CylinderGeometry(r+2,r,h,72,1,true),vapour)
-    mist.position.y=3+h*.5;spirals.add(mist)
-  }
   const sparks=[]
   for(let i=0;i<(low?350:1030);i++){
     const a=rnd()*2*PI,r=9+16*rnd()
@@ -315,7 +292,7 @@ export function caldera(scene,stone,low){
     const distance=hypot(eye.x-ridgeX,eye.z-ridgeZ)
     const near=distance<105
     const visibility=1-smooth(distance,77,105)
-    embers.visible=near;spirals.visible=near;spray(near)
+    embers.visible=near;spray(near)
     for(const [i,lamp] of lights.entries()){
       const shimmer=1+.088*sin(t*4+i)+.061*cos(t*7-i)
       lamp.intensity=visibility*142*shimmer
