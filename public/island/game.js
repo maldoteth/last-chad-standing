@@ -1,4 +1,4 @@
-import {guardSurface,prepareRibCover} from './guard.js'
+import {guardSurface,bootGuard,prepareRibCover} from './guard.js'
 import {regions,inLake,summitZ} from './highlands.js'
 import {pineContact} from './pines.js'
 import {followRim} from './rimTrail.js'
@@ -698,11 +698,12 @@ function impactFrame(){
     if(b.block&&b.en>7){
       // A body hit caught by a tucked elbow also needs an arm to
       // absorb the blow. Preserve the existing reach and damage rules.
-      const guard=guardSurface(b.targets.arms,tip)
+      const guard=kick?bootGuard(b.targets.arms,joint,tip):guardSurface(b.targets.arms,tip)
       a.guardArm=guard.arm
-      blocked=kick?b.targets.arms.some(arm=>tip.distanceTo(arm[2].getWorldPosition(new V()))<.32):guard.gap<=0
+      blocked=guard.gap<=0
     }
     if(blocked||gap<=(kick?body?.405:.34:body?.365:.302))resolve(f,a,tip)
+    if(kick&&blocked&&a.guarded)a.contact=tip.clone()
     a.done=!!a.landed||u>=contactEnd(a)-1e-6||b.evade>0
     a.checkFinish=!a.done&&b.p.distanceTo(f.p)<=a.reach+.06
   }
