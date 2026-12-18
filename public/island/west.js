@@ -27,6 +27,39 @@ export function west(scene,blocks,surface){
   const iron=surface('cracked_concrete',1),tar=surface('asphalt_02',1)
   const zinc=surface('damaged_plaster',1),wood=surface('brown_planks_03',1)
   const paint=new T.MeshStandardMaterial({roughness:.69,metalness:.32})
+  const deck=iron.clone()
+  deck.onBeforeCompile=shader=>{
+    // The whole crossing shares a metre-scale concrete surface. Avoid
+    // repeating the same crack on each four-metre section of the deck.
+    shader.vertexShader='varying vec2 roadway;\n'+shader.vertexShader.replace('#include <uv_vertex>',`
+      #include <uv_vertex>
+      roadway=(instanceMatrix*vec4(position,1.)).xz-vec2(-122.,92.);
+      if(normal.y>.5){
+        vMapUv=vec2(roadway.x,-roadway.y)*.29;
+        vNormalMapUv=vMapUv;
+      }
+    `)
+    shader.fragmentShader='varying vec2 roadway;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+      #include <color_fragment>
+      float stone=texture2D(map,roadway*.73).r;
+      float silt=texture2D(map,roadway*.083).g;
+      float lane=abs(roadway.y+.13*sin(.31*roadway.x)+.11*stone);
+      float wheel=abs(abs(lane-2.66)-.84);
+      float trail=(1.-smoothstep(.07,.38,wheel))*(1.-smoothstep(.19,.62,stone));
+      float shoulder=smoothstep(3.66,5.18,lane+.57*silt);
+      float joint=abs(fract(roadway.x/4.+.5)-.5)*4.;
+      float pixelWidth=max(.001,fwidth(roadway.x));
+      float cut=1.-smoothstep(.0,.027+pixelWidth,joint);
+      float band=1.-smoothstep(.047,.079+pixelWidth,joint);
+      float steelBand=band*(1.-smoothstep(.03,.14,pixelWidth));
+      diffuseColor.rgb*=.79+.41*stone+.32*silt-.24*trail;
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.132,.066,.029),shoulder*(.42+.46*silt));
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.125,.108,.087)*(1.-.91*cut),steelBand);
+    `).replace('#include <roughnessmap_fragment>',`
+      #include <roughnessmap_fragment>
+      roughnessFactor=mix(.92-.19*trail,.42,steelBand);
+    `)
+  }
   // Keep corrosion in world metres on long beams, rails and short
   // brackets alike. Secondary pitting comes from the same zinc map.
   paint.onBeforeCompile=shader=>{
@@ -112,7 +145,7 @@ export function west(scene,blocks,surface){
   sign(-111,7.39,41.81,5.87,'LEE’S PARK   →',Math.PI)
   for(let i=0;i<35;i++){
     const x=-116-i*4
-    build(i<2||i>=22?tar:iron,0xb4a99c,x,.75,92,4,.56,11.2)
+    build(i<2||i>=22?tar:deck,0xb4a99c,x,.75,92,4,.56,11.2)
     if(i<2||i>=22)continue
     build(paint,black,x,.23,92,.48,.65,11.9)
     for(const s of [-1,1]){

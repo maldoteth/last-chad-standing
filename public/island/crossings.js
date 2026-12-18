@@ -32,10 +32,49 @@ export function spansLane(x,z){
   return spans.some(b=>Math.abs(x-b.x)<(b.across?39:7)&&Math.abs(z-b.z)<(b.across?7:32))
 }
 
+// Each 3 m board uses one strip of the nine-board texture. The long
+// axis changes at the second crossing. Rotate the normal map with it.
+export function deckTimber(wood){
+  const timber=wood.clone()
+  timber.onBeforeCompile=shader=>{
+    shader.vertexShader='varying vec2 boardFace;\n'+shader.vertexShader.replace('#include <uv_vertex>',`
+      #include <uv_vertex>
+      bool across=length(instanceMatrix[2].xyz)>2.;
+      vec2 local=across?position.xz:position.zx;
+      vec2 centre=instanceMatrix[3].xz;
+      float seed=fract(dot(centre,vec2(.7931,.3137)));
+      const float strips[9]=float[9](.063,.184,.296,.405,.51,.612,.718,.83,.942);
+      float strip=strips[int(floor(seed*9.))];
+      boardFace=local*vec2(.30,2.989);
+      if(normal.y>.5){
+        vMapUv=vec2(strip+.087*local.x,1.04*local.y+fract(seed*17.));
+        vNormalMapUv=vMapUv;
+      }
+    `)
+    shader.fragmentShader='varying vec2 boardFace;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+      #include <color_fragment>
+      vec2 edge=vec2(.15,1.4945)-abs(boardFace);
+      float bevel=smoothstep(.0,.018,min(edge.x,edge.y));
+      vec2 stud=edge-vec2(.071,.117);
+      float r=length(stud);
+      float aa=max(.001,fwidth(r));
+      float head=(1.-smoothstep(.017-aa,.017+aa,r))*(1.-smoothstep(.016,.052,aa));
+      float stain=1.-smoothstep(.018,.064,r);
+      diffuseColor.rgb*=mix(.52,1.,bevel);
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.053,.018,.009),.58*stain);
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.16,.146,.119),head);
+    `).replace('#include <roughnessmap_fragment>',`
+      #include <roughnessmap_fragment>
+      roughnessFactor=mix(.82,.36,head);
+    `)
+  }
+  return timber
+}
+
 export function spanDeck(b,{box,post,wood,iron,glow,rail}){
   const {x,z,half,across,rise,bays}=b
   const bay=2*half/bays,step=bay/15
-  const palette=[0xb07e53,0xa07752,0x967553,0xbe996f,0xa48266]
+  const palette=[0xc9a37e,0xb0977b,0xa3876b,0xc3ac91,0xba9d7d]
   const paint=across?0x783d2a:0x325960
   function beam(mat,color,u,v,y,l,w,h,angle=0){
     if(across)box(mat,color,x+u,y,z+v,l,h,w,0,angle)
@@ -66,6 +105,10 @@ export function spanDeck(b,{box,post,wood,iron,glow,rail}){
       if(i===bays)break
       const next=arch(u+bay,b),angle=Math.atan((next-y)/bay)
       const length=Math.hypot(bay,next-y)
+      // Bearers under the plank ends, aligned with the bolt pairs.
+      for(const inset of [1.5,4.39]){
+        beam(iron,0x473831,u+bay/2,side*inset,(y+next)/2-.287,length+.04,.29,.31,angle)
+      }
       for(const h of [-.33,.48,1.07]){
         beam(iron,paint,u+bay/2,v,(y+next)/2+h,length,h<0?.31:.096,h<0?.43:.087,angle)
       }
