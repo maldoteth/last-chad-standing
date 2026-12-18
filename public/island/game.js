@@ -1199,8 +1199,12 @@ function render(now){
         // builds. Leave extra room when the near fighter is uphill.
         const slope=Math.abs(me.p.y-rival.p.y)
         const shoulder=inside*(1-T.MathUtils.smoothstep(slope,.09,.38))
-        const orbit=.29+.06*sin(elapsed*1.16)+.44*shoulder
-        side.addScaledVector(axis,orbit*(1-kickView)*(1-crowd)).normalize()
+        // Stay on the same shallow diagonal through a chamber, impact
+        // and landing. A pure profile flattens the two forearms into one.
+        const depth=T.MathUtils.smoothstep(cam.aspect,1.22,1.72)*
+          (1-T.MathUtils.smoothstep(slope,.09,.38))*(1-T.MathUtils.smoothstep(range,1.6,2.4))
+        const orbit=T.MathUtils.lerp(.29+.44*shoulder,falling?0:.32*depth,kickView)
+        side.addScaledVector(axis,orbit*(1-crowd)).normalize()
       }
       shot.lerp(side,1-Math.exp(-dt*7)).normalize()
       const rise=Math.min(.14,.32*Math.abs(rival.p.y-me.p.y))
