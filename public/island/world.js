@@ -387,6 +387,7 @@ export function build(scene,low){
   landscape(scene,sand)
   const mountain=caldera(scene,rock,low)
   const reef=new T.IcosahedronGeometry(1,low?2:4)
+  const crag=new T.IcosahedronGeometry(1,low?4:8)
   let blade
   const batches=new Map(),blocks=[],dummy=new T.Object3D()
   const box=new T.BoxGeometry(),stone=new T.DodecahedronGeometry(1,1),log=new T.CylinderGeometry(.65,1,1,low?8:12,low?12:30)
@@ -405,7 +406,7 @@ export function build(scene,low){
     }else{
       const base=triangleFloor(x,z)
       x*=scale;z*=scale
-      if(g===reef){w*=scale;d*=scale;h*=3}
+      if(g===reef||g===crag){w*=scale;d*=scale;h*=3}
       else{
         if(Math.hypot(x-130,z+221)<78||corridor(x,z))return
         y+=earth(x,z)-base
@@ -511,17 +512,28 @@ export function build(scene,low){
     if(bank(x,z)>1.65&&absRoad(x,z)>1.55&&hypot(x-20,z+34)>12&&hypot(x+12,z-20)>4&&sin(x*.5)+cos(z*.55)>-.5)add(blade,random()<.5?0x58622a:0x85833e,x,height(x,z)-.04,z,1,random()+.25,1,random()*tau)
   }
   // Broken basalt reefs with scattered talus on the exposed slopes.
-  const verts=reef.attributes.position
-  for(let i=0;i<verts.count;i++){
-    const x=verts.getX(i),y=verts.getY(i),z=verts.getZ(i)
-    // Round the exposed corners while retaining bedding planes.
-    const seam=y+.18*x-.11*z
-    const k=1+.135*cos(4*x-6*z)+.09*sin(9*y+3*z)+.044*cos(21*seam+3*x)
-    const cap=.69+.12*x+.053*sin(8*z+2*x)
-    verts.setXYZ(i,x*k+.21*y,Math.min(y,cap)*(.74+.26*k),z*k)
+  for(const shelf of [reef,crag]){
+    const verts=shelf.attributes.position
+    for(let i=0;i<verts.count;i++){
+      const x=verts.getX(i),y=verts.getY(i),z=verts.getZ(i)
+      const seam=y+.18*x-.11*z
+      const k=1+.135*cos(4*x-6*z)+.09*sin(9*y+3*z)+.044*cos(21*seam+3*x)
+      let cap=.69+.12*x+.053*sin(8*z+2*x)
+      let width=k
+      if(shelf===crag){
+        // A broken spine with two tilted beds and a cleft between them.
+        // Taper the joint out before it reaches the submerged base.
+        const joint=x+.31*z+.08*sin(5*z)
+        const cleft=Math.exp(-42*joint*joint)
+        const ledge=T.MathUtils.smoothstep(z-.35*x,-.23,-.04)
+        const crest=T.MathUtils.smoothstep(y,.03,.69)
+        cap+=.16-.24*ledge-.29*cleft+.074*cos(7*x+5*z)
+        width*=1-crest*(.15+.13*cleft-.048*sin(13*seam))
+      }
+      verts.setXYZ(i,x*width+.21*y,Math.min(y,cap)*(.74+.26*k),z*width)
+    }
+    toCreasedNormals(shelf,.89)
   }
-  // Share light across the worn faces while keeping hard ledges.
-  toCreasedNormals(reef,.89)
   const tidal=rock.clone()
   tidal.onBeforeCompile=shader=>{
     // Keep strata and tidal staining at the same scale on everything
@@ -569,7 +581,8 @@ export function build(scene,low){
       const a=angle+(random()-.5)*.19,r=45.8+reach*(random()-.1)
       const scale=(.35+2*random()**2)*exposure
       if(r*sin(a)>12&&r*sin(a)<22&&r*cos(a)>41){random();random();random();continue}
-      add(reef,[0x96897b,0x777477,0xa09d90][i%3],r*sin(a),-.32,r*cos(a),1.5*scale,scale*(.8+random()*2),scale*1.18,a+random(),random()-.5)
+      const rise=scale*(.8+random()*2)
+      add(rise>2.3?crag:reef,[0x96897b,0x777477,0xa09d90][i%3],r*sin(a),-.32,r*cos(a),1.5*scale,rise,scale*1.18,a+random(),random()-.5)
     }
   }
   for(let i=0;i<100;i++){
@@ -693,7 +706,7 @@ export function build(scene,low){
   for(const t of [bark.map,bark.normalMap])t.repeat.set(1,4)
   const wind={value:0},patches=[]
   for(const [g,rows] of batches){
-    const mat=g===log?bark:g===reef||g===stone?tidal:g===gravel||g===box?rock:new T.MeshStandardMaterial({side:T.DoubleSide,flatShading:true})
+    const mat=g===log?bark:g===reef||g===crag||g===stone?tidal:g===gravel||g===box?rock:new T.MeshStandardMaterial({side:T.DoubleSide,flatShading:true})
     if(g===frond||g===blade)mat.vertexColors=true
     if(g===frond||g===blade)mat.onBeforeCompile=s=>{
       s.uniforms.windTime=wind
@@ -710,7 +723,7 @@ export function build(scene,low){
     const groups=new Map()
     for(const row of rows){
       const e=row[0].elements
-      const span=g===blade?28:g===reef?69:100
+      const span=g===blade?28:g===reef||g===crag?69:100
       const key=Math.floor(e[12]/span)+','+Math.floor(e[14]/span)
       if(!groups.has(key))groups.set(key,[])
       groups.get(key).push(row)
