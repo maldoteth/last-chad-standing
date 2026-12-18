@@ -25,7 +25,6 @@ function resize(){
 }
 window.onresize=resize;resize()
 const spray=impacts(scene,low)
-const draw=lens(renderer,cam,low)
 // Start the roster transfers before generating the terrain. Neither
 // the landscape nor the district meshes depend on a loaded skeleton.
 performance.mark('island-start')
@@ -33,6 +32,7 @@ const fightersReady=loadRoster((n,total)=>{
   $('go').textContent=n===total?'FINISHING ISLAND…':'LOADING FIGHTERS  '+n+' / '+total
 })
 const world=build(scene,low),portal=makePortal(scene,renderer,low)
+const draw=lens(renderer,cam,low,world.branchMask)
 performance.mark('island-geometry')
 const [models]=await Promise.all([fightersReady,world.ready])
 performance.mark('island-assets')
