@@ -42,7 +42,7 @@ const draw=lens(renderer,cam,low,world.branchMask,world.weather)
 performance.mark('island-geometry')
 const [models]=await Promise.all([fightersReady,world.ready])
 performance.mark('island-assets')
-// Cull whole branches near a flyover camera instead of slicing leaves across the view.
+// Keep foreground shadows intact while revealing the fighters through foliage.
 const foreground=scene.children.filter(o=>o.userData.canopy||o.userData.cliff)
 const opponentSight={value:new T.Vector4(0,0,0,0)}
 // Two poses, each with a chest, head and two elbow/hand/knee/foot chains.
@@ -68,12 +68,27 @@ for(const o of foreground){
   const clip={value:0},sight={value:new T.Vector4()},compile=m.onBeforeCompile
   m.userData.flyover=clip;m.userData.sight=sight
   const key=m.customProgramCacheKey()
-  const mask=!!(o.userData.palm||o.userData.cliff)
-  m.customProgramCacheKey=()=>key+(mask?'-pose':'-canopy')
+  const woodland=o.userData.canopy&&!o.userData.palm
+  m.customProgramCacheKey=()=>key+(woodland?'-woodland-pose':'-pose')
   m.onBeforeCompile=function(shader,renderer){
     compile.call(this,shader,renderer)
     shader.uniforms.flyover=clip;shader.uniforms.sight=sight
-    if(mask){
+    if(woodland){
+      // Fade a whole branch across a band of camera depths on the
+      // map. Its tips share the centre's weight through the orbit.
+      shader.vertexShader='uniform float flyover; varying float branchFade;\n'+shader.vertexShader.replace(
+        '#include <project_vertex>',`
+          #include <project_vertex>
+          branchFade=0.;
+          if(flyover>0.){
+            float branchDepth=-(viewMatrix*instanceMatrix[3]).z;
+            branchFade=1.-smoothstep(flyover-2.,flyover+2.,branchDepth);
+            if(branchFade>=1.)gl_Position=vec4(2.,2.,2.,1.);
+          }
+        `)
+      shader.fragmentShader='varying float branchFade;\n'+shader.fragmentShader
+    }
+    {
       shader.uniforms.opponentSight=opponentSight
       shader.uniforms.palmPose=palmPose
       // Project foreground fragments onto the fighter's depth plane.
@@ -121,32 +136,24 @@ for(const o of foreground){
           }
           return actor.w*cover;
         }
-      `+shader.fragmentShader.replace('#include <clipping_planes_fragment>',`
-        #include <clipping_planes_fragment>
+      `+shader.fragmentShader.replace('#include <alphatest_fragment>',`
+        #include <alphatest_fragment>
+        float branchMasking=${woodland?'branchFade':'0.'};
         if(sight.w>0.&&vViewPosition.z<24.){
           vec3 leafEye=-vViewPosition;
           float fade=1.-smoothstep(.23,.82,-leafEye.z);
-          fade=max(fade,palmCover(leafEye,sight,0));
+          if(fade<1.)fade=max(fade,palmCover(leafEye,sight,0));
           if(fade<1.)fade=max(fade,palmCover(leafEye,opponentSight,10));
+          branchMasking=max(branchMasking,fade);
+        }
+        if(branchMasking>0.){
           // A stable screen-space threshold keeps depth writes and
           // avoids sorting thousands of overlapping transparent leaves.
           float threshold=fract(52.982*fract(dot(floor(gl_FragCoord.xy),vec2(.06711,.005837))));
-          if(fade>threshold)discard;
+          if(branchMasking>threshold)discard;
         }
       `)
-      return
     }
-    shader.vertexShader='uniform vec4 sight;uniform float flyover;\n'+shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
-      vec4 crown=instanceMatrix[3];
-      if(sight.w>0.){
-        vec2 ray=sight.xz-cameraPosition.xz;
-        vec2 delta=instanceMatrix[3].xz-cameraPosition.xz;
-        float along=clamp(dot(ray,delta)/max(.01,dot(ray,ray)),0.,1.);
-        float y=mix(cameraPosition.y,sight.y,along);
-        if(length(delta-along*ray)<.56&&abs(y-instanceMatrix[3].y)<.52*length(instanceMatrix[1].xyz)+.35)
-          gl_Position=vec4(2.,2.,2.,1.);
-      }
-      if(flyover>0.&&-(viewMatrix*crown).z<flyover)gl_Position=vec4(2.,2.,2.,1.);`)
   }
 }
 const roster=models.map((model,id)=>fighter(scene,id,model))
