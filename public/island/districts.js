@@ -11,7 +11,7 @@ import {quayCrane} from './quayCrane.js'
 import {airPlant} from './airPlant.js'
 import {launch} from './launch.js'
 import {freight} from './freight.js'
-import {current} from './current.js'
+import {current,channelHeight} from './current.js'
 import {gardens} from './gardens.js'
 import {pumpHouse} from './pumpHouse.js'
 import {footbridge} from './trails.js'
@@ -518,11 +518,11 @@ export function districts(stage,blocks,surface,low,riverbed){
   const channel=new T.PlaneGeometry(68,33,68,1).rotateX(-PI/2)
   const bed=channel.attributes.position
   for(let i=0;i<bed.count;i++){
-    bed.setY(i,-.43*T.MathUtils.smoothstep(bed.getX(i)+10,36,43))
+    bed.setY(i,channelHeight(bed.getX(i)+10))
   }
   channel.computeVertexNormals()
   const river=new T.Mesh(channel,water)
-  river.scale.set(scale,1,scale);river.position.set(65,.39,-152.75);river.receiveShadow=true
+  river.scale.set(scale,1,scale);river.position.set(65,0,-152.75);river.receiveShadow=true
   area=0
   const timber=deckTimber(wood)
   for(const b of spans){

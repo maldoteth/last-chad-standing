@@ -1,4 +1,6 @@
 import * as T from 'three'
+import {waterLevel} from './current.js'
+import {scale} from './scale.js'
 
 // Follow the final pose so a high kick, a missed swing or an idle boot
 // above the water cannot leave a disturbance.
@@ -89,18 +91,25 @@ export function wakes(scene,low,bed,passage,fluid){
     let dirty=false
     for(const f of fighters){
       if(f.p.y>.62||f.p.distanceToSquared(eye)>196||passage(f.p.x,f.p.z))continue
-      for(const [, ,boot,sole] of f.targets.legs){
-        boot.getWorldPosition(point)
-        point.y-=sole
+      for(let i=0;i<f.targets.legs.length;i++){
+        const [, ,boot,sole]=f.targets.legs[i]
+        const pad=f.targets.feet[i]
+        if(pad.valid){
+          // Let the lower end of the rolling boot break the surface
+          // first. Blend across the sole to avoid a speed spike at pivot.
+          const roll=T.MathUtils.smoothstep(pad.rear.y-pad.front.y,-.067,.067)
+          point.lerpVectors(pad.rear,pad.front,roll)
+        }else{
+          boot.getWorldPosition(point)
+          point.y-=sole
+        }
         let prev=tracks.get(boot)
         if(!prev){
           prev={p:point.clone(),frame:-1,rest:0}
           tracks.set(boot,prev)
         }
         const {x,z}=point
-        const river=x> -24&&x<44&&z> -38.7&&z< -7&&Math.hypot(x,z)<46&&
-          (Math.hypot(x,z)<=42||Math.abs(z+14)<2.25)
-        const level=river?Math.max(0,.39-.43*T.MathUtils.smoothstep(x,36,43)):0
+        const level=waterLevel(x,z)
         const wet=bed(x,z)<level+.018&&point.y<level+.045
         if(wet)stamp({x,y:level,z},.24,.39,f.root.rotation.y,0,.72,1)
         if(prev.frame===frame-1&&wet&&!reduced.matches&&time>=prev.rest){
@@ -112,7 +121,7 @@ export function wakes(scene,low,bed,passage,fluid){
             item.power=Math.min(1.19,.49+.064*speed+.047*Math.abs(velocity.y))
             item.v.copy(velocity).multiplyScalar(.105).clampLength(0,1.07)
             prev.rest=time+.235
-            fluid.displace(point.x/6.5,point.z/6.5,.61,.036*item.power)
+            if(level===0)fluid.displace(point.x/scale,point.z/scale,.61,.036*item.power)
             for(let j=index*count;j<(index+1)*count;j++){
               g.attributes.source.setXYZW(j,point.x,point.z,time,item.power)
               g.attributes.drift.setXYZ(j,item.v.x,item.v.z,level)
@@ -128,13 +137,19 @@ export function wakes(scene,low,bed,passage,fluid){
       if(reduced.matches)item.age=2
       if(item.age>=.92)continue
       const r=.15+item.age*(1.13-.37*item.age)
-      stamp(item.p,r,r*1.09,0,item.age,item.power,0)
+      const drift=Math.min(1,Math.hypot(item.v.x,item.v.z))
+      const stretch=drift*(1-T.MathUtils.smoothstep(item.age,.14,.73))
+      stamp(item.p,r,r*(1.09+.49*stretch),Math.atan2(item.v.x,item.v.z),item.age,item.power,0)
       if(item.age<.63)spray.visible=true
+      const carry=Math.exp(-item.age*6)*dt
+      item.p.x+=carry*item.v.x
+      item.p.z+=carry*item.v.z
       if(item.p.y>.02){
-        const u=Math.max(0,item.p.x+16)
+        const u=Math.max(0,item.p.x/scale+16)
         const grade=3.045*Math.exp(-.145*u)+.3255*Math.cos(u*.31)
         const dx=.29*dt/Math.hypot(1,grade)
         item.p.x+=dx;item.p.z+=grade*dx
+        item.p.y=waterLevel(item.p.x,item.p.z)
       }
       item.age+=dt
     }
