@@ -1084,7 +1084,9 @@ function render(now){
     const boxing=close&&!kicking&&!reducedCamera.matches&&
       (me.attack?.kind==='j'||rival.attack?.kind==='j')
     handView=T.MathUtils.lerp(handView,boxing?1:0,1-Math.exp(-dt*(boxing?6:kicking?12:2)))
-    const goal=reducedCamera.matches||wide?1:covering ? .62-.47*handView : 0
+    // Keep the planted heel inside the frame when a block becomes a
+    // kick. Close the same distance as before once punches take over.
+    const goal=reducedCamera.matches||wide?1:covering ? .79-.64*handView : 0
     const rate=wide&&!reducedCamera.matches?18:goal>kickView?10:8
     const delta=kickView-goal,decay=Math.exp(-rate*dt)
     const carry=kickRate+rate*delta

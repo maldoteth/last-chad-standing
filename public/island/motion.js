@@ -336,11 +336,15 @@ export function bindMotion(model,bones,get,cc){
             solve(...body.arms[0],cuff,cover,pole,false,true)
           }
           if(!locked){
-            const wrist=body.arms[0][2].getWorldPosition(new V())
-            const near=1-T.MathUtils.smoothstep(wrist.distanceTo(goal),.26,.45)
-            wrist.addScaledVector(forward,attack.rib?-.165:-.139)
-            wrist.y-=.038
-            goal.lerp(wrist,cover*near)
+            const [,elbow,wrist]=body.arms[0]
+            const pad=wrist.getWorldPosition(new V())
+            // The lead hand stays up on a rib block. Meet the middle
+            // of the raised forearm instead of chasing the glove.
+            if(attack.rib)pad.lerp(elbow.getWorldPosition(new V()),.59)
+            const near=1-T.MathUtils.smoothstep(pad.distanceTo(goal),.26,.45)
+            pad.addScaledVector(forward,attack.rib?-.159:-.139)
+            pad.y-=attack.rib?.006:.038
+            goal.lerp(pad,cover*near)
             attack.contact=goal.clone()
           }
         }
@@ -1350,10 +1354,19 @@ export function bindMotion(model,bones,get,cc){
           const pole=new V(side*.13,-.32,-.078).applyQuaternion(f.root.quaternion)
           if(brace){
             const give=f.flinch>0?wristGive(f):0
-            const offset=i?new V(-.094,-.112,.201):new V(.135,-.047+.043*give,.304-.064*give)
+            const offset=i?new V(-.094,-.112,.201):new V(.128,.073+.022*give,.249-.044*give)
             const anchor=i?chin:targets.chest.getWorldPosition(new V())
-            target.lerp(offset.multiplyScalar(height).applyQuaternion(f.root.quaternion).add(anchor),brace)
-            const elbow=i?new V(-.083,-.33,.012):new V(.179,-.29,-.079)
+            offset.multiplyScalar(height).applyQuaternion(f.root.quaternion).add(anchor)
+            if(!i){
+              // Preserve a bent elbow even on a short rig with a turned
+              // shoulder. Leave room for the wrist to yield on impact.
+              const shoulder=arms[i][0].getWorldPosition(new V())
+              const hinge=arms[i][1].getWorldPosition(new V())
+              const span=shoulder.distanceTo(hinge)+hinge.distanceTo(arms[i][2].getWorldPosition(new V()))
+              offset.sub(shoulder).clampLength(0,span*.78).add(shoulder)
+            }
+            target.lerp(offset,brace)
+            const elbow=i?new V(-.083,-.33,.012):new V(.114,-.34,.065-.079*give)
             pole.lerp(elbow.applyQuaternion(f.root.quaternion),brace)
           }
           const amount=cover*T.MathUtils.lerp(i?.87:.78,.97,guard)
