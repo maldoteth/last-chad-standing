@@ -16,8 +16,8 @@ export const cloudLayer=`
   }
 `
 
-// Two cloud layers pass over a distant broken ridgeline. The camera stays
-// at the centre of the dome so the horizon is stable in every district.
+// The dome follows the camera. The ranges beyond the coast stay fixed
+// in the world so the near peaks move across the far ones on a crossing.
 export function horizon(scene,sun){
   const data=new Uint8Array(256*256)
   let seed=493
@@ -52,19 +52,29 @@ export function horizon(scene,sun){
         vec3 vapor=mix(vec3(.42,.52,.61),vec3(1.43,1.32,1.14),light);
         sky=mix(sky,vapor,density);
         sky+=vec3(1.,.81,.52)*(.37*pow(glare,9.)+1.7*pow(glare,320.)+10.*smoothstep(.99976,.99994,glare));
-        vec2 coast=normalize(rd.xz+vec2(.0001))*8.;
+        vec2 bearing=rd.xz/max(length(rd.xz),.0001);
+        float along=dot(cameraPosition.xz,bearing);
+        float across2=max(0.,dot(cameraPosition.xz,cameraPosition.xz)-along*along);
+        float pitch=rd.y/max(length(rd.xz),.001);
         for(int i=0;i<3;i++){
           float j=float(i);
-          float v=cloud(coast*(1.+.28*j)+j*9.);
-          float ridge=(v-.32)*(.39-.075*j)+.008*n(coast*42.);
+          float radius=16500.-4800.*j;
+          float rangeM=max(1.,sqrt(max(0.,radius*radius-across2))-along);
+          vec2 coast=(cameraPosition.xz+bearing*rangeM)*(8./radius);
+          vec2 site=coast*(1.+.28*j)+j*9.;
+          float relief=cloud(site);
+          float detail=n(coast*42.)-.5;
+          float peak=radius*((relief-.32)*(.39-.075*j)+.004+.005*detail);
+          float ridge=(peak-cameraPosition.y)/rangeM;
+          float edge=clamp(.65*fwidth(pitch-ridge),.0006,.009);
           vec3 mist=mix(vec3(.34,.47,.53),vec3(.106,.217,.252),j*.45);
-          float veil=1.-smoothstep(.0,.075,h);
-          float slope=cloud(coast*(1.+.28*j)+j*9.+vec2(.024,-.016))-v;
+          float veil=1.-smoothstep(0.,.075,pitch+cameraPosition.y/rangeM);
+          float slope=relief-cloud(site+sun.xz*.031);
           mist*=1.+clamp(slope*2.4,-.18,.19);
           mist=mix(mist,vec3(.34,.472,.516),veil);
-          sky=mix(sky,mist,1.-smoothstep(ridge-.001,ridge+.001,h));
+          sky=mix(sky,mist,1.-smoothstep(ridge-edge,ridge+edge,pitch));
         }
-        sky=mix(vec3(.34,.472,.516),sky,smoothstep(.0,.026,h));
+        sky=mix(vec3(.34,.472,.516),sky,smoothstep(.0,.026,pitch+cameraPosition.y/16500.));
         gl_FragColor=vec4(sky,1.);
       }`
   }))
