@@ -1,4 +1,4 @@
-import {guardSurface,bootGuard,prepareRibCover} from './guard.js'
+import {guardSurface,bootGuard,prepareBodyCover} from './guard.js'
 import {regions,inLake,summitZ,crossingWalk} from './highlands.js'
 import {pineContact} from './pines.js'
 import {waterLevel} from './current.js'
@@ -1315,7 +1315,7 @@ function render(now){
     cam.lookAt(aim)
     shake*=Math.exp(-dt*12)
     if(shake<.02)$('hurt').style.boxShadow=''
-    prepareRibCover(alive)
+    prepareBodyCover(alive)
     for(const f of alive){
       f.bar.visible=state==='fight'&&f!==me&&f.p.distanceTo(me.p)<8&&duel<.72
       f.pose(elapsed,f.moving||0,cam,true)
