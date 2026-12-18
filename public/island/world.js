@@ -559,6 +559,7 @@ export function build(scene,low){
   }
   // A curved rib and paired, tapered leaflets form one palm frond.
   const frond=new T.BufferGeometry(),leafPoints=[],leafColors=[],leafUV=[],faces=[]
+  const leafCentres=[]
   function leaflet(x,y,z,light,u=0,v=0){
     leafPoints.push(x,y,z)
     leafUV.push(u,v)
@@ -570,20 +571,34 @@ export function build(scene,low){
     const f=i/ribs,x=f*3.15,y=2.46*f-3.06*f*f
     const stem=.036*(1-f)+.009
     const l=leaflet(x,y,-stem,.69+.39*f),r=leaflet(x,y,stem,.69+.39*f)
+    leafCentres.push(x,y,0,x,y,0)
     if(i===ribs)break
     for(const side of [-1,1]){
       const angle=7*i+side*2
-      const reach=(.12+.61*sin(PI*f)**.72)*(.94+.12*sin(angle))
+      const wear=sin(4.79*i+side*.83)**12
+      const reach=(.12+.61*sin(PI*f)**.72)*(.94+.12*sin(angle))*(1-.33*wear)
       const droop=reach*(.45+.19*cos(angle))
       const width=2.97/ribs
       const sweep=.15+.3*reach+.06*cos(angle)
-      const light=.74+.37*f+.12*sin(angle*.57)
+      const light=.74+.37*f+.12*sin(angle*.57)-.16*wear
       const a=leaflet(x,y,0,light*.87,0,0)
       const b=leaflet(x+width,y+width*(.77-1.93*f),0,light,1,0)
       const c=leaflet(x+sweep*.59,y+.043-droop*.18,side*reach*.54,light*1.19,0,.54)
       const d=leaflet(x+sweep*.59+width*.66,y-droop*.22,side*reach*.54,light,1,.54)
       const e=leaflet(x+sweep,y-droop,side*reach,light*.82,.5,1)
-      faces.push(a,b,c,c,b,d,c,d,e)
+      if(low)faces.push(a,b,c,c,b,d,c,d,e)
+      else{
+        // A folded blade has two planes facing the sun. Twist the
+        // ridge down with the tapered tip, keeping its base on the rib.
+        const fold=width*(.12+.16*sin(angle*1.83)**2)
+        const ridge=leaflet(x+sweep*.59+width*.33,y+.022-droop*.2+fold,
+          side*reach*.54,light*1.14,.5,.54)
+        faces.push(a,b,ridge,a,ridge,c,ridge,b,d,c,ridge,e,ridge,d,e)
+      }
+      // All corners of this blade share one proximity sample. Leave
+      // the long central stalk continuous through neighbouring blades.
+      for(let j=a;j<leafPoints.length/3;j++)
+        leafCentres.push(x+sweep*.59+width*.33,y+.022-droop*.2,side*reach*.54)
     }
     const next=leafPoints.length/3
     faces.push(l,r,next,r,next+1,next)
@@ -591,6 +606,7 @@ export function build(scene,low){
   frond.setAttribute('position',new T.Float32BufferAttribute(leafPoints,3))
   frond.setAttribute('color',new T.Float32BufferAttribute(leafColors,3))
   frond.setAttribute('uv',new T.Float32BufferAttribute(leafUV,2))
+  frond.setAttribute('bladeCentre',new T.Float32BufferAttribute(leafCentres,3))
   frond.setIndex(faces)
   frond.computeVertexNormals()
   // Instance bounds are built from the resting frond. Include the
@@ -1017,11 +1033,23 @@ export function build(scene,low){
   duneDepth.onBeforeCompile=bendGrass
   function palmSurface(shader){
     palmWind(shader,true)
-    shader.vertexShader='varying vec2 bladeUV;\n'+shader.vertexShader.replace('#include <uv_vertex>',`
+    shader.vertexShader='attribute vec3 bladeCentre; varying float bladeDepth; varying vec2 bladeUV;\n'+shader.vertexShader.replace('#include <uv_vertex>',`
       #include <uv_vertex>
       bladeUV=uv;
+    `).replace('#include <project_vertex>',`
+      #include <project_vertex>
+      // Use the blade's centreline gust for every corner. The separate
+      // tip flutter must not split the fade across the fold.
+      bladeDepth=2.;
+      if(-mvPosition.z<4.){
+        float midTravel=phase-bladeCentre.x*1.14+.51*crosswind;
+        float midGust=.55+.72*sin(midTravel)+.22*sin(midTravel*2.7+.61*phase);
+        vec2 midForce=vec2(.115*lift*midGust+.064*sin(midTravel+.74),.154*crosswind*midGust);
+        vec3 middle=bladeCentre+vec3(0.,midForce*(.1*bladeCentre.x*bladeCentre.x));
+        bladeDepth=-(modelViewMatrix*(instanceMatrix*vec4(middle,1.))).z;
+      }
     `)
-    shader.fragmentShader='varying vec2 bladeUV;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+    shader.fragmentShader='varying float bladeDepth; varying vec2 bladeUV;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
       #include <color_fragment>
       // Each leaflet has its own midrib. Fade the fine striations
       // before they fall below a pixel during the aerial tour.
@@ -1052,6 +1080,7 @@ export function build(scene,low){
     if(g===frond||g===blade)mat.vertexColors=true
     if(g===frond){
       mat.flatShading=false
+      mat.userData.palmBlade=true
       mat.onBeforeCompile=palmSurface
     }
     if(g===marram){

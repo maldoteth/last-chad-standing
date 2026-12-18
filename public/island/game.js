@@ -141,7 +141,9 @@ for(const o of foreground){
         float branchMasking=${woodland?'branchFade':'0.'};
         if(sight.w>0.&&vViewPosition.z<24.){
           vec3 leafEye=-vViewPosition;
-          float fade=1.-smoothstep(.23,.82,-leafEye.z);
+          float fade=${m.userData.palmBlade?
+            'max(1.-smoothstep(.13,.41,-leafEye.z),1.-smoothstep(.36,1.08,bladeDepth))':
+            '1.-smoothstep(.23,.82,-leafEye.z)'};
           if(fade<1.)fade=max(fade,palmCover(leafEye,sight,0));
           if(fade<1.)fade=max(fade,palmCover(leafEye,opponentSight,10));
           branchMasking=max(branchMasking,fade);
