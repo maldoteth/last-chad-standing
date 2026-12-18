@@ -5,6 +5,7 @@ import {updateVentLight,vaultShade} from './ventLight.js'
 import {causeway,brokenLip} from './causeway.js'
 import {gateArches} from './gateArches.js'
 import {furnaceGalleries} from './furnaceGalleries.js'
+import {shelfChains} from './shelfChains.js'
 import {shelfRadius} from './scale.js'
 
 const {sin,cos,hypot,abs,max}=Math
@@ -638,6 +639,7 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
     }
   }
   brokenLip(throat,basalt,true,low)
+  const chains=shelfChains(throat,ledge,low)
   const rubble=new T.InstancedMesh(new T.DodecahedronGeometry(1,0),basalt,chunks.length)
   chunks.forEach((m,i)=>rubble.setMatrixAt(i,m))
   rubble.castShadow=rubble.receiveShadow=true
@@ -839,6 +841,7 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
     updateVentLight(eruption.value,summitZ,lava.scale,time)
     const distance=hypot(eye.x,eye.z-summitZ)
     throat.visible=distance<1560||!!tour
+    chains(distance)
     galleries?.(time,eye.z-summitZ,Math.abs(eye.x)<(low?242:420))
     spray(distance<530)
     vapor.visible=distance<720
