@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {magma,lips} from './magma.js'
+import {magma,lips,rampFlows} from './magma.js'
 import {updateVentLight} from './ventLight.js'
 import {causeway} from './causeway.js'
 import {shelfRadius} from './scale.js'
@@ -27,6 +27,16 @@ function spillway(x,z,level){
   return T.MathUtils.lerp(level,target,blend)
 }
 const spillLight=`
+  vec3 bankLight(vec3 site,float time){
+    float reach=smoothstep(261.,287.,site.z)*(1.-smoothstep(621.,650.,site.z));
+    if(reach<=0.)return vec3(0.);
+    float floorY=121.-93.*smoothstep(271.,773.,site.z)-.905;
+    float bank=max(0.,abs(abs(site.x)-26.)-3.8);
+    vec2 gap=vec2(bank,site.y-floorY);
+    float s=site.z+87.*sign(site.x);
+    float pulse=.82+.11*sin(.32*s-.55*time)+.07*sin(.79*s-1.36*time);
+    return vec3(1.13,.098,.006)*pulse*reach/(1.+.118*dot(gap,gap));
+  }
   uniform vec4 outlets[5];
   vec3 reflectedFire(vec3 p,float time){
     float light=0.;
@@ -86,7 +96,10 @@ function ridge(x,z){
   const wall=550+72*sin(7*a)+44*cos(13*a)+39*fissure+12*folds
   const cone=wall*smooth(d,190,crown)*Math.pow(1-smooth(d,crown,936),1.32)
   const gate=v>0?1-smooth(abs(x),39,134):0
-  const ramp=121-93*smooth(v,271,773)
+  // The cut peaks at the second grid column on either side. Its
+  // molten surface meets the inner bank beyond the walkable lane.
+  const trough=abs(x)===2*step?smooth(v,260,286)*(1-smooth(v,624,650)):0
+  const ramp=121-93*smooth(v,271,773)-1.35*trough
   const wallHeight=d<390?spillway(x,v,9+cone):9+cone
   const mouth=T.MathUtils.lerp(wallHeight,ramp,gate*smooth(v,175,235))
   return T.MathUtils.lerp(mouth,outer,smooth(d,746,936))
@@ -189,6 +202,7 @@ export function highlands(scene,stone,grass,low,sand,runup){
       float lit=(1.-smoothstep(182.,392.,d))*(1.-smoothstep(55.,290.,hillside.y));
       totalEmissiveRadiance+=lit*vec3(.62,.061,.003)*(.16+bed.r);
       if(d<375.)totalEmissiveRadiance+=reflectedFire(hillside+vec3(0.,0.,2028.),furnaceTime)*(.32+bed.r);
+      if(abs(m.x)<64.)totalEmissiveRadiance+=bankLight(hillside+vec3(0.,0.,2028.),furnaceTime)*(.34+bed.r);
       if(d<840.&&hillside.y>68.){
         float az=atan(m.x,m.y+2028.);
         float vein=abs(sin(17.*az+1.6*sin(6.*az)+.011*d+.61*coarse.g+.14*bed.r));
@@ -246,6 +260,7 @@ export function highlands(scene,stone,grass,low,sand,runup){
   lava.scale.set(lavaWidth,lavaHeight,lavaWidth)
   throat.add(lava)
   const spray=magma(lava,stone,clock,low)
+  rampFlows(throat,stone,clock,step,z=>outerHeight(0,summitZ+z))
   // The spray at the five impact sites rolls up into the chamber.
   // Wind pulls it inward from the cliff as it cools above the pool.
   const steam=new T.BufferGeometry(),billows=[]
@@ -299,6 +314,7 @@ export function highlands(scene,stone,grass,low,sand,runup){
       float drift=.88+.12*sin(chamberTime*3.1+vaultPos.x*.11+vaultPos.z*.033);
       totalEmissiveRadiance+=vec3(1.,.092,.004)*hearth*hearth*pool*drift*(.29+1.23*chips.r);
       if(length(vaultPos.xz)<346.)totalEmissiveRadiance+=reflectedFire(vaultPos,chamberTime)*(.38+chips.r);
+      totalEmissiveRadiance+=bankLight(vaultPos,chamberTime)*(.45+chips.r);
     `)
   }
   const spires=[],dummy=new T.Object3D()
@@ -342,6 +358,21 @@ export function highlands(scene,stone,grass,low,sand,runup){
   // Keep the crossing clear down its centre. Stack broken scales of
   // basalt below the lip, then scatter smaller chips at shoe height.
   const chunks=[]
+  // Alternate shelves, broken edges and gravel along the outer fault
+  // lines. Leave gaps where the bright current can be seen end-on.
+  for(const side of [-1,1])for(let i=0;i<226;i++){
+    const z=273+1.6*i+.48*sin(i*7.2+side)
+    const drift=sin(z*.18+side)+.55*cos(z*.37)
+    for(const bank of [-1,1]){
+      const x=side*(26+bank*(4.68+.72*drift+.56*sin(i*3.47)))
+      const size=.32+.98*sin(i*4.18+bank)**4
+      dummy.position.set(x,outerHeight(x,summitZ+z)-size*.18,z)
+      dummy.rotation.set(.16*sin(i),i*1.71+side,.23*cos(i*3.4),'YXZ')
+      dummy.scale.set(size,.55*size,size*1.58)
+      dummy.updateMatrix()
+      chunks.push(dummy.matrix.clone())
+    }
+  }
   function flake(x,z,i,size,angle){
     const h=size*(.35+.31*sin(i*7.41)**2)
     dummy.position.set(x,121.03-h*.79,z)
