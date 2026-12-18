@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {mountainAir} from './highlands.js'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 
 const {sin,cos,PI,hypot}=Math
@@ -29,7 +30,8 @@ export function headlands(scene,low,sun,stone){
     vertexShader:`attribute vec3 tint;
       varying vec3 site,norm,albedo;
       void main(){
-        site=position*vec3(6.5,3.,6.5);norm=normal;albedo=tint;
+        site=position*vec3(6.5,3.,6.5);
+        norm=normalize(normal/vec3(6.5,3.,6.5));albedo=tint;
         gl_Position=projectionMatrix*viewMatrix*vec4(site,1.);
       }`,
     fragmentShader:`uniform sampler2D stone;
@@ -37,18 +39,24 @@ export function headlands(scene,low,sun,stone){
       varying vec3 site,norm,albedo;
       void main(){
         vec3 n=normalize(norm);
-        vec2 face=vec2(site.x*.81+site.z*.62,site.y+.16*site.z);
-        vec3 strata=texture2D(stone,face*.16).rgb;
-        float mottling=.65+1.6*strata.g+.5*texture2D(stone,site.xz*.38).g;
+        // Wrap the beds around vertical faces and across the tops.
+        vec3 w=pow(abs(n),vec3(4.));
+        w/=max(.001,w.x+w.y+w.z);
+        float bed=site.y+.095*site.x+.24*sin(.37*site.z);
+        vec3 strata=w.x*texture2D(stone,vec2(site.z,bed)*.155).rgb
+                   +w.y*texture2D(stone,site.xz*.14).rgb
+                   +w.z*texture2D(stone,vec2(site.x,bed)*.155).rgb;
+        float seam=1.-smoothstep(.02,.16,abs(sin(bed*1.7+strata.g*2.)));
+        float mottling=(.56+2.35*strata.g)*(1.-.29*seam*(1.-w.y));
         vec3 light=vec3(.45,.59,.64)*(.58+.42*n.y)+vec3(1.12,1.,.79)*max(0.,dot(n,sun));
         vec3 c=albedo*light*mottling;
-        float air=max(0.,length(cameraPosition.xz-site.xz)-26.);
-        float mist=exp(-.075*max(site.y,0.));
-        float slopeView=smoothstep(14.,77.,cameraPosition.y);
-        float fog=1.-exp(-mix(.0074,.0021,slopeView)*air*(.72+.44*mist));
-        float salt=.19*exp(-max(0.,site.y)*.39);
-        c=mix(c,vec3(.31,.436,.494),fog+salt*(1.-fog));
-        gl_FragColor=vec4(c,1.);
+        float dry=smoothstep(.15,1.3,site.y+.46*strata.g);
+        gl_FragColor=vec4(c*mix(.52,1.,dry),1.);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+        vec3 hillside=site;
+        float airLift=6.;
+        ${mountainAir}
       }`
   })
   stacks.forEach(([x,z,rx,rz,h,angle],i)=>{
@@ -82,7 +90,8 @@ export function headlands(scene,low,sun,stone){
     })
     const colors=new Float32Array(p.count*3)
     for(let j=0;j<p.count;j++){
-      const y=p.getY(j),slope=g.attributes.normal.getY(j)
+      const y=p.getY(j),ny=g.attributes.normal.getY(j)
+      const slope=ny/hypot(ny,3/6.5*Math.sqrt(Math.max(0,1-ny*ny)))
       const variation=sin(p.getX(j)*2.3)*cos(p.getZ(j)*3.7)
       const grass=smooth(slope+.12*variation,.45,.79)*smooth(y,.55,2.4)
       colour.setRGB(.165,.133,.105).lerp(new T.Color(.044,.098,.037),grass)
