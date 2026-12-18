@@ -44,6 +44,16 @@ performance.mark('island-assets')
 // Cull whole branches near a flyover camera instead of slicing leaves across the view.
 const canopy=scene.children.filter(o=>o.userData.canopy)
 const opponentSight={value:new T.Vector4(0,0,0,0)}
+const soleSight={value:Array.from({length:4},()=>new T.Vector4(0,0,0,0))}
+function trackSoles(actor,start){
+  for(let i=0;i<2;i++){
+    const target=soleSight.value[start+i],foot=actor?.targets.feet[i]
+    target.w=0
+    if(!foot?.valid||!actor.root.visible)continue
+    const a=foot.rear,b=foot.front
+    target.set((a.x+b.x)*.5,(a.y+b.y)*.5,(a.z+b.z)*.5,1)
+  }
+}
 for(const o of canopy){
   const m=o.material
   if(m.userData.flyover)continue
@@ -57,25 +67,45 @@ for(const o of canopy){
     shader.uniforms.flyover=clip;shader.uniforms.sight=sight
     if(palm){
       shader.uniforms.opponentSight=opponentSight
+      shader.uniforms.soleSight=soleSight
       // Project each visible point on the wind-bent canopy onto the
       // fighter's depth plane. Keep the rest of the tree and its shadow.
       shader.fragmentShader=`
-        uniform vec4 sight,opponentSight;
-        float palmCover(vec3 p,vec4 actor){
+        uniform vec4 sight,opponentSight,soleSight[4];
+        float legCover(vec3 p,vec3 hip,vec4 boot){
+          if(boot.w<=0.)return 0.;
+          vec3 endPoint=(viewMatrix*vec4(boot.xyz,1.)).xyz;
+          if(p.z<=min(hip.z,endPoint.z))return 0.;
+          // Measure the ray at each endpoint's depth. Interpolate the
+          // gap in metres, so a kick toward the lens still has width.
+          vec2 ray=p.xy/p.z;
+          vec2 startGap=hip.xy-ray*hip.z;
+          vec2 stepGap=endPoint.xy-ray*endPoint.z-startGap;
+          float u=clamp(-dot(startGap,stepGap)/max(.0001,dot(stepGap,stepGap)),0.,1.);
+          float lead=p.z-mix(hip.z,endPoint.z,u);
+          float gap=length(startGap+stepGap*u);
+          return (1.-smoothstep(.24,.51,gap))*smoothstep(0.,.18,lead);
+        }
+        float palmCover(vec3 p,vec4 actor,vec4 leftBoot,vec4 rightBoot){
           if(actor.w<=0.)return 0.;
           vec3 centre=(viewMatrix*vec4(actor.xyz,1.)).xyz;
           float lead=p.z-centre.z;
-          if(lead<=0.)return 0.;
+          if(lead< -1.6)return 0.;
           vec2 offset=p.xy*(centre.z/p.z)-centre.xy;
           offset.y=max(0.,abs(offset.y)-.54);
-          return (1.-smoothstep(.42,.93,length(offset)))*smoothstep(0.,.26,lead);
+          float torso=(1.-smoothstep(.42,.93,length(offset)))*smoothstep(0.,.26,lead);
+          if(torso>=1.)return actor.w;
+          vec3 hip=centre-mat3(viewMatrix)*vec3(0.,.29,0.);
+          float legs=max(legCover(p,hip,leftBoot),legCover(p,hip,rightBoot));
+          return actor.w*max(torso,legs);
         }
       `+shader.fragmentShader.replace('#include <clipping_planes_fragment>',`
         #include <clipping_planes_fragment>
         if(sight.w>0.&&vViewPosition.z<24.){
           vec3 leafEye=-vViewPosition;
           float fade=1.-smoothstep(.23,.82,-leafEye.z);
-          fade=max(fade,max(palmCover(leafEye,sight),palmCover(leafEye,opponentSight)));
+          fade=max(fade,palmCover(leafEye,sight,soleSight[0],soleSight[1]));
+          fade=max(fade,palmCover(leafEye,opponentSight,soleSight[2],soleSight[3]));
           // A stable screen-space threshold keeps depth writes and
           // avoids sorting thousands of overlapping transparent leaves.
           float threshold=fract(52.982*fract(dot(floor(gl_FragCoord.xy),vec2(.06711,.005837))));
@@ -944,6 +974,7 @@ function render(now){
   scree.update(dt-.84*Math.min(dt,impactTime),state==='fight'||state==='finish')
   time+=dt
   opponentSight.value.w=0
+  let sightRival=null
   if(state==='fight'){
     const slowed=Math.min(dt,impactTime)
     impactTime-=slowed
@@ -976,8 +1007,10 @@ function render(now){
     }
     const rival=nearest(me)
     const range=rival?me.p.distanceTo(rival.p):Infinity
-    if(rival&&range<3.25){
-      opponentSight.value.set(rival.p.x,rival.p.y+(rival.fall?.51:1.22),rival.p.z,1)
+    if(rival&&range<4.6){
+      sightRival=rival
+      const cover=1-T.MathUtils.smoothstep(range,3.25,4.6)
+      opponentSight.value.set(rival.p.x,rival.p.y+(rival.fall?.51:1.22),rival.p.z,cover)
     }
     const close=rival&&range<3.25&&elapsed>manualUntil&&!portal.gate.visible&&me.moving<.2
     // Open up the shot before a third fighter crosses the near plane.
@@ -1268,6 +1301,7 @@ function render(now){
     if(state==='fight')hud()
   }else if(state==='finish'){
     const other=finish.winner===me?finish.loser:finish.winner
+    sightRival=other
     opponentSight.value.set(other.p.x,other.p.y+(other.down!=null ? .45 : 1.22),other.p.z,1)
     finishShot(dt)
   }else if(state==='map'){
@@ -1294,6 +1328,10 @@ function render(now){
     else f.pose(elapsed+f.down,0,cam)
   }
   world.animate(time,dt,cam.position,state==='menu',me,state==='fight'?radius:initialWall,state==='fight'?alive:[],state==='map'?atlas.shadow:null)
+  if(state==='fight'||state==='finish'){
+    trackSoles(me,0)
+    trackSoles(sightRival,2)
+  }
   for(const tree of canopy){
     const u=tree.material.userData
     // The branch cutoff applies to woodland only. The palm shader
