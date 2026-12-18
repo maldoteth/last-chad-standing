@@ -1,4 +1,5 @@
 import {lightSites} from './clearings.js'
+import {islandAsset} from './islandAsset.js'
 import {catchFirelight} from './ventLight.js'
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
 import {bindMotion} from './motion.js'
@@ -109,7 +110,7 @@ const clearingReflection=`
 export async function loadRoster(progress){
   let count=0
   const models=await Promise.all(names.map(async name=>{
-    const {scene}=await loader.loadAsync('/island/roster/'+name+'.glb')
+    const {scene}=await islandAsset(loader,'/island/roster/'+name+'.glb')
     fitShorts(scene)
     const surfaces=new Set()
     scene.traverse(o=>{

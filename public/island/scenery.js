@@ -1,4 +1,5 @@
 import {earth} from './field.js'
+import {islandAsset} from './islandAsset.js'
 import {scale,shift,region} from './scale.js'
 import * as T from 'three'
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
@@ -27,7 +28,7 @@ export async function scenery(scene,blocks,low){
       obj.updateMatrix()
       return obj.matrix.clone()
     })
-    tasks.push(loader.loadAsync('/island/scenery/'+name+'.glb').then(({scene:root})=>{
+    tasks.push(islandAsset(loader,'/island/scenery/'+name+'.glb').then(({scene:root})=>{
       root.updateMatrixWorld(true)
       root.traverse(o=>{
         if(!o.isMesh)return
