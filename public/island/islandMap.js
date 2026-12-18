@@ -270,7 +270,7 @@ export function islandMap(scene,cam,open,back,start){
   }
   el('confirm').onclick=()=>engage(false)
   el('faceoff').onclick=()=>engage(true)
-  const shadow={centre:new V(),span:354}
+  const shadow={centre:new V(),span:354,branchClearance:null}
   function crossing(time,narrow){
     if(reduced.matches&&flight){
       flight=null
@@ -317,6 +317,7 @@ export function islandMap(scene,cam,open,back,start){
     shadow.centre.set(0,122,summitZ+57);shadow.span=240
   }
   return {exit,shadow,render(time){
+    shadow.branchClearance=null
     const narrow=innerWidth<720&&innerHeight>500
     cam.far=overview&&wide?36000:16000
     cam.near=.06;cam.clearViewOffset()
@@ -364,12 +365,12 @@ export function islandMap(scene,cam,open,back,start){
       cam.position.set(x+Math.sin(angle)*dist,y+dist*(current===0?.84:current===7?.64:current===8?1.22:.78),z+Math.cos(angle)*dist)
       cam.lookAt(x,y+(current===3?7:current===7?17:current===6?2.45:1.2),z)
       const panel=el('route').getBoundingClientRect()
-      // Look upstream along the channel and clear the high canopy.
-      // The nearest crowns are now below the eye, so keep both the
-      // leaves and their supporting branches inside the near plane.
-      // The elevated resort orbit also clears its tallest palms.
+      // Cull obstructing woodland by branch, independently of the
+      // camera plane. The plane must also clear the windward leaf tips,
+      // pier rigging and roofs that enter the foreground during an orbit.
       const elevated=current===8||current===0
-      cam.near=dist*(current===7?.23:elevated?.12:.46)
+      shadow.branchClearance=dist*(current===7?.23:elevated?.12:.46)+7.8
+      cam.near=1
       cam.setViewOffset(innerWidth,innerHeight,narrow?0:-panel.width/2,narrow?panel.height/2:0,innerWidth,innerHeight)
     }
   }}

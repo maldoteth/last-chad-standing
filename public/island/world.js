@@ -465,9 +465,10 @@ export function build(scene,low){
     batches.get(g).push([dummy.matrix.clone(),new T.Color(c)])
   }
   // A curved rib and paired, tapered leaflets form one palm frond.
-  const frond=new T.BufferGeometry(),leafPoints=[],leafColors=[],faces=[]
-  function leaflet(x,y,z,light){
+  const frond=new T.BufferGeometry(),leafPoints=[],leafColors=[],leafUV=[],faces=[]
+  function leaflet(x,y,z,light,u=0,v=0){
     leafPoints.push(x,y,z)
+    leafUV.push(u,v)
     leafColors.push(light,light*.98,light*.84)
     return leafPoints.length/3-1
   }
@@ -484,11 +485,11 @@ export function build(scene,low){
       const width=2.97/ribs
       const sweep=.15+.3*reach+.06*cos(angle)
       const light=.74+.37*f+.12*sin(angle*.57)
-      const a=leaflet(x,y,0,light*.87)
-      const b=leaflet(x+width,y+width*(.77-1.93*f),0,light)
-      const c=leaflet(x+sweep*.59,y+.043-droop*.18,side*reach*.54,light*1.19)
-      const d=leaflet(x+sweep*.59+width*.66,y-droop*.22,side*reach*.54,light)
-      const e=leaflet(x+sweep,y-droop,side*reach,light*.82)
+      const a=leaflet(x,y,0,light*.87,0,0)
+      const b=leaflet(x+width,y+width*(.77-1.93*f),0,light,1,0)
+      const c=leaflet(x+sweep*.59,y+.043-droop*.18,side*reach*.54,light*1.19,0,.54)
+      const d=leaflet(x+sweep*.59+width*.66,y-droop*.22,side*reach*.54,light,1,.54)
+      const e=leaflet(x+sweep,y-droop,side*reach,light*.82,.5,1)
       faces.push(a,b,c,c,b,d,c,d,e)
     }
     const next=leafPoints.length/3
@@ -496,6 +497,7 @@ export function build(scene,low){
   }
   frond.setAttribute('position',new T.Float32BufferAttribute(leafPoints,3))
   frond.setAttribute('color',new T.Float32BufferAttribute(leafColors,3))
+  frond.setAttribute('uv',new T.Float32BufferAttribute(leafUV,2))
   frond.setIndex(faces)
   frond.computeVertexNormals()
   function crownLeaves(x,y,z,size,angle,count,tints){
@@ -812,10 +814,37 @@ export function build(scene,low){
     `)
   }
   frondDepth.onBeforeCompile=palmWind
+  function palmSurface(shader){
+    palmWind(shader)
+    shader.vertexShader='varying vec2 bladeUV;\n'+shader.vertexShader.replace('#include <uv_vertex>',`
+      #include <uv_vertex>
+      bladeUV=uv;
+    `)
+    shader.fragmentShader='varying vec2 bladeUV;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+      #include <color_fragment>
+      // Each leaflet has its own midrib. Fade the fine striations
+      // before they fall below a pixel during the aerial tour.
+      float grainWidth=fwidth(bladeUV.x);
+      float fibre=sin(41.*bladeUV.x+2.7*bladeUV.y)*(1.-smoothstep(.032,.096,grainWidth));
+      float midrib=1.-smoothstep(.014,.044+grainWidth,abs(bladeUV.x-.5));
+      midrib*=1.-smoothstep(.14,.46,grainWidth);
+      float lamina=smoothstep(.002,.11,bladeUV.y);
+      diffuseColor.rgb*=1.+lamina*(.074*fibre+.28*midrib);
+    `).replace('#include <opaque_fragment>',`
+      // Light through a leaf warms its underside when looking into
+      // the sun. Keep the stalk and thicker central vein opaque.
+      vec3 sunlight=mat3(viewMatrix)*normalize(vec3(-.52,.87,-.44));
+      float through=smoothstep(.06,.91,-dot(normal,sunlight));
+      float against=pow(max(0.,dot(-normalize(vViewPosition),sunlight)),3.);
+      outgoingLight+=diffuseColor.rgb*vec3(1.24,.89,.34)*lamina*through*
+        (.23+.94*against)*(1.-.73*midrib);
+      #include <opaque_fragment>
+    `)
+  }
   for(const [g,rows] of batches){
     const mat=g===log?bark:g===driftwood?washedBark:g===reef||g===crag||g===stone?tidal:g===gravel||g===box?rock:new T.MeshStandardMaterial({side:T.DoubleSide,flatShading:true})
     if(g===frond||g===blade)mat.vertexColors=true
-    if(g===frond)mat.onBeforeCompile=palmWind
+    if(g===frond)mat.onBeforeCompile=palmSurface
     if(g===blade)mat.onBeforeCompile=s=>{
       s.uniforms.windTime=wind
       s.vertexShader='uniform float windTime;\n'+s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
