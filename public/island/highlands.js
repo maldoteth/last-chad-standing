@@ -432,6 +432,15 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
       totalEmissiveRadiance+=vec3(1.,.092,.004)*hearth*hearth*pool*drift*(.29+1.23*chips.r);
       if(length(vaultPos.xz)<346.)totalEmissiveRadiance+=reflectedFire(vaultPos)*(.38+chips.r);
       totalEmissiveRadiance+=bankLight(vaultPos,chamberTime)*(.45+chips.r);
+      // The banks are long light sources. Their broad reflection on the
+      // broken ceiling outlasts the tight glow around the channel edges.
+      if(vaultPos.z>252.&&vaultPos.z<634.&&vaultPos.y>98.){
+        float bore=smoothstep(252.,302.,vaultPos.z)*(1.-smoothstep(574.,634.,vaultPos.z));
+        float lift=vaultPos.y-121.+93.*smoothstep(271.,773.,vaultPos.z);
+        float gap=abs(vaultPos.x)-26.;
+        float bounce=bore*smoothstep(7.,32.,lift)*inversesqrt(625.+gap*gap+lift*lift);
+        totalEmissiveRadiance+=vec3(3.9,.45,.041)*bounce*drift*(.23+facets.y+.73*chips.r);
+      }
     `)
   }
   const spires=[],dummy=new T.Object3D()
@@ -586,6 +595,45 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
   const arch=new T.Mesh(roof,cap)
   arch.receiveShadow=arch.castShadow=true
   throat.add(arch)
+  // Successive faults break the smooth tunnel silhouette. Start each
+  // column at an actual roof vertex so its upper end stays buried even
+  // on the ridges. Keep the centre clear of the flight and combat lens.
+  const teeth=[]
+  const column=new T.CylinderGeometry(1,.54,1,6,3).toNonIndexed()
+  const joint=column.attributes.position
+  for(let i=0;i<joint.count;i++){
+    const x=joint.getX(i),y=joint.getY(i),z=joint.getZ(i)
+    const fracture=sin(4.6*x+2.7*z+5*y)
+    const width=1+.13*fracture
+    joint.setXYZ(i,x*width,y+.092*fracture,z*width)
+  }
+  column.computeVertexNormals()
+  for(const side of [-1,1])for(let seam=0;seam<10;seam++){
+    const seed=seam*7.37+side*2.9
+    const row=3+6*seam+Math.round(1.7*sin(seed))
+    const breakAt=3+Math.round(1.7*cos(2*seed))
+    for(let n=breakAt;n<=11;n++){
+      const station=row+Math.round(1.35*sin(.54*n+seed))
+      const i=station*39+19+n*side
+      const x=points.getX(i),y=points.getY(i),z=points.getZ(i)
+      const floor=outerHeight(0,summitZ+z)
+      const outer=smooth(abs(x),19,47)
+      const clearance=T.MathUtils.lerp(151,max(floor+22,97),outer)
+      const size=2.7+2.2*sin(n*3.47+seed)**2
+      const depth=Math.min(y-clearance,(11+outer*34)*(.34+.66*cos(seed+n*1.93)**4))
+      if(depth<4)continue
+      const height=depth+size*2
+      dummy.position.set(x,y+size-depth*.5,z)
+      dummy.rotation.set(.095*sin(i),seed+.27*sin(n),-.094*side,'YXZ')
+      dummy.scale.set(size,height,size*1.43)
+      dummy.updateMatrix()
+      teeth.push(dummy.matrix.clone())
+    }
+  }
+  const faults=new T.InstancedMesh(column,basalt,teeth.length)
+  teeth.forEach((m,i)=>faults.setMatrixAt(i,m))
+  faults.receiveShadow=faults.castShadow=true
+  throat.add(faults)
   // Carry the unbroken summit over the passage. Wrap both exposed
   // ends back to the exact lip vertices, leaving the central bore open.
   const mantle=roof.clone(),skin=mantle.attributes.position
