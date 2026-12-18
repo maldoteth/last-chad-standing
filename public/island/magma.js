@@ -37,6 +37,60 @@ const field=`
   }
 `
 
+// Two shallow faults carry heat down the south ramp. Follow each row
+// of the ground lattice so the banks hide the sides of the moving rock.
+export function rampFlows(root,stone,clock,spacing,floor){
+  const positions=[],indices=[]
+  for(const side of [-1,1]){
+    const first=positions.length/3
+    for(let i=20;i<=50;i++){
+      const z=i*spacing,y=floor(z)-.905
+      positions.push(side*26-9,y,z,side*26+9,y,z)
+      const j=first+2*(i-20)
+      if(i>20)indices.push(j-2,j,j-1,j-1,j,j+1)
+    }
+  }
+  const strip=new T.BufferGeometry()
+  strip.setAttribute('position',new T.Float32BufferAttribute(positions,3))
+  strip.setIndex(indices)
+  const material=new T.ShaderMaterial({
+    uniforms:{clock,stone:{value:stone.map}},
+    vertexShader:`varying vec3 channel;varying float rangeToEye;
+      void main(){
+        channel=position;
+        vec4 eye=modelViewMatrix*vec4(position,1.);
+        rangeToEye=length(eye.xyz);
+        gl_Position=projectionMatrix*eye;
+      }`,
+    fragmentShader:field+`varying vec3 channel;varying float rangeToEye;
+      void main(){
+        float side=sign(channel.x);
+        float s=channel.z+side*87.;
+        float bend=.81*sin(s*.113)+.26*sin(s*.46);
+        float x=abs(channel.x)-26.+bend;
+        float edge=smoothstep(1.7,4.7,abs(x));
+        float speed=mix(1.42,.51,edge);
+        // Move broad cooling slabs together. Shear the molten threads
+        // along their edges without stretching the crust over time.
+        vec2 p=vec2(x*.55,(s-clock*1.72)*.32);
+        float fold=lobe(p*.61);
+        vec2 q=p+vec2(fold,.39*sin(2.1*fold+p.x));
+        float crust=lobe(q);
+        float seams=1.-smoothstep(.017,.073,abs(crust-.48));
+        float grain=texture2D(stone,q*.31).g;
+        float thread=crustNoise(vec2(x*2.7+fold,s*.68-speed*clock));
+        float heat=.61+.37*fold+.21*thread+.27*seams-.37*edge;
+        heat-=.58*smoothstep(.48,.62,crust+.11*grain);
+        float mouth=smoothstep(260.,286.,channel.z)*(1.-smoothstep(621.,650.,channel.z));
+        vec3 glow=thermal(heat*mouth);
+        glow+=vec3(.16,.085,.068)*grain*(1.-smoothstep(.25,.65,heat*mouth));
+        float haze=1.-exp(-.0016*rangeToEye);
+        gl_FragColor=vec4(mix(glow,vec3(.19,.084,.057),haze),1.);
+      }`
+  })
+  root.add(new T.Mesh(strip,material))
+}
+
 export function magma(root,stone,clock,low){
   const uniforms={clock,stone:{value:stone.map}}
   const sources=lips.map(([a])=>new T.Vector2(17.8*Math.sin(a),17.8*Math.cos(a)))
