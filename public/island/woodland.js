@@ -832,6 +832,34 @@ export async function woodland(scene,blocks,low,random,loadMap,wind,trail){
     add(trunk,bark,x,y+h*.5-.34,z,width,h+.68,width,0,phase,0,0x897456)
     blocks.push({x,z,w:width,d:width,metric:true})
     if(side===1?(i===1||i===3):i===2)riverArch(x,y,z,side,phase,width)
+    // At the far end of the bridge, frame the bright river opening
+    // with an uneven fork. Keep the centre open below the crown.
+    if(i===4||i===3&&side<0){
+      const bearing=-side*Math.PI*.5+.32*Math.cos(phase)
+      const source=new T.Vector3(x,Math.max(y+3.3,side<0?4.7:5.6),z)
+      const elbow=forkFrom(source,bearing,1.14,2.7,width*.69)
+      const joint=forkFrom(elbow,bearing+.19,1.68,2.46,width*.49)
+      for(const branch of [-1,0,1]){
+        const yaw=bearing+branch*.74
+        const from=branch===1?elbow:joint
+        const tip=forkFrom(from,yaw,1.43+.4*Math.sin(phase+branch),
+          2.92+.83*Math.cos(phase*3+branch),width*.27)
+        const sprig=forkFrom(tip,yaw-.43,1.89,1.24,width*.13)
+        for(let k=0;k<(low?4:8);k++){
+          const angle=yaw+(k%2?1:-1)*(.51+.84*Math.sin(k*3.71+phase)**2)
+          const point=k<2?tip.clone().lerp(sprig,k):from.clone().lerp(tip,(k-1)/7)
+          const size=1.36+.84*Math.sin(angle*5.2+k)**2
+          const drop=Math.min(point.y-3.98,size*(.21+.53*Math.cos(k*3.11+phase)))
+          const tilt=Math.acos(T.MathUtils.clamp(-drop/size,-1,1))
+          const reach=.5*size*Math.sin(tilt)
+          add(card,leaf,point.x+reach*Math.sin(angle),point.y-.5*drop,
+            point.z+reach*Math.cos(angle),size*.87,size,1,tilt,angle,0,
+            k%3===0?0xb5c878:k%3===1?0x749247:0x546d33)
+        }
+        const length=Math.min(tip.y-3.92,1.18+.86*Math.sin(phase+branch)**2)
+        if(branch!==0&&length>.45)add(vine,ivy,tip.x,tip.y,tip.z,1.12,length,1.12,0,yaw,0,0xacc26b)
+      }
+    }
     for(let j=0;j<3;j++){
       const yaw=-side*Math.PI*.5+.56*Math.sin(phase+j*2.7)
       const base=Math.max(3.92,y+2.94+.49*Math.cos(phase*3))+j*1.76
