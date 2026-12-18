@@ -681,6 +681,51 @@ export async function woodland(scene,blocks,low,random,loadMap,wind,trail){
       }
     }
   }
+  // The river breaks the canopy at the bridge. Grow long forks out
+  // from the banks, leaving a window down the middle of the crossing.
+  // Stagger the trunks so they separate in profile during a fight.
+  const [bankX,bankZ]=clearings[1]
+  for(const side of [-1,1])for(let i=0;i<5;i++){
+    const phase=i*3.71+side
+    const x=bankX+side*(6.78+1.85*Math.sin(phase)**2)
+    const z=bankZ-2.37-i*3.86+side*.81
+    const y=earth(x,z)
+    if(y<.36||corridor(x,z))continue
+    const h=11.4+3.1*Math.cos(phase)
+    const width=.29+.13*Math.cos(2.4*phase)**2
+    add(trunk,bark,x,y+h*.5-.34,z,width,h+.68,width,0,phase,0,0x897456)
+    blocks.push({x,z,w:width,d:width,metric:true})
+    for(let j=0;j<3;j++){
+      const yaw=-side*Math.PI*.5+.56*Math.sin(phase+j*2.7)
+      const base=Math.max(3.92,y+2.94+.49*Math.cos(phase*3))+j*1.76
+      const pitch=1.28-.17*j+.14*Math.sin(phase+j)
+      const length=3.38+.86*Math.cos(phase*1.6+j)+.48*j
+      const reach=length*Math.sin(pitch),rise=length*Math.cos(pitch)
+      const dx=reach*Math.sin(yaw),dz=reach*Math.cos(yaw)
+      add(trunk,bark,x+dx*.5,base+rise*.5,z+dz*.5,
+        width*.54,length,width*.54,pitch,yaw,0,0x81694e)
+      for(let k=0;k<(low?3:6);k++){
+        const u=.47+.51*(k%3)/2
+        const angle=yaw+(k%2?1:-1)*(.47+.25*k)
+        const tilt=1.12+.79*Math.sin(phase+j+2*k)
+        const size=1.85+.68*Math.cos(3*phase+k+j)
+        const run=.5*size*Math.sin(tilt)
+        add(card,leaf,x+dx*u+run*Math.sin(angle),base+rise*u+.5*size*Math.cos(tilt),
+          z+dz*u+run*Math.cos(angle),size*.86,size,1,tilt,angle,0,k%2?0x769553:0x516e42)
+      }
+      if(j!==0)continue
+      // Hang tendrils from the lower fork, outside the bridge rails.
+      for(let k=0;k<(low?2:4);k++){
+        const u=.33+.13*k
+        const drop=.57+1.24*Math.sin(phase+k*2.47)**2
+        const px=x+dx*u,pz=z+dz*u,py=base+rise*u
+        if(Math.abs(px-bankX)<3.42)continue
+        add(trunk,bark,px,py-drop*.5,pz,.022,drop,.022,0,phase,Math.PI,0x58683b)
+        for(let n=0;n<3;n++)add(card,leaf,px,py-drop*(.25+.32*n),pz,
+          .42,.69,1,.34,phase+n*2.4,.22,0x779947)
+      }
+    }
+  }
   // Low clumps can grow inside the tree exclusion zone. Keep the
   // crossing and the central pocket clear, even on the downhill side.
   for(const [cx,cz] of clearings){

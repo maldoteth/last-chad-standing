@@ -292,7 +292,10 @@ export function lens(renderer,camera,low,branchMask,weather){
               float sunbreak=(1.-smoothstep(.12+.14*crown,.42+.41*leaves,bandDistance))*opening;
               // Leave the lower spray in silhouette against the gap.
               // Fine gaps in the upper leaves soften the outer edge.
-              float shaft=sunbreak*(.69+.31*detail)*(1.-.84*lower)*(1.-.29*higher);
+              // A broad part of the opening lights a whole shoulder.
+              // Keep a soft edge as the guard moves across the beam.
+              float spill=(1.-smoothstep(.31,.91,bandDistance))*opening;
+              float shaft=max(sunbreak,.46*spill)*(.81+.19*detail)*(1.-.84*lower)*(1.-.29*higher);
               // Low growth breaks up the direct beam below the waist.
               // Keep the fill and the existing flecks of sun on the floor.
               float groundY=world.x<0.?${clearings[0][2].toFixed(2)}:${clearings[1][2].toFixed(2)};
@@ -334,7 +337,9 @@ export function lens(renderer,camera,low,branchMask,weather){
             // Light caught in humid air is warmer toward the sun.
             vec3 viewRay=normalize(world-eyePosition);
             float backlit=pow(max(dot(viewRay,normalize(vec3(-.52,.52,-.44))),0.),3.);
-            float haze=(.037+.32*path)*woodlandFocus;
+            // Keep the first bank in silhouette against the opposite
+            // shore. Build the haze through the deeper rows of trees.
+            float haze=(.009+.35*path*path)*woodlandFocus;
             vec3 air=mix(vec3(.115,.151,.139),vec3(.38,.339,.202),backlit);
             soft=mix(soft,air,haze*.72*(1.-.94*gap));
             float shadeFloor=1.-smoothstep(.012,.19,energy);
