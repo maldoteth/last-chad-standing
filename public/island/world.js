@@ -5,6 +5,7 @@ import {landscape,earth,land} from './field.js'
 import {caldera} from './caldera.js'
 import {scale,shift,bay} from './scale.js'
 import {headlands} from './headlands.js'
+import {pineWoods} from './pines.js'
 import {highlands,summitZ} from './highlands.js'
 import {wakes} from './wakes.js'
 import {leafFloor} from './leafFloor.js'
@@ -861,10 +862,14 @@ export function build(scene,low){
   const sea=ocean(scene,low,islands.shoal)
   const contacts=wakes(scene,low,earth,bay,sea.fluid)
   const drift=leafFloor(scene,low,land,(x,z)=>paths.distance(x/scale,z/scale))
-  let updateGrove
+  let updateGrove,updatePines
   const branchMask={value:null}
   const vegetation=woodland(scene,blocks,low,random,loadMap,wind,paths.distance)
-    .then(grove=>{updateGrove=grove.update;branchMask.value=grove.branchMask})
+    .then(grove=>{
+      updateGrove=grove.update
+      branchMask.value=grove.branchMask
+      updatePines=pineWoods(scene,bark.clone(),grove.branchMask,wind,low)
+    })
   // The fern geometry loads asynchronously. Wait for textures that its
   // materials registered after the geometry request completed as well.
   west(scene,blocks,surface)
@@ -926,6 +931,7 @@ export function build(scene,low){
     key.position.copy(center).addScaledVector(sun,depth)
     wind.value=t
     updateGrove?.(eye,!!tour)
+    updatePines?.(eye,!!tour)
     for(const patch of patches){
       const {center,radius}=patch.boundingSphere
       patch.visible=eye.distanceToSquared(center)<(57+radius)**2

@@ -65,6 +65,19 @@ export function causewayHeight(x,z){
 export function inLake(x,z){
   return abs(x)<230&&abs(z-summitZ)<230&&causewayHeight(x,z)==null&&outerHeight(x,z)<44
 }
+// Keep distant crowns and their supporting slopes in the same air.
+export const mountainAir=`
+  float travel=length(hillside-cameraPosition);
+  float above=smoothstep(0.,172.,hillside.y+airLift);
+  float atlasView=smoothstep(720.,2450.,cameraPosition.y);
+  float optical=travel*mix(.00116,.00059,above)*mix(1.,.026,atlasView);
+  float waterMist=exp(-max(0.,hillside.y)*.048)*(1.-atlasView);
+  optical+=waterMist*smoothstep(24.,480.,travel)*.61;
+  float air=1.-exp(-optical);
+  vec3 mist=mix(vec3(.172,.273,.333),vec3(.385,.519,.596),smoothstep(230.,2500.,travel));
+  mist+=waterMist*vec3(.086,.08,.063);
+  gl_FragColor.rgb=mix(gl_FragColor.rgb,mist,air);
+`
 export function highlands(scene,stone,grass,low){
   heights=new Float32Array(stride*stride)
   const terrain=new T.PlaneGeometry(n*step,n*step,n,n).rotateX(-Math.PI/2)
@@ -118,16 +131,8 @@ export function highlands(scene,stone,grass,low){
     `).replace('#include <fog_fragment>',`
       // The dense local fog would saturate before the first ridge.
       // Fade the lower valleys faster than the peaks above the mist.
-      float travel=length(hillside-cameraPosition);
-      float above=smoothstep(0.,172.,hillside.y+coarse.g*16.);
-      float atlasView=smoothstep(720.,2450.,cameraPosition.y);
-      float optical=travel*mix(.00116,.00059,above)*mix(1.,.026,atlasView);
-      float waterMist=exp(-max(0.,hillside.y)*.048)*(1.-atlasView);
-      optical+=waterMist*smoothstep(24.,480.,travel)*.61;
-      float air=1.-exp(-optical);
-      vec3 mist=mix(vec3(.172,.273,.333),vec3(.385,.519,.596),smoothstep(230.,2500.,travel));
-      mist+=waterMist*vec3(.086,.08,.063);
-      gl_FragColor.rgb=mix(gl_FragColor.rgb,mist,air);
+      float airLift=coarse.g*16.;
+      ${mountainAir}
     `)
   }
   const cells=32

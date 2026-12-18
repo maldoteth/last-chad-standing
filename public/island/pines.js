@@ -1,0 +1,162 @@
+import * as T from 'three'
+import {outerHeight,mountainAir} from './highlands.js'
+import {reefHeight} from './headlands.js'
+
+const {sin,cos,hypot,floor}=Math
+const stems=new Map()
+const key=(x,z)=>x*1024+z
+
+export function pineContact(p,pad,resolve=false){
+  if(p.x*p.x+p.z*p.z<400*400)return false
+  const i=floor(p.x/12),j=floor(p.z/12)
+  let hit=false
+  for(let a=i-1;a<=i+1;a++)for(let b=j-1;b<=j+1;b++){
+    const bin=stems.get(key(a,b))
+    if(!bin)continue
+    for(const tree of bin){
+      const x=p.x-tree.x,z=p.z-tree.z,r=pad+.24*tree.scale
+      if(x*x+z*z>=r*r)continue
+      if(!resolve)return true
+      const d=hypot(x,z)
+      p.x=tree.x+(d?x/d:1)*r
+      p.z=tree.z+(d?z/d:0)*r
+      hit=true
+    }
+  }
+  return hit
+}
+
+// Fold each spray along its stem and lift the new growth at its tip.
+// At distance retain the split skirts and sunlit edges in solid geometry.
+function crown(close){
+  const pos=[],uv=[],rgb=[],indices=[]
+  function point(x,y,z,u,v,c){
+    pos.push(x,y,z);uv.push(u,v);rgb.push(...c)
+  }
+  for(let k=0;k<(close?11:5);k++){
+    const t=k/(close?10:4),y=5+10*t,r=3.25-2.67*t
+    const count=close?8:9
+    for(let i=0;i<count;i++){
+      const n=pos.length/3,a=i*2*Math.PI/count+k*2.39
+      const length=r*(.94+.14*sin(i*7+k*4)),h=y+.26*cos(a*7)
+      const dx=cos(a),dz=sin(a)
+      if(close){
+        for(let row=0;row<3;row++){
+          const v=row/2,d=length*v
+          for(let col=-1;col<=1;col++){
+            const w=col*length*.46
+            const rise=v*(1.9*t-.85)-.47*sin(v*Math.PI)-.34*Math.abs(col)
+            const c=.42+.42*v+.22*t
+            point(d*dx-w*dz,h+rise,d*dz+w*dx,(col+1)/2,v,[.46*c,.84*c,.61*c])
+          }
+        }
+        for(const m of [n,n+1,n+3,n+4])indices.push(m,m+3,m+1,m+1,m+3,m+4)
+      }else{
+        const shade=.64+.18*t+.12*cos(3*a)
+        point(0,y+2.6,0,0,0,[.052,.128,.071])
+        for(const b of [-.42,0,.42]){
+          const d=length*(b ? .77 : 1)
+          point(d*cos(a+b),h+(b?0:-.92),d*sin(a+b),0,0,[.055*shade,.15*shade,.088*shade])
+        }
+        indices.push(n,n+2,n+1,n,n+3,n+2)
+      }
+    }
+  }
+  if(!close){
+    for(let i=0;i<4;i++){
+      const n=pos.length/3
+      for(const a of [i*Math.PI/2,(i+1)*Math.PI/2]){
+        point(.28*cos(a),-.8,.28*sin(a),0,0,[.074,.042,.026])
+        point(.16*cos(a),7,.16*sin(a),0,0,[.034,.024,.016])
+      }
+      indices.push(n,n+1,n+2,n+1,n+3,n+2)
+    }
+  }
+  const g=new T.BufferGeometry()
+  g.setAttribute('position',new T.Float32BufferAttribute(pos,3))
+  g.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+  g.setAttribute('color',new T.Float32BufferAttribute(rgb,3))
+  g.setIndex(indices);g.computeVertexNormals()
+  return g
+}
+
+export function pineWoods(scene,bark,map,wind,low){
+  const leaves=new T.MeshStandardMaterial({map,vertexColors:true,side:T.DoubleSide,alphaTest:.315})
+  const distant=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
+  const depth=new T.MeshDepthMaterial({map,alphaTest:.315,side:T.DoubleSide,depthPacking:T.RGBADepthPacking})
+  for(const material of [leaves,distant,bark,depth]){
+    material.onBeforeCompile=s=>{
+      s.uniforms.pineTime=wind
+      s.vertexShader='varying vec3 hillside;uniform float pineTime;\n'+s.vertexShader.replace('#include <begin_vertex>',`
+        #include <begin_vertex>
+        vec3 root=instanceMatrix[3].xyz;
+        float phase=dot(root.xz,vec2(.13,.21))+pineTime*1.3;
+        transformed.x+=.001*position.y*position.y*(sin(phase)+.22*sin(phase*2.8));
+        hillside=(instanceMatrix*vec4(transformed,1.)).xyz;
+      `)
+      if(material!==depth)s.fragmentShader='varying vec3 hillside;\n'+s.fragmentShader.replace('#include <fog_fragment>',`
+        float airLift=6.;
+        ${mountainAir}
+      `)
+    }
+  }
+  const trunk=new T.CylinderGeometry(.035,.27,15,7).translate(0,6.8,0)
+  const detail=crown(true),silhouette=crown(false)
+  const tiles=new Map()
+  stems.clear()
+  let seed=13973
+  const random=()=> (seed=seed*16807%2147483647)/2147483647
+  function stand(cx,cz,rx,rz,count){
+    for(let k=0;k<count;k++){
+      const a=random()*6.283185,d=Math.sqrt(random())
+      const x=cx+rx*d*cos(a),z=cz+rz*d*sin(a)
+      const r=hypot(x,z),y=outerHeight(x,z)
+      if(r<414||y<1.6||r>3120||(r<940&&reefHeight(x,z)>y-.4))continue
+      if(hypot(x+2250,z+312)<11||hypot(x-2821,z+156)<11||hypot(x-104,z-2938)<11)continue
+      if(x>-2250&&x<-1980&&Math.abs(z+312-(x+2250)*.139-4*sin(.048*x))<5)continue
+      if(Math.abs(outerHeight(x+2,z)-y)>1.65||Math.abs(outerHeight(x,z+2)-y)>1.65)continue
+      if(pineContact({x,z},4.6))continue
+      const tree={x,y,z,scale:.72+random()*.81,angle:random()*6.28,tint:.71+random()*.4}
+      const cell=key(floor(x/12),floor(z/12)),tile=key(floor(x/144),floor(z/144))
+      for(const [grid,id] of [[stems,cell],[tiles,tile]]){
+        if(!grid.has(id))grid.set(id,[])
+        grid.get(id).push(tree)
+      }
+    }
+  }
+  for(const z of [-365,-257,-126,-49,92,198,344])stand(-520-90*random(),z,148,55,94)
+  for(const [x,z] of [[-2250,-312],[-1620,112],[-1070,-271],[2821,-156],[104,2938]]){
+    stand(x,z,107,81,172)
+    for(let i=0;i<19;i++)stand(x+random()*860-430,z+random()*590-295,74+random()*92,40+random()*45,81)
+  }
+  const batches=[],dummy=new T.Object3D(),color=new T.Color()
+  for(const trees of tiles.values()){
+    const wood=new T.InstancedMesh(trunk,bark,trees.length)
+    const needles=new T.InstancedMesh(detail,leaves,trees.length)
+    const far=new T.InstancedMesh(silhouette,distant,trees.length)
+    needles.customDepthMaterial=depth
+    trees.forEach(({x,y,z,angle,scale,tint},i)=>{
+      dummy.position.set(x,y,z);dummy.rotation.y=angle;dummy.scale.setScalar(scale)
+      dummy.updateMatrix()
+      for(const mesh of [wood,needles,far]){
+        mesh.setMatrixAt(i,dummy.matrix)
+        mesh.setColorAt(i,color.setRGB(tint,tint,.93*tint))
+      }
+    })
+    wood.receiveShadow=needles.receiveShadow=true
+    wood.castShadow=needles.castShadow=true
+    wood.visible=needles.visible=far.visible=false
+    scene.add(wood,needles,far)
+    far.computeBoundingSphere()
+    batches.push({wood,needles,far})
+  }
+  return (eye,tour)=>{
+    for(const {wood,needles,far} of batches){
+      const d=far.boundingSphere.distanceToPoint(eye)
+      needles.visible=d<(low?88:148)+(needles.visible?20:0)
+      far.visible=!needles.visible&&(tour||d<(low?920:1450))
+      wood.visible=needles.visible
+      wood.castShadow=d<110
+    }
+  }
+}
