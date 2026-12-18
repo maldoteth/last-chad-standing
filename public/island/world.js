@@ -10,6 +10,7 @@ import {leafFloor} from './leafFloor.js'
 import {trails,catwalk,spanZ} from './trails.js'
 import {section,passage} from './shelters.js'
 import {HDRLoader} from 'three/addons/loaders/HDRLoader.js'
+import {toCreasedNormals} from 'three/addons/utils/BufferGeometryUtils.js'
 import {scenery as dress} from './scenery.js'
 import {districts} from './districts.js'
 import {woodland} from './woodland.js'
@@ -399,7 +400,6 @@ export function build(scene,low){
   let palmShift=null
   function add(g,c,x,y,z,w,h,d,ry=0,rz=0){
     if(g===blade&&nearPlanks(x,z))return
-    if(!batches.has(g))batches.set(g,[])
     if(palmShift){
       x+=palmShift.x;y+=palmShift.y;z+=palmShift.z
     }else{
@@ -411,6 +411,10 @@ export function build(scene,low){
         y+=earth(x,z)-base
       }
     }
+    place(g,c,x,y,z,w,h,d,ry,rz)
+  }
+  function place(g,c,x,y,z,w,h,d,ry,rz=0){
+    if(!batches.has(g))batches.set(g,[])
     dummy.position.set(x,y,z);dummy.rotation.set(0,ry,rz);dummy.scale.set(w,h,d);dummy.updateMatrix()
     batches.get(g).push([dummy.matrix.clone(),new T.Color(c)])
   }
@@ -516,7 +520,8 @@ export function build(scene,low){
     const cap=.69+.12*x+.053*sin(8*z+2*x)
     verts.setXYZ(i,x*k+.21*y,Math.min(y,cap)*(.74+.26*k),z*k)
   }
-  reef.computeVertexNormals()
+  // Share light across the worn faces while keeping hard ledges.
+  toCreasedNormals(reef,.89)
   const tidal=rock.clone()
   tidal.onBeforeCompile=shader=>{
     // Keep strata and tidal staining at the same scale on everything
@@ -531,7 +536,8 @@ export function build(scene,low){
                  texture2D(map,site.xy*.47).rgb*weights.z;
       vec3 grain=texture2D(map,site.xz*1.12+site.y*vec2(.31,.78)).rgb;
       float bed=site.y+.17*site.x-.066*site.z+.13*grain.g+.047*sin(site.x*2.4);
-      float vein=1.-smoothstep(.015,.091,abs(fract(bed*2.4)-.5));
+      float strata=bed*2.4+.22*sin(bed*3.1+grain.g);
+      float vein=(1.-smoothstep(.015,.091,abs(fract(strata)-.5)))*(1.-smoothstep(.07,.46,fwidth(strata)));
       float wet=1.-smoothstep(.16,.83,site.y+.21*grain.g);
       float moss=smoothstep(.23,.62,grain.g+.18*stone.g)*smoothstep(.21,.82,face.y);
       vec3 base=stone*(.91+1.31*grain.g)*vec3(1.19,1.28,1.36);
@@ -539,6 +545,17 @@ export function build(scene,low){
       base*=1.-.26*vein;
       base*=mix(vec3(1.),vec3(.39,.58,.61),wet);
       diffuseColor.rgb*=base;
+    `).replace('#include <normal_fragment_maps>',`
+      // Match the colour projections. Object UVs stretch across the
+      // largest shelves and put a seam through the exposed cliff face.
+      vec2 reliefX=texture2D(normalMap,site.zy*.47).xy*2.-1.;
+      vec2 reliefY=texture2D(normalMap,site.xz*.47).xy*2.-1.;
+      vec2 reliefZ=texture2D(normalMap,site.xy*.47).xy*2.-1.;
+      vec3 relief=vec3(0.,reliefX.yx)*weights.x+
+                  vec3(reliefY.x,0.,reliefY.y)*weights.y+
+                  vec3(reliefZ,0.)*weights.z;
+      relief-=face*dot(relief,face);
+      normal=normalize(mat3(viewMatrix)*(face+relief*mix(.89,.51,wet)));
     `).replace('#include <roughnessmap_fragment>',`
       #include <roughnessmap_fragment>
       roughnessFactor=mix(.91,.36,wet);
@@ -614,6 +631,29 @@ export function build(scene,low){
     }else{
       const h=.41+.68*w+.32*bed
       add(blade,i%3?0x777632:0xb3984d,x,y-.061,z,h,h,h,i*1.4)
+    }
+  }
+  // Shingle falls in narrow fans below the reef. Use metre-scale
+  // offsets so individual stones sit on the same triangles as feet.
+  for(let i=0;i<364;i++){
+    const a=i*2.39996,r=282+15*sin(i*7.26)
+    const x=r*sin(a),z=r*cos(a)
+    if(z>222||corridor(x,z)||hypot(x-130,z+221)<95||paths.distance(x/scale,z/scale)<.82)continue
+    const height=earth(x,z)
+    if(height<.05||height>2.6)continue
+    for(let k=0;k<(low?6:13);k++){
+      const t=k*2.4+i,b=1.28*sin(t)*Math.sqrt(k),c=cos(t)*Math.sqrt(k)*.47
+      const px=x+b*cos(a)+c*sin(a),pz=z-b*sin(a)+c*cos(a)
+      const y=earth(px,pz)
+      if(y<-.07)continue
+      const w=(.38+.21*cos(i*4.3))/(1+.39*k)
+      if(k%4===2&&y>.58){
+        const h=.68+.61*sin(t)**2
+        place(blade,k===2?0xa9985a:0x85814a,px,y-.056,pz,h,h,h,t)
+      }else{
+        place(k<2?stone:gravel,k%3?0xb7a58d:0x91857a,px,y-w*.18,pz,
+          w*1.41,w*.55,w*.87,a+.45*sin(t),.27*cos(t))
+      }
     }
   }
   // Plant in metres so each tier on the climb reads as a separate
