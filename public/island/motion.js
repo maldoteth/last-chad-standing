@@ -238,18 +238,15 @@ export function bindMotion(model,bones,get,cc){
       const local=boot.parent.getWorldQuaternion(new Q()).invert().multiply(sole)
       boot.quaternion.slerp(local,ramp(.23,.435)*(1-ramp(.56,.73)))
     }
-    // Close the rear elbow before the strike extends. A straight kick
-    // meets both forearms, while a hook passes under the lead glove.
-    // Recover independently of the attacker's leg or fist retraction.
-    const straight=kind==='k'&&!attack.round
-    if((straight||attack.hook)&&!target.attack&&!target.heldBy&&
+    // Close the rear elbow as a hook passes under the lead glove.
+    if(attack.hook&&!target.attack&&!target.heldBy&&
       target.down==null&&!target.fall&&target.evade<=0&&target.hp>0&&
       (attack.guarded||!attack.landed&&target.block&&target.en>7)){
       const facing=new V(0,0,1).applyQuaternion(target.root.quaternion)
       const incoming=new V(0,0,1).applyQuaternion(f.root.quaternion)
       const face=T.MathUtils.smoothstep(-facing.dot(incoming),.52,.92)
       const near=attack.guarded?1:1-T.MathUtils.smoothstep(target.p.distanceTo(f.p),attack.reach,attack.reach+.16)
-      const close=straight?ramp(.185,.432)*(1-ramp(.584,.828)):ramp(.21,.425)*(1-ramp(.54,.784))
+      const close=ramp(.21,.425)*(1-ramp(.54,.784))
       const amount=close*face*near
       if(amount>0){
         const give=attack.guarded?wristGive(target):0
@@ -257,10 +254,9 @@ export function bindMotion(model,bones,get,cc){
         const span=arm[1].getWorldPosition(new V()).distanceTo(arm[2].getWorldPosition(new V()))
         const scale=T.MathUtils.clamp(span/.27,.87,1.14)
         const chest=target.targets.chest.getWorldPosition(new V())
-        const glove=new V(straight?-.126:-.158,(straight?.122:.092)+.028*give,
-          (straight?.249:.223)-.046*give).multiplyScalar(scale)
+        const glove=new V(-.158,.092+.028*give,.223-.046*give).multiplyScalar(scale)
         glove.applyQuaternion(target.root.quaternion).add(chest)
-        const elbow=new V(straight?-.084:-.16,-.32,.062-.107*give)
+        const elbow=new V(-.16,-.32,.062-.107*give)
         solve(...arm,glove,amount,elbow.applyQuaternion(target.root.quaternion),false,true)
       }
     }
@@ -326,27 +322,17 @@ export function bindMotion(model,bones,get,cc){
         const front=new V(0,0,1).applyQuaternion(target.root.quaternion)
         const face=T.MathUtils.smoothstep(-front.dot(forward),.52,.92)
         const cover=face*ramp(.24,.426)*(1-ramp(.548,.731))
-        if(cover>0){
-          // The round kick meets a guard already set by the defender.
-          if(!attack.rib){
-            const give=attack.guarded?wristGive(target):0
-            const cuff=new V(.051,-.035+.039*give,.293-.057*give)
-              .applyQuaternion(target.root.quaternion).add(body.chest.getWorldPosition(new V()))
-            const pole=new V(.145,-.27,-.096).applyQuaternion(target.root.quaternion)
-            solve(...body.arms[0],cuff,cover,pole,false,true)
-          }
-          if(!locked){
-            const [,elbow,wrist]=body.arms[0]
-            const pad=wrist.getWorldPosition(new V())
-            // The lead hand stays up on a rib block. Meet the middle
-            // of the raised forearm instead of chasing the glove.
-            if(attack.rib)pad.lerp(elbow.getWorldPosition(new V()),.59)
-            const near=1-T.MathUtils.smoothstep(pad.distanceTo(goal),.26,.45)
-            pad.addScaledVector(forward,attack.rib?-.159:-.139)
-            pad.y-=attack.rib?.006:.038
-            goal.lerp(pad,cover*near)
-            attack.contact=goal.clone()
-          }
+        if(cover>0&&!locked){
+          const [,elbow,wrist]=body.arms[0]
+          const pad=wrist.getWorldPosition(new V())
+          // The lead hand stays up on a rib block. Meet the middle
+          // of the raised forearm instead of chasing the glove.
+          if(attack.rib)pad.lerp(elbow.getWorldPosition(new V()),.59)
+          const near=1-T.MathUtils.smoothstep(pad.distanceTo(goal),.26,.45)
+          pad.addScaledVector(forward,attack.rib?-.159:-.139)
+          pad.y-=attack.rib?.006:.038
+          goal.lerp(pad,cover*near)
+          attack.contact=goal.clone()
         }
       }
       // A raised wrist is the first surface the high kick encounters.
@@ -1213,14 +1199,18 @@ export function bindMotion(model,bones,get,cc){
         neck.head.quaternion.premultiply(new Q().setFromAxisAngle(neck.turn,-.138*cover*lead))
         neck.head.quaternion.premultiply(new Q().setFromAxisAngle(neck.roll,.054*cover*Math.cos(rhythm)))
       }
-      const brace=cover*(f.ribCover||0)
+      const sideCover=f.ribCover||0,front=f.frontCover||0
+      const brace=cover*Math.max(sideCover,front)
+      const straight=front/Math.max(.001,front+sideCover)
       if(brace){
-        // Turn the lead shoulder into the shin. The head counters the
-        // chest rotation so the defender keeps sight of the attacker.
-        model.position.y-=.036*brace
-        waist.quaternion.premultiply(new Q().setFromAxisAngle(swivel,-.235*brace))
-        waist.quaternion.premultiply(new Q().setFromAxisAngle(hinge,.101*brace))
-        neck.head.quaternion.premultiply(new Q().setFromAxisAngle(neck.turn,.183*brace))
+        // A straight kick loads both legs. Keep the chest square and
+        // draw the hips back while the lower hand crosses the midline.
+        const turn=brace*(1-.76*straight)
+        model.position.y-=(.036+.012*straight)*brace
+        model.position.z-=.043*straight*brace
+        waist.quaternion.premultiply(new Q().setFromAxisAngle(swivel,-.235*turn))
+        waist.quaternion.premultiply(new Q().setFromAxisAngle(hinge,(.101+.038*straight)*brace))
+        neck.head.quaternion.premultiply(new Q().setFromAxisAngle(neck.turn,.183*turn))
       }
       if(guard&&cover){
         const tuck=guard*cover
@@ -1442,18 +1432,28 @@ export function bindMotion(model,bones,get,cc){
           if(brace){
             const give=f.flinch>0?wristGive(f):0
             const offset=i?new V(-.094,-.112,.201):new V(.128,.073+.022*give,.249-.044*give)
+            if(!i&&straight)offset.lerp(new V(.051,-.035+.039*give,.293-.057*give),straight)
             const anchor=i?chin:targets.chest.getWorldPosition(new V())
             offset.multiplyScalar(height).applyQuaternion(f.root.quaternion).add(anchor)
+            if(i&&straight){
+              const span=arms[i][1].getWorldPosition(new V()).distanceTo(arms[i][2].getWorldPosition(new V()))
+              const backHand=new V(-.126,.122+.028*give,.249-.046*give)
+                .multiplyScalar(T.MathUtils.clamp(span/.27,.87,1.14))
+                .applyQuaternion(f.root.quaternion).add(targets.chest.getWorldPosition(new V()))
+              offset.lerp(backHand,straight)
+            }
             if(!i){
               // Preserve a bent elbow even on a short rig with a turned
               // shoulder. Leave room for the wrist to yield on impact.
               const shoulder=arms[i][0].getWorldPosition(new V())
               const hinge=arms[i][1].getWorldPosition(new V())
               const span=shoulder.distanceTo(hinge)+hinge.distanceTo(arms[i][2].getWorldPosition(new V()))
-              offset.sub(shoulder).clampLength(0,span*.78).add(shoulder)
+              offset.sub(shoulder).clampLength(0,span*(.78+.07*straight)).add(shoulder)
             }
             target.lerp(offset,brace)
             const elbow=i?new V(-.083,-.33,.012):new V(.114,-.34,.065-.079*give)
+            if(i&&straight)elbow.lerp(new V(-.084,-.32,.062-.107*give),straight)
+            if(!i&&straight)elbow.lerp(new V(.145,-.27,-.096-.034*give),straight)
             pole.lerp(elbow.applyQuaternion(f.root.quaternion),brace)
           }
           const amount=cover*T.MathUtils.lerp(i?.87:.78,.97,guard)
