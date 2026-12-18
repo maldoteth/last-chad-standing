@@ -460,7 +460,7 @@ function soleShadows(model,root){
         else contact.front.copy(world)
         continue
       }
-      if(!sample(heel,ball,touch)){
+      if(!sample(heel,ball,touch,height)){
         heel.copy(world);heel.y-=clearance
         ball.set(0,0,.14).applyQuaternion(root.quaternion).add(heel)
         touch.copy(ball)
