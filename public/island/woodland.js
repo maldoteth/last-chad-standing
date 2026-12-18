@@ -510,6 +510,35 @@ export async function woodland(scene,blocks,low,random,loadMap,wind,trail){
   // Break the open ground into groves, with longer sight lines along
   // the district roads. Group the crowns with their own trunk.
   metric=true
+  // Two windbreak rows above the western beach. Keep a cross lane
+  // between each pair of plots and room to walk under the branches.
+  for(let row=0;row<2;row++)for(let j=0;j<12;j++){
+    const phase=j*2.39+row*9
+    const x=-263.2-row*5.7+.39*Math.cos(phase)
+    const z=6-j*4.5-2*Math.floor(j/3)+row*.72
+    const y=earth(x,z)
+    if(y<.45||trail(x/scale,z/scale)<.48)continue
+    const h=3.92+.64*Math.cos(phase*3)+.58*row
+    add(trunk,bark,x,y+h*.5-.24,z,.24,h+.53,.24,0,phase,.03,0x92745a)
+    blocks.push({x,z,w:.26,d:.26,metric:true})
+    for(let k=0;k<5;k++){
+      const a=phase+k*1.257,dx=Math.sin(a),dz=Math.cos(a)
+      const top=y+h+.37*Math.sin(k*4+phase)
+      add(trunk,bark,x+.66*dx,top-.63,z+.66*dz,.093,1.96,.093,0,a-1.571,-.82,0x92745a)
+      for(let n=0;n<(low?2:4);n++){
+        const r=n===3?.24:1.26
+        add(card,leaf,x+r*dx,top+n*.17,z+r*dz,2.68,2.22,1,.46+n*.33,a+n,phase+n,
+          n%2?0xa9bf58:0x708840)
+      }
+      for(let f=0;f<(low?1:3);f++){
+        const r=1.28+f*.23
+        add(bud,bloom,x+r*dx,top-.49+.27*Math.sin(a+f*3),z+r*dz,.109,.114,.109,0,a,0,
+          f===0?0xe67016:0xffb232)
+      }
+      const px=x+dx*.83,pz=z+dz*.83
+      add(rosette,wax,px,earth(px,pz)-.055,pz,.97,.85,.97,0,a,0,0x91a449)
+    }
+  }
   for(let i=0;i<250;i++){
     const angle=i*2.4,r=42+220*Math.sqrt(scatter())
     const cx=Math.sin(angle)*r,cz=Math.cos(angle)*r
