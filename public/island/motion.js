@@ -85,6 +85,26 @@ export function bindMotion(model,bones,get,cc){
     const u=1-f.flinch/.18
     return T.MathUtils.smoothstep(u,0,.24)*(1-T.MathUtils.smoothstep(u,.29,.88))
   }
+  // The supporting knee starts yielding before the shoulders reverse.
+  // Apply the return in fighter space even when the pelvis is side-on.
+  function kickBrake(f,phase){
+    const a=f.attack,age=a.age-a.blockedAt
+    if(age<=.026||age>=.31||phase>=.9)return
+    const ramp=(lo,hi)=>T.MathUtils.smoothstep(age,lo,hi)
+    const fade=1-T.MathUtils.smoothstep(phase,.72,.9)
+    const load=ramp(.026,.119)*(1-ramp(.119,.268))*fade
+    const unwind=ramp(.051,.153)*(1-ramp(.153,.31))*fade
+    const turn=(a.blockTurn??0)*unwind
+    const gaze=neck.head.getWorldQuaternion(new Q())
+    const frame=waist.parent.getWorldQuaternion(new Q()).invert().multiply(f.root.getWorldQuaternion(new Q()))
+    const pitch=new V(1,0,0).applyQuaternion(frame)
+    const yaw=new V(0,1,0).applyQuaternion(frame)
+    waist.quaternion.premultiply(new Q().setFromAxisAngle(pitch,(a.round?.094:.131)*load))
+    waist.quaternion.premultiply(new Q().setFromAxisAngle(yaw,.176*turn))
+    // Let the chin dip slightly, keeping most of the original gaze.
+    gaze.premultiply(neck.head.parent.getWorldQuaternion(new Q()).invert())
+    neck.head.quaternion.slerp(gaze,.78)
+  }
   // Solve the two leg segments against the target surface, preserving
   // the animated knee plane and the foot rotation from the clip.
   const thigh=get('thigh_r','R_Thigh').o,calf=get('calf_r','R_Calf').o,foot=get('foot_r','R_Foot').o
@@ -1569,6 +1589,7 @@ export function bindMotion(model,bones,get,cc){
         if(plant&&phase<.874)pivotFoot(f,support,phase,plant)
         landKick(f,phase,support,landingLoad)
       }
+      if(kicking&&Number.isFinite(f.attack.blockedAt))kickBrake(f,progress)
       if(!f.bodyHit&&f.stun>0&&f.down==null&&!f.heldBy){
         const u=1-f.stun/.25
         const chin=targets.head.getWorldPosition(new V())
