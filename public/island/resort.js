@@ -12,28 +12,77 @@ export function resort({clock,box,part,post,sign,solid,wood,cement,tiles,plaster
   arch.closePath()
   const span=new T.ExtrudeGeometry(arch,{depth:.54,bevelEnabled:false,curveSegments:9}).translate(0,0,-.27)
   const leaves=new T.MeshStandardMaterial({roughness:.91})
-  const basin=new T.MeshStandardMaterial({roughness:.52,metalness:.015})
+  const basin=new T.MeshStandardMaterial({roughness:.235,metalness:.015})
+  // Both tiers spill over the lip and clear the stone plinth. Parameterise
+  // the parabola by elapsed time so highlights accelerate as they fall.
+  function spill(start,end,top,bottom,radius){
+    const path=new T.QuadraticBezierCurve3(
+      new T.Vector3(start,top,0),new T.Vector3((start+end)/2,top+.036,0),
+      new T.Vector3(end,bottom,0))
+    const geo=new T.TubeGeometry(path,15,radius,7,false)
+    const {position,uv}=geo.attributes
+    for(let i=0;i<position.count;i++){
+      const t=path.getUtoTmapping(uv.getX(i))
+      const centre=path.getPoint(t)
+      const vertex=new T.Vector3().fromBufferAttribute(position,i)
+      vertex.lerp(centre,.41*Math.sqrt(t))
+      position.setXYZ(i,vertex.x,vertex.y,vertex.z)
+      uv.setXY(i,t,Math.sqrt(2*(top-bottom)/9.81))
+    }
+    return geo
+  }
+  const upper=spill(.398,.718,3.211,2.573,.049)
+  const lower=spill(.83,1.56,2.617,1.48,.064)
+  const stream=new T.MeshStandardMaterial({roughness:.14,transparent:true,opacity:.73,depthWrite:false})
+  stream.userData.castShadow=false
+  stream.onBeforeCompile=shader=>{
+    shader.uniforms.flowTime=clock
+    shader.vertexShader='varying vec2 travelUV;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+      #include <begin_vertex>
+      travelUV=vec2(uv.x*uv.y,dot(instanceMatrix[0].xz,vec2(8.7,4.2)));
+    `)
+    shader.fragmentShader='varying vec2 travelUV;uniform float flowTime;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+      #include <color_fragment>
+      float travel=travelUV.x-flowTime;
+      float streak=.5+.5*sin(56.*travel+travelUV.y+sin(29.*travel));
+      diffuseColor.a*=.68+.32*streak;
+      diffuseColor.rgb*=.55+.81*streak;
+    `)
+  }
   basin.onBeforeCompile=shader=>{
     shader.uniforms.poolTime=clock
     shader.fragmentShader='uniform float poolTime;\n'+shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
       vec2 p=((vec4(-vViewPosition,0.)*viewMatrix).xyz+cameraPosition).xz;
       vec2 uv=vec2(abs(p.x)-10.,p.y-23.);
       float r=length(uv);
-      float ripple=sin(19.*r-5.5*poolTime)*exp(-.51*r);
+      // Fold the basin into twelve sectors and measure from the nearest
+      // falling stream. Broader waves merge beyond the splash crowns.
+      float sector=.523598776;
+      float az=mod(atan(uv.y,uv.x+.00001)+.5*sector,sector)-.5*sector;
+      float splash=length(vec2(r*cos(az)-1.56,r*sin(az)));
+      float aeration=1.-smoothstep(.043,.194,splash);
+      float localWave=sin(36.*splash-9.4*poolTime)*exp(-4.3*splash);
+      float wake=abs(r-1.56);
+      float ripple=sin(19.*wake-5.5*poolTime)*exp(-.73*wake)+localWave;
       float caustic=sin(uv.x*8.+sin(uv.y*3.+poolTime))+sin(uv.y*7.+cos(uv.x*3.-poolTime));
-      vec2 cell=abs(fract(uv*2.+.035*caustic)-.5);
+      vec2 cell=abs(fract(uv*3.+.032*caustic+.038*ripple)-.5);
       float edge=min(4.-abs(uv.x),7.-abs(uv.y));
       float shore=smoothstep(0.,1.8,edge);
       float web=1.-smoothstep(.0,.21,abs(caustic+.24*ripple));
-      float ring=pow(max(0.,ripple),3.);
+      float ring=pow(clamp(ripple,0.,1.),3.);
       diffuseColor.rgb*=.46+.38*shore+.84*ring+.36*web;
       diffuseColor.rgb+=vec3(.029,.077,.056)*(1.-shore)*smoothstep(.0,.19,edge);
+      float border=smoothstep(.15,.19,edge)*(1.-smoothstep(.47,.51,edge));
+      float mosaic=step(.5,fract((uv.x+uv.y)*3.+.031*caustic));
+      diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.012,.061,.092),vec3(.115,.33,.31),mosaic),border*.76);
       diffuseColor.rgb+=vec3(.011,.027,.021)*smoothstep(.46,.5,max(cell.x,cell.y));
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.62,.85,.82),aeration*(.72+.21*localWave));
     `).replace('#include <normal_fragment_begin>',`#include <normal_fragment_begin>
       vec2 crosswind=vec2(dot(uv,vec2(2.7,3.1)),dot(uv,vec2(-5.4,2.2)));
       vec2 slope=.033*cos(crosswind+sin(crosswind.yx*1.19+poolTime)+poolTime*.62);
       slope+=.017*sin(uv.yx*12.1+crosswind+caustic-poolTime);
-      slope+=uv/max(.01,r)*.16*cos(19.*r-5.5*poolTime)*exp(-.51*r);
+      slope+=uv/max(.01,r)*.091*cos(19.*wake-5.5*poolTime)*exp(-.73*wake)*sign(r-1.56);
+      slope.x*=sign(p.x);
       slope*=1.-.46*smoothstep(23.,56.,length(vViewPosition));
       normal=normalize(normal+mat3(viewMatrix)*vec3(slope.x,0.,slope.y));
     `)
@@ -107,18 +156,25 @@ export function resort({clock,box,part,post,sign,solid,wood,cement,tiles,plaster
     box(cement,0xcfbca0,s*29,1.085,.5,7,.11,36)
     // Twin reflecting pools with stepped coping and raised fountains.
     const px=10*s
-    box(basin,0x125e63,px,1.39,23,8,.24,14)
+    box(basin,0x11666e,px,1.39,23,8,.24,14)
     solid(px,23,8.8,14.8)
     for(const k of [-1,1]){
       box(cement,cream,px+k*4.19,1.33,23,.46,.58,14.85)
       box(cement,cream,px,1.33,23+k*7.19,8,.58,.46)
       box(iron,green,px+k*4.43,1.42,23,.06,.13,14.86)
+      for(let j=0;j<15;j++)
+        box(cement,j%4?cream:0xe7d2af,px+k*4.19,1.651,23+(j-7)*.99,.53,.074,.974)
+      for(let j=0;j<8;j++)
+        box(cement,j%3?cream:0xe7d2af,px+j-3.5,1.651,23+k*7.19,.982,.074,.53)
     }
     for(const [r,y,h] of [[1.2,1.59,.32],[.37,2.04,.73],[.89,2.49,.19],[.18,2.81,.55],[.44,3.1,.17]])
       post(cement,cream,px,y,23,r,h)
+    post(basin,0x23797b,px,3.196,23,.438,.026)
+    post(basin,0x23797b,px,2.598,23,.88,.03)
     for(let j=0;j<12;j++){
       const a=j*Math.PI/6
-      post(basin,0x9ddedd,px+.85*Math.cos(a),1.98,23+.85*Math.sin(a),.034,.96)
+      part(lower,stream,0xb7e6ea,px,0,23,1,1,1,a)
+      if(j%2===0)part(upper,stream,0xb7e6ea,px,0,23,1,1,1,a+Math.PI/12)
     }
     for(const z of [-12,13,21,29]){
       post(cement,cream,s*20,1.41,z,1.5,.69)
