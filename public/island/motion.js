@@ -539,7 +539,19 @@ export function bindMotion(model,bones,get,cc){
       // Rebound from the point of contact instead of chasing the
       // opponent's moving guard through the second half of the strike.
       if(attack.guarded)goal.addScaledVector(forward,-.092*ramp(.465,.625))
-      solve(...arms[attack.cross?1:0],goal,weight,pole,attack.hook)
+      const arm=arms[attack.cross?1:0]
+      if(!attack.hook){
+        // A glove stopped short by a high cover needs room for the
+        // elbow to fold. Measure the remaining reach on this rig.
+        const [shoulder,elbow,wrist]=arm.map(o=>o.getWorldPosition(new V()))
+        const span=shoulder.distanceTo(elbow)+elbow.distanceTo(wrist)
+        const tuck=1-T.MathUtils.smoothstep(shoulder.distanceTo(goal),span*.54,span*.94)
+        pole=new V(forward.z,0,-forward.x).multiplyScalar((attack.cross?-1:1)*(.18-.072*tuck))
+        pole.y=-.115-.19*tuck
+      }
+      // Transport the elbow plane through extension and keep the
+      // glove in line with the redirected forearm on the rebound.
+      solve(...arm,goal,weight,pole,true)
     }
   }
   const soleRest=get('foot_l','L_Foot').q
