@@ -1189,6 +1189,21 @@ export function bindMotion(model,bones,get,cc){
       // Fold the rear elbow over the ribs without pulling the lead
       // hand down. A simultaneous kick takes priority on the torso.
       const hookBrace=cover*(f.hookCover||0)
+      // The torso follows the catching hand. Leave the opposite side
+      // free to close over a body strike if two attacks overlap.
+      const highCover=cover*(1-Math.max(brace,hookBrace))
+      const temple=highCover*(f.templeCover||0)
+      const jab=highCover*(f.jabCover||0)*(1-temple)
+      const cross=highCover*(f.crossCover||0)*(1-temple)
+      const shell=Math.max(temple,jab,cross)
+      if(shell){
+        const roll=.093*(cross-jab)+.122*temple
+        waist.quaternion.premultiply(new Q().setFromAxisAngle(swivel,roll))
+        neck.head.quaternion.premultiply(new Q().setFromAxisAngle(neck.turn,-.76*roll))
+        neck.head.quaternion.premultiply(new Q().setFromAxisAngle(neck.pitch,.057*shell))
+        model.position.y-=.019*shell
+        model.position.z-=.026*temple
+      }
       if(hookBrace){
         const roll=hookBrace*(1-brace)
         model.position.y-=.024*roll
@@ -1429,12 +1444,24 @@ export function bindMotion(model,bones,get,cc){
             .lerp(new V(side*.126,(i?-.036:-.018)+.009*lead,i?.179:.212),guard)
             .multiplyScalar(height)
             .applyQuaternion(f.root.quaternion).add(chin)
+          // Opposing stances mirror one another. The rear glove catches
+          // the jab and the lead glove closes toward the cross. Raise
+          // the outside forearm beside the brow for a high roundhouse.
+          const meet=i?jab:cross
+          const cheek=Math.max(0,shell-Math.max(meet,i?0:temple))
+          if(shell){
+            const catchOffset=new V(side*(.042*cheek-.041*meet),.047*meet+.018*cheek,
+              .052*meet-.026*cheek)
+            if(!i)catchOffset.addScaledVector(new V(.042,.083,-.045),temple)
+            target.add(catchOffset.multiplyScalar(height).applyQuaternion(f.root.quaternion))
+          }
           if(f.flinch>0&&f.guardArm===i){
             const give=wristGive(f)*(f.guardKick?1:.76)
             const shift=new V(-side*.035,f.guardLow?-.056:.044,-.061).applyQuaternion(f.root.quaternion)
             target.addScaledVector(shift,give)
           }
-          const pole=new V(side*.13,-.32,-.078).applyQuaternion(f.root.quaternion)
+          const pole=new V(side*(.13-.038*meet+(i?0:.092*temple)),-.32,
+            -.078+.057*meet).applyQuaternion(f.root.quaternion)
           if(brace){
             const give=f.flinch>0?wristGive(f):0
             const offset=i?new V(-.094,-.112,.201):new V(.128,.073+.022*give,.249-.044*give)

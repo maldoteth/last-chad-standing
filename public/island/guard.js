@@ -1,25 +1,35 @@
 import {Vector3,Line3,MathUtils} from 'three'
 
-// Sample body strikes before posing either skeleton. Take the
+// Sample incoming strikes before posing either skeleton. Take the
 // strongest request per direction so a crowd cannot amplify the tuck.
 export function prepareBodyCover(fighters){
-  for(const f of fighters)f.ribCover=f.frontCover=f.hookCover=0
+  for(const f of fighters){
+    f.ribCover=f.frontCover=f.hookCover=0
+    f.jabCover=f.crossCover=f.templeCover=0
+  }
   for(const attacker of fighters){
     const strike=attacker.attack
     if(!strike||attacker.down!=null)continue
-    if(!strike.hook&&(strike.kind!=='k'||strike.round&&!strike.rib))continue
+    if(strike.kind!=='j'&&strike.kind!=='k')continue
     const f=strike.target
     if(f.attack||f.heldBy||f.down!=null||f.fall||f.evade>0||f.hp<=0)continue
     if(!strike.guarded&&(strike.landed||!f.block||f.en<=7))continue
     const u=strike.age/strike.duration
-    const tuck=strike.hook?MathUtils.smoothstep(u,.21,.425)*(1-MathUtils.smoothstep(u,.54,.784)):
+    const straight=strike.kind==='j'&&!strike.hook
+    const temple=strike.kind==='k'&&strike.round&&!strike.rib
+    const tuck=straight?MathUtils.smoothstep(u,.135,.409)*(1-MathUtils.smoothstep(u,.545,.913)):
+      temple?MathUtils.smoothstep(u,.19,.405)*(1-MathUtils.smoothstep(u,.55,.802)):
+      strike.hook?MathUtils.smoothstep(u,.21,.425)*(1-MathUtils.smoothstep(u,.54,.784)):
       strike.rib?MathUtils.smoothstep(u,.155,.399)*(1-MathUtils.smoothstep(u,.588,.854)):
       MathUtils.smoothstep(u,.188,.414)*(1-MathUtils.smoothstep(u,.565,.796))
     if(!tuck)continue
     const facing=-Math.cos(f.root.rotation.y-attacker.root.rotation.y)
     const reach=strike.guarded?1:1-MathUtils.smoothstep(f.p.distanceTo(attacker.p),strike.reach,strike.reach+.16)
     const amount=tuck*reach*MathUtils.smoothstep(facing,.52,.92)
-    if(strike.hook)f.hookCover=Math.max(f.hookCover,amount)
+    if(temple)f.templeCover=Math.max(f.templeCover,amount)
+    else if(straight&&strike.cross)f.crossCover=Math.max(f.crossCover,amount)
+    else if(straight)f.jabCover=Math.max(f.jabCover,amount)
+    else if(strike.hook)f.hookCover=Math.max(f.hookCover,amount)
     else if(strike.rib)f.ribCover=Math.max(f.ribCover,amount)
     else f.frontCover=Math.max(f.frontCover,amount)
   }
