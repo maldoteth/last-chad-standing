@@ -14,7 +14,11 @@ const routes=[
 ]
 const paths=routes.map((line,i)=>{
   const curve=new T.CatmullRomCurve3(line.map(([x,z])=>new T.Vector3(x,0,z)),i===0)
-  return curve.getPoints(line.length*24)
+  const points=curve.getPoints(line.length*24)
+  // Hold the deck centreline through the guardrails before the
+  // shoulder bends inland. Keep the radar and terrain in step.
+  if(i)for(const p of points)p.x*=T.MathUtils.smoothstep(Math.abs(p.z),385,444)
+  return points
 })
 const clamp=T.MathUtils.clamp,smooth=T.MathUtils.smoothstep
 const lanes=new Map()
@@ -200,7 +204,7 @@ export function roadside(scene,blocks,ground,regions){
       v.normalize()
       for(;next<length;next+=38){
         const p=a.clone().addScaledVector(v,next)
-        if(Math.hypot(p.x,p.z)<345||Math.hypot(p.x,p.z+1010)<24||Math.hypot(p.x-104,p.z-2938)<34)continue
+        if(Math.hypot(p.x,p.z)<386||Math.hypot(p.x,p.z+1010)<24||Math.hypot(p.x-104,p.z-2938)<34)continue
         for(const side of [-1,1]){
           const x=p.x+side*v.z*5.52,z=p.z-side*v.x*5.52
           if(boards.some(b=>Math.hypot(b.position.x-x,b.position.z-z)<3))continue

@@ -52,7 +52,7 @@ export function bridgeSteel(patina){
   return steel
 }
 
-export function viaducts(scene,blocks,asphalt,normal,patina){
+export function viaducts(scene,blocks,asphalt,normal,patina,ground){
   const steel=bridgeSteel(patina)
   const masonry=new T.MeshStandardMaterial({roughness:.92})
   const pavement=new T.MeshStandardMaterial({map:asphalt,normalMap:normal,color:0xbab4aa,roughness:.94})
@@ -128,6 +128,77 @@ export function viaducts(scene,blocks,asphalt,normal,patina){
         }
         previous=clamp
       }
+    }
+    // Continue the bridge alignment onto the bank. Leave a six metre
+    // opening between runs so players can turn off into the hills.
+    if(ground){
+      const rails=[],normals=[]
+      for(const side of [-1,1]){
+        const x=side*5.31
+        function kerb(r,h=0,inset=0){
+          const y=r===end?level(1):ground(x,sign*r)
+          return new T.Vector3(x-side*inset,y+h,sign*r)
+        }
+        // Fold a double wave into one continuous sheet along the road.
+        // Keep the ridges sharp and carry their normals around bends.
+        const fold=[[.21,.17],[.13,.14],[.065,.27],[0,.17],[-.065,.27],[-.13,.14],[-.21,.17]]
+        for(const [first,last] of [[end,348],[354,382]]){
+          blocks.push({x:side*5.22,z:sign*(first+last)/2,w:.21,d:(last-first)/2,metric:true,rail:true})
+          let previous
+          for(let r=first;r<=last;r++){
+            const startDrop=first===end?0:1-T.MathUtils.smoothstep(r,first,first+3)
+            const ramp=Math.max(startDrop,T.MathUtils.smoothstep(r,last-3,last))
+            const h=.78-.81*ramp+.13*(1-T.MathUtils.smoothstep(r,end,end+5))
+            const row=fold.map(([lift,inset])=>kerb(r,h+lift,inset))
+            if(previous){
+              for(let k=1;k<row.length;k++){
+                const a=previous[k-1],b=previous[k],c=row[k-1],d=row[k]
+                const normal=b.clone().sub(a).cross(c.clone().sub(a)).normalize()
+                const flip=side*normal.x>0
+                if(flip)normal.negate()
+                for(const v of flip?[a,c,b,c,d,b]:[a,b,c,c,b,d]){
+                  rails.push(v.x,v.y,v.z)
+                  normals.push(normal.x,normal.y,normal.z)
+                }
+              }
+            }
+            previous=row
+            if((r-first)%2||ramp>.55)continue
+            beam(kerb(r,-.37),kerb(r,h+.13),.128,.128,0x646560)
+            beam(kerb(r,h,-.024),kerb(r,h,.17),.109,.18,iron)
+            if((r-first)%6===0){
+              beam(kerb(r,h+.16),kerb(r,h+.37),.132,.087,iron)
+              beam(kerb(r,h+.24),kerb(r,h+.32),.14,.112,0xffb33e,concrete)
+            }
+          }
+        }
+        for(const r of [331,359,379]){
+          const foot=kerb(r,0,-.55)
+          blocks.push({x:foot.x,z:foot.z,w:.26,d:.26,metric:true})
+          const at=(u,h)=>foot.clone().add(new T.Vector3(-side*u,h,0))
+          beam(at(0,-.49),at(0,.39),.54,.54,0x968c78,concrete)
+          beam(at(0,.39),at(0,1.15),.275,.275,iron)
+          beam(at(0,1.15),at(0,7.6),.139,.139,0x737776)
+          let from=at(0,7.6)
+          for(let i=1;i<=6;i++){
+            const angle=i*Math.PI/12
+            const to=at(1.48*(1-Math.cos(angle)),7.6+1.48*Math.sin(angle))
+            beam(from,to,.121,.121,0x737776)
+            from=to
+          }
+          beam(from,at(2.42,9.08),.109,.125,0x737776)
+          beam(at(2.42,8.94),at(2.42,9.18),1.23,.56,iron)
+          beam(at(2.42,8.89),at(2.42,8.95),1.04,.43,0xffe6ad,concrete)
+        }
+      }
+      const sheet=new T.BufferGeometry()
+      sheet.setAttribute('position',new T.Float32BufferAttribute(rails,3))
+      sheet.setAttribute('normal',new T.Float32BufferAttribute(normals,3))
+      const barrier=new T.Mesh(sheet,new T.MeshStandardMaterial({
+        color:0x9ca5a5,metalness:.63,roughness:.43,side:T.DoubleSide
+      }))
+      barrier.castShadow=barrier.receiveShadow=true
+      scene.add(barrier)
     }
     const deck=new T.BufferGeometry()
     deck.setAttribute('position',new T.Float32BufferAttribute(xyz,3))
