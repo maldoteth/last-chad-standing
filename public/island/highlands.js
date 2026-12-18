@@ -64,7 +64,7 @@ export const regions=[
   ['Ember Crossing',0,summitZ+118,'Basalt spine · inner crater',0,summitZ+134,0,summitZ],
   ['Cinder Ridge',-1456,-1885,'Western overlook',-1456,-1885,0,summitZ],
   ['Pine Sound',-2250,-312,'Forested ridges',-2250,-312,0,0],
-  ['Sunset Bluffs',-1742,1729,'High grass · western slopes',-1742,1729,0,0],
+  ['Sunset Bluffs',-1742,1729,'Wind farm · western slopes',-1742,1729,0,0],
   ['South Cape',104,2938,'Headland above the sea',104,2938,104,240],
   ['Salt Steps',1859,1664,'Terraced highlands',1859,1664,0,0],
   ['Eastwatch',2821,-156,'Eastern coast',2821,-156,0,0],
