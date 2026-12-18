@@ -223,7 +223,7 @@ export function valley(scene,{box,part,post,sign,solid,cargo,wood,cement,tiles,p
     }
   }
   // Twin engine halls share a covered service lane with the pump house.
-  loadingBridge({box,part,post,solid,sign,iron,cement,glow,tube})
+  const transfer=loadingBridge(scene,{box,part,post,solid,sign,iron,cement,glow,tube})
   for(const s of sides){
     const x=-136.5+16*s
     const wall=x-5.56*s
@@ -283,12 +283,13 @@ export function valley(scene,{box,part,post,sign,solid,cargo,wood,cement,tiles,p
     if(still.matches)return
     windTime.value=time
     rotor.rotation.z=-time*.41
+    transfer(time)
   }
 }
 
 // The rail span crosses the southern end of the loading yard. The
 // stanchions straddle the container stacks and leave the lane below open.
-function loadingBridge({box,part,post,solid,sign,iron,cement,glow,tube}){
+function loadingBridge(scene,{box,part,post,solid,sign,iron,cement,glow,tube}){
   const cx=-136.5,z=-105.1,rust=0x9c492c,steel=0x41494b,paint=0xdda039
   const span=36.4,bay=span/14
   for(const s of sides){
@@ -339,20 +340,55 @@ function loadingBridge({box,part,post,solid,sign,iron,cement,glow,tube}){
     sign('WATT’S   /   TRANSFER   03',cx,9.44,face+s*.348,7.99,'#ffcb71',s===1?0:PI)
   }
   box(iron,steel,cx,10.48,z,span+.75,.143,2.71)
-  // Park the lifting frame beside the west stack, above head height.
-  const carriage=cx-9.2
-  box(iron,paint,carriage,7.99,z,3.56,.53,2.5)
-  for(const s of sides){
-    const x=carriage+s*1.29
-    for(const d of sides){
-      const p=z+d*.91
-      post(iron,ink,x,6.13,p,.034,3.27)
-      part(tube,iron,steel,x,7.75,p,.302,.29,.302,0,0,PI/2)
-      box(iron,steel,x,4.37,p,.37,.45,.32)
-    }
-    box(iron,paint,x,4.51,z,.25,.28,2.18)
-    box(iron,paint,carriage,4.48,z+s*.91,3.44,.32,.25)
-    for(let j=-4;j<=4;j++)
-      box(iron,ink,carriage+.35*j,4.48,z+s*1.044,.157,.32,.025,0,-.46)
+  // Keep the trolley, cables and spreader in three moving batches.
+  const top=[],lines=[],frame=[]
+  const piece=(batch,color,x,y,z,w,h,d,angle=0,round=false)=>{
+    const g=round?tube.clone():new T.BoxGeometry()
+    g.scale(w,h,d).rotateZ(angle).translate(x,y,z)
+    const rgb=new T.Color(color)
+    const colors=new T.BufferAttribute(new Float32Array(g.attributes.position.count*3),3)
+    for(let i=0;i<colors.count;i++)colors.setXYZ(i,rgb.r,rgb.g,rgb.b)
+    g.setAttribute('color',colors)
+    batch.push(g)
   }
+  piece(top,paint,0,.24,0,3.56,.53,2.5)
+  for(const s of sides){
+    const x=s*1.29
+    for(const d of sides){
+      const p=d*.91
+      piece(lines,ink,x,-.5,p,.034,1,.034,0,true)
+      piece(top,steel,x,0,p,.302,.29,.302,PI/2,true)
+      piece(frame,steel,x,-.11,p,.37,.45,.32)
+    }
+    piece(frame,paint,x,.03,0,.25,.28,2.18)
+    piece(frame,paint,0,0,s*.91,3.44,.32,.25)
+    for(let j=-4;j<=4;j++)
+      piece(frame,ink,.35*j,0,s*1.044,.157,.32,.025,-.46)
+  }
+  const metal=new T.MeshStandardMaterial({vertexColors:true,metalness:.44,roughness:.58})
+  const [carriage,ropes,bar]=[top,lines,frame].map(batch=>{
+    const mesh=new T.Mesh(mergeGeometries(batch),metal)
+    mesh.castShadow=mesh.receiveShadow=true
+    scene.add(mesh)
+    return mesh
+  })
+  ropes.matrixAutoUpdate=false
+  const move=time=>{
+    // Hoist before travelling. The suspended bar trails acceleration
+    // and swings past the trolley as it brakes at the far stack.
+    const t=time%16,dir=time%32<16?1:-1
+    const travel=T.MathUtils.smoothstep(t,3,13)
+    const x=cx+dir*9.2*(2*travel-1)
+    const lift=T.MathUtils.smoothstep(t,.6,3)*(1-T.MathUtils.smoothstep(t,13,15.4))
+    const length=3.27-1.74*lift
+    const wave=a=>a>0&&a<3?Math.exp(-a*.92)*sin(a*2.35)*(1-T.MathUtils.smoothstep(a,2,3)):0
+    const sway=dir*(.117*(wave(t-13)-wave(t-3))-.064*sin(2*PI*travel))
+    const drop=Math.sqrt(length*length-sway*sway)
+    carriage.position.set(x,7.75,z)
+    bar.position.set(x+sway,7.75-drop,z)
+    ropes.matrix.set(1,-sway,0,x, 0,drop,0,7.75, 0,0,1,z, 0,0,0,1)
+    ropes.matrixWorldNeedsUpdate=true
+  }
+  move(0)
+  return move
 }
