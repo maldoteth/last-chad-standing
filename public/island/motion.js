@@ -232,8 +232,22 @@ export function bindMotion(model,bones,get,cc){
         .lerp(wrist.getWorldPosition(new V()),surface.along)
         .sub(surface.point).clampLength(0,limit)
     }
-    // Once the blow lands, finish the arc through its contact point.
-    // Following a recoiling head here made the ankle jump up and back.
+    // Let the striking limb travel with the first few centimetres of
+    // recoil. Project only along the strike so a turning chin cannot
+    // pull the ankle upward or sideways as the defender steps away.
+    const hit=attack.strikeHit
+    const after=hit?Math.max(0,age-hit.at):0
+    function followHit(point){
+      const kick=kind==='k'
+      const end=kick?.087:.059
+      if(!hit||after>=end)return
+      const mark=hit.body?body.chest:body.head
+      const shift=mark.getWorldPosition(new V()).sub(hit.centre).dot(hit.impulse)
+      const limit=kick?(attack.round?.059:.084):attack.hook?.041:.053
+      const press=T.MathUtils.clamp(shift,0,limit)*T.MathUtils.smoothstep(after,0,.019)
+      const touch=hit.tip.clone().addScaledVector(hit.impulse,press)
+      point.lerp(touch,1-T.MathUtils.smoothstep(after,kick?.031:.02,end))
+    }
     function contact(bone,depth,rise){
       if(locked)return locked.clone()
       const goal=bone.getWorldPosition(new V()).addScaledVector(forward,-depth)
@@ -306,15 +320,18 @@ export function bindMotion(model,bones,get,cc){
       const caught=attack.guarded&&Number.isFinite(attack.blockedAt)
       const since=caught?Math.max(0,age-attack.blockedAt):0
       const release=caught?ramp((attack.blockedAt+.021)/duration,.695)
-        :ramp(attack.landed?.479:.539,.688)
+        :hit?ramp((hit.at+.024)/duration,.695):ramp(attack.landed?.479:.539,.688)
       goal.y-=release*(attack.round?.188:.067)
       goal.addScaledVector(forward,-release*(attack.round?.202:.263))
       if(attack.landed&&!attack.guarded&&attack.round){
-        const sweep=ramp(.477,.565)*(1-ramp(.565,.686))
+        const start=hit?hit.at/duration:.477
+        const peak=Math.max(.565,start+.071)
+        const sweep=ramp(start,peak)*(1-ramp(peak,.704))
         goal.addScaledVector(new V(-forward.z,0,forward.x),-.075*sweep)
       }
       const [upper,lower,boot]=legs[attack.round?1:0]
       const destination=boot.getWorldPosition(new V()).lerp(goal,weight)
+      followHit(destination)
       // During compression the pad travels with the exact spot it hit
       // between elbow and glove. Let go before the guard springs back.
       const surfaceHit=attack.blockSurface
@@ -476,6 +493,7 @@ export function bindMotion(model,bones,get,cc){
     }else{
       const goal=attack.hook?contact(body.chest,.249,-.037):contact(body.head,.205,.025)
       let pole
+      followHit(goal)
       if(attack.hook){
         // Carry the wrist around the near ribs instead of punching
         // through the centre of the torso on the way out.

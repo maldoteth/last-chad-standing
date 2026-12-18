@@ -545,6 +545,7 @@ function resolve(f,a,tip,contact){
     b.bodyHit=body
     if(tip&&b.footing){
       const centre=(body?b.targets.chest:b.targets.head).getWorldPosition(new V())
+      a.strikeHit={at:a.age,tip:tip.clone(),centre,impulse,body}
       const lever=tip.clone().sub(centre)
       const moment=lever.z*impulse.x-lever.x*impulse.z
       const turn=T.MathUtils.clamp(moment/(body?.21:.145),-1,1)
