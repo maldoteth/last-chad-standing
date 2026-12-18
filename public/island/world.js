@@ -505,6 +505,10 @@ export function build(scene,low){
   frond.setAttribute('uv',new T.Float32BufferAttribute(leafUV,2))
   frond.setIndex(faces)
   frond.computeVertexNormals()
+  // Instance bounds are built from the resting frond. Include the
+  // wind excursion before batching so tips can enter the frame first.
+  frond.computeBoundingSphere()
+  frond.boundingSphere.radius+=.42
   function crownLeaves(x,y,z,size,angle,count,tints){
     // Young spears stand above the spreading fans. Older leaves
     // droop below them, keeping the trunk junction in shade.
@@ -836,27 +840,52 @@ export function build(scene,low){
   const washedBark=bark.clone()
   const wind={value:0},patches=[]
   const frondDepth=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,side:T.DoubleSide})
-  const palmWind=s=>{
+  const palmWind=(s,lit=false)=>{
     s.uniforms.windTime=wind
-    s.vertexShader='uniform float windTime;\n'+s.vertexShader.replace('#include <begin_vertex>',`
-      #include <begin_vertex>
+    const bend=`
+      // Resolve one coastal breeze into each frond's local axes. The
+      // same gust lifts upwind blades and bends the far side down.
       vec2 site=instanceMatrix[3].xz;
-      float phase=1.8*windTime+dot(site,vec2(.31,.19));
-      float travel=phase-position.x*1.14;
+      vec3 breeze=vec3(.85,0.,.527);
+      float crosswind=dot(normalize(instanceMatrix[2].xyz),breeze);
+      float lift=dot(normalize(instanceMatrix[1].xyz),breeze);
+      float phase=1.8*windTime-dot(site,vec2(.31,.19));
+      float travel=phase-position.x*1.14+.51*crosswind;
       float flex=position.x*position.x*.1;
-      float gust=sin(travel)+.32*sin(travel*2.7+.61*phase);
-      float twist=sin(4.7*windTime+position.x*4.+dot(site,vec2(.56,.28)));
-      transformed.z+=.18*flex*gust;
-      transformed.y+=.092*flex*sin(travel+.74)+.087*position.z*twist;
+      float ripple=travel*2.7+.61*phase;
+      float gust=.55+.72*sin(travel)+.22*sin(ripple);
+      float flutter=4.7*windTime-position.x*4.-dot(site,vec2(.56,.28))+crosswind;
+      float twist=.087*sin(flutter);
+      vec2 force=vec2(.115*lift*gust+.064*sin(travel+.74),.154*crosswind*gust);
+      vec2 drift=flex*force+vec2(position.z*twist,0.);
+    `
+    s.vertexShader='uniform float windTime;\n'+s.vertexShader
+    if(lit){
+      s.vertexShader=s.vertexShader.replace('#include <beginnormal_vertex>',`
+        #include <beginnormal_vertex>
+        ${bend}
+        // Inverse transpose of the bend, including the twist across
+        // the leaflet. Let highlights travel with the moving surface.
+        float dg=-1.14*(.72*cos(travel)+.594*cos(ripple));
+        vec2 slope=.2*position.x*force+flex*vec2(.115*lift*dg-.07296*cos(travel+.74),.154*crosswind*dg);
+        slope.x-=.348*position.z*cos(flutter);
+        objectNormal.z-=twist*objectNormal.y;
+        objectNormal.x-=dot(slope,objectNormal.yz);
+      `)
+    }
+    s.vertexShader=s.vertexShader.replace('#include <begin_vertex>',`
+      #include <begin_vertex>
+      ${lit?'':bend}
+      transformed.yz+=drift;
     `)
   }
-  frondDepth.onBeforeCompile=palmWind
+  frondDepth.onBeforeCompile=s=>palmWind(s)
   const duneEye={value:new V()}
   const bendGrass=duneWind(wind,duneEye)
   const duneDepth=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,side:T.DoubleSide})
   duneDepth.onBeforeCompile=bendGrass
   function palmSurface(shader){
-    palmWind(shader)
+    palmWind(shader,true)
     shader.vertexShader='varying vec2 bladeUV;\n'+shader.vertexShader.replace('#include <uv_vertex>',`
       #include <uv_vertex>
       bladeUV=uv;
@@ -887,7 +916,10 @@ export function build(scene,low){
     if(outcrop(g))coastCamera.index(g,rows)
     const mat=g===log?bark:g===driftwood?washedBark:outcrop(g)||g===stone?tidal:g===gravel||g===box?rock:new T.MeshStandardMaterial({side:T.DoubleSide,flatShading:true})
     if(g===frond||g===blade)mat.vertexColors=true
-    if(g===frond)mat.onBeforeCompile=palmSurface
+    if(g===frond){
+      mat.flatShading=false
+      mat.onBeforeCompile=palmSurface
+    }
     if(g===marram){
       mat.vertexColors=true
       mat.onBeforeCompile=bendGrass
