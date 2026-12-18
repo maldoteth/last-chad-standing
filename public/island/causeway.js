@@ -25,7 +25,13 @@ export function causeway(root,stone,clock,vault=false){
         a+=dot(a,a.yzx+33.33);
         return fract((a.xx+a.yz)*a.zy);
       }
-      vec4 jointField(vec2 uv){
+      vec2 crustNoise(vec2 uv){
+        vec2 i=floor(uv),t=fract(uv);
+        t=t*t*(3.-2.*t);
+        return mix(mix(columnSeed(i),columnSeed(i+vec2(1.,0.)),t.x),
+                   mix(columnSeed(i+vec2(0.,1.)),columnSeed(i+1.),t.x),t.y);
+      }
+      vec4 jointField(vec2 uv,out vec2 centre){
         vec2 cell=floor(uv),local=fract(uv);
         float a=8.,b=8.,tint=0.;
         vec2 nearestSite=vec2(0.),nextSite=vec2(0.);
@@ -41,6 +47,7 @@ export function causeway(root,stone,clock,vault=false){
             b=dist;nextSite=delta;
           }
         }
+        centre=nearestSite;
         return vec4(sqrt(b)-sqrt(a),tint,nextSite-nearestSite);
       }
     `+shader.fragmentShader.replace('#include <emissivemap_fragment>',`
@@ -52,8 +59,13 @@ export function causeway(root,stone,clock,vault=false){
       vec2 warp=texture2D(map,p*.071).rg-.18;
       float grain=texture2D(map,p*.92).r;
       mat2 columnBasis=mat2(.61,.29,-.26,.84);
-      vec2 q=columnBasis*p;
-      vec4 field=jointField(q+.29*warp+.034*grain+.054*sin(q.yx*4.7));
+      // Slow folds group the columns into plates. Use the same cooling
+      // field across both banks so a hot seam doesn't blink at its centre.
+      vec2 folds=crustNoise(p*vec2(.21,.14)+4.73);
+      vec2 fault=crustNoise(p*vec2(.73,.56)+folds*.57);
+      vec2 q=columnBasis*p+.91*folds+.24*fault;
+      vec2 slabCore;
+      vec4 field=jointField(q+.29*warp+.034*grain+.054*sin(q.yx*4.7),slabCore);
       float gap=field.x;
       float sharp=max(.004,min(.06,fwidth(gap)*.48));
       float fracture=1.-smoothstep(.005,.016+sharp,gap);
@@ -65,17 +77,28 @@ export function causeway(root,stone,clock,vault=false){
       bankAxis*=inversesqrt(max(.0001,dot(bankAxis,bankAxis)));
       float resolved=1.-smoothstep(.028,.155,fwidth(gap));
       float crown=smoothstep(.55,.93,(normal*mat3(viewMatrix)).y);
-      float chipped=resolved*crown*(1.-smoothstep(.018,.126,gap));
+      float exposed=smoothstep(.17,.72,folds.x*.47+fault.y*.53+warp.x*.23);
+      // Small splits travel inwards from one edge and die out before
+      // crossing the entire slab. Their width tapers with the distance.
+      float angle=6.283185*field.y;
+      vec2 axis=vec2(cos(angle),sin(angle));
+      float run=dot(slabCore,axis);
+      float split=abs(dot(slabCore,vec2(-axis.y,axis.x))+.061*sin(run*19.+angle)+.025*grain);
+      float branch=resolved*crown*smoothstep(-.075,.26,run)*smoothstep(.34,.72,field.y);
+      branch*=1.-smoothstep(.002,.013+sharp*.54,split);
+      float chipped=resolved*crown*(1.-smoothstep(.018,.126,gap))*(.36+.64*exposed);
       float slope=chipped*(.37+.31*field.y+.24*grain)*(1.-.72*fracture);
       normal=normalize(normal+mat3(viewMatrix)*vec3(bankAxis.x,0.,bankAxis.y)*slope);
       roughnessFactor=mix(roughnessFactor,.49+.22*grain,chipped);
       float flake=(.39+grain*1.41)*(.6+.67*field.y);
-      diffuseColor.rgb*=vec3(.44,.44,.49)*flake*(1.-bevel*.53);
+      diffuseColor.rgb*=vec3(.44,.44,.49)*flake*(1.-bevel*(.18+.41*exposed))*(1.-.59*branch);
       float edge=1.-smoothstep(.04,2.65,lip+warp.x);
-      float hot=smoothstep(.32,.86,field.y+warp.y+.14*sin(craterTime*1.27+p.y));
+      float heatField=.42*folds.y+.58*fault.x+.16*warp.y+.13*grain;
+      float hot=smoothstep(.32,.73,heatField+.061*sin(craterTime*1.27+p.y));
       float cooling=1.-smoothstep(shelfSize.z,shelfSize.w,p.y);
       float fire=hot*cooling*(.08+edge*.92);
-      totalEmissiveRadiance+=vec3(1.,.103,.009)*fire*(fracture*2.43+bevel*.37);
+      float glowWidth=fracture*2.43+bevel*.37+branch*.81;
+      totalEmissiveRadiance+=mix(vec3(.82,.044,.002),vec3(1.32,.22,.017),hot*fracture)*fire*glowWidth;
       totalEmissiveRadiance+=vec3(.35,.036,.004)*cooling*edge*(.14+grain);
     `)
   }
