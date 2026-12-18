@@ -2,7 +2,7 @@ import {riverZ,fallsBridgeZ} from './crossings.js'
 import {waystones} from './rimTrail.js'
 import {roadside} from './roads.js'
 import {west,corridor} from './west.js'
-import {landscape,earth,land} from './field.js'
+import {landscape,earth,land,setShoreFooting} from './field.js'
 import {caldera} from './caldera.js'
 import {scale,shift,bay,initialWall} from './scale.js'
 import {headlands} from './headlands.js'
@@ -982,9 +982,12 @@ export function build(scene,low){
     `)
   }
   const coastCamera=rockOrbit(tidal)
+  // Keep the foreground mask off the small stones underfoot.
+  const cliff=tidal.clone()
+  cliff.onBeforeCompile=tidal.onBeforeCompile
   for(const [g,rows] of batches){
     if(outcrop(g))coastCamera.index(g,rows)
-    const mat=g===log?bark:g===driftwood?washedBark:outcrop(g)||g===stone?tidal:g===gravel||g===box?rock:new T.MeshStandardMaterial({side:T.DoubleSide,flatShading:true})
+    const mat=g===log?bark:g===driftwood?washedBark:outcrop(g)?cliff:g===stone?tidal:g===gravel||g===box?rock:new T.MeshStandardMaterial({side:T.DoubleSide,flatShading:true})
     if(g===frond||g===blade)mat.vertexColors=true
     if(g===frond){
       mat.flatShading=false
@@ -1017,12 +1020,14 @@ export function build(scene,low){
       const o=new T.InstancedMesh(g,mat,batch.length)
       batch.forEach(([matrix,color],i)=>{o.setMatrixAt(i,matrix);o.setColorAt(i,color)})
       if(g===frond||g===log)o.userData.canopy=o.userData.palm=true
+      if(outcrop(g))o.userData.cliff=true
       if(g===frond)o.customDepthMaterial=frondDepth
       if(g===marram)o.customDepthMaterial=duneDepth
       o.castShadow=g!==blade&&g!==gravel;o.receiveShadow=true;scene.add(o)
       if(g===blade||g===marram){o.computeBoundingSphere();patches.push(o)}
     }
   }
+  setShoreFooting(coastCamera.footing)
   const islands=headlands(scene,low,sun,rock.map)
   viaducts(scene,blocks,asphalt,roadN,texture('damaged_plaster',1))
   const mooring=harbourTug(scene,blocks,groundLevel(16,38))

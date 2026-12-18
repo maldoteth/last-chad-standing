@@ -6,7 +6,7 @@ import {islandRadar} from './islandRadar.js'
 import {followRim} from './rimTrail.js'
 import {boundary} from './boundary.js'
 import {garden as inGarden,plant as underTruss,bay as passage,bayLevel as section,coast,initialWall,warning,closing,pier,molten} from './scale.js'
-import {land as height,location as district} from './field.js'
+import {land as height,location as district,terrainLevel} from './field.js'
 import {soundscape} from './soundscape.js'
 import {impacts,rockfall} from './impact.js'
 import {islandMap} from './islandMap.js'
@@ -42,7 +42,7 @@ performance.mark('island-geometry')
 const [models]=await Promise.all([fightersReady,world.ready])
 performance.mark('island-assets')
 // Cull whole branches near a flyover camera instead of slicing leaves across the view.
-const canopy=scene.children.filter(o=>o.userData.canopy)
+const foreground=scene.children.filter(o=>o.userData.canopy||o.userData.cliff)
 const opponentSight={value:new T.Vector4(0,0,0,0)}
 // Two poses, each with a chest, head and two elbow/hand/knee/foot chains.
 // Update after the contact solve so the mask follows the actual guard.
@@ -61,22 +61,22 @@ function trackPalmPose(actor,start){
     else legs[i][2].getWorldPosition(pose[k+3])
   }
 }
-for(const o of canopy){
+for(const o of foreground){
   const m=o.material
   if(m.userData.flyover)continue
   const clip={value:0},sight={value:new T.Vector4()},compile=m.onBeforeCompile
   m.userData.flyover=clip;m.userData.sight=sight
   const key=m.customProgramCacheKey()
-  const palm=!!o.userData.palm
-  m.customProgramCacheKey=()=>key+(palm?'-palm':'-canopy')
+  const mask=!!(o.userData.palm||o.userData.cliff)
+  m.customProgramCacheKey=()=>key+(mask?'-pose':'-canopy')
   m.onBeforeCompile=function(shader,renderer){
     compile.call(this,shader,renderer)
     shader.uniforms.flyover=clip;shader.uniforms.sight=sight
-    if(palm){
+    if(mask){
       shader.uniforms.opponentSight=opponentSight
       shader.uniforms.palmPose=palmPose
-      // Project each visible point on the wind-bent canopy onto the
-      // fighter's depth plane. Keep the rest of the tree and its shadow.
+      // Project foreground fragments onto the fighter's depth plane.
+      // Keep the rest of the silhouette and its shadow.
       shader.fragmentShader=`
         uniform vec4 sight,opponentSight;
         uniform vec3 palmPose[20];
@@ -179,7 +179,7 @@ function message(text){$('notice').textContent=text;notice=1.7}
 const normals=Array.from({length:8},(_,i)=>new V(sin(i*PI/4),0,cos(i*PI/4)))
 const {fence,update:drawFence}=boundary(scene,normals)
 function free(p,pad=.65,overRail=false,camera=false){
-  if(!camera&&world.coastRocks.blocked(p.x,p.z,pad,height))return false
+  if(!camera&&world.coastRocks.blocked(p.x,p.z,pad,terrainLevel))return false
   return !pineContact(p,pad)&&!world.blocks.some(b=>!(camera&&b.palm)&&!(overRail&&b.rail)&&(!b.deck||p.y<4.59)&&Math.abs(p.x-b.x)<b.w+pad&&Math.abs(p.z-b.z)<b.d+pad)
 }
 function place(f,x,z){
@@ -739,7 +739,7 @@ function update(dt){
       }
     }
     pineContact(f.p,.4,true)
-    world.coastRocks.slide(f.p,oldX,oldZ,height)
+    world.coastRocks.slide(f.p,oldX,oldZ,terrainLevel)
     // Guide fighters up the inland ramp as the diagonal cage wall
     // sweeps the corridor. Keep the normal edge damage while inside.
     if(passage(f.p.x,f.p.z)){
@@ -1442,12 +1442,18 @@ function render(now){
     if(sightRival?.root.visible)trackPalmPose(sightRival,10)
     else opponentSight.value.w=0
   }
-  for(const tree of canopy){
+  // A closing wall can push either fighter into a shelf after the
+  // movement pass. Reveal their poses only during that obstruction.
+  const inRock=actor=>actor&&world.coastRocks.blocked(actor.p.x,actor.p.z,.34,terrainLevel)
+  const playing=state==='fight'||state==='finish'
+  const reveal=playing&&(inRock(me)||inRock(sightRival))
+  for(const tree of foreground){
     const u=tree.material.userData
     // The branch cutoff applies to woodland only. The palm shader
     // keeps every crown in the map orbit.
     u.flyover.value=state==='map'?(atlas.shadow.branchClearance??(cam.near>1?cam.near+7.8:0)):0
-    u.sight.value.set(me.p.x,me.p.y+(me.fall||me.down!=null ? .51 : 1.22),me.p.z,state==='fight'||state==='finish'?1:0)
+    const active=tree.userData.cliff?reveal:playing
+    u.sight.value.set(me.p.x,me.p.y+(me.fall||me.down!=null ? .51 : 1.22),me.p.z,active?1:0)
   }
   drawFence(state==='menu'?initialWall:radius,cam.position,time,state==='menu'?0:elapsed)
   portal.draw(cam,time)

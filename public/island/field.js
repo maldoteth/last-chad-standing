@@ -124,7 +124,19 @@ export function earth(x,z){
   if(a+b<=1)return samples.getY(i)*(1-a-b)+right*a+below*b
   return samples.getY(i+N+2)*(a+b-1)+right*(1-b)+below*(1-a)
 }
+let shoreFooting=null
+export function setShoreFooting(sample){
+  shoreFooting=sample
+}
 export function land(x,z){
+  const y=terrainLevel(x,z)
+  if(!shoreFooting)return y
+  const r2=x*x+z*z
+  return r2>245**2&&r2<375**2?shoreFooting(x,z,y):y
+}
+// A raised sole cannot be used as the baseline for the next step
+// test or each probe would let the fighter climb a taller ledge.
+export function terrainLevel(x,z){
   const span=spanHeight(x,z)
   if(span!==null)return span
   const radius=Math.hypot(x,z)
