@@ -24,7 +24,7 @@ export function road(x,z){
   return (Math.abs(x+108)<=6&&z>=-60&&z<=244)||
     (x>=-253&&x<=-114&&Math.abs(z-92)<=5.6)
 }
-export function west(scene,blocks,surface){
+export function west(scene,blocks,surface,wind){
   const iron=surface('cracked_concrete',1),tar=surface('asphalt_02',1)
   const zinc=surface('damaged_plaster',1),wood=surface('brown_planks_03',1)
   const paint=new T.MeshStandardMaterial({roughness:.69,metalness:.32})
@@ -246,6 +246,51 @@ export function west(scene,blocks,surface){
   // and deep folds cast broken shadows on the crossing below.
   const canvas=surface('damaged_plaster',1)
   canvas.side=T.DoubleSide
+  const sailDepth=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,side:T.DoubleSide})
+  function billow(shader){
+    shader.uniforms.millTime=wind
+    shader.vertexShader=`
+      uniform float millTime;
+      varying vec2 sailUv;
+      vec3 gust(vec3 p,vec2 st,vec2 centre){
+        vec2 edge=abs(st*2.-1.);
+        float slack=1.-edge.x*edge.x*edge.y*edge.y;
+        float phase=1.8*millTime+dot(centre,vec2(.31,.19));
+        float wave=phase-p.x*1.14-p.z*.47;
+        float lift=.14*sin(wave)+.08*sin(.63*phase-.36*p.z);
+        float flutter=.067*sin(2.37*wave+p.z*1.27)*pow(edge.y,4.);
+        return slack*vec3(.039*cos(wave),lift+flutter,.6*flutter);
+      }
+    `+shader.vertexShader.replace('#include <begin_vertex>',`
+      #include <begin_vertex>
+      sailUv=uv;
+      transformed+=gust(position,uv,instanceMatrix[3].xz);
+    `)
+  }
+  sailDepth.onBeforeCompile=billow
+  canvas.onBeforeCompile=shader=>{
+    billow(shader)
+    shader.vertexShader=shader.vertexShader.replace('#include <beginnormal_vertex>',`
+      #include <beginnormal_vertex>
+      vec2 tie=instanceMatrix[3].xz;
+      vec3 offset=gust(position,uv,tie);
+      float dx=gust(position+vec3(.05,0.,0.),uv,tie).y-offset.y;
+      float dz=gust(position+vec3(0.,0.,.05),uv,tie).y-offset.y;
+      objectNormal=normalize(objectNormal-vec3(dx,0.,dz)*20.*objectNormal.y);
+    `)
+    shader.fragmentShader='varying vec2 sailUv;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+      #include <color_fragment>
+      vec2 border=min(sailUv,1.-sailUv);
+      float edging=min(border.x,border.y);
+      float hem=1.-smoothstep(.017,.024,edging);
+      float seam=abs(fract(sailUv.x*4.+.5)-.5);
+      float panel=1.-smoothstep(.012,.024+fwidth(seam),seam);
+      float cord=1.-smoothstep(.0008,.0018+fwidth(edging),abs(edging-.016));
+      float fade=1.-smoothstep(.003,.018,fwidth(edging));
+      diffuseColor.rgb*=1.-.39*hem-.24*panel;
+      diffuseColor.rgb+=vec3(.32,.21,.08)*cord*fade;
+    `)
+  }
   function tarp(x,y,z,w,d,sag,tint,lean){
     const geo=new T.PlaneGeometry(w,d,32,22).rotateX(-Math.PI/2)
     const pos=geo.attributes.position
@@ -253,8 +298,9 @@ export function west(scene,blocks,surface){
       const u=pos.getX(i)/w,v=pos.getZ(i)/d
       const dip=sag*(1-4*u*u)*(1-2.5*v*v)
       const fold=.13*Math.sin(u*37+v*4)+.054*Math.cos(u*81-v*9)
-      pos.setY(i,-dip+fold+v*lean)
-      if(Math.abs(v)>.49)pos.setZ(i,v*d+.73*Math.sin(365*i)**7)
+      const loose=Math.max(0,1-4*u*u)
+      pos.setY(i,-dip+fold*loose+v*lean)
+      if(Math.abs(v)>.49)pos.setZ(i,v*d+.73*loose*Math.sin(365*i)**7)
     }
     geo.computeVertexNormals()
     build(canvas,tint,x,y,z,1,1,1,0,geo)
@@ -270,6 +316,12 @@ export function west(scene,blocks,surface){
   for(const x of [-142,-182]){
     tarp(x,13.53,93,15,8.1,3.5,0xb76a38,1.07)
     for(const s of [-1,1]){
+      for(const end of [-1,1]){
+        const corner=[x+7.5*end,13.53+s*.535,93+s*4.05]
+        const anchor=[x+6*end,2+12*Math.cos(Math.PI*6/40)+1.22,92+s*5.17]
+        wire(corner,anchor,.064,.038)
+        build(paint,gold,...corner,.095,.085,.095,0,pipe)
+      }
       wire([x-16,6.2,92+5*s],[x,14,92+5*s],2.55,.089)
       wire([x,14,92+5*s],[x+16,6.2,92+5*s],2.55,.089)
       for(let k=0;k<3;k++){
@@ -363,6 +415,7 @@ export function west(scene,blocks,surface){
   salvage({build,solid,wire,tarp,paint,iron,wood,zinc,pipe,bulbs})
   for(const {mat,geo,items} of batches.values()){
     const mesh=new T.InstancedMesh(geo,mat,items.length)
+    if(mat===canvas)mesh.customDepthMaterial=sailDepth
     items.forEach(([matrix,c],i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,c)})
     mesh.castShadow=mat!==bulbs;mesh.receiveShadow=true;scene.add(mesh)
   }
