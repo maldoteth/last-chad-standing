@@ -238,28 +238,6 @@ export function bindMotion(model,bones,get,cc){
       const local=boot.parent.getWorldQuaternion(new Q()).invert().multiply(sole)
       boot.quaternion.slerp(local,ramp(.23,.435)*(1-ramp(.56,.73)))
     }
-    // Close the rear elbow as a hook passes under the lead glove.
-    if(attack.hook&&!target.attack&&!target.heldBy&&
-      target.down==null&&!target.fall&&target.evade<=0&&target.hp>0&&
-      (attack.guarded||!attack.landed&&target.block&&target.en>7)){
-      const facing=new V(0,0,1).applyQuaternion(target.root.quaternion)
-      const incoming=new V(0,0,1).applyQuaternion(f.root.quaternion)
-      const face=T.MathUtils.smoothstep(-facing.dot(incoming),.52,.92)
-      const near=attack.guarded?1:1-T.MathUtils.smoothstep(target.p.distanceTo(f.p),attack.reach,attack.reach+.16)
-      const close=ramp(.21,.425)*(1-ramp(.54,.784))
-      const amount=close*face*near
-      if(amount>0){
-        const give=attack.guarded?wristGive(target):0
-        const arm=target.targets.arms[1]
-        const span=arm[1].getWorldPosition(new V()).distanceTo(arm[2].getWorldPosition(new V()))
-        const scale=T.MathUtils.clamp(span/.27,.87,1.14)
-        const chest=target.targets.chest.getWorldPosition(new V())
-        const glove=new V(-.158,.092+.028*give,.223-.046*give).multiplyScalar(scale)
-        glove.applyQuaternion(target.root.quaternion).add(chest)
-        const elbow=new V(-.16,-.32,.062-.107*give)
-        solve(...arm,glove,amount,elbow.applyQuaternion(target.root.quaternion),false,true)
-      }
-    }
     if(!weight&&(kind!=='k'||!attack.done||phase>.79))return
     const forward=new V(0,0,1).applyQuaternion(f.root.quaternion)
     const delta=target.p.clone().sub(f.p)
@@ -283,6 +261,14 @@ export function bindMotion(model,bones,get,cc){
       return
     }
     const body=target.targets
+    // Track the point on the moving forearm only while the padding
+    // compresses. Once the strike rebounds it follows its own arc.
+    function guardTravel(surface,limit){
+      const [,elbow,wrist]=body.arms[surface.arm]
+      return elbow.getWorldPosition(new V())
+        .lerp(wrist.getWorldPosition(new V()),surface.along)
+        .sub(surface.point).clampLength(0,limit)
+    }
     // Once the blow lands, finish the arc through its contact point.
     // Following a recoiling head here made the ankle jump up and back.
     function contact(bone,depth,rise){
@@ -369,10 +355,7 @@ export function bindMotion(model,bones,get,cc){
         const since=age-attack.blockedAt
         compression=(1-T.MathUtils.smoothstep(since,.033,.081))*(1-ramp(.56,.66))
         if(compression>0){
-          const [,elbow,wrist]=body.arms[surfaceHit.arm]
-          const shift=elbow.getWorldPosition(new V())
-            .lerp(wrist.getWorldPosition(new V()),surfaceHit.along)
-            .sub(surfaceHit.point).clampLength(0,.067)
+          const shift=guardTravel(surfaceHit,.067)
           destination.lerp(attack.contact.clone().add(shift),compression)
         }
       }
@@ -522,9 +505,16 @@ export function bindMotion(model,bones,get,cc){
         if(target.block&&target.en>7)intercept(body.arms,goal,forward)
         attack.contact=goal.clone()
       }
-      // Rebound from the point of contact instead of chasing the
-      // opponent's moving guard through the second half of the strike.
-      if(attack.guarded)goal.addScaledVector(forward,-.092*ramp(.465,.625))
+      if(attack.guarded){
+        const since=age-attack.blockedAt
+        if(attack.blockSurface&&since<.058){
+          const compression=1-T.MathUtils.smoothstep(since,.021,.058)
+          goal.addScaledVector(guardTravel(attack.blockSurface,.045),compression)
+        }
+        // A late block still gets a short compression before recoil.
+        const rebound=T.MathUtils.smoothstep(since,.012,duration*.175)
+        goal.addScaledVector(forward,-.092*rebound)
+      }
       const arm=arms[attack.cross?1:0]
       if(!attack.hook){
         // A glove stopped short by a high cover needs room for the
@@ -1202,6 +1192,16 @@ export function bindMotion(model,bones,get,cc){
       const sideCover=f.ribCover||0,front=f.frontCover||0
       const brace=cover*Math.max(sideCover,front)
       const straight=front/Math.max(.001,front+sideCover)
+      // Fold the rear elbow over the ribs without pulling the lead
+      // hand down. A simultaneous kick takes priority on the torso.
+      const hookBrace=cover*(f.hookCover||0)
+      if(hookBrace){
+        const roll=hookBrace*(1-brace)
+        model.position.y-=.024*roll
+        waist.quaternion.premultiply(new Q().setFromAxisAngle(swivel,.132*roll))
+        waist.quaternion.premultiply(new Q().setFromAxisAngle(hinge,.076*roll))
+        neck.head.quaternion.premultiply(new Q().setFromAxisAngle(neck.turn,-.097*roll))
+      }
       if(brace){
         // A straight kick loads both legs. Keep the chest square and
         // draw the hips back while the lower hand crosses the midline.
@@ -1456,8 +1456,20 @@ export function bindMotion(model,bones,get,cc){
             if(!i&&straight)elbow.lerp(new V(.145,-.27,-.096-.034*give),straight)
             pole.lerp(elbow.applyQuaternion(f.root.quaternion),brace)
           }
+          const rear=i?hookBrace:0
+          if(rear){
+            const give=f.flinch>0?wristGive(f):0
+            const span=arms[i][1].getWorldPosition(new V()).distanceTo(arms[i][2].getWorldPosition(new V()))
+            const glove=new V(-.158,.092+.028*give,.223-.046*give)
+              .multiplyScalar(T.MathUtils.clamp(span/.27,.87,1.14))
+              .applyQuaternion(f.root.quaternion).add(targets.chest.getWorldPosition(new V()))
+            const elbow=new V(-.16,-.32,.062-.107*give).applyQuaternion(f.root.quaternion)
+            const share=rear*(1-.5*brace)
+            target.lerp(glove,share)
+            pole.lerp(elbow,share)
+          }
           const amount=cover*T.MathUtils.lerp(i?.87:.78,.97,guard)
-          solve(...arms[i],target,T.MathUtils.lerp(amount,1,brace),pole,false,true)
+          solve(...arms[i],target,T.MathUtils.lerp(amount,1,Math.max(brace,rear)),pole,false,true)
         }
       }
       if(kicking&&f.attack.round){
