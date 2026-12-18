@@ -420,6 +420,35 @@ export function build(scene,low){
         diffuseColor.rgb=mix(diffuseColor.rgb,finish,blend);
       }
 
+      // The breeze leaves short, asymmetric crests above the wash.
+      // Lower down, water returning to sea cuts longer grooves along
+      // the beach. Keep both fields stationary as the tide covers them.
+      vec2 sandSlope=vec2(0.);
+      float loose=smoothstep(40.,42.,radius)*(1.-smoothstep(1.65,2.77,altitude));
+      loose*=rockAxis.y*(1.-max(max(paved,concrete),max(ash,worn)));
+      loose*=(1.-max(orchard,farm))*(1.-pathEdge)*(1.-tideGloss);
+      loose*=1.-smoothstep(.034,.12,footprint);
+      if(loose>.001){
+        vec2 windDir=vec2(.85,.527);
+        float downwind=dot(metres,windDir);
+        float acrossWind=dot(metres,vec2(-windDir.y,windDir.x));
+        float curl=sin(1.57*acrossWind+.29*downwind);
+        float train=downwind*21.6+2.6*curl+1.24*sin(4.1*acrossWind+.72*downwind);
+        float ridgelet=sin(train+.38*sin(train)+.73*grit);
+        float drySand=smoothstep(.22,.7,strand);
+        float pocket=smoothstep(-.56,.54,variation+.31*curl+.74*(grit-.34));
+        float crest=drySand*pocket*(1.-smoothstep(.016,.061,footprint));
+        vec2 radial=normalize(metres);
+        float washLine=length(metres)*11.8+3.1*variation+.82*sin(acrossWind*2.7)+1.2*grit;
+        float wetSand=(1.-drySand)*smoothstep(.04,.26,altitude);
+        float lee=crest*ridgelet+wetSand*sin(washLine);
+        diffuseColor.rgb*=1.+loose*(.093*lee-.062*abs(lee));
+        sandSlope=loose*(windDir*(.142*crest*cos(train)*(1.+.38*cos(train)))+
+          radial*(.092*wetSand*cos(washLine)));
+      }
+    `).replace('#include <emissivemap_fragment>',`
+      #include <emissivemap_fragment>
+      normal=normalize(normal-mat3(viewMatrix)*vec3(sandSlope.x,0.,sandSlope.y));
     `).replace('#include <roughnessmap_fragment>',`
       #include <roughnessmap_fragment>
       roughnessFactor=mix(roughnessFactor,.31,tideGloss*(1.-max(paved,concrete)));
