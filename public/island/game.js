@@ -6,7 +6,7 @@ import {boundary} from './boundary.js'
 import {garden as inGarden,plant as underTruss,bay as passage,bayLevel as section,coast,initialWall,warning,closing,pier,molten} from './scale.js'
 import {land as height,location as district} from './field.js'
 import {soundscape} from './soundscape.js'
-import {impacts} from './impact.js'
+import {impacts,rockfall} from './impact.js'
 import {islandMap} from './islandMap.js'
 import {lens} from './lens.js'
 import * as T from 'three'
@@ -27,6 +27,7 @@ function resize(){
 }
 window.onresize=resize;resize()
 const spray=impacts(scene,low)
+const scree=rockfall(scene,low)
 // Start the roster transfers before generating the terrain. Neither
 // the landscape nor the district meshes depend on a loaded skeleton.
 performance.mark('island-start')
@@ -185,7 +186,7 @@ function approach(distances){
   return best
 }
 
-let boom=Infinity,railLift=0,headroom=0,facePan=0,craterView=0
+let boom=Infinity,railLift=0,headroom=0,facePan=0,craterView=0,spanView=0
 function shotZoom(value){
   if(cam.zoom===value)return
   cam.zoom=value
@@ -203,7 +204,8 @@ function reset(){
   }
   boom=Infinity;railLift=0;headroom=0;facePan=0;crowd=0;duel=0;kickView=0;wideUntil=0;handView=0;manualUntil=0;shot.set(0,0,0)
   const spawns=[[-76.96,127.3],[-212,83],[-136,-110],[-97,-202],[137,-20],[199,113],[104,250]]
-  craterView=0
+  craterView=spanView=0
+  scree.clear()
   const others=roster.filter(f=>f!==me)
   const pair=drop?.pair
   const rival=roster[(selection+1)%portraits.length]
@@ -619,7 +621,7 @@ function update(dt){
     if(Math.abs(oldX)<940&&Math.abs(oldZ-summitZ)<950){
       const clear=(x,z)=>!inLake(x,z)&&
         !(z-summitZ>253&&z-summitZ<650&&Math.abs(x)>21&&Math.abs(x)<47)&&
-        Math.abs(height(x,z)-f.p.y)<.01+Math.hypot(x-oldX,z-oldZ)*1.08
+        Math.abs(height(x,z)-f.p.y)<.045+Math.hypot(x-oldX,z-oldZ)*1.08
       if(!clear(f.p.x,f.p.z)){
         if(clear(oldX,f.p.z))f.p.x=oldX
         else if(clear(f.p.x,oldZ))f.p.z=oldZ
@@ -657,8 +659,16 @@ function update(dt){
     const speed=f.block?2:5
     const moved=Math.min(inputSpeed,travel/(speed*Math.max(dt,.00001)))
     f.moving=moved<.045?0:Math.abs(moved-1)<.001?1:moved
+    const previousClock=f.clock
     f.clock+=dt*f.moving*(f.block?speed*PI/.265:10)
     const stride=Math.max(0,Math.floor((f.clock-.67)/PI)+1)
+    const along=f.p.z-summitZ
+    if(along>36&&along<185&&Math.abs(f.p.x)>5.27&&Math.abs(f.p.x)<=6&&
+       Math.abs(f.p.y-121.03)<.05&&me.p.distanceToSquared(f.p)<400){
+      const outward=Math.sign(f.p.x)*f.v.x
+      const step=Math.floor((previousClock-.67)/PI)+1
+      if(outward>1.3||stride>Math.max(0,step))scree.scatter(f.p,outward)
+    }
     if(f===me&&stride!==lastStep){
       lastStep=stride
       const wet=f.p.y<.14&&!passage(f.p.x,f.p.z)
@@ -856,6 +866,7 @@ function render(now){
   if(state!=='fight')shotZoom(1)
   // Keep droplets in the same time domain as the fighters on impact.
   spray.update(dt-.84*Math.min(dt,impactTime),state==='fight')
+  scree.update(dt-.84*Math.min(dt,impactTime),state==='fight'||state==='finish')
   time+=dt
   opponentSight.value.w=0
   if(state==='fight'){
@@ -959,14 +970,26 @@ function render(now){
     // Let the arch fill the frame before the cavern opens below.
     // Return control as soon as the player drags or closes for a fight.
     const throat=me.p.z-summitZ
+    let span=0
     if(elapsed>manualUntil&&!reducedCamera.matches&&throat>24&&throat<900&&Math.abs(me.p.x)<68){
       const along=(1-duel)**2*(1-crowd)*T.MathUtils.smoothstep(cos(yaw),.54,.99)*
         (1-T.MathUtils.smoothstep(Math.abs(me.p.x),16,68))
       const vault=along*T.MathUtils.smoothstep(throat,310,560)*(1-T.MathUtils.smoothstep(throat,740,900))
       const chasm=along*T.MathUtils.smoothstep(throat,24,90)*(1-T.MathUtils.smoothstep(throat,184,275))
-      back.y+=chasm*.51-vault*.31
+      span=chasm*(1-T.MathUtils.smoothstep(Math.abs(me.p.x),6,10))
+      back.y-=vault*.31
       back.normalize()
-      aim.y+=vault*.72-chasm*.63
+      aim.y+=vault*.72
+    }
+    // Swing the lens out past the lip, then come back to the shoulder
+    // before contact. Keep aim on the route rather than the lake.
+    spanView=Math.abs(me.p.x)>68||throat<0||throat>300?0:mixShot(spanView,span,dt)
+    const ledge=spanView*(1-duel)*(1-crowd)
+    if(ledge>.001){
+      back.addScaledVector(new V(cos(yaw),0,sin(yaw)),ledge*1.52)
+      back.y+=ledge*1.06
+      back.normalize()
+      aim.y-=ledge*.57
     }
     // Let the tunnel frame the falls first. Rise above the exposed
     // span, then return to shoulder height on the central shelf.
@@ -992,7 +1015,7 @@ function render(now){
       head.y-=lower;aim.y-=lower
     }
     const framing=1.32-.149*inside+.664*kickView+.21*clamp(range-1)
-    const distance=T.MathUtils.lerp(cam.aspect<1?3.9:3.05,Math.max(framing,(2.02-.12*inside)/cam.aspect),duel)+crowd*duel*1.57+3.74*sweep
+    const distance=T.MathUtils.lerp(cam.aspect<1?3.9:3.05,Math.max(framing,(2.02-.12*inside)/cam.aspect),duel)+crowd*duel*1.57+3.74*sweep+8.78*ledge
     // Look across the rope instead of treating it as a full-height wall.
     // Ramp in as the camera comes around to the side of the bridge.
     const bridge=duel>.001&&world.blocks.some(b=>b.rail&&
