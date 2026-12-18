@@ -865,7 +865,7 @@ export function bindMotion(model,bones,get,cc){
     for(let i=0;i<2;i++){
       const [hip,knee,boot]=legs[i]
       const mark=feet[i]
-      const step=i?ramp(.49,.92):ramp(0,.31)
+      const step=i?(feet[0].press?ramp(.468,.738):ramp(.49,.92)):ramp(0,.31)
       const end=boot.getWorldPosition(new V())
       const target=mark.at.clone().addScaledVector(travel,step)
       const ball=mark.toe
@@ -879,10 +879,41 @@ export function bindMotion(model,bones,get,cc){
       const trail=travel.clone().multiplyScalar(1-step)
       if(trail.length()>.245)target.addScaledVector(trail,1-.245/trail.length())
       if(moving>.05)target.lerp(end,.38)
+      // On a moving punch the front foot has already landed when the
+      // shoulder drives through. Turn around the ball of the foot until
+      // the rear leg catches up. Keep the anchor through hit slowdown.
+      let gatherLift=0
+      if(i===0&&phase>=.31&&phase<.985&&(mark.press||moving>.05)){
+        const pad=new V()
+        if(floorPoints[i].sample(new V(),pad)){
+          pad.sub(end)
+          pad.y=0
+          const site=target.clone().add(pad)
+          if(!mark.press&&phase<=.46)mark.press=site.clone()
+          if(mark.press){
+            const correction=mark.press.clone().sub(site)
+            correction.y=0
+            // A shove or a change of direction can take the root
+            // outside the support leg's reach. Slide the anchor with
+            // that excess instead of snapping back on the next step.
+            const drift=correction.length()
+            const limit=.19*supportLength
+            if(drift>limit){
+              correction.setLength(limit)
+              mark.press.copy(site).add(correction)
+            }
+            // Return the trailing foot to the ground before the
+            // lead boot picks up again. One leg always bears weight.
+            const release=ramp(.74,.985)
+            target.addScaledVector(correction,1-release)
+            gatherLift=.046*height*T.MathUtils.smoothstep(drift,.038,.16)*Math.sin(Math.PI*release)
+          }
+        }
+      }
       const floor=f.p.y+T.MathUtils.clamp(ground(target.x,target.z)-f.p.y,-.22,.22)
       const bottom=floorPoints[i](target,ground)
       if(!Number.isFinite(bottom))continue
-      target.y=end.y+floor-bottom+shift*(i?.054:.073)*Math.sin(Math.PI*step)
+      target.y=end.y+floor-bottom+shift*(i?.054:.073)*Math.sin(Math.PI*step)+gatherLift
       const blend=mark.airborne?1-ramp(0,.27):0
       target.lerp(end,blend)
       const pole=loadedKnee(f,i,target,end,landingLoad,true)
