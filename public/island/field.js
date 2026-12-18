@@ -5,7 +5,7 @@ import * as T from 'three'
 import {height,groundLevel,gallery,zones} from './world.js'
 import {scale,bay,bayLevel,bridge,pier,spawn,region} from './scale.js'
 import {profile} from './caldera.js'
-import {outerHeight,causewayHeight,regions} from './highlands.js'
+import {outerHeight,causewayHeight,regions,summitZ} from './highlands.js'
 import {reefHeight} from './headlands.js'
 import {spanHeight} from './viaduct.js'
 
@@ -165,8 +165,12 @@ export function land(x,z){
 }
 export function location(x,z){
   if(Math.hypot(x,z)>360){
+    if(causewayHeight(x,z)!==null)return regions[1]
+    if(Math.hypot(x,z-summitZ)<936)return regions[0]
     let place=regions[0],distance=Infinity
-    for(const entry of regions){
+    for(let i=0;i<regions.length;i++){
+      if(i===1)continue
+      const entry=regions[i]
       const d=Math.hypot(x-entry[1],z-entry[2])
       if(d<distance){place=entry;distance=d}
     }

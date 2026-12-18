@@ -1,0 +1,70 @@
+import {coast,molten} from './scale.js'
+import {land} from './field.js'
+import {outerHeight,inLake,summitZ} from './highlands.js'
+import {drawRoads} from './roads.js'
+
+// Bake two north-up relief images from the same elevations the fighters
+// walk on. A separate central tile retains the channels as the cage closes.
+function relief(extent,n,central){
+  const sheet=document.createElement('canvas')
+  sheet.width=sheet.height=n
+  const ctx=sheet.getContext('2d')
+  const image=ctx.createImageData(n,n),pixels=image.data
+  const stride=n+2,pitch=extent*2/n
+  const heights=new Float32Array(stride*stride)
+  const coord=i=>(i-.5)*pitch-extent
+  for(let j=0;j<stride;j++)for(let i=0;i<stride;i++){
+    const x=coord(i),z=coord(j)
+    heights[j*stride+i]=central||x*x+z*z<925*925?land(x,z):outerHeight(x,z)
+  }
+  for(let j=1;j<=n;j++)for(let i=1;i<=n;i++){
+    const k=j*stride+i,x=coord(i),z=coord(j),y=heights[k]
+    const dx=(heights[k+1]-heights[k-1])/(pitch*2)
+    const dz=(heights[k+stride]-heights[k-stride])/(pitch*2)
+    const slope=1/Math.sqrt(1+dx*dx+dz*dz)
+    const light=Math.max(.56,Math.min(1.38,.67+(.34+.68*dx+.58*dz)*slope))
+    const d=x*x+(z-summitZ)**2
+    const lava=central?molten(x,z):d<230*230&&inLake(x,z)
+    const water=y<=0
+    let ink=0x435f47
+    if(lava)ink=0xf66b2b
+    else if(water)ink=y< -1?0x092e40:0x155368
+    else if(y<.58)ink=0xb7aa80
+    else if(d<665*665)ink=y>335?0x986955:0x584441
+    else if(y>70)ink=y>155?0x938a69:0x697854
+    const tint=water||lava?1:light
+    const at=((j-1)*n+i-1)*4
+    pixels[at]=(ink>>16)*tint
+    pixels[at+1]=(ink>>8&255)*tint
+    pixels[at+2]=(ink&255)*tint
+    pixels[at+3]=255
+  }
+  ctx.putImageData(image,0,0)
+  return sheet
+}
+export function islandRadar(){
+  const whole=relief(coast,352,false),core=relief(360,256,true)
+  return (ctx,scale)=>{
+    ctx.fillStyle='#072835'
+    ctx.fillRect(0,0,300,300)
+    ctx.save()
+    ctx.beginPath()
+    ctx.arc(150,150,Math.min(148,coast*scale),0,Math.PI*2)
+    ctx.clip()
+    const draw=(tile,r)=>ctx.drawImage(tile,150-r,150-r,2*r,2*r)
+    if(360*scale<148)draw(whole,coast*scale)
+    draw(core,360*scale)
+    drawRoads(ctx,scale)
+    // The entrance and crossing share a single line at island scale.
+    ctx.beginPath()
+    ctx.moveTo(150,150-1330*scale)
+    ctx.lineTo(150,150+summitZ*scale)
+    ctx.strokeStyle='#301e16'
+    ctx.lineWidth=5
+    ctx.stroke()
+    ctx.strokeStyle='#ffcb73'
+    ctx.lineWidth=2
+    ctx.stroke()
+    ctx.restore()
+  }
+}
