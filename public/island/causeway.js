@@ -96,10 +96,22 @@ export function causeway(root,stone,clock,vault=false){
       float heatField=.42*folds.y+.58*fault.x+.16*warp.y+.13*grain;
       float hot=smoothstep(.32,.73,heatField+.061*sin(craterTime*1.27+p.y));
       float cooling=1.-smoothstep(shelfSize.z,shelfSize.w,p.y);
-      float fire=hot*cooling*(.08+edge*.92);
+      float wallDepth=(shelfSize.x>16.?121.04:12.)-site.y;
+      float crust=1.-smoothstep(.07,.61,wallDepth);
+      float fire=hot*cooling*(.08+edge*.92)*crust;
       float glowWidth=fracture*2.43+bevel*.37+branch*.81;
       totalEmissiveRadiance+=mix(vec3(.82,.044,.002),vec3(1.32,.22,.017),hot*fracture)*fire*glowWidth;
       totalEmissiveRadiance+=vec3(.35,.036,.004)*cooling*edge*(.14+grain);
+      if(wallDepth>.07){
+        // Project cooling bands down the flanks, independently of the
+        // cracks above. Low facets pick up light from the lake below.
+        vec2 faceUV=vec2(dot(p,vec2(.31,.47)),wallDepth*.28);
+        float scree=texture2D(map,faceUV).g;
+        float strata=sin(wallDepth*3.2+dot(p,vec2(.26,.17))+scree*3.);
+        float lower=clamp(.45-.55*(normal*mat3(viewMatrix)).y,0.,1.);
+        diffuseColor.rgb*=mix(1.,.51+1.63*scree+.24*strata,1.-crust);
+        totalEmissiveRadiance+=vec3(.52,.051,.003)*lower*lower*(1.-crust)*(.17+scree)*cooling;
+      }
     `)
   }
   if(vault){
@@ -115,28 +127,49 @@ export function causeway(root,stone,clock,vault=false){
       // Interpolate the original coordinates across the displaced fan
       // so hot seams track the lip while rock grain stays metre-scaled.
       planar.setXY(i,x,v)
-      if(broken&&y>(vault?120:0)&&Math.hypot(x,v)>1){
-        const ratio=shelfRadius(Math.atan2(x,v))/8.67
+      if(broken&&Math.hypot(x,v)>1){
+        const top=vault?121.04:12,depth=vault?105:12
+        const a=Math.atan2(x,v)
+        const u=T.MathUtils.clamp((top-y)/depth,0,1)
+        // Concentrate the first ledges at the lip, then break the shaft
+        // into deeper, staggered steps. Keep the two end rings welded
+        // to the caps and the top chord identical to the walking surface.
+        const rib=Math.sin(23*a+.44*Math.sin(7*a))
+        const notch=Math.cos(37*a+2.7*Math.sin(5*a))
+        const level=u*10
+        const t=u*u*(1+.068*(1-u)*Math.sin(level*2.7+4*a))
+        const rock=shelfRadius(a)/8.67
+        const toe=vault?23:6.2
+        const width=T.MathUtils.lerp(radius*rock,toe,t)
+        const joint=.026*rib+.019*notch+.013*Math.sin(13*a+level)
+        const undercut=.037+.043*Math.sin(level*2.34+.48*Math.sin(6*a))
+        const cut=radius*Math.min(1,level)*(1-t)*Math.min(0,joint-undercut)
+        const ratio=(width+cut)/Math.hypot(x,v)
         x*=ratio;v*=ratio
-        position.setXYZ(i,x,y,v-z)
+        position.setXYZ(i,x,top-t*depth,v-z)
       }
       if(Math.abs(normal.getY(i))>.5)uv.setXY(i,x/13.2,v/13.2)
       else if(!broken)uv.setXY(i,(Math.abs(normal.getX(i))>.5?v:x)/13.2,y/13.2)
-      else uv.setXY(i,uv.getX(i)*(vault?19:2.42),y/13.2)
+      else uv.setXY(i,uv.getX(i)*(vault?19:5),position.getY(i)/13.2)
     }
     geometry.setAttribute('shelfCoord',planar)
-    if(broken)geometry.computeVertexNormals()
+    if(broken){
+      const smooth=geometry
+      geometry=smooth.toNonIndexed()
+      smooth.dispose()
+      geometry.computeVertexNormals()
+    }
     const o=new T.Mesh(geometry,surface)
     o.position.z=z
     o.castShadow=o.receiveShadow=true
     root.add(o)
   }
   if(vault){
-    shelf(new T.CylinderGeometry(radius,23,105,shelfSegments).translate(0,68.54,0),0,true)
+    shelf(new T.CylinderGeometry(radius,23,105,shelfSegments,10).translate(0,68.54,0),0,true)
     shelf(new T.BoxGeometry(2*half,9,230).translate(0,116.53,0),145)
     return
   }
-  shelf(new T.CylinderGeometry(radius,6.2,12,shelfSegments).translate(0,6,0),0,true)
+  shelf(new T.CylinderGeometry(radius,6.2,12,shelfSegments,10).translate(0,6,0),0,true)
   // Terminate under the rim. Avoid a coplanar patch at the join.
   shelf(new T.BoxGeometry(5.7,2.41,24.24).translate(0,10.793,0),20.12)
 }
