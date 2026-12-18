@@ -747,7 +747,7 @@ export function bindMotion(model,bones,get,cc){
     plantWeight=1
     return true
   }
-  function stance(f,dt,moving,release){
+  function stance(f,dt,moving,release,guardLoad){
     if(f.preview||f.down!=null||f.fall>0||moving>.06||f.evade>0||release>=1||dt<=0){
       plantWeight=0
       soles.fill(null)
@@ -762,7 +762,26 @@ export function bindMotion(model,bones,get,cc){
         anchor=soles[i]=p.clone()
       }
       anchor.y=ground(anchor.x,anchor.z)+sole
-      solve(hip,knee,boot,anchor.clone(),plantWeight*(1-release))
+      let pole=null
+      if(guardLoad>0){
+        // As the hip moves behind a planted heel the old knee position
+        // can cross the new leg axis. Keep the bend over the toe box
+        // through compression and ease back to the authored stance.
+        const origin=hip.getWorldPosition(new V())
+        const axis=anchor.clone().sub(origin).normalize()
+        const bend=knee.getWorldPosition(new V()).sub(origin).projectOnPlane(axis)
+        const line=new V(i?-.29:.14,0,1).normalize().applyQuaternion(f.root.quaternion)
+        const toe=boot.children.find(b=>b.isBone)
+        if(toe){
+          const direction=toe.getWorldPosition(new V()).sub(p)
+          direction.y=0
+          if(direction.lengthSq()>.0016&&direction.normalize().dot(line)>0)
+            line.lerp(direction,.64)
+        }
+        line.projectOnPlane(axis).normalize()
+        pole=bend.lerp(line.multiplyScalar(Math.max(.127,bend.length())),guardLoad)
+      }
+      solve(hip,knee,boot,anchor.clone(),plantWeight*(1-release),pole)
     }
   }
   const ankle=side=>model.parent.worldToLocal(legs[side][2].getWorldPosition(new V()))
@@ -1142,6 +1161,7 @@ export function bindMotion(model,bones,get,cc){
         waist.quaternion.premultiply(new Q().setFromAxisAngle(neck.torso,-.12*swing))
         model.position.x+=.046*swing
       }
+      let guardLoad=0
       if(f.guardImpact&&f.down==null&&!f.preview&&!f.fall&&!f.heldBy&&f.evade<=0){
         // Keep the feet pinned while the hips receive the blow. The
         // shoulder returns first, with the knees uncoiling underneath.
@@ -1152,6 +1172,7 @@ export function bindMotion(model,bones,get,cc){
           const drive=T.MathUtils.smoothstep(age,.011,.078)*(1-T.MathUtils.smoothstep(age,.091,end*.88))
           const load=T.MathUtils.smoothstep(age,.034,.106)*(1-T.MathUtils.smoothstep(age,.114,end))
           const yieldWeight=force*(f.attack?1-T.MathUtils.smoothstep(f.attack.age,0,.082):1)
+          guardLoad=.89*Math.max(drive,load)*yieldWeight
           const local=f.guardImpact.impulse.clone().applyQuaternion(f.root.quaternion.clone().invert())
           model.position.addScaledVector(local,.084*drive*yieldWeight)
           model.position.y-=(f.guardLow?.078:.052)*load*yieldWeight
@@ -1266,7 +1287,7 @@ export function bindMotion(model,bones,get,cc){
       const release=kicking?ramp(.01,.155)*(1-ramp(.87,.99)):0
       if(!shuffle(f,dt,moving)&&!catchStep(f)){
         if(f.attack?.feet&&f.down==null)punchStep(f,progress,moving)
-        else stance(f,dt,moving,Math.max(release,carry))
+        else stance(f,dt,moving,Math.max(release,carry),guardLoad)
       }
       if(name==='Jog_Fwd_Loop'||name==='Sprint_Loop')runContact(f,phase,name==='Sprint_Loop')
       else landings.fill(null)
