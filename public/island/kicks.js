@@ -15,7 +15,10 @@ export function kickClip(guard,round,rib=false){
     const t=i/40
     const ramp=(a,b)=>MathUtils.smoothstep(t,a,b)
     const weight=ramp(0,.27)*(1-ramp(.69,1))
-    const chamber=ramp(.06,.34)*(1-ramp(.66,.912))
+    // Let the thigh start down before opening the knee. The rising
+    // heel then passes behind the knee instead of dropping with it.
+    const chamber=ramp(.06,.34)*(1-ramp(.623,.928))
+    const curl=ramp(.06,.34)*(1-ramp(.713,.948))
     const snap=ramp(.301,.48)*(1-ramp(.497,.715))
     const load=ramp(0,.14)*(1-ramp(.14,.32))
     const pivot=(round?1.23:.46)*ramp(.146,.453)*(1-ramp(.546,.883))
@@ -40,7 +43,7 @@ export function kickClip(guard,round,rib=false){
       foot_l:turn(0,.18+pivot,0)
     }
     const pitch=rib?.48+chamber*.995+snap*.43:.48+chamber*1.18+snap*(round?.62:.24)
-    const knee=.96+.84*chamber-(rib?1.48:1.62)*snap
+    const knee=.96+.84*curl-(rib?1.48:1.62)*snap
     const leg=a=>point(Math.sin(arc)*Math.sin(a),-Math.cos(a),Math.cos(arc)*Math.sin(a),round?-.85*snap:0)
     pose.thigh_r=leg(pitch)
     // Fold the heel behind the knee, then turn the bent leg into
@@ -56,7 +59,7 @@ export function kickClip(guard,round,rib=false){
     }
     pose.calf_r=shin
     pose.foot_r=round
-      ?shin.clone().multiply(turn(1.22*chamber*(1-.35*ramp(.54,.74)),0,0))
+      ?shin.clone().multiply(turn(1.22*curl*(1-.35*ramp(.54,.74)),0,0))
       :turn(.38-1.41*snap,arc,0)
     const counter=round?turn(.32,-1.12*snap,1.08*snap):turn(.1,-.23,.1)
     // Reflect the front kick into the lead leg before blending with

@@ -519,11 +519,6 @@ function pressure(f,target,dist,dt,walk){
   const reset=elapsed<f.resetUntil
   const read=f.guardTime>.18+.035*(f.id%4)&&f.guardTime<1.1&&f.en>=moves.k[1]&&f.lastMove!=='k'
   if(!reset&&!read)return false
-  if(reset&&f.resetUntil-elapsed>.24){
-    walk.setScalar(0)
-    f.block=true
-    return true
-  }
   const line=target.p.clone().sub(f.p)
   line.y=0
   line.normalize()
@@ -539,13 +534,16 @@ function pressure(f,target,dist,dt,walk){
   const step=line.clone().multiplyScalar(T.MathUtils.clamp((dist-gap)*3.6,-.52,.68))
   step.x+=line.z*angle
   step.z-=line.x*angle
+  // Blend out of the landing into the diagonal shuffle. Keep the
+  // clearance probe at full stride even as the first step accelerates.
+  const gather=reset?T.MathUtils.smoothstep(elapsed,f.resetUntil-.30,f.resetUntil-.18):1
   const probe=f.p.clone().addScaledVector(step,.68)
   if(!free(probe,.47)||Math.abs(height(probe.x,probe.z)-f.p.y)>.25||
     inLake(probe.x,probe.z)||molten(probe.x,probe.z)){
     if(!reset&&f.guardTime>.65)return false
     step.setScalar(0)
   }
-  walk.copy(step)
+  walk.copy(step).multiplyScalar(gather)
   f.block=true
   return true
 }
