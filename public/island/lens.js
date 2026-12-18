@@ -282,7 +282,19 @@ export function lens(renderer,camera,low,branchMask,weather){
               upper.x+=.057*sin(.91*clock+upper.y*.72);
               float higher=leafShadow(upper*.319+vec2(.67,.14),3.49+penumbra);
               float shadeLine=1.-(1.-.86*lower)*(1.-.68*higher);
+              // A long split between the crowns crosses the clearing
+              // at shoulder height. Project the same strip down onto
+              // the ground so the light stays put during an orbit.
+              vec2 groveOffset=projected(world)-(world.x<0.?groveSite:jungleSite);
+              vec2 acrossGap=vec2(.54,.842);
+              float branchEdge=.19*(leaves-.5)+.37*(crown-.5)+.047*sin(clock*.81+twig.y);
+              float bandDistance=abs(dot(groveOffset,acrossGap)-1.96+branchEdge);
+              float sunbreak=(1.-smoothstep(.12+.14*crown,.42+.41*leaves,bandDistance))*opening;
+              // Leave the lower spray in silhouette against the gap.
+              // Fine gaps in the upper leaves soften the outer edge.
+              float shaft=sunbreak*(.69+.31*detail)*(1.-.84*lower)*(1.-.29*higher);
               sun*=1.-shadeLine*woodlandFocus*(1.-blur);
+              sun=max(sun,shaft*woodlandFocus*(1.-blur)*(1.-.91*rim));
             }
             // A broad patch of open sky still fills the shadows beneath
             // individual leaves. Keep the floor and distant trunks dark.
