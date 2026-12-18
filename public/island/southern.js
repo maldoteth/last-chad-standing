@@ -88,7 +88,7 @@ export const reserved=(x,z)=>x>69&&x<139&&z>209&&z<262||
   x< -125&&x> -187&&z>146&&z<190||abs(x+156)<5&&z>=190&&z<218||
   x> -132&&x< -73&&z>243&&z<268
 
-export function southern({box,post,part,sign,solid,rail,cargo,wood,iron,tiles,plaster,cement,glow,earth}){
+export function southern({box,post,part,sign,solid,rail,cargo,wood,iron,tiles,plaster,cement,glow,earth,clock}){
   const navy=0x243738,red=0xb94838,ochre=0xe9a63b,teal=0x318988,cream=0xffebbc
   const oak=0xa47953,slate=0x4f5756,sky=0x6199ac
   const stripe=[teal,ochre,red,sky],sides=[-1,1]
@@ -173,6 +173,42 @@ export function southern({box,post,part,sign,solid,rail,cargo,wood,iron,tiles,pl
   }
   box(cement,cream,-156,base-.32,210.75,6.3,.64,1.5)
   box(cement,cream,-156,terrace-.35,185.5,6.3,.7,1)
+  // Rounded rails taper to a rockered nose. Use the same board blank
+  // with different paint and rack heights along the beach.
+  const blank=new T.SphereGeometry(1,16,32)
+  const pos=blank.attributes.position,paint=[]
+  for(let i=0;i<pos.count;i++){
+    const u=pos.getY(i),v=pos.getX(i)
+    const rocker=.074*Math.max(u,0)**3+.021*u*u
+    pos.setXYZ(i,v*(.32-.044*u),1.31*u,.068*pos.getZ(i)+rocker)
+    const stripe=abs(u-.42)<.094||abs(u+.56)<.052
+    const c=new T.Color(stripe?0xfef5de:abs(v)>.83?0x213d45:0xffbd30)
+    paint.push(c.r,c.g,c.b)
+  }
+  blank.setAttribute('color',new T.Float32BufferAttribute(paint,3))
+  blank.computeVertexNormals()
+  const enamel=new T.MeshStandardMaterial({vertexColors:true,roughness:.38})
+  const ring=new T.TorusGeometry(.343,.102,10,40)
+  const bands=[]
+  for(let i=0;i<ring.attributes.position.count;i++){
+    const angle=ring.attributes.uv.getX(i)*PI*2
+    const c=new T.Color(abs(cos(2*angle))<.32?0xffebce:0xe54719)
+    bands.push(c.r,c.g,c.b)
+  }
+  ring.setAttribute('color',new T.Float32BufferAttribute(bands,3))
+  function rescueRing(x,y,z){
+    box(iron,navy,x,y+.31,z-.091,.094,.36,.19)
+    part(ring,enamel,0xffffff,x,y,z,1,1,1,0,.12*sin(x))
+  }
+  function boardRack(x,y,z,side){
+    const tint=side<0?0xffffed:0xffb5ba
+    part(blank,enamel,tint,x,y+1.52,z,.96,1,1,0,.074*side)
+    for(const h of [.65,2.1]){
+      box(wood,oak,x,y+h,z-.12,.87,.114,.125)
+      for(const s of sides)box(iron,navy,x+s*.387,y+h,z,.061,.092,.29)
+      box(iron,navy,x,y+h,z+.123,.788,.056,.031)
+    }
+  }
   // Bathing huts overlook a winding low wall with gaps onto the sand.
   for(let i=0;i<9;i++){
     const x=-130+i*6.8,z=247+1.74*cos(i*.72)
@@ -180,6 +216,8 @@ export function southern({box,post,part,sign,solid,rail,cargo,wood,iron,tiles,pl
     const y=earth(x,z),tint=stripe[i%4]
     box(wood,tint,x,y+1.35,z,4,3.44,3.87)
     solid(x,z,4,3.87)
+    if(i===1||i===6||i===8)boardRack(x+(i===6?-1.35:1.35),y,z+2.153,i===6?-1:1)
+    if(i===0||i===6||i===7)rescueRing(x+(i===6?1.34:-1.34),y+1.74,z+2.114)
     for(let j=-8;j<=8;j++)box(wood,tint,x+j*.229,y+1.51,z+1.96,.037,3.03,.054)
     for(const s of sides){
       box(tiles,0x714137,x+s*1.13,y+3.56,z,2.52,.15,4.64,0,-s*.46)
@@ -204,7 +242,9 @@ export function southern({box,post,part,sign,solid,rail,cargo,wood,iron,tiles,pl
   const lx=-97,lz=251,ly=earth(lx,lz)
   for(const s of sides)for(const t of sides)post(wood,oak,lx+1.61*s,ly+2.36,lz+t*1.45,.18,5.4)
   solid(lx,lz,3.48,3.36)
-  box(wood,cream,lx,ly+3.6,lz,5.48,.29,5.14)
+  box(wood,cream,lx,ly+3.6,lz+.35,5.48,.29,4.44)
+  for(const s of sides)box(wood,cream,lx+s*1.65,ly+3.6,lz-2.22,2.18,.29,.7)
+  solid(lx,lz-1.95,1.02,.58)
   box(wood,red,lx,ly+4.49,lz,3.91,1.57,3.74)
   box(iron,navy,lx,ly+5.75,lz,3.8,1.05,3.67)
   for(const s of sides)for(const t of sides)box(wood,cream,lx+1.93*s,ly+5.75,lz+1.82*t,.19,1.36,.17)
@@ -212,6 +252,68 @@ export function southern({box,post,part,sign,solid,rail,cargo,wood,iron,tiles,pl
   for(const h of [4.2,4.88])box(iron,cream,lx,ly+h,lz+2.53,5.4,.09,.09)
   for(let j=-4;j<=4;j++)post(iron,cream,lx+j*.65,ly+4.29,lz+2.53,.034,1.26)
   sign('WITTERINGS',lx,ly+4.58,lz+2.63,4.69)
+  // Tie the four stilts together below the deck, keeping the braces
+  // inside the existing solid footprint. Leave the ladder bay open.
+  for(const s of sides){
+    for(const d of sides){
+      box(wood,oak,lx+s*1.61,ly+1.81,lz,.154,.19,4.23,0,0,d*.827)
+      box(wood,oak,lx,ly+1.81,lz+s*1.45,4.47,.19,.154,0,d*.761)
+    }
+    for(const h of [4.2,4.88])box(iron,cream,lx+s*2.65,ly+h,lz,.088,.09,5.08)
+    for(let i=-3;i<=3;i++)post(iron,cream,lx+s*2.65,ly+4.29,lz+i*.65,.034,1.26)
+    post(iron,cream,lx+s*.43,ly+2.28,lz-2.21,.062,4.91)
+    for(const h of [.55,3.1])box(iron,navy,lx+s*.43,ly+h,lz-1.81,.092,.085,.84)
+  }
+  for(let i=0;i<11;i++)box(iron,ochre,lx,ly+.25+.302*i,lz-2.21,.91,.068,.108)
+  for(const s of sides){
+    for(const h of [4.2,4.88])box(iron,cream,lx+s*1.65,ly+h,lz-2.51,2.1,.09,.09)
+    for(let i=0;i<4;i++)post(iron,cream,lx+s*(.61+i*.66),ly+4.29,lz-2.51,.034,1.26)
+  }
+  rescueRing(lx+1.61,ly+1.82,lz+1.75)
+  const mast=lx-1.73
+  post(iron,cream,mast,ly+8.23,lz,.062,3.54)
+  part(bulb,glow,0xffdb97,mast,ly+10.06,lz,1,1,1)
+  const flag=new T.PlaneGeometry(2.62,1.47,28,12).translate(1.31,0,0)
+  const cloth=new T.MeshStandardMaterial({roughness:.87,side:T.DoubleSide})
+  // Attach the hoist edge to the mast. Wind travels down the length
+  // of the cloth and its slope turns the lit face of each fold.
+  const wave=`
+    uniform float flagTime;
+    vec3 flagSite(vec3 p){
+      float u=p.x/2.62;
+      float breeze=flagTime*4.6-.61*sin(flagTime*1.3);
+      float fold=4.7*p.x-breeze+.67*p.y;
+      p.z+=u*(.24*sin(fold)+.068*sin(1.84*fold+p.y)+.38*sin(flagTime*1.43));
+      p.y+=u*(.12*sin(fold*.71)-.22+.061*sin(2.8*p.x-flagTime*3.));
+      p.x-=u*(.23+.085*sin(fold));
+      return p;
+    }
+  `
+  function billow(shader){
+    shader.uniforms.flagTime=clock??{value:0}
+    shader.vertexShader=wave+shader.vertexShader.replace('#include <begin_vertex>',
+      'vec3 transformed=flagSite(position);')
+  }
+  cloth.onBeforeCompile=shader=>{
+    billow(shader)
+    shader.vertexShader=shader.vertexShader.replace('#include <beginnormal_vertex>',`
+      #include <beginnormal_vertex>
+      vec3 here=flagSite(position);
+      objectNormal=normalize(cross(flagSite(position+vec3(.01,0.,0.))-here,
+        flagSite(position+vec3(0.,.01,0.))-here));
+    `)
+  }
+  const depth=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,side:T.DoubleSide})
+  depth.onBeforeCompile=billow
+  cloth.userData.windDepth=depth
+  const signalColors=[]
+  for(let i=0;i<flag.attributes.position.count;i++){
+    const c=new T.Color(flag.attributes.uv.getY(i)>.5?0xd62715:0xffc829)
+    signalColors.push(c.r,c.g,c.b)
+  }
+  flag.setAttribute('color',new T.Float32BufferAttribute(signalColors,3))
+  cloth.vertexColors=true
+  part(flag,cloth,0xffffff,mast,ly+9.13,lz,1,1,1,-.28)
   // Reinforced harbour edge and battered pilings below the apron.
   const tyre=new T.TorusGeometry(.47,.147,8,20)
   for(const side of sides)for(let i=0;i<10;i++){
