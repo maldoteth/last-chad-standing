@@ -124,6 +124,13 @@ export function catchFirelight(material){
         float reflection=clamp(dot(reflect(-viewer,normal),gapLight),0.,1.);
         float polish=1.-clamp(roughnessFactor,0.,1.);
         float highlight=pow(reflection,4.+15.*polish)*(.09+.33*polish);
+        // The environment map describes the open coast. The rim hides
+        // most of that sky at deck level, especially below the horizon.
+        vec3 basinNormal=normal*mat3(viewMatrix);
+        float openSky=smoothstep(.04,.96,basinNormal.y);
+        float shadeFromRim=skylightWeight*(.72-.45*openSky);
+        reflectedLight.indirectDiffuse*=1.-shadeFromRim;
+        reflectedLight.indirectSpecular*=1.-.84*shadeFromRim;
         vec3 skyLightColor=vec3(.49,.72,1.)*skylightWeight;
         reflectedLight.directDiffuse*=1.-.19*exposureToSky*skylightWeight;
         reflectedLight.directDiffuse+=skyLightColor*diffuseColor.rgb*.52*exposureToSky;
@@ -135,12 +142,26 @@ export function catchFirelight(material){
         vec3 sizeOfUnit=smallOpening>0.?vec3(1.):sheetScale.xyz;
         vec3 mirrorRay=reflect(-viewer,normal)*mat3(viewMatrix);
         float risePerMetre=mirrorRay.y/max(.08,length(mirrorRay.xz));
-        float streaks=0.;
+        float streaks=0.,fallIrradiance=0.;
         for(int j=0;j<${sheets.length};j++){
           vec4 spillBand=lavaSheets[j];
           vec2 offset=spillBand.xy*19.7*sizeOfUnit.xz-basin.xz;
           float height=spillBand.w*sizeOfUnit.y;
-          float u=clamp((basin.y+length(offset)*risePerMetre-3.15*sizeOfUnit.y)/height,.03,.97);
+          float horizontal=max(.1,length(offset));
+          float bottom=3.15*sizeOfUnit.y-basin.y;
+          float u=clamp((horizontal*risePerMetre-bottom)/height,.03,.97);
+          // Integrate the vertical strip between the lake and the lip.
+          // The difference in elevation sines gives its vertical extent
+          // on the unit sphere. Foreshorten sheets seen edge-on.
+          vec2 levels=vec2(bottom,bottom+height);
+          vec2 elevations=levels*inversesqrt(levels*levels+horizontal*horizontal);
+          vec2 bearing=offset/horizontal;
+          float projectedWidth=spillBand.z*sizeOfUnit.x*max(0.,dot(bearing,spillBand.xy));
+          float solidAngle=(elevations.y-elevations.x)*min(.85,projectedWidth/horizontal);
+          float midY=.5*(elevations.x+elevations.y);
+          float incidence=dot(basinNormal.xz,bearing)*sqrt(max(0.,1.-midY*midY))+basinNormal.y*midY;
+          float wrap=max(0.,(incidence+.23)/1.23);
+          fallIrradiance+=solidAngle*wrap;
           float ring=17.8+3.9*u+9.3*pow(u,6.);
           vec3 pointOnFall=vec3(spillBand.x*ring,3.15+u*spillBand.w,spillBand.y*ring)*sizeOfUnit;
           vec3 ray=pointOnFall-basin;
@@ -154,6 +175,33 @@ export function catchFirelight(material){
           float pulse=.82+.18*sin(lavaPhase(height*(1.-u),height,sheetScale.w));
           streaks+=sheen*facing*pulse;
         }
+        // Keep the broad return independent of view direction. Only
+        // the sharper reflection slides when the camera orbits.
+        float amber=skylightWeight*(1.-exp(-2.8*fallIrradiance));
+        reflectedLight.directDiffuse+=diffuseColor.rgb*vec3(1.48,.29,.052)*amber;
+        // On the narrow span the shoulders can see the lake beyond
+        // either edge while the ankles remain in the deck's shadow.
+        bool innerDeck=smallOpening>0.;
+        float deckY=innerDeck?12.:121.03;
+        float halfSpan=innerDeck?2.85:6.;
+        float shelfR=innerDeck?8.67:32.;
+        float onSpan=smoothstep(shelfR-.5,shelfR+1.5,basin.z);
+        float lakeR=24.*sizeOfUnit.x;
+        float lakeReach=sqrt(max(0.,lakeR*lakeR-basin.z*basin.z));
+        float aboveDeck=max(0.,basin.y-deckY);
+        float poolDrop=deckY-3.4*sizeOfUnit.y;
+        float fillFromBelow=0.;
+        for(int bank=0;bank<2;bank++){
+          float sideSign=bank==0?-1.:1.;
+          float lateral=sideSign*basin.x;
+          float toEdge=max(.01,halfSpan-lateral);
+          float toBank=max(.01,lakeReach-lateral);
+          float clearance=aboveDeck-(aboveDeck+poolDrop)*toEdge/toBank;
+          float visibleLake=smoothstep(-.08,.72,clearance);
+          vec2 lightRay=normalize(vec2(sideSign*toBank,-poolDrop-aboveDeck));
+          fillFromBelow+=visibleLake*max(0.,dot(basinNormal.xy,lightRay));
+        }
+        reflectedLight.directDiffuse+=diffuseColor.rgb*vec3(.69,.105,.017)*fillFromBelow*onSpan*skylightWeight;
         float glint=(1.-exp(-streaks))*(.21+.53*polish+.43*grazing);
         reflectedLight.directSpecular+=vec3(1.,.216,.036)*skylightWeight*glint;
       }
