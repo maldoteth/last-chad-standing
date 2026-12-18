@@ -373,27 +373,51 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
   // samples, including every border point where a finer neighbour joins.
   function horizonIndex(i,j){
     const coarse=[]
-    // Keep the summit on the collision grid even from the far coast.
-    // Neighbouring fans share every vertex on a detailed block's edge.
+    // Measure the error of each 52 m fan against the original ridge.
+    // A fan can preserve its corners and still lose a narrow crest
+    // halfway along a spoke. Keep those blocks on the collision grid.
     const cx=(i+2-n/2)*step,cz=(j+2-n/2)*step-summitZ
-    const summit=(a,b)=>(cx+a*step)**2+(cz+b*step)**2<515**2
+    const across=cells/4,detail=new Uint8Array(across*across)
+    const tolerance=low?6:3.5
+    const dense=(a,b)=>detail[(b*across+a)/4]===1
+    // Reserve all 32 triangles for a sharp fold. Smaller deviations
+    // need only a split on the affected edge of the fan.
+    const bent=(at,delta)=>abs(heights[at+delta]-.5*(heights[at]+heights[at+2*delta]))>tolerance*1.8
+    for(let b=0;b<cells;b+=4)for(let a=0;a<cells;a+=4){
+      const centre=(j+b+2)*stride+i+a+2
+      if((cx+a*step)**2+(cz+b*step)**2<515**2||
+         bent(centre,stride+1)||bent(centre,stride-1)||
+         bent(centre,-stride+1)||bent(centre,-stride-1)||
+         bent(centre,stride)||bent(centre,-stride)||bent(centre,1)||bent(centre,-1)){
+        detail[(b*across+a)/4]=1
+      }
+    }
     for(let b=0;b<cells;b+=4)for(let a=0;a<cells;a+=4){
       const start=(j+b)*stride+i+a,centre=start+2*stride+2
-      if(summit(a,b)){
+      if(dense(a,b)){
         for(let row=0;row<4;row++)for(let col=0;col<4;col++){
           const v=start+row*stride+col
           coarse.push(v,v+stride,v+1,v+stride,v+stride+1,v+1)
         }
         continue
       }
-      function edge(from,step,dense){
-        const skip=dense?1:4
-        for(let k=0;k<4;k+=skip)coarse.push(centre,from+k*step,from+(k+skip)*step)
+      function edge(from,delta,full){
+        // Test the same three samples from either direction. Adjacent
+        // fans must agree on every split or daylight leaks through.
+        let skip=1
+        if(!full){
+          const first=heights[from],last=heights[from+4*delta],mid=heights[from+2*delta]
+          const split=abs(mid-.5*(first+last))>tolerance
+          const centreY=split?mid:.5*(first+last)
+          if(abs(heights[from+delta]-.5*(first+centreY))<=tolerance&&
+             abs(heights[from+3*delta]-.5*(last+centreY))<=tolerance)skip=split?2:4
+        }
+        for(let k=0;k<4;k+=skip)coarse.push(centre,from+k*delta,from+(k+skip)*delta)
       }
-      edge(start,stride,a===0||summit(a-4,b))
-      edge(start+4*stride,1,b===cells-4||summit(a,b+4))
-      edge(start+4*stride+4,-stride,a===cells-4||summit(a+4,b))
-      edge(start+4,-1,b===0||summit(a,b-4))
+      edge(start,stride,a===0||dense(a-4,b))
+      edge(start+4*stride,1,b===cells-4||dense(a,b+4))
+      edge(start+4*stride+4,-stride,a===cells-4||dense(a+4,b))
+      edge(start+4,-1,b===0||dense(a,b-4))
     }
     return new T.BufferAttribute(new Uint32Array(coarse),1)
   }
