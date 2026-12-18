@@ -8,6 +8,7 @@ import {headlands} from './headlands.js'
 import {viaducts} from './viaduct.js'
 import {harbourTug} from './harbourTug.js'
 import {duneTuft,duneWind} from './dunes.js'
+import {sandTracks} from './sandTracks.js'
 import {pineWoods} from './pines.js'
 import {highlands,summitZ} from './highlands.js'
 import {wakes} from './wakes.js'
@@ -689,6 +690,7 @@ export function build(scene,low){
   }
   // Patchy dune grass and shingle just above the tide. Use the
   // rendered ground to keep the small stones buried on steep banks.
+  const marram=duneTuft(low)
   for(let i=0;i<(low?1540:3960);i++){
     const a=i*2.39996,r=39.3+5.7*((i*.317811)%1)
     const x=r*sin(a),z=r*cos(a)
@@ -702,13 +704,12 @@ export function build(scene,low){
       const scale=.045+.22*w*w
       add(gravel,i%2?0x998a71:0xc2b79a,x,y-.026,z,scale,scale*.66,scale*1.29,a,.27)
     }else{
-      const h=.41+.68*w+.32*bed
-      add(blade,i%3?0x777632:0xb3984d,x,y-.061,z,h,h,h,i*1.4)
+      const h=.36+.47*w+.226*bed
+      add(marram,i%3?0xa9a968:0xc9ae71,x,y-.061,z,h,h,h,i*1.4)
     }
   }
   // Shingle falls in narrow fans below the reef. Use metre-scale
   // offsets so individual stones sit on the same triangles as feet.
-  const marram=duneTuft(low)
   for(let i=0;i<364;i++){
     const a=i*2.39996,r=282+15*sin(i*7.26)
     const x=r*sin(a),z=r*cos(a)
@@ -900,6 +901,10 @@ export function build(scene,low){
   const mooring=harbourTug(scene,blocks,groundLevel(16,38))
   const sea=ocean(scene,low,islands.shoal,outer)
   const contacts=wakes(scene,low,land,bay,sea.fluid)
+  const tracks=sandTracks(scene,low,earth,land,(x,z)=>
+    paths.distance(x/scale,z/scale)>.95&&!nearPlanks(x/scale,z/scale)&&
+    hypot(x-130,z+221)>95&&!(Math.abs(x-104)<34&&z<258&&z>209)&&
+    !(z>213&&z<255&&x< -82&&x> -185))
   const drift=leafFloor(scene,low,land,(x,z)=>paths.distance(x/scale,z/scale))
   let updateGrove,updatePines
   const branchMask={value:null}
@@ -978,6 +983,7 @@ export function build(scene,low){
       patch.visible=eye.distanceToSquared(center)<((patch.geometry===marram?63:57)+radius)**2
     }
     contacts(t,dt,eye,fighters)
+    tracks(t,dt,eye,fighters)
     sea.update(t,dt)
   }}
 }
