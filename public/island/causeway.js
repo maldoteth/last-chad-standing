@@ -25,18 +25,23 @@ export function causeway(root,stone,clock,vault=false){
         a+=dot(a,a.yzx+33.33);
         return fract((a.xx+a.yz)*a.zy);
       }
-      vec2 jointField(vec2 uv){
+      vec4 jointField(vec2 uv){
         vec2 cell=floor(uv),local=fract(uv);
         float a=8.,b=8.,tint=0.;
+        vec2 nearestSite=vec2(0.),nextSite=vec2(0.);
         for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++){
           vec2 offset=vec2(float(i),float(j));
           vec2 seed=columnSeed(cell+offset);
           vec2 delta=offset+mix(vec2(.08),vec2(.92),seed)-local;
           float dist=dot(delta,delta);
-          if(dist<a){b=a;a=dist;tint=seed.y;}
-          else b=min(b,dist);
+          if(dist<a){
+            b=a;nextSite=nearestSite;
+            a=dist;nearestSite=delta;tint=seed.y;
+          }else if(dist<b){
+            b=dist;nextSite=delta;
+          }
         }
-        return vec2(sqrt(b)-sqrt(a),tint);
+        return vec4(sqrt(b)-sqrt(a),tint,nextSite-nearestSite);
       }
     `+shader.fragmentShader.replace('#include <emissivemap_fragment>',`
       #include <emissivemap_fragment>
@@ -46,12 +51,24 @@ export function causeway(root,stone,clock,vault=false){
       if(p.y>0.)lip=max(lip,shelfSize.y-abs(p.x));
       vec2 warp=texture2D(map,p*.071).rg-.18;
       float grain=texture2D(map,p*.92).r;
-      vec2 q=mat2(.61,.29,-.26,.84)*p;
-      vec2 field=jointField(q+.29*warp+.034*grain+.054*sin(q.yx*4.7));
+      mat2 columnBasis=mat2(.61,.29,-.26,.84);
+      vec2 q=columnBasis*p;
+      vec4 field=jointField(q+.29*warp+.034*grain+.054*sin(q.yx*4.7));
       float gap=field.x;
       float sharp=max(.004,min(.06,fwidth(gap)*.48));
       float fracture=1.-smoothstep(.005,.016+sharp,gap);
       float bevel=1.-smoothstep(.01,.068+sharp,gap);
+      // The line between the two column centres is perpendicular to
+      // their shared fracture. Tilt each bank toward the seam, fading
+      // the relief before the edge becomes smaller than a pixel.
+      vec2 bankAxis=field.zw*columnBasis;
+      bankAxis*=inversesqrt(max(.0001,dot(bankAxis,bankAxis)));
+      float resolved=1.-smoothstep(.028,.155,fwidth(gap));
+      float crown=smoothstep(.55,.93,(normal*mat3(viewMatrix)).y);
+      float chipped=resolved*crown*(1.-smoothstep(.018,.126,gap));
+      float slope=chipped*(.37+.31*field.y+.24*grain)*(1.-.72*fracture);
+      normal=normalize(normal+mat3(viewMatrix)*vec3(bankAxis.x,0.,bankAxis.y)*slope);
+      roughnessFactor=mix(roughnessFactor,.49+.22*grain,chipped);
       float flake=(.39+grain*1.41)*(.6+.67*field.y);
       diffuseColor.rgb*=vec3(.44,.44,.49)*flake*(1.-bevel*.53);
       float edge=1.-smoothstep(.04,2.65,lip+warp.x);
