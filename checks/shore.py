@@ -15,8 +15,6 @@ scene = os.environ.get("SCENE", "shore")
 
 
 def fight(page):
-    page.locator("#districts button").nth(8).click()
-    page.click("#faceoff")
     page.keyboard.press("h")
     page.keyboard.down("c")
     page.wait_for_function("!!window.runner")
@@ -39,34 +37,38 @@ def fight(page):
 
 
 def shore(page):
-    page.locator("#districts button").nth(4).click()
-    page.locator("#route button").filter(has_text="Farm track").click()
     page.keyboard.press("h")
     page.wait_for_function("!!window.runner")
     page.evaluate("""async () => {
       const {land} = await import('/island/field.js')
       runner.p.set(-275, land(-275, 4), 4)
-      for(let i=0;i<5;i++) await new Promise(requestAnimationFrame)
+      await new Promise(requestAnimationFrame)
     }""")
-    page.mouse.move(640, 245)
+    page.mouse.move(460, 155)
     page.mouse.down()
-    page.mouse.move(410, 225, steps=4)
+    page.mouse.move(230, 135)
     page.mouse.up()
-    page.keyboard.down("w")
-    return page.evaluate("""async () => {
-      const canvas = document.querySelector('#world'), frames = []
-      for(let i=0;i<210;i++){
-        await new Promise(requestAnimationFrame)
-        if(i%3===0) frames.push(canvas.toDataURL('image/jpeg',.93).split(',')[1])
-        if(runner.p.x < -299) break
-      }
-      return [frames, runner.p.toArray()]
-    }""")
+    # Sample the original approach at two-metre intervals. Keep each
+    # frame as it arrives so a slow software renderer leaves evidence.
+    frames = []
+    for i in range(13):
+        frame, end = page.evaluate("""async i => {
+          const {land} = await import('/island/field.js')
+          const x = -275 - 2*i, z = 4 - .385*i
+          runner.p.set(x, land(x,z), z)
+          await new Promise(requestAnimationFrame)
+          const canvas = document.querySelector('#world')
+          return [canvas.toDataURL('image/jpeg',.93).split(',')[1], runner.p.toArray()]
+        }""", i)
+        print("Shore sample", i, end)
+        (out / f"view-{i:02}.jpg").write_bytes(base64.b64decode(frame))
+        frames.append(frame)
+    return frames, end
 
 
 with sync_playwright() as pw:
     browser = pw.chromium.launch(channel="chrome", args=["--enable-unsafe-swiftshader"])
-    width = 704 if scene == "guard" else 960
+    width = 640
     page = browser.new_page(viewport={"width": width, "height": width * 9 // 16})
     page.set_default_timeout(180000)
     page.on("pageerror", lambda e: (print(e), errors.append(str(e))))
@@ -78,7 +80,7 @@ with sync_playwright() as pw:
     for module, response in [("world", source), ("motion", motion), ("game", game)]:
         assert response.value.body() == Path(f"public/island/{module}.js").read_bytes(), module
     print("Published modules match", scene)
-    page.wait_for_selector("#go:enabled")
+    page.wait_for_selector("#go:enabled", state="attached")
     page.evaluate("""async () => {
       const {Object3D} = await import('three')
       const proto = Object3D.prototype, get = proto.getWorldPosition
@@ -99,7 +101,16 @@ with sync_playwright() as pw:
         return get.call(this, target)
       }
     }""")
-    page.click("#atlas")
+    # Open and select in one browser task so the overview doesn't
+    # render between navigation events on a software-only runner.
+    page.evaluate("""scene => {
+      document.querySelector('#atlas').click()
+      document.querySelectorAll('#districts button')[scene==='guard'?8:4].click()
+      const start = scene==='guard' ? document.querySelector('#faceoff') :
+        [...document.querySelectorAll('#route button')].find(b=>b.textContent.includes('Farm track'))
+      if(!start || start.hidden || start.disabled) throw Error('Route unavailable')
+      start.click()
+    }""", scene)
     print("Recording", scene)
     frames, end = fight(page) if scene == "guard" else shore(page)
     browser.close()
