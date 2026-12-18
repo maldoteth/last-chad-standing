@@ -88,7 +88,7 @@ export function catchFirelight(material){
           reflectedLight.directSpecular+=light*spec*(.39+.65*fresnel)*(1.-.73*rough);
         }
       }
-      #if LCS_ROSTER_PASS != 3
+      #if defined(LCS_ROSTER_PASS) && LCS_ROSTER_PASS != 3
       // The north-west opening is visible from both decks. Let its
       // reflection travel over the posed skin and equipment as they turn.
       vec3 basinSite=fireSite-calderaSite.xyz;
