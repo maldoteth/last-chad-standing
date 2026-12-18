@@ -106,27 +106,46 @@ export async function woodland(scene,blocks,low,random,loadMap,wind,trail){
   }
   rock.computeVertexNormals()
   const moss=new T.MeshStandardMaterial({map:map('mossy_rock_Diffuse.webp'),normalMap:map('mossy_rock_nor_gl.webp',true),roughness:.96})
-  const roots=new T.CylinderGeometry(.04,.2,1,7)
+  // In the root frame +X points into the soil. Drop away from the
+  // trunk quickly and carry a narrow, winding ridge out to the tip.
+  const roots=new T.CylinderGeometry(.04,.2,1,7,low?2:5)
+  const rootPos=roots.attributes.position
+  for(let i=0;i<rootPos.count;i++){
+    const u=rootPos.getY(i)+.5
+    const bow=Math.sin(Math.PI*u)
+    rootPos.setX(i,rootPos.getX(i)*(1+.25*bow)+.058*bow)
+    rootPos.setZ(i,rootPos.getZ(i)*(.74+.26*u)+.051*Math.sin(2*Math.PI*u))
+  }
+  roots.computeVertexNormals()
   function rooted(x,y,z,w,h,angle,lean,tint){
     // Trace the downhill edge of the flare, including the shift from
     // leaning about the centre of a tall trunk.
     treeOrigin(x,z,y)
+    if(origin.skip)return
+    // Sample metre offsets around the transplanted tree. The trunk
+    // and roots share a translation, including its vertical offset.
+    const soil=(px,pz)=>earth(px+origin.dx,pz+origin.dz)-origin.dy
     let base=y-.29
     for(let j=0;j<10;j++){
       const a=j*Math.PI/5,r=1.64*w+.52*h*lean
-      base=Math.min(base,groundLevel(x+r*Math.cos(a),z-r*Math.sin(a))-.19)
+      base=Math.min(base,soil(x+r*Math.cos(a),z-r*Math.sin(a))-.19)
     }
     const crown=y+h-.27
     add(trunk,bark,x,(base+crown)*.5,z,w,crown-base,w,0,angle,lean,tint)
+    const start=y+w*.93
+    const localY=(start-(base+crown)*.5)/Math.cos(lean)
+    const bend=.18*w*Math.sin(7*(.5+localY/(crown-base)))
+    const shift=bend*Math.cos(lean)-localY*Math.sin(lean)
+    const heelX=x+shift*Math.cos(angle),heelZ=z-shift*Math.sin(angle)
     const count=w>.25?6:4
     for(let j=0;j<count;j++){
-      const a=angle+j*2*Math.PI/count
+      const a=angle+j*2*Math.PI/count+.19*Math.sin(3*j+z)
       const r=w*(2.6+.65*Math.cos(j*4+x)),dx=r*Math.cos(a),dz=-r*Math.sin(a)
-      if(trail(x+dx,z+dz)<.86)continue
-      const end=groundLevel(x+dx,z+dz)-.105,start=y+w*.93
+      if(trail(heelX+dx,heelZ+dz)<.86)continue
+      const end=soil(heelX+dx,heelZ+dz)-.105
       const drop=start-end
       if(drop<.09)continue
-      add(roots,bark,x+dx*.5,(start+end)*.5,z+dz*.5,3.2*w,Math.hypot(drop,r),3.2*w,
+      add(roots,bark,heelX+dx*.5,(start+end)*.5,heelZ+dz*.5,3.2*w,Math.hypot(drop,r),3.2*w,
         0,a,-Math.atan2(r,-drop),0x806b52)
     }
   }
