@@ -1,4 +1,5 @@
 import {ridgePoint} from './rimTrail.js'
+import {regions,summitZ} from './highlands.js'
 import {zones as source,V,fallsBridgeZ} from './world.js'
 import {land as height} from './field.js'
 import {shift,spawn,across,scale} from './scale.js'
@@ -18,20 +19,27 @@ export function islandMap(scene,cam,open,back,start){
   leaders.setAttribute('aria-hidden','true')
   root.append(leaders)
   const lines=[],tags=[]
-  let layout=''
+  const inner=zones.length
+  for(const [name,x,z] of regions)zones.push([name,x,z])
+  let layout='',wide=true
   function highlight(i,on){
     for(const node of [buttons[i],pins[i],lines[i]])node.classList.toggle('lit',on)
   }
   function plot(left,margin){
     const w=innerWidth-left,h=innerHeight-margin
-    const key=[w,h,left,margin].join('/')
+    const key=[w,h,left,margin,wide].join('/')
     if(layout===key)return
     layout=key
-    const named=w>710&&h>=440&&w>h*1.18
+    const named=!wide&&w>710&&h>=440&&w>h*1.18
     root.classList.toggle('named',named)
     const reach=Math.min(w*.5-14,h*.54+154)
     const rows=[.5,.882,.739,.604,.466,.298,.106,.108,.323,.49,.674,.862]
     zones.forEach(([,x,z],i)=>{
+      const visible=wide?i===0||i>=inner&&i!==inner+1:i<inner
+      pins[i].hidden=!visible
+      lines[i].style.display=visible?'':'none'
+      if(!visible)return
+      if(i===0)pins[i].firstChild.nodeValue=wide?'＋':'01'
       const v=new V(x,height(x,z)+.5,z).project(cam)
       const px=(v.x+1)*innerWidth*.5,py=(1-v.y)*innerHeight*.5
       const pin=pins[i]
@@ -70,7 +78,9 @@ export function islandMap(scene,cam,open,back,start){
   summit.onclick=()=>{
     exit();start(ridgePoint(0),zones[7],ridgePoint(.02),false,'rim')
   }
-  el('starts').before(route,summit)
+  const extent=document.createElement('button')
+  extent.onclick=()=>atlas(!wide)
+  el('starts').before(route,summit,extent)
   route.onclick=()=>{
     const [,x,z,tx,tz]=routes[current]
     exit();start([x,z],zones[current],[tx,tz],false,true)
@@ -79,7 +89,8 @@ export function islandMap(scene,cam,open,back,start){
   function pick(i){
     current=i;overview=false
     el('landing').textContent=zones[i][0]
-    el('terrain').textContent=descriptions[i]
+    el('terrain').textContent=i<inner?descriptions[i]:regions[i-inner][3]
+    extent.hidden=true
     summit.hidden=i!==7
     route.hidden=!routes[i]
     if(routes[i])route.textContent=routes[i][0]+' ↗'
@@ -102,33 +113,43 @@ export function islandMap(scene,cam,open,back,start){
     for(const node of [pin,row]){
       node.onpointerenter=node.onfocus=()=>highlight(i,true)
       node.onpointerleave=node.onblur=()=>highlight(i,false)
-      node.onclick=()=>{highlight(i,false);pick(i)}
+      node.onclick=()=>{
+        highlight(i,false)
+        if(node===pin&&wide&&i===0)atlas(false)
+        else pick(i)
+      }
     }
     buttons.push(row);pins.push(pin)
     el('districts').append(row);el('pins').append(pin)
   })
-  function atlas(){
+  function atlas(full=true){
+    wide=full
+    extent.hidden=false
+    extent.textContent=wide?'Zoom to 12 central districts':'Show all 6.4 km'
     route.hidden=summit.hidden=true
     overview=true;layout=''
     buttons.forEach((b,i)=>{b.setAttribute('aria-pressed','false');highlight(i,false)})
     el('island').classList.remove('tour')
     el('landing').textContent='Select a drop'
-    el('terrain').textContent='600 m · 12 districts'
+    el('terrain').textContent=wide?'6.4 km · 21 drops':'Central island · 12 districts'
     el('confirm').disabled=el('faceoff').disabled=true
   }
   function exit(){
     el('island').hidden=true
     scene.fog.density=fog
     cam.up.set(0,1,0)
-    cam.near=.06;cam.clearViewOffset()
+    cam.far=16000;cam.near=.06;cam.clearViewOffset()
     back()
   }
   el('atlas').onclick=()=>{open();el('island').hidden=false;atlas()}
-  el('overview').onclick=atlas
+  el('overview').onclick=()=>atlas()
   el('return').onclick=exit
   function engage(pair){
     exit()
-    if(pair&&current===7)start([130,-218],zones[current],[130,-222],true)
+    if(current>=inner){
+      const [, , , ,x,z,tx,tz]=regions[current-inner]
+      start([x,z],zones[current],[tx,tz],pair)
+    }else if(pair&&current===7)start([130,-218],zones[current],[130,-222],true)
     else start(spawn(current,...entries[current]),zones[current],current===4?shift(4,-36,-7):undefined,pair)
   }
   el('confirm').onclick=()=>engage(false)
@@ -136,19 +157,36 @@ export function islandMap(scene,cam,open,back,start){
   const shadow={centre:new V(),span:354}
   return {exit,shadow,render(time){
     const narrow=innerWidth<720&&innerHeight>500
+    cam.far=overview&&wide?36000:16000
     cam.near=.06;cam.clearViewOffset()
     if(overview){
-      shadow.centre.set(0,0,0);shadow.span=354
-      scene.fog.density=.00037
+      shadow.centre.set(0,0,0);shadow.span=wide?3350:354
+      scene.fog.density=wide?.000027:.00037
+      if(wide)cam.near=100
+      cam.updateProjectionMatrix()
       const panel=el('route').getBoundingClientRect()
       const margin=narrow?panel.height:0
       const left=narrow?0:panel.width
-      const span=110*scale/Math.min(innerWidth-left,innerHeight-margin)*innerHeight
+      const span=(wide?6912:110*scale)/Math.min(innerWidth-left,innerHeight-margin)*innerHeight
       cam.up.set(0,0,-1)
       cam.position.set(-span*left/innerHeight/2,span/(2*Math.tan(cam.fov*Math.PI/360)),span*margin/innerHeight/2)
       cam.lookAt(cam.position.x,0,cam.position.z)
       cam.updateMatrixWorld()
       plot(left,margin)
+    }else if(current>=inner){
+      const [,x,z]=zones[current]
+      const crown=current===inner,inside=current===inner+1
+      const y=crown?281:height(x,z)
+      const dist=(crown?1140:inside?108:237)*(narrow?1.39:1)
+      const angle=(crown?.08:inside?.11:.53)+Math.sin(time*.18)*.17
+      scene.fog.density=crown?.00036:inside?.0016:.00092
+      shadow.centre.set(x,y,z);shadow.span=crown?930:dist*1.2
+      cam.up.set(0,1,0)
+      cam.position.set(x+Math.sin(angle)*dist,y+dist*(inside?.46:.59),z+Math.cos(angle)*dist)
+      cam.lookAt(x,y,inside?summitZ+61:z)
+      cam.near=crown?26:2
+      const panel=el('route').getBoundingClientRect()
+      cam.setViewOffset(innerWidth,innerHeight,narrow?0:-panel.width/2,narrow?panel.height/2:0,innerWidth,innerHeight)
     }else{
       scene.fog.density=[0,1,2,4,5,9,10,11].includes(current)?.0042:current===3?.0034:current===7?.0026:current===6||current===8?.004:.0105
       const [,x,z]=zones[current],y=height(x,z)

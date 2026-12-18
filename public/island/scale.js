@@ -1,7 +1,7 @@
 // Atlas coordinates describe geography. Fighters, buildings, stairs and
 // props stay in metres while open country separates the district origins.
 export const scale=6.5
-export const coast=300,initialWall=325,warning=60,closing=177
+export const coast=3200,initialWall=3240,warning=90,closing=1080
 export const anchors=[
   [0,0],[-16,40],[-24,27],[-33,12],[-36,-3],[-21,-18],
   [-16,-36],[20,-34],[34,-14],[21,-4],[30,18.5],[16,40]

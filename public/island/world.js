@@ -5,6 +5,7 @@ import {landscape,earth,land} from './field.js'
 import {caldera} from './caldera.js'
 import {scale,shift,bay} from './scale.js'
 import {headlands} from './headlands.js'
+import {highlands} from './highlands.js'
 import {wakes} from './wakes.js'
 import {leafFloor} from './leafFloor.js'
 import {lightSites} from './clearings.js'
@@ -421,6 +422,7 @@ export function build(scene,low){
   terrain=pos
   ground.computeVertexNormals()
   landscape(scene,sand)
+  const outer=highlands(scene,rock,grass,low)
   const mountain=caldera(scene,rock,low)
   const reef=new T.IcosahedronGeometry(1,low?2:4)
   const crag=new T.IcosahedronGeometry(1,low?4:8)
@@ -881,7 +883,7 @@ export function build(scene,low){
   const lightRight=new V().crossVectors(new V(0,1,0),sun).normalize()
   const lightUp=new V().crossVectors(sun,lightRight).normalize()
   return {blocks,sea,ready,branchMask,animate(t,dt,eye,menu,player,radius=50,fighters=[],tour=null){
-    weather(t);islands.update(t);mountain(t,eye)
+    weather(t);islands.update(t);mountain(t,eye);outer(t,eye,tour)
     scenery(t,eye,player,radius)
     drift(t,dt,eye,fighters)
     portrait.intensity=menu?7:0
@@ -936,7 +938,7 @@ function ocean(scene,low,reefs){
   shoals.magFilter=shoals.minFilter=T.LinearFilter
   shoals.wrapS=shoals.wrapT=T.RepeatWrapping
   shoals.needsUpdate=true
-  const surface=new T.PlaneGeometry(2800,2800,1,1).rotateX(-PI/2)
+  const surface=new T.PlaneGeometry(18600,18600,1,1).rotateX(-PI/2)
   const n=64,data=new Uint8Array(n*n)
   // UNORM keeps linear filtering available on mobile WebGL as well.
   const field=new T.DataTexture(data,n,n,T.RedFormat)

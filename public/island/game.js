@@ -1,4 +1,5 @@
 import {guardSurface,prepareRibCover} from './guard.js'
+import {regions,inLake,summitZ} from './highlands.js'
 import {followRim} from './rimTrail.js'
 import {boundary} from './boundary.js'
 import {garden as inGarden,plant as underTruss,bay as passage,bayLevel as section,coast,initialWall,warning,closing,pier,molten} from './scale.js'
@@ -16,7 +17,7 @@ const $=id=>document.getElementById(id), low=matchMedia('(pointer:coarse)').matc
 const renderer=new T.WebGLRenderer({canvas:$('world'),antialias:false,powerPreference:'high-performance'})
 renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap
 renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.04
-const scene=new T.Scene(),cam=new T.PerspectiveCamera(62,1,.06,3200)
+const scene=new T.Scene(),cam=new T.PerspectiveCamera(62,1,.06,16000)
 function resize(){
   cam.aspect=innerWidth/innerHeight
   cam.updateProjectionMatrix()
@@ -137,7 +138,7 @@ function openGate(preview=false){
     goal.y=0
     if(goal.length()<10)goal.copy(front).multiplyScalar(radius*.65)
     goal.applyAxisAngle(new V(0,1,0),i*.43).clampLength(0,Math.min(coast-5,radius-5))
-    if(height(goal.x,goal.z)<9&&free(goal,1.4)&&goal.distanceTo(me.p)>5){dest=goal;break}
+    if(!inLake(goal.x,goal.z)&&!molten(goal.x,goal.z)&&free(goal,1.4)&&goal.distanceTo(me.p)>5){dest=goal;break}
   }
   if(!dest||!free(start,.85)||normals.some(n=>start.dot(n)>radius-.5)){message('Turn toward open ground');return}
   dest.y=height(dest.x,dest.z)
@@ -151,7 +152,7 @@ function safePoint(x,z){
   for(let i=0;i<130;i++){
     const r=.52*Math.sqrt(i),a=i*2.4
     const p=new V(x+r*sin(a),0,z+r*cos(a))
-    if(Math.hypot(p.x,p.z)<coast&&!molten(p.x,p.z)&&free(p,.68))return [p.x,p.z]
+    if(Math.hypot(p.x,p.z)<coast&&!molten(p.x,p.z)&&!inLake(p.x,p.z)&&free(p,.68))return [p.x,p.z]
   }
   return [0,0]
 }
@@ -212,6 +213,12 @@ function reset(){
     place(rival,x,z)
     yaw=Math.atan2(x-me.p.x,me.p.z-z)
   }else{
+    if(drop&&Math.hypot(me.p.x,me.p.z)>350){
+      for(let i=0;i<spawns.length;i++){
+        const [, , , ,x,z]=regions[i+2]
+        spawns[i]=[x,z]
+      }
+    }
     spawns.forEach(([x,z],i)=>{
       if(drop&&Math.hypot(x-me.p.x,z-me.p.z)<5){x=-x;z=-z}
       place(others[i],...safePoint(x,z))
@@ -476,8 +483,12 @@ function update(dt){
       for(const k of ['j','k','f'])if(input.has(k))act(f,k)
       if(input.has('shift')&&f.en>2&&walk.lengthSq()>.1){walk.multiplyScalar(1.52);f.en-=dt*14}
     }else{
-      if(f.p.length()>radius-2)walk.copy(f.p).negate()
+      if(Math.hypot(f.p.x,f.p.z)>radius-2)walk.copy(f.p).negate()
       else if(dist>(target.attack?.kind==='k'?1.24:1.04))walk.copy(target.p).sub(f.p)
+      if(dist>5&&Math.abs(f.p.x)<38&&Math.abs(f.p.z-summitZ)<262){
+        const inward=target.p.z< summitZ+245&&Math.abs(target.p.x)<14
+        walk.set(-f.p.x,0,inward?target.p.z-f.p.z:14)
+      }
       if(dist>4&&Math.abs(f.p.x-130)<9&&f.p.z< -154&&f.p.z> -231){
         const out=target.p.z> -154||f.p.length()>radius-2
         if(out||target.p.z< -188||f.p.z< -188)walk.set(130-f.p.x,0,out?5:target.p.z-f.p.z)
@@ -603,13 +614,26 @@ function update(dt){
         else {f.p.x=oldX;f.p.z=oldZ}
       }
     }
+    if(Math.abs(oldX)<940&&Math.abs(oldZ-summitZ)<950){
+      const clear=(x,z)=>!inLake(x,z)&&
+        !(z-summitZ>253&&z-summitZ<650&&Math.abs(x)>21&&Math.abs(x)<47)&&
+        Math.abs(height(x,z)-f.p.y)<.01+Math.hypot(x-oldX,z-oldZ)*1.08
+      if(!clear(f.p.x,f.p.z)){
+        if(clear(oldX,f.p.z))f.p.x=oldX
+        else if(clear(f.p.x,oldZ))f.p.z=oldZ
+        else {f.p.x=oldX;f.p.z=oldZ}
+      }
+    }
     const r=Math.hypot(f.p.x,f.p.z)
     const onPier=pier(f.p.x,f.p.z)
     if(!onPier&&r>coast){f.p.x*=coast/r;f.p.z*=coast/r}
     for(const n of normals){
       let push=f.p.dot(n)-radius+.38
       if(push>0){
-        if(crater<66&&Math.abs(f.p.x-130)<9){
+        if(Math.abs(f.p.x)<33&&Math.abs(f.p.z-summitZ)<240){
+          f.p.x=T.MathUtils.lerp(f.p.x,0,Math.min(1,dt*6))
+          f.p.z+=dt*3.4
+        }else if(crater<66&&Math.abs(f.p.x-130)<9){
           f.p.x=T.MathUtils.lerp(f.p.x,130,Math.min(1,dt*5))
           f.p.z+=dt*3
         }else f.p.addScaledVector(n,-push)
@@ -760,17 +784,20 @@ function hud(){
   $('power').textContent=radius<9?'Portals sealed':portal.gate.visible?'Portal open · '+Math.ceil(ttl)+'s':cool>0?'Portal · '+Math.ceil(cool)+'s':'Q  /  Portal ready'
   ctx.fillStyle='#072835';ctx.fillRect(0,0,300,300)
   ctx.fillStyle='#496149';ctx.beginPath();ctx.arc(150,150,124,0,tau);ctx.fill()
+  const mapScale=124/Math.max(300,Math.min(radius,coast))
   ctx.strokeStyle='#ff9059';ctx.lineWidth=4;ctx.beginPath()
   for(let i=0;i<=8;i++){
     const a=(i+.5)*PI/4
-    ctx.lineTo(150+radius*.413*sin(a)/cos(PI/8),150+radius*.413*cos(a)/cos(PI/8))
+    ctx.lineTo(150+radius*mapScale*sin(a)/cos(PI/8),150+radius*mapScale*cos(a)/cos(PI/8))
   }
   ctx.stroke()
-  const dot=(p,color,r)=>{ctx.fillStyle=color;ctx.beginPath();ctx.arc(150+p.x*.413,150+p.z*.413,r,0,tau);ctx.fill()}
-  for(const b of world.blocks)if(b.w>.6)dot(b,'#b1a68c',4)
+  const dot=(p,color,r)=>{ctx.fillStyle=color;ctx.beginPath();ctx.arc(150+p.x*mapScale,150+p.z*mapScale,r,0,tau);ctx.fill()}
+  if(radius<680){
+    for(const b of world.blocks)if(b.w>.6)dot(b,'#b1a68c',4)
+  }else for(const [,x,z] of regions)dot({x,z},'#b1a68c',3)
   for(const f of alive)dot(f.p,'#ff7061',5)
   if(portal.gate.visible)dot(portal.destination,'#53edff',9)
-  dot(me.p,'#dcff49',8);dot(me.p.clone().addScaledVector(facing(),5),'white',4)
+  dot(me.p,'#dcff49',8);dot(me.p.clone().addScaledVector(facing(),10/mapScale),'white',4)
 }
 const initialTitle=$('title').innerHTML,initialSummary=$('summary').textContent
 $('leave').onclick=()=>{
@@ -927,6 +954,18 @@ function render(now){
       aim.lerp(head,duel)
     }
     const back=facing().negate().multiplyScalar(Math.cos(pitch));back.y=Math.sin(pitch)
+    // Let the arch fill the frame before the cavern opens below.
+    // Return control as soon as the player drags or closes for a fight.
+    const throat=me.p.z-summitZ
+    if(elapsed>manualUntil&&!reducedCamera.matches&&throat>24&&throat<900&&Math.abs(me.p.x)<68){
+      const along=(1-duel)**2*(1-crowd)*T.MathUtils.smoothstep(cos(yaw),.54,.99)*
+        (1-T.MathUtils.smoothstep(Math.abs(me.p.x),16,68))
+      const vault=along*T.MathUtils.smoothstep(throat,310,560)*(1-T.MathUtils.smoothstep(throat,740,900))
+      const chasm=along*T.MathUtils.smoothstep(throat,24,90)*(1-T.MathUtils.smoothstep(throat,184,275))
+      back.y+=chasm*.51-vault*.31
+      back.normalize()
+      aim.y+=vault*.72-chasm*.63
+    }
     // Let the tunnel frame the falls first. Rise above the exposed
     // span, then return to shoulder height on the central shelf.
     const crossing=me.p.z+221
@@ -1115,7 +1154,7 @@ function render(now){
     const step=finalFall?dt*(.32+.68*T.MathUtils.smoothstep(finish.age,.09,.84)):dt
     if(f.down<.48&&f.v.lengthSq()>.001){
       const next=f.p.clone().addScaledVector(f.v,step*.56)
-      if(free(next,.31)&&Math.hypot(next.x,next.z)<coast&&!molten(next.x,next.z)){
+      if(free(next,.31)&&Math.hypot(next.x,next.z)<coast&&!molten(next.x,next.z)&&!inLake(next.x,next.z)){
         f.p.copy(next);f.p.y=height(next.x,next.z)
       }
       f.v.multiplyScalar(Math.exp(-step*9))
