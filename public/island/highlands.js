@@ -115,9 +115,39 @@ export function highlands(scene,stone,grass,low){
         float rush=.72+.28*sin(.12*d-1.42*furnaceTime+coarse.r*6.);
         totalEmissiveRadiance+=vec3(3.2,.26,.009)*channel*rush;
       }
+    `).replace('#include <fog_fragment>',`
+      // The dense local fog would saturate before the first ridge.
+      // Fade the lower valleys faster than the peaks above the mist.
+      float travel=length(hillside-cameraPosition);
+      float above=smoothstep(0.,172.,hillside.y+coarse.g*16.);
+      float atlasView=smoothstep(720.,2450.,cameraPosition.y);
+      float optical=travel*mix(.00116,.00059,above)*mix(1.,.026,atlasView);
+      float waterMist=exp(-max(0.,hillside.y)*.048)*(1.-atlasView);
+      optical+=waterMist*smoothstep(24.,480.,travel)*.61;
+      float air=1.-exp(-optical);
+      vec3 mist=mix(vec3(.172,.273,.333),vec3(.385,.519,.596),smoothstep(230.,2500.,travel));
+      mist+=waterMist*vec3(.086,.08,.063);
+      gl_FragColor.rgb=mix(gl_FragColor.rgb,mist,air);
     `)
   }
   const cells=32
+  // Keep the entire skyline in view. Distant tiles reuse the original
+  // samples, including every border point where a finer neighbour joins.
+  function horizonIndex(i,j){
+    const coarse=[]
+    for(let b=0;b<cells;b+=4)for(let a=0;a<cells;a+=4){
+      const start=(j+b)*stride+i+a,centre=start+2*stride+2
+      function edge(from,step,dense){
+        const skip=dense?1:4
+        for(let k=0;k<4;k+=skip)coarse.push(centre,from+k*step,from+(k+skip)*step)
+      }
+      edge(start,stride,a===0)
+      edge(start+4*stride,1,b===cells-4)
+      edge(start+4*stride+4,-stride,a===cells-4)
+      edge(start+4,-1,b===0)
+    }
+    return new T.BufferAttribute(new Uint32Array(coarse),1)
+  }
   for(let j=0;j<n;j+=cells)for(let i=0;i<n;i+=cells){
     const tile=new T.BufferGeometry(),indices=new Uint32Array(cells*cells*6)
     for(const [name,attr] of Object.entries(terrain.attributes))tile.setAttribute(name,attr)
@@ -133,7 +163,7 @@ export function highlands(scene,stone,grass,low){
     tile.boundingSphere=box.getBoundingSphere(new T.Sphere())
     const section=new T.Mesh(tile,ground)
     section.receiveShadow=section.castShadow=true
-    tiles.push(section)
+    tiles.push({section,fine:tile.index,coarse:horizonIndex(i,j)})
     scene.add(section)
   }
   const throat=new T.Group()
@@ -310,10 +340,12 @@ export function highlands(scene,stone,grass,low){
       const far=smooth(hypot(eye.x,eye.z),270,550)
       scene.fog.density=T.MathUtils.lerp(.0049,.00061+.00064*(1-smooth(distance,205,490)),far)
     }
-    const range=2.56/scene.fog.density
-    for(const mesh of tiles){
-      const sphere=mesh.geometry.boundingSphere
-      mesh.visible=!!tour||sphere.center.distanceToSquared(eye)<(range+sphere.radius)**2
+    for(const {section,fine,coarse} of tiles){
+      const g=section.geometry,sphere=g.boundingSphere
+      const range=g.index===fine?1260:1030
+      const close=sphere.center.distanceToSquared(eye)<(range+sphere.radius)**2
+      g.setIndex(close?fine:coarse)
+      section.castShadow=close||!!tour
     }
   }
 }
