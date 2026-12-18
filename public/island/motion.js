@@ -718,7 +718,24 @@ export function bindMotion(model,bones,get,cc){
     const y=f.p.y+T.MathUtils.clamp(ground(target.x,target.z)-f.p.y,-.26,.26)
     target.y=T.MathUtils.lerp(ankle.y,y+sole+(lever.length()+.081)*Math.sin(lift),amount)
     if(target.distanceToSquared(ankle)>.04)return
-    solve(hip,knee,boot,target,1,null,true,false)
+    // Axial bone roll alone turns the boot but leaves the knee pointing
+    // straight ahead. Steer the bend around the hip-to-ankle axis using
+    // the actual toe direction, including mirrored lead-leg kicks.
+    const root=hip.getWorldPosition(new V())
+    const legAxis=target.clone().sub(root).normalize()
+    const bend=knee.getWorldPosition(new V()).sub(root).projectOnPlane(legAxis)
+    const toeLine=lever.clone().projectOnPlane(legAxis)
+    let pole=null
+    if(bend.lengthSq()>.0001&&toeLine.lengthSq()>.0004){
+      const length=bend.length()
+      bend.normalize()
+      toeLine.normalize()
+      const sweep=Math.atan2(legAxis.dot(new V().crossVectors(bend,toeLine)),bend.dot(toeLine))
+      const steer=amount*T.MathUtils.smoothstep(length,.01,.055)*
+        (1-T.MathUtils.smoothstep(Math.abs(sweep),2.18,2.95))
+      pole=bend.applyAxisAngle(legAxis,T.MathUtils.clamp(sweep,-1.34,1.34)*steer*.88)
+    }
+    solve(hip,knee,boot,target,1,pole,true,false)
     boot.quaternion.copy(boot.parent.getWorldQuaternion(new Q()).invert().multiply(turn))
   }
   const floorPoints=footprints(model,legs)
@@ -1195,9 +1212,6 @@ export function bindMotion(model,bones,get,cc){
             f.attack.ribDrive=T.MathUtils.lerp(f.attack.ribDrive??reach,reach,1-Math.exp(-dt*24))
           }
           push=f.attack.ribDrive*ramp(.196,.461)*(1-ramp(.533,.813))
-          // The guard stops the shin first. Let the hips give ground
-          // a beat later without moving the support foot or the opponent.
-          if(f.attack.guarded)push-=.047*ramp(.495,.616)*(1-ramp(.624,.813))
         }
         if(!f.attack.round&&phase>.22&&phase<.78){
           // Measure the gap as the knee lifts. Freeze the drive before
@@ -1230,6 +1244,16 @@ export function bindMotion(model,bones,get,cc){
             f.attack.settle=T.MathUtils.lerp(f.attack.settle??shift,shift,1-Math.exp(-dt*28))
           }
           push=-f.attack.settle*ramp(.205,.452)*(1-ramp(.545,.79))
+        }
+        // A stopped strike loads the planted knee after the ankle
+        // rebounds. Time this from the actual block so late contact
+        // cannot snap the hip backwards or move the landing mark.
+        if(f.attack.blockedAt!=null){
+          const age=f.attack.age-f.attack.blockedAt
+          const recoil=T.MathUtils.smoothstep(age,.014,.091)*
+            (1-T.MathUtils.smoothstep(age,.102,.234))*(1-ramp(.72,.855))
+          push-=(f.attack.rib?.047:f.attack.round?.034:.058)*recoil
+          model.position.y-=supportLength*.026*recoil
         }
         if(push||limit!==model.position.z){
           model.position.z=limit+push
