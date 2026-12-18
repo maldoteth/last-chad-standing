@@ -75,6 +75,12 @@ export function bindMotion(model,bones,get,cc){
       torso:new V(0,0,1).applyQuaternion(waist.parent.getWorldQuaternion(new Q()).invert())}
   }
   const sampled=new Q(),offset=new V(),current=new V()
+  // The wrist gives first. Keep the attacking ankle and the blocking
+  // forearm on the same timing when the kick lands below the shoulder.
+  function wristGive(f){
+    const u=1-f.flinch/.18
+    return T.MathUtils.smoothstep(u,0,.24)*(1-T.MathUtils.smoothstep(u,.29,.88))
+  }
   // Solve the two leg segments against the target surface, preserving
   // the animated knee plane and the foot rotation from the clip.
   const thigh=get('thigh_r','R_Thigh').o,calf=get('calf_r','R_Calf').o,foot=get('foot_r','R_Foot').o
@@ -278,7 +284,7 @@ export function bindMotion(model,bones,get,cc){
         const face=T.MathUtils.smoothstep(-front.dot(forward),.52,.92)
         const cover=face*ramp(.24,.426)*(1-ramp(.548,.731))
         if(cover>0){
-          const give=attack.guarded?Math.sin(Math.PI*T.MathUtils.clamp(target.flinch/.18,0,1)):0
+          const give=attack.guarded?wristGive(target):0
           const cuff=new V(attack.rib?.096:.051,-.035+.039*give,.293-.057*give)
             .applyQuaternion(target.root.quaternion).add(body.chest.getWorldPosition(new V()))
           const pole=new V(.145,-.27,-.096).applyQuaternion(target.root.quaternion)
@@ -945,9 +951,19 @@ export function bindMotion(model,bones,get,cc){
         model.position.x+=.046*swing
       }
       if(f.flinch>0){
-        const recoil=Math.sin(Math.PI*f.flinch/.18)
-        model.position.z-=.075*recoil
-        waist.quaternion.premultiply(new Q().setFromAxisAngle(hinge,-.21*recoil))
+        // Let the struck shoulder yield before the legs take the load.
+        // A body block closes the ribs instead of throwing the chin up.
+        const u=1-f.flinch/.18
+        const side=f.guardArm===1?-1:1
+        const force=f.guardKick?1:.64
+        const recoil=force*T.MathUtils.smoothstep(u,.045,.36)*(1-T.MathUtils.smoothstep(u,.41,.97))
+        const load=force*T.MathUtils.smoothstep(u,.19,.59)*(1-T.MathUtils.smoothstep(u,.61,1))
+        model.position.z-=.084*recoil
+        model.position.y-=(f.guardLow?.078:.052)*load
+        waist.quaternion.premultiply(new Q().setFromAxisAngle(hinge,(f.guardLow?.155:-.146)*recoil))
+        waist.quaternion.premultiply(new Q().setFromAxisAngle(swivel,side*.164*recoil))
+        neck.head.quaternion.premultiply(new Q().setFromAxisAngle(neck.turn,-side*.097*recoil))
+        neck.head.quaternion.premultiply(new Q().setFromAxisAngle(neck.pitch,.081*load))
       }
       model.rotation.y*=1-weight*.85
       model.rotation.z*=1-weight
@@ -1116,8 +1132,8 @@ export function bindMotion(model,bones,get,cc){
             .multiplyScalar(height)
             .applyQuaternion(f.root.quaternion).add(chin)
           if(f.flinch>0&&f.guardArm===i){
-            const give=Math.sin(Math.PI*f.flinch/.18)
-            const shift=new V(-side*.035, .044,-.061).applyQuaternion(f.root.quaternion)
+            const give=wristGive(f)*(f.guardKick?1:.76)
+            const shift=new V(-side*.035,f.guardLow?-.056:.044,-.061).applyQuaternion(f.root.quaternion)
             target.addScaledVector(shift,give)
           }
           const pole=new V(side*.13,-.32,-.078).applyQuaternion(f.root.quaternion)
