@@ -422,7 +422,8 @@ export async function woodland(scene,blocks,low,random,loadMap,wind,trail){
   // soil, even on a steep bank viewed from the opposite shore.
   const rosette=new T.BufferGeometry(),xyz=[],tints=[],indices=[],outline=[],shrubs=[]
   const wax=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.56})
-  const jointCount=low?3:5
+  const bladeUV=[]
+  const jointCount=low?4:7
   for(let i=0;i<(low?8:13);i++){
     const a=i*2.4,c=Math.cos(a),s=Math.sin(a)
     const young=(i%5)/4,extent=.89-.59*young+.083*Math.sin(i*8)
@@ -434,14 +435,18 @@ export async function woodland(scene,blocks,low,random,loadMap,wind,trail){
       outer,inner+2,outer+2,outer,outer+2,first+jointCount*3+1)
     for(let j=0;j<=jointCount;j++){
       const u=j/jointCount,middle=Math.sin(u*Math.PI)
-      const y=rise*u+.28*middle*(1-.42*young)
+      const dry=1-young
+      const y=rise*u+.28*middle*(1-.42*young)-.136*dry*u**4
       const r=extent*u*(.63+.37*u)
+      const twist=.39*Math.sin(i*3.67)*u+.27*dry*u*u
       for(let k=-1;k<=1;k++){
-        const width=.006+.127*Math.pow(middle,.83)*(.81+.24*young)
-        const off=width*k+.044*u*Math.cos(a+u*3.)
-        xyz.push(c*r-s*off,y+Math.abs(k)*middle*.036+.022*k*u,s*r+c*off)
-        const light=.29+.68*u+.14*middle+(k===0?.18:0)
-        tints.push(light*(.7+.27*young),light,light*.58)
+        const width=.002+.12*Math.pow(middle,.83)*(.81+.24*young)
+        const off=width*k*Math.cos(twist)+.044*u*Math.cos(a+u*3.)
+        const fold=width*(Math.abs(k)*.29+k*Math.sin(twist))
+        xyz.push(c*r-s*off,y+fold,s*r+c*off)
+        bladeUV.push(k,u,dry)
+        const light=.22+.62*u+.19*middle
+        tints.push(light*(.89+.15*dry),light*(.97-.16*dry),light*(.87+.28*young))
         if(j&&k<1){
           const v=first+j*3+k+1
           indices.push(v-3,v-2,v,v,v-2,v+1)
@@ -451,6 +456,7 @@ export async function woodland(scene,blocks,low,random,loadMap,wind,trail){
   }
   rosette.setAttribute('position',new T.Float32BufferAttribute(xyz,3))
   rosette.setAttribute('color',new T.Float32BufferAttribute(tints,3))
+  rosette.setAttribute('bladeUV',new T.Float32BufferAttribute(bladeUV,3))
   rosette.setIndex(indices)
   rosette.computeVertexNormals()
   const farRosette=new T.BufferGeometry()
@@ -464,6 +470,38 @@ export async function woodland(scene,blocks,low,random,loadMap,wind,trail){
       float phase=breeze*1.87+dot(instanceMatrix[3].xz,vec2(.59,.67));
       transformed.x+=.058*position.y*position.y*sin(phase+position.z*3.);
     `)
+  }
+  // Trailing vines share the wind and shadow pass but have no midrib.
+  const succulent=wax.clone()
+  succulent.onBeforeCompile=shader=>{
+    wax.onBeforeCompile(shader)
+    shader.vertexShader='attribute vec3 bladeUV;varying vec4 leafSite;\n'+shader.vertexShader
+      .replace('#include <beginnormal_vertex>',`
+        #include <beginnormal_vertex>
+        float gust=breeze*1.87+dot(instanceMatrix[3].xz,vec2(.59,.67))+position.z*3.;
+        objectNormal.yz-=objectNormal.x*vec2(.116*position.y*sin(gust),.174*position.y*position.y*cos(gust));
+        leafSite=vec4(bladeUV,dot(instanceMatrix[3].xz,vec2(.53,.73)));
+      `)
+    shader.fragmentShader='varying vec4 leafSite;\n'+shader.fragmentShader
+      .replace('#include <color_fragment>',`
+        #include <color_fragment>
+        // A pale midrib branches toward the margins. Fade out fine
+        // fibres as the whole leaf approaches a few pixels in width.
+        float bladeX=abs(leafSite.x),bladeY=leafSite.y;
+        float resolvedLeaf=1.-smoothstep(.064,.44,fwidth(leafSite.x));
+        float strand=bladeY*13.-bladeX*(1.46-.61*bladeY)+.08*sin(17.*bladeY+leafSite.w);
+        float fibres=1.-smoothstep(.02,.13+min(.31,fwidth(strand)),abs(fract(strand+.5)-.5));
+        fibres*=1.-smoothstep(.17,.57,fwidth(strand));
+        float vein=(1.-smoothstep(.018,.093,bladeX))*(1.-smoothstep(.62,1.,bladeY));
+        float rim=smoothstep(.79,.99,bladeX);
+        float fleck=.5+.5*sin(leafSite.w+bladeY*28.+leafSite.x*5.);
+        float weathered=leafSite.z*smoothstep(.67,1.,bladeY+.07*fleck+.11*rim);
+        diffuseColor.rgb*=1.+resolvedLeaf*(.21*fibres+.46*vein+.16*rim);
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.27,.151,.041),.75*weathered);
+      `).replace('#include <roughnessmap_fragment>',`
+        #include <roughnessmap_fragment>
+        roughnessFactor=clamp(.47+.25*weathered+.09*rim-.11*vein*resolvedLeaf,.33,.84);
+      `)
   }
   const borders=[
     [-41,-4,1.6,8.7],[-39.7,8,2.1,6],[-30,5,2.8,4.7],
@@ -827,7 +865,7 @@ export async function woodland(scene,blocks,low,random,loadMap,wind,trail){
   }
   for(const [g,{m,items}] of batches){
     for(const tile of groveTiles(items,g,m)){
-      const mesh=new T.InstancedMesh(g,m,tile.length)
+      const mesh=new T.InstancedMesh(g,g===rosette?succulent:m,tile.length)
       tile.forEach(([matrix,color],i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,color)})
       if(m===leaf)mesh.customDepthMaterial=leafDepth
       if(m===ivy)mesh.customDepthMaterial=ivyDepth
