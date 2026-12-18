@@ -1,4 +1,5 @@
 import {riverZ,fallsBridgeZ} from './crossings.js'
+import {stormLine} from './stormLine.js'
 import {islandAsset} from './islandAsset.js'
 import {waystones} from './rimTrail.js'
 import {roadside} from './roads.js'
@@ -989,6 +990,10 @@ export function build(scene,low){
   stemBark.vertexColors=true
   stemBark.side=T.DoubleSide
   const wind={value:0},patches=[]
+  stormLine(scene,low,earth,(x,z)=>
+    !corridor(x,z)&&!nearPlanks(x/scale,z/scale)&&paths.distance(x/scale,z/scale)>.83&&
+    hypot(x-130,z+221)>95&&!(Math.abs(x-104)<34&&z>209&&z<258)&&
+    !(z>213&&z<255&&x< -82&&x> -185),patches)
   const frondDepth=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,side:T.DoubleSide})
   const palmWind=(s,lit=false)=>{
     s.uniforms.windTime=wind
