@@ -220,7 +220,11 @@ export async function loadRoster(progress){
           `)
         }
       }else if(o.material.isMeshStandardMaterial&&!o.material.transparent&&!/Cornea|Eye|Teeth/.test(o.material.name)){
-        o.material.onBeforeCompile=s=>{
+        const prepareGear=o.material.onBeforeCompile
+        const gearKey=o.material.customProgramCacheKey()
+        o.material.customProgramCacheKey=()=>gearKey+'-clearing'
+        o.material.onBeforeCompile=function(s,renderer){
+          prepareGear.call(this,s,renderer)
           s.fragmentShader=lightSites+clearingReflection+s.fragmentShader.replace('#include <opaque_fragment>',`
             vec3 gearSite=cameraPosition-vViewPosition*mat3(viewMatrix);
             float opening=1.-smoothstep(4.,12.,gladeDistance(gearSite.xz));

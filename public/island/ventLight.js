@@ -46,17 +46,20 @@ export function catchFirelight(material){
     shader.fragmentShader=vaultShade+'uniform vec4 ventLights[3];uniform float lakeZ;\n'+shader.fragmentShader.replace(
       '#include <lights_fragment_end>',`
       #include <lights_fragment_end>
+      // Other material hooks share main(). Confine the vent calculations
+      // to this block and pass only the resulting light to later stages.
+      {
       vec3 fireSite=cameraPosition-vViewPosition*mat3(viewMatrix);
       vec3 tunnel=fireSite-vec3(0.,0.,lakeZ);
-      float shade=underArch(tunnel);
-      if(shade>0.){
-        reflectedLight.directDiffuse*=1.-.81*shade;
-        reflectedLight.directSpecular*=1.-.76*shade;
-        reflectedLight.indirectDiffuse*=1.-.58*shade;
+      float vaultOcclusion=underArch(tunnel);
+      if(vaultOcclusion>0.){
+        reflectedLight.directDiffuse*=1.-.81*vaultOcclusion;
+        reflectedLight.directSpecular*=1.-.76*vaultOcclusion;
+        reflectedLight.indirectDiffuse*=1.-.58*vaultOcclusion;
         vec3 n=normal*mat3(viewMatrix);
         float sideGlow=.18+.69*abs(n.x)+.31*max(0.,-n.y);
         float pulse=.9+.1*sin(tunnel.z*.32+ventLights[2].w*7.);
-        reflectedLight.directDiffuse+=diffuseColor.rgb*vec3(.52,.087,.013)*sideGlow*pulse*shade;
+        reflectedLight.directDiffuse+=diffuseColor.rgb*vec3(.52,.087,.013)*sideGlow*pulse*vaultOcclusion;
       }
       float hearth=1.-smoothstep(194.,277.,length(fireSite.xz-vec2(0.,lakeZ)));
       hearth*=1.-smoothstep(186.,280.,fireSite.y);
@@ -82,6 +85,7 @@ export function catchFirelight(material){
           reflectedLight.directDiffuse+=diffuseColor.rgb*light*wrap*.61;
           reflectedLight.directSpecular+=light*spec*(.39+.65*fresnel)*(1.-.73*rough);
         }
+      }
       }
     `)
   }
