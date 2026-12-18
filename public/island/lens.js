@@ -1,9 +1,10 @@
 import {clearings,lightSites} from './clearings.js'
 import {shutter} from './shutter.js'
+import {cloudLayer} from './horizon.js'
 import * as T from 'three'
 
 // One depth sample keeps foreground silhouettes sharp while distant scenery softens.
-export function lens(renderer,camera,low,branchMask){
+export function lens(renderer,camera,low,branchMask,weather){
   const target=new T.WebGLRenderTarget(1,1,{
     depthTexture:new T.DepthTexture(1,1),samples:low?0:2,
     type:!low&&renderer.extensions.has('EXT_color_buffer_float')?T.HalfFloatType:T.UnsignedByteType
@@ -27,6 +28,7 @@ export function lens(renderer,camera,low,branchMask){
   noise.needsUpdate=true
   const exposure=shutter(camera)
   const uniforms={
+    ...weather.uniforms,
     limbs:{value:exposure.segments},moving:{value:0},
     eyePosition:{value:camera.position},canopy:{value:noise},inverseViewProjection:{value:new T.Matrix4()},clock:{value:0},woods:{value:0},
     color:{value:target.texture},depthMap:{value:target.depthTexture},branchMask,
@@ -38,6 +40,7 @@ export function lens(renderer,camera,low,branchMask){
       void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}`,
     fragmentShader:`varying vec2 vUv;
       ${lightSites}
+      ${cloudLayer}
       uniform sampler2D color,depthMap;
       uniform float nearClip,focus;
       uniform vec2 pixel;
@@ -131,8 +134,9 @@ export function lens(renderer,camera,low,branchMask){
         float blur=smoothstep(focus+mix(.64,.39,woodlandFocus),focus+mix(7.,3.24,woodlandFocus),z);
         // A moving fighter needs to read routes beyond the next turn.
         float travel=smoothstep(4.,9.,focus);
-        blur=mix(blur,.34*smoothstep(12.,39.,z),travel*(1.-smoothstep(60.,100.,focus)));
-        if(focus>100.)blur=0.;
+        // Keep tree lines and rock edges resolved in traversal and flight.
+        // Let the lens open continuously as a duel closes the distance.
+        blur*=1.-travel;
         float lod=${low?'0.':'1.52*blur'};
         vec3 c=textureLod(color,vUv,lod).rgb;
         // Average the air path over the lens aperture. A single depth
@@ -160,12 +164,18 @@ export function lens(renderer,camera,low,branchMask){
           vec4 point=inverseViewProjection*vec4(vUv*2.-1.,depth*2.-1.,1.);
           vec3 world=point.xyz/point.w;
           if(moving>0&&z<5.5)c=integrate(world,c,z);
-          if(z<68.&&focus<60.){
-            // Project wind-driven cloud cover along the key light.
-            vec2 deck=(world.xz+world.y*vec2(.598,.506))*.075+vec2(-.038,.016)*clock;
-            float vapor=.69*pattern(deck)+.23*pattern(deck*2.34)+.08*pattern(deck*5.1);
-            float cover=smoothstep(.36,.72,vapor)*(1.-smoothstep(35.,68.,z))*(1.-woods);
-            c*=mix(vec3(1.045,1.03,1.),vec3(.62,.71,.82),cover);
+          if(depth<1.&&focus<100.){
+            // Trees and slopes share the shadow of the visible cloud bank.
+            // Leave distant air, the glowing lake and the vault untouched.
+            float range=length(world-eyePosition);
+            float daylight=(1.-smoothstep(420.,2350.,range))*(1.-woods);
+            float crater=length(world.xz-vec2(0.,-2028.));
+            daylight*=max(smoothstep(635.,855.,crater),smoothstep(190.,350.,world.y));
+            if(daylight>.001){
+              float cover=smoothstep(.46,.69,cloud(cloudSite(world,cloudSun)));
+              vec3 light=mix(vec3(1.065,1.045,1.),vec3(.58,.68,.81),cover);
+              c*=mix(vec3(1.),light,daylight);
+            }
           }
           if(woods>.001){
             vec2 uv=sunPlane(world);
