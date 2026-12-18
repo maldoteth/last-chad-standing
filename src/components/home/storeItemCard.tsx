@@ -53,7 +53,7 @@ const StoreItemCard = ({
           onClick={() => onClick(item.raw)}
         >
           <img
-            src="/lovable-uploads/d85650a5-bc8a-4c1d-846e-8a281fe16ed0.png"
+            src="/media/d85650a5-bc8a-4c1d-846e-8a281fe16ed0.png"
             alt="LCS Coin"
             className="w-3 h-3 md:w-4 md:h-4 lg:w-3 lg:h-3"
           />

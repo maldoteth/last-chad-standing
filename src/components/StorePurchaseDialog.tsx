@@ -115,7 +115,7 @@ const BalanceDisplay = ({
   <div className="flex items-center justify-center gap-1.5 text-white/50 text-sm">
     <span>Balance:</span>
     <img
-      src="/lovable-uploads/d85650a5-bc8a-4c1d-846e-8a281fe16ed0.png"
+      src="/media/d85650a5-bc8a-4c1d-846e-8a281fe16ed0.png"
       alt="LCS Coin"
       className="w-4 h-4"
     />
@@ -152,7 +152,7 @@ const PriceDisplay = ({
     ) : (
       <>
         <img
-          src="/lovable-uploads/d85650a5-bc8a-4c1d-846e-8a281fe16ed0.png"
+          src="/media/d85650a5-bc8a-4c1d-846e-8a281fe16ed0.png"
           alt="LCS Coin"
           className="w-6 h-6"
         />

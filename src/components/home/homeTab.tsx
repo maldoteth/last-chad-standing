@@ -79,7 +79,7 @@ const HomeTab = () => {
                 <div className="p-4">
                     <Card className="bg-gradient-to-b from-blue-600/90 to-purple-700/90 text-white border-0 relative overflow-hidden h-96">
                         <div className="absolute inset-0 bg-cover bg-center bg-no-repeat" style={{
-                            backgroundImage: 'url(/lovable-uploads/8090c672-9fc6-4634-ad28-0629a1a7f181.png)'
+                            backgroundImage: 'url(/media/8090c672-9fc6-4634-ad28-0629a1a7f181.png)'
                         }} />
                         <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/50 to-transparent" />
                         <CardContent className="p-6 h-full flex flex-col justify-end relative z-10">
@@ -266,7 +266,7 @@ const HomeTab = () => {
                                         </DrawerHeader>
                                         <div className="p-4 space-y-3">
                                             <Button className="w-full bg-white/10 backdrop-blur-md border border-white/20 text-white hover:bg-white/20" onClick={handleBuyWithCoinsClick}>
-                                                <img src="/lovable-uploads/aa517b6d-c98b-4876-9f58-97246b49844b.png" alt="LCS Coin" className="mr-2 h-4 w-4" />
+                                                <img src="/media/aa517b6d-c98b-4876-9f58-97246b49844b.png" alt="LCS Coin" className="mr-2 h-4 w-4" />
                                                 Buy With Coins
                                             </Button>
                                             <Button className="w-full bg-white/10 backdrop-blur-md border border-white/20 text-white hover:bg-white/20" onClick={handleBuyWithCardClick}>
@@ -288,7 +288,7 @@ const HomeTab = () => {
                                     </DropdownMenuTrigger>
                                     <DropdownMenuContent align="center" className="w-full bg-black/10 backdrop-blur-md border border-white/20 text-white z-50">
                                         <DropdownMenuItem onClick={handleBuyWithCoinsClick} className="flex items-center space-x-2 cursor-pointer text-white hover:bg-gradient-to-br hover:from-gray-800/30 hover:via-black/20 hover:to-gray-900/40 hover:backdrop-blur-md transition-all duration-300">
-                                            <img src="/lovable-uploads/aa517b6d-c98b-4876-9f58-97246b49844b.png" alt="LCS Coin" className="w-4 h-4" />
+                                            <img src="/media/aa517b6d-c98b-4876-9f58-97246b49844b.png" alt="LCS Coin" className="w-4 h-4" />
                                             <span>Buy With Coins</span>
                                         </DropdownMenuItem>
                                         <DropdownMenuItem onClick={handleBuyWithCardClick} className="flex items-center space-x-2 cursor-pointer text-white hover:bg-gradient-to-br hover:from-gray-800/30 hover:via-black/20 hover:to-gray-900/40 hover:backdrop-blur-md transition-all duration-300">
@@ -354,7 +354,7 @@ const HomeTab = () => {
                 <div className="px-4 pt-8 pb-24">
                     <div className="pt-6 flex flex-col items-center gap-4">
                         <a href="https://dehub.io/lcs_game" target="_blank" rel="noopener noreferrer">
-                          <img src="/lovable-uploads/885f4a61-92f8-40e3-8733-2ba3b2534e16.png" alt="DeHub" className="h-10 opacity-60 hover:opacity-100 transition-opacity" />
+                          <img src="/media/885f4a61-92f8-40e3-8733-2ba3b2534e16.png" alt="DeHub" className="h-10 opacity-60 hover:opacity-100 transition-opacity" />
                         </a>
                         <SocialLinks className="gap-5" />
                         <p className="text-xs text-muted-foreground">© 2025 Last Chad Standing</p>
@@ -370,7 +370,7 @@ const HomeTab = () => {
                     {/* Large Welcome Card */}
                     <Card className="col-span-8 row-span-2 bg-gradient-to-br from-blue-600/80 to-purple-700/80 text-white border-0 relative overflow-hidden">
                         <div className="absolute inset-0 bg-cover bg-center bg-no-repeat" style={{
-                            backgroundImage: 'url(/lovable-uploads/8090c672-9fc6-4634-ad28-0629a1a7f181.png)'
+                            backgroundImage: 'url(/media/8090c672-9fc6-4634-ad28-0629a1a7f181.png)'
                         }} />
                         <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent" />
                         <CardContent className="p-8 h-full flex flex-col justify-end relative z-10">
@@ -443,7 +443,7 @@ const HomeTab = () => {
                                     </DrawerHeader>
                                     <div className="p-4 space-y-3">
                                         <Button className="w-full bg-white/10 backdrop-blur-md border border-white/20 text-white hover:bg-white/20" onClick={handleBuyWithCoinsClick}>
-                                            <img src="/lovable-uploads/aa517b6d-c98b-4876-9f58-97246b49844b.png" alt="LCS Coin" className="mr-2 h-4 w-4" />
+                                            <img src="/media/aa517b6d-c98b-4876-9f58-97246b49844b.png" alt="LCS Coin" className="mr-2 h-4 w-4" />
                                             Buy With Coins
                                         </Button>
                                         <Button className="w-full bg-white/10 backdrop-blur-md border border-white/20 text-white hover:bg-white/20" onClick={handleBuyWithCardClick}>
@@ -465,7 +465,7 @@ const HomeTab = () => {
                                 </DropdownMenuTrigger>
                                 <DropdownMenuContent align="center" className="w-full bg-black/10 backdrop-blur-md border border-white/20 text-white z-50">
                                     <DropdownMenuItem onClick={handleBuyWithCoinsClick} className="flex items-center space-x-2 cursor-pointer text-white hover:bg-gradient-to-br hover:from-gray-800/30 hover:via-black/20 hover:to-gray-900/40 hover:backdrop-blur-md transition-all duration-300">
-                                        <img src="/lovable-uploads/aa517b6d-c98b-4876-9f58-97246b49844b.png" alt="LCS Coin" className="w-4 h-4" />
+                                        <img src="/media/aa517b6d-c98b-4876-9f58-97246b49844b.png" alt="LCS Coin" className="w-4 h-4" />
                                         <span>Buy With Coins</span>
                                     </DropdownMenuItem>
                                     <DropdownMenuItem onClick={handleBuyWithCardClick} className="flex items-center space-x-2 cursor-pointer text-white hover:bg-gradient-to-br hover:from-gray-800/30 hover:via-black/20 hover:to-gray-900/40 hover:backdrop-blur-md transition-all duration-300">

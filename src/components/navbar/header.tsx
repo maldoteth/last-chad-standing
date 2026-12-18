@@ -155,7 +155,7 @@ const Header = () => {
         <>
             <header className="bg-black xl:border-b border-border px-4 py-3 xl:px-6 xl:py-4">
                 <div className="flex items-center justify-between">
-                    <img src="/lovable-uploads/fa645b0b-fcbe-46f6-9054-45d5ab0929d6.png" alt="LCS Fist Logo" className="h-10 xl:h-12 cursor-pointer hover:opacity-80 transition-opacity" onClick={() => navigate("/")} />
+                    <img src="/media/fa645b0b-fcbe-46f6-9054-45d5ab0929d6.png" alt="LCS Fist Logo" className="h-10 xl:h-12 cursor-pointer hover:opacity-80 transition-opacity" onClick={() => navigate("/")} />
 
                     {/* Desktop Navigation - hidden on mobile */}
                     <div className="hidden xl:flex items-center justify-center flex-1">
@@ -238,7 +238,7 @@ const Header = () => {
                                             <div className="flex items-center justify-between">
                                                 <div className="flex items-center space-x-3">
                                                     <div className="text-2xl">
-                                                        <img src="/lovable-uploads/c32465ca-8811-443a-a73c-b57225210592.png" alt="Coin" className="w-6 h-6" />
+                                                        <img src="/media/c32465ca-8811-443a-a73c-b57225210592.png" alt="Coin" className="w-6 h-6" />
                                                     </div>
                                                     <div className="flex flex-col">
                                                         <span className="text-sm font-medium text-white">Coin Balance</span>
@@ -349,7 +349,7 @@ const Header = () => {
                                         <div className="flex items-center justify-between">
                                             <div className="flex items-center space-x-3">
                                                 <div className="text-2xl">
-                                                    <img src="/lovable-uploads/c32465ca-8811-443a-a73c-b57225210592.png" alt="Coin" className="w-6 h-6" />
+                                                    <img src="/media/c32465ca-8811-443a-a73c-b57225210592.png" alt="Coin" className="w-6 h-6" />
                                                 </div>
                                                 <div className="flex flex-col">
                                                     <span className="text-sm font-medium text-white">Coin Balance</span>

@@ -307,7 +307,7 @@ const Game = () => {
           <div className="mt-auto pt-2">
             <div className="flex items-center justify-center gap-4">
               <a href="https://x.com/lcs_game" target="_blank" rel="noopener noreferrer" className="text-muted-foreground hover:text-primary transition-colors">
-                <img src="/lovable-uploads/3c1059ce-1948-46a2-bc2a-8e6c6b55079d.png" alt="X" className="w-5 h-5" />
+                <img src="/media/3c1059ce-1948-46a2-bc2a-8e6c6b55079d.png" alt="X" className="w-5 h-5" />
               </a>
               <a href="https://www.instagram.com/lastchadstanding/" target="_blank" rel="noopener noreferrer" className="text-muted-foreground hover:text-primary transition-colors">
                 <Instagram className="w-5 h-5" />
@@ -326,7 +326,7 @@ const Game = () => {
             {/* Prominent Logo */}
             <div className="flex justify-center mt-6">
               <a href="https://dehub.io/lcs_game" target="_blank" rel="noopener noreferrer" className="block">
-                <img src="/lovable-uploads/885f4a61-92f8-40e3-8733-2ba3b2534e16.png" alt="Logo" className="h-16 object-contain opacity-90 hover:opacity-100 transition-opacity duration-300 cursor-pointer" />
+                <img src="/media/885f4a61-92f8-40e3-8733-2ba3b2534e16.png" alt="Logo" className="h-16 object-contain opacity-90 hover:opacity-100 transition-opacity duration-300 cursor-pointer" />
               </a>
             </div>
           </div>

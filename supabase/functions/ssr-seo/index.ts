@@ -15,7 +15,7 @@ function generateHomeMetaHTML(origin: string): string {
   const title = "Last Chad Standing - The first MMA Battle Royale";
   const description =
     "Last Chad Standing - The first MMA Battle Royale. Join the ultimate combat experience.";
-  const imageUrl = getAbsoluteUrl(origin, "/lovable-uploads/3f5e7815-4bdc-4a67-a0a6-adc4051e8144.png");
+  const imageUrl = getAbsoluteUrl(origin, "/media/3f5e7815-4bdc-4a67-a0a6-adc4051e8144.png");
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -62,7 +62,7 @@ function generateSaleMetaHTML(origin: string): string {
   const title = "Strategic Sale | Last Chad Standing";
   const description =
     "Register your interest for the Last Chad Standing Strategic Sale. The first MMA Battle Royale - join the ultimate combat experience.";
-  const imageUrl = getAbsoluteUrl(origin, "/lovable-uploads/3f5e7815-4bdc-4a67-a0a6-adc4051e8144.png");
+  const imageUrl = getAbsoluteUrl(origin, "/media/3f5e7815-4bdc-4a67-a0a6-adc4051e8144.png");
 
   return `<!DOCTYPE html>
 <html lang="en">

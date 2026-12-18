@@ -190,7 +190,7 @@ const TransactionHistory = () => {
                 {transaction.coins > 0 && (
                   <span className="text-sm font-medium text-white flex items-center gap-1">
                     <img
-                      src="/lovable-uploads/c32465ca-8811-443a-a73c-b57225210592.png"
+                      src="/media/c32465ca-8811-443a-a73c-b57225210592.png"
                       alt="Coin"
                       className="w-4 h-4"
                     />
