@@ -559,10 +559,10 @@ export function bindMotion(model,bones,get,cc){
   const steps=[new V(),new V()]
   let stepping=-1,travel=0
   const facingAtPlant=[null,null]
-  let turning=false,turnArc=0
+  let turning=false,turnArc=0,aimed=false
   const turnAxis=new V(0,1,0)
   const angleGap=a=>Math.atan2(Math.sin(a),Math.cos(a))
-  const takeoff=new V()
+  const takeoff=new V(),landing=new V(),correction=new V()
   const heelPad=new V(),toePad=new V(),bootAxis=new V(),rollAxis=new V()
   const stepTurn=new Q(),parentTurn=new Q()
   function guardFoot(i,at,surface,phase,weight,goal){
@@ -637,6 +637,7 @@ export function bindMotion(model,bones,get,cc){
         else legs[i][2].getWorldPosition(steps[i])
       }
       takeoff.copy(steps[stepping])
+      aimed=false
       travel=0
     }
     // Drive the swing from actual distance covered. When a wall stops
@@ -647,13 +648,28 @@ export function bindMotion(model,bones,get,cc){
     const phase=Math.min(1,travel/stride)
     const lift=Math.sin(Math.PI*phase)
     const side=stepping===0?1:-1
-    const goal=new V(side*.205*height,0,side*.155*height)
+    // Predict the base at touchdown. A constant-speed shuffle should
+    // aim for one spot on the ground even as the hips move over it.
+    const speed=velocity.length()/Math.max(.001,dt)
+    const remaining=stride*(1-phase)/Math.max(.96,speed)
+    const goal=correction.set(side*.205*height,0,side*.155*height)
       .applyQuaternion(f.root.quaternion).add(f.p)
-      .addScaledVector(velocity,.072/Math.max(.001,dt))
+      .addScaledVector(velocity,advancing?(remaining+.072)/Math.max(.001,dt):0)
     const swing=T.MathUtils.smoothstep(phase,0,1)
     if(turning){
       steps[stepping].copy(takeoff).sub(f.p).applyAxisAngle(turnAxis,turnArc*swing).add(f.p)
-    }else steps[stepping].lerpVectors(takeoff,goal,swing)
+      landing.copy(steps[stepping])
+      aimed=true
+    }else{
+      // Brake or turn early in the swing. Once the sole descends,
+      // leave any large course correction to the next step.
+      const steer=1-T.MathUtils.smoothstep(phase,.32,.94)
+      goal.y=takeoff.y
+      if(!aimed||phase<.32)landing.copy(goal)
+      else landing.add(goal.sub(landing).clampLength(0,dt*3.2*steer))
+      aimed=true
+      steps[stepping].lerpVectors(takeoff,landing,swing)
+    }
     model.position.x-=side*.041*lift
     model.position.y+=.019*lift
     model.rotation.z+=side*.027*lift
@@ -663,7 +679,7 @@ export function bindMotion(model,bones,get,cc){
       const swingFoot=i===stepping
       footprint.y=T.MathUtils.clamp(surface,f.p.y-.19,f.p.y+.19)+sole+
         (swingFoot?(turning?.054:.074)*lift*lift:0)
-      guardFoot(i,footprint,surface,swingFoot&&!turning?phase:0,1,goal)
+      guardFoot(i,footprint,surface,swingFoot&&!turning?phase:0,1,landing)
       solve(hip,knee,boot,footprint.clone(),1)
       if(!soles[i])soles[i]=new V()
       soles[i].copy(footprint)
@@ -672,7 +688,10 @@ export function bindMotion(model,bones,get,cc){
     if(phase>=1){
       facingAtPlant[stepping]=turning?facingAtPlant[stepping]+turnArc:yaw
       stepping=advancing?1-stepping:-1
-      if(stepping>=0)takeoff.copy(steps[stepping])
+      if(stepping>=0){
+        takeoff.copy(steps[stepping])
+        aimed=false
+      }
       travel=stepping>=0?Math.min(travel-stride,stride*.6):0
     }
     return true

@@ -1184,7 +1184,11 @@ function render(now){
     }else if(me.attack?.kind==='j'&&me.attack.target===rival&&range<1.78){
       punchPartner=rival;punchUntil=elapsed+.115
     }else if(punchPartner!==rival||elapsed>=punchUntil)punchPartner=null
-    const close=automatic&&range<3.25&&(me.moving<.2||punchPartner===rival)
+    // Keep an established two-shot through a guarded sidestep. Fade
+    // out as the player backs out of striking range or starts running.
+    const shuffle=automatic&&me.block&&me.evade<=0&&!me.heldBy&&!reducedCamera.matches&&
+      me.moving<=1&&duel>.18&&range<2.55
+    const close=automatic&&range<3.25&&(me.moving<.2||punchPartner===rival||shuffle)
     // Open up the shot before a third fighter crosses the near plane.
     // Keep a consistent screen direction as the group breaks apart.
     let pressure=0
@@ -1193,7 +1197,8 @@ function render(now){
       pressure=Math.max(pressure,1-T.MathUtils.smoothstep(b.p.distanceTo(me.p),1.9,4.3))
     }
     crowd=T.MathUtils.lerp(crowd,pressure,1-Math.exp(-dt*(pressure>crowd?11:3)))
-    const desired=close?clamp((3.25-range)/1.6):0
+    const retreat=shuffle&&me.moving>=.2&&punchPartner!==rival?T.MathUtils.smoothstep(range,1.94,2.55):0
+    const desired=close?clamp((3.25-range)/1.6)*(1-retreat):0
     duel=mixShot(duel,desired,close?poseDt:dt)
     const falling=me.fall>0||rival?.fall>0
     const kicking=falling||['k','f'].includes(me.attack?.kind)||['k','f'].includes(rival?.attack?.kind)
