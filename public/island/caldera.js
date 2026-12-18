@@ -2,7 +2,7 @@ import {causeway} from './causeway.js'
 import {magma,lips,vents} from './magma.js'
 import {gradeRim} from './rimTrail.js'
 import * as T from 'three'
-import {ridgeX,ridgeZ} from './scale.js'
+import {ridgeX,ridgeZ,shelfRadius} from './scale.js'
 const {sin,cos,hypot,abs,PI}=Math
 const smooth=T.MathUtils.smoothstep
 function flank(u,v){
@@ -149,7 +149,8 @@ export function caldera(scene,stone,low){
   for(let j=0;j<91;j++){
     const a=j*2*PI/91
     if(cos(a)>.93)continue
-    crag(8.47*sin(a),10.86,8.47*cos(a),.64,1.01+.36*rnd(),.59+rnd()*.65,a,.23*sin(j))
+    const r=shelfRadius(a)-.13
+    crag(r*sin(a),10.86,r*cos(a),.64,1.01+.36*rnd(),.59+rnd()*.65,a,.23*sin(j))
   }
   // Clinker piles break the straight seam between the floor and the vault.
   for(let j=0;j<(low?130:360);j++){
@@ -159,7 +160,7 @@ export function caldera(scene,stone,low){
     crag(x,y-.04,z,r*1.35,r*.74,r,j,.31*sin(j))
   }
   for(let j=0;j<(low?240:590);j++){
-    const a=rnd()*2*PI,r=9.08+rnd()*1.8
+    const a=rnd()*2*PI,r=shelfRadius(a)+.48+rnd()*1.8
     if(abs(sin(a))*r<3.6&&cos(a)>0)continue
     const h=1+rnd()*6.75
     crag(r*sin(a),3.6+h*.43,r*cos(a),.86,h*.59,.75+rnd(),a,.13*cos(7*a))
