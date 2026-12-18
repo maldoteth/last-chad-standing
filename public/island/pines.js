@@ -127,17 +127,26 @@ export function pineWoods(scene,bark,map,wind,low,terrain){
   stems.clear()
   let seed=13973
   const random=()=> (seed=seed*16807%2147483647)/2147483647
-  function stand(cx,cz,rx,rz,count){
+  function stand(cx,cz,rx,rz,count,ledge=false){
     for(let k=0;k<count;k++){
       const a=random()*6.283185,d=Math.sqrt(random())
       const x=cx+rx*d*cos(a),z=cz+rz*d*sin(a)
-      const r=hypot(x,z),y=outerHeight(x,z)
-      if(r<414||y<1.6||r>3120||(r<940&&reefHeight(x,z)>y-.4))continue
+      const r=hypot(x,z),base=outerHeight(x,z)
+      const y=ledge?reefHeight(x,z):base
+      if(r<414||y<1.6||r>3120)continue
+      if(ledge){
+        // Only root trees on exposed benches. Sample the same mesh
+        // triangles used by the fighters, including the downhill side.
+        if(y<base+.6||y<5||r>925)continue
+        if(Math.abs(reefHeight(x-2,z)-y)>1.16||Math.abs(reefHeight(x,z-2)-y)>1.16||
+           Math.abs(reefHeight(x+2,z)-y)>1.16||Math.abs(reefHeight(x,z+2)-y)>1.16)continue
+      }else if(r<940&&reefHeight(x,z)>y-.4)continue
       if(hypot(x+2250,z+312)<11||hypot(x-2821,z+156)<11||hypot(x-104,z-2938)<11)continue
       if(x>-2250&&x<-1980&&Math.abs(z+312-(x+2250)*.139-4*sin(.048*x))<5)continue
-      if(Math.abs(outerHeight(x+2,z)-y)>1.65||Math.abs(outerHeight(x,z+2)-y)>1.65)continue
+      if(!ledge&&(Math.abs(outerHeight(x+2,z)-y)>1.65||Math.abs(outerHeight(x,z+2)-y)>1.65))continue
       if(onRoad(x,z)||pineContact({x,z},4.6))continue
       const tree={x,y,z,scale:.72+random()*.81,angle:random()*6.28,tint:.71+random()*.4}
+      if(ledge)tree.scale*=.73
       const cell=key(floor(x/12),floor(z/12)),tile=key(floor(x/144),floor(z/144))
       for(const [grid,id] of [[stems,cell],[tiles,tile]]){
         if(!grid.has(id))grid.set(id,[])
@@ -158,6 +167,11 @@ export function pineWoods(scene,bark,map,wind,low,terrain){
     [31,-851,94,58,66],[-149,-956,84,53,62],
     [88,-1003,57,47,37]
   ])stand(x,z,rx,rz,count)
+  // Populate the raised shelves last to preserve the mainland layout.
+  for(const [x,z,rx,rz] of [[-592,98,93,65],[-637,-254,89,61],[-410,-566,127,51],
+    [592,-202,67,44],[578,299,103,71],[-306,598,121,58]]){
+    stand(x,z,rx,rz,138,true)
+  }
   const batches=[],dummy=new T.Object3D(),color=new T.Color()
   for(const trees of tiles.values()){
     const wood=new T.InstancedMesh(trunk,bark,trees.length)

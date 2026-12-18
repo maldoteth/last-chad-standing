@@ -38,7 +38,12 @@ export function headlands(scene,low,sun,stone){
       uniform vec3 sun;
       varying vec3 site,norm,albedo;
       void main(){
-        vec3 n=normalize(norm);
+        // Keep broad slopes continuous but let broken strata catch
+        // sunlight on their own faces, especially above the tree line.
+        vec3 face=cross(dFdx(site),dFdy(site));
+        face*=inversesqrt(max(1.e-16,dot(face,face)));
+        if(dot(face,norm)<0.)face=-face;
+        vec3 n=normalize(mix(norm,face,.54*(1.-smoothstep(.66,.97,norm.y))));
         // Wrap the beds around vertical faces and across the tops.
         vec3 w=pow(abs(n),vec3(4.));
         w/=max(.001,w.x+w.y+w.z);
@@ -46,10 +51,15 @@ export function headlands(scene,low,sun,stone){
         vec3 strata=w.x*texture2D(stone,vec2(site.z,bed)*.155).rgb
                    +w.y*texture2D(stone,site.xz*.14).rgb
                    +w.z*texture2D(stone,vec2(site.x,bed)*.155).rgb;
-        float seam=1.-smoothstep(.02,.16,abs(sin(bed*1.7+strata.g*2.)));
+        float ripple=bed*1.7+strata.g*2.;
+        float seam=(1.-smoothstep(.02,.16,abs(sin(ripple))))*(1.-smoothstep(.4,2.,fwidth(ripple)));
         float mottling=(.56+2.35*strata.g)*(1.-.29*seam*(1.-w.y));
         vec3 light=vec3(.45,.59,.64)*(.58+.42*n.y)+vec3(1.12,1.,.79)*max(0.,dot(n,sun));
-        vec3 c=albedo*light*mottling;
+        float layer=bed*.43+1.3*sin(site.z*.087+site.x*.045)+strata.r;
+        float band=smoothstep(-.9,.75,sin(layer));
+        float cliff=1.-smoothstep(.55,.91,n.y+.16*(strata.r-.24));
+        vec3 rock=mix(vec3(.137,.107,.094),vec3(.39,.313,.229),band);
+        vec3 c=mix(albedo,rock,cliff*.87)*light*mottling;
         float dry=smoothstep(.15,1.3,site.y+.46*strata.g);
         gl_FragColor=vec4(c*mix(.52,1.,dry),1.);
         #include <tonemapping_fragment>
@@ -67,7 +77,19 @@ export function headlands(scene,low,sun,stone){
       const spine=.79+.19*sin(u*4+i)+.12*cos(5*v+i*.74)+rough
       const shelf=1-smooth(r,.48,1.01)
       const top=i===0?1-.32*smooth(r,.12,.54):spine
-      return h*top*shelf-1.23+.21*sin(18*u+13*v)*smooth(r,.17,.42)
+      // Carve gullies across the crest and step the exposed flanks.
+      // Keep the lighthouse foundation and the tidal contour intact.
+      const base=h*top*shelf-1.23+.21*sin(18*u+13*v)*smooth(r,.17,.42)
+      if(i===0||base<=.65)return base
+      const fold=sin(u*9+v*3+i+.55*sin(v*7+i))
+      const cut=1-smooth(Math.abs(fold),.06,.66)
+      const spur=sin(v*11-u*5+i)*cos(8*u+i)
+      const flank=smooth(base,.65,3.8)
+      const relief=Math.min(h,2.1*(base-.65))*flank
+      const worn=base+relief*(.091*spur-.193*cut*(.7+.3*cos(v*5)))
+      const bed=worn*.53+.37*u+.18*sin(6*v+i)
+      const layer=bed-Math.floor(bed)
+      return worn+flank*.91*(smooth(layer,.32,.72)-layer)
     }
     const g=new T.PlaneGeometry(2.84,2.84,res,res)
     const p=g.attributes.position
@@ -93,8 +115,8 @@ export function headlands(scene,low,sun,stone){
       const y=p.getY(j),ny=g.attributes.normal.getY(j)
       const slope=ny/hypot(ny,3/6.5*Math.sqrt(Math.max(0,1-ny*ny)))
       const variation=sin(p.getX(j)*2.3)*cos(p.getZ(j)*3.7)
-      const grass=smooth(slope+.12*variation,.45,.79)*smooth(y,.55,2.4)
-      colour.setRGB(.165,.133,.105).lerp(new T.Color(.044,.098,.037),grass)
+      const grass=smooth(slope+.08*variation,.71,.958)*smooth(y,.55,2.4)
+      colour.setRGB(.226,.181,.135).lerp(new T.Color(.083,.136,.045),grass)
       colour.multiplyScalar((.78+.22*variation)*(.46+.54*smooth(y,0,1.65)))
       colour.toArray(colors,j*3)
     }
