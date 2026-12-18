@@ -501,27 +501,25 @@ function resolve(f,a,tip,contact){
   b.heldBy=null
   const guard=b.block&&a.kind!=='f'&&b.en>7
   b.hp-=guard?3:a.damage
+  // Sample the incoming arc before either fighter moves away.
+  const impulse=direction.clone()
+  impulse.y=0
+  impulse.normalize()
+  if(tip&&a.approachTip){
+    const arc=tip.clone().sub(a.approachTip)
+    arc.y=0
+    const travel=arc.length()
+    if(travel>.001&&arc.normalize().dot(impulse)>-.25){
+      const sweep=(a.hook||a.round)?.56:.29
+      impulse.lerp(arc,sweep*T.MathUtils.smoothstep(travel,.008,.063)).normalize()
+    }
+  }
+  const body=a.kind==='k'&&(!a.round||a.rib)||a.hook
   if(guard){
     a.guarded=true;b.en-=7;b.flinch=.18;b.guardArm=a.guardArm
     a.blockedAt=a.age
     b.guardKick=a.kind==='k'
-    b.guardLow=a.hook||b.guardKick&&(!a.round||a.rib)
-    // Keep the incoming direction in world space while the guard
-    // turns. A glancing hook carries more sideways momentum than a jab.
-    const impulse=direction.clone()
-    impulse.y=0
-    impulse.normalize()
-    if(tip&&a.approachTip){
-      const arc=tip.clone().sub(a.approachTip)
-      arc.y=0
-      const travel=arc.length()
-      if(travel>.001&&arc.normalize().dot(impulse)>-.25){
-        const sweep=(a.hook||a.round)?.56:.29
-        impulse.lerp(arc,sweep*T.MathUtils.smoothstep(travel,.008,.063)).normalize()
-      }
-    }
-    // Capture the lever and stance before either fighter moves away.
-    // A catch near the centre of the chest has little turning moment.
+    b.guardLow=body
     const chest=b.targets.chest.getWorldPosition(new V())
     const lever=contact?contact.clone().sub(chest):null
     const turn=lever?T.MathUtils.clamp((lever.z*impulse.x-lever.x*impulse.z)/.24,-1,1):0
@@ -537,12 +535,20 @@ function resolve(f,a,tip,contact){
     b.guardImpact=null
     // Sample the defender before cancelling an interrupted stride.
     b.footing=a.kind==='f'?null:{
-      origin:b.p.clone(),heavy:a.kind==='k',
+      origin:b.p.clone(),heavy:a.kind==='k',rib:!!a.rib,impulse,
       ankles:b.targets.legs.map(chain=>chain[2].getWorldPosition(new V()))
     }
     b.stun=.25;b.attack=null;b.combo=0
     b.reactionSide=a.kind==='k'?(a.rib?.87:a.round?1:-.23):(a.hook?-1.14:a.cross?.72:-.63)
-    b.bodyHit=a.kind==='k'&&(!a.round||a.rib)||a.hook
+    b.bodyHit=body
+    if(tip&&b.footing){
+      const centre=(body?b.targets.chest:b.targets.head).getWorldPosition(new V())
+      const lever=tip.clone().sub(centre)
+      const moment=lever.z*impulse.x-lever.x*impulse.z
+      const turn=T.MathUtils.clamp(moment/(body?.21:.145),-1,1)
+      // Retain some follow-through even for a strike through the centre.
+      b.reactionSide=.57*b.reactionSide+.63*turn
+    }
     if(a.kind==='f'){
       b.fall=1.88;b.stun=0
       b.root.rotation.y=Math.atan2(-direction.x,-direction.z)
