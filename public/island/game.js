@@ -37,7 +37,7 @@ const fightersReady=loadRoster((n,total)=>{
   $('go').textContent=n===total?'FINISHING ISLAND…':'LOADING FIGHTERS  '+n+' / '+total
 })
 const world=build(scene,low),portal=makePortal(scene,renderer,low)
-const draw=lens(renderer,cam,low,world.branchMask)
+const draw=lens(renderer,cam,low,world.branchMask,world.weather)
 performance.mark('island-geometry')
 const [models]=await Promise.all([fightersReady,world.ready])
 performance.mark('island-assets')
