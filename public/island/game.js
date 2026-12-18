@@ -1,4 +1,4 @@
-import {guardSurface} from './guard.js'
+import {guardSurface,prepareRibCover} from './guard.js'
 import {followRim} from './rimTrail.js'
 import {boundary} from './boundary.js'
 import {garden as inGarden,plant as underTruss,bay as passage,bayLevel as section,coast,initialWall,warning,closing,pier,molten} from './scale.js'
@@ -990,6 +990,7 @@ function render(now){
     cam.lookAt(aim)
     shake*=Math.exp(-dt*12)
     if(shake<.02)$('hurt').style.boxShadow=''
+    prepareRibCover(alive)
     for(const f of alive){
       f.bar.visible=state==='fight'&&f!==me&&f.p.distanceTo(me.p)<8&&duel<.72
       f.pose(elapsed,f.moving||0,cam,true)

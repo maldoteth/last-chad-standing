@@ -1,5 +1,24 @@
 import {Vector3,Line3,MathUtils} from 'three'
 
+// Sample incoming round kicks before either skeleton moves. A guard may
+// face several attackers, but only one can drive the defender's pose.
+export function prepareRibCover(fighters){
+  for(const f of fighters)f.ribCover=0
+  for(const attacker of fighters){
+    const kick=attacker.attack
+    if(!kick?.rib||attacker.down!=null)continue
+    const f=kick.target
+    if(f.attack||f.heldBy||f.down!=null||f.fall||f.evade>0||f.hp<=0)continue
+    if(!kick.guarded&&(kick.landed||!f.block||f.en<=7))continue
+    const u=kick.age/kick.duration
+    const tuck=MathUtils.smoothstep(u,.155,.399)*(1-MathUtils.smoothstep(u,.588,.854))
+    if(!tuck)continue
+    const facing=-Math.cos(f.root.rotation.y-attacker.root.rotation.y)
+    const reach=kick.guarded?1:1-MathUtils.smoothstep(f.p.distanceTo(attacker.p),kick.reach,kick.reach+.16)
+    f.ribCover=Math.max(f.ribCover,tuck*reach*MathUtils.smoothstep(facing,.52,.92))
+  }
+}
+
 // Work in world space after both fighters have sampled their poses.
 // A high cover presents the glove, a tucked elbow shields the ribs.
 export function guardSurface(arms,point){
