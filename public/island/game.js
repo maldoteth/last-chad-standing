@@ -2,6 +2,7 @@ import {guardSurface,bootGuard,prepareRibCover} from './guard.js'
 import {regions,inLake,summitZ} from './highlands.js'
 import {pineContact} from './pines.js'
 import {waterLevel} from './current.js'
+import {drawRoads} from './roads.js'
 import {followRim} from './rimTrail.js'
 import {boundary} from './boundary.js'
 import {garden as inGarden,plant as underTruss,bay as passage,bayLevel as section,coast,initialWall,warning,closing,pier,molten} from './scale.js'
@@ -799,6 +800,7 @@ function hud(){
   ctx.fillStyle='#072835';ctx.fillRect(0,0,300,300)
   ctx.fillStyle='#496149';ctx.beginPath();ctx.arc(150,150,124,0,tau);ctx.fill()
   const mapScale=124/Math.max(300,Math.min(radius,coast))
+  if(radius>284)drawRoads(ctx,mapScale)
   ctx.strokeStyle='#ff9059';ctx.lineWidth=4;ctx.beginPath()
   for(let i=0;i<=8;i++){
     const a=(i+.5)*PI/4

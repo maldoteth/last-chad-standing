@@ -426,7 +426,7 @@ export function build(scene,low){
   terrain=pos
   ground.computeVertexNormals()
   landscape(scene,sand)
-  const outer=highlands(scene,rock,grass,low,sand.map,runup)
+  const outer=highlands(scene,rock,grass,low,sand.map,runup,asphalt)
   const mountain=caldera(scene,rock,low)
   const reef=new T.IcosahedronGeometry(1,low?2:4)
   const crag=new T.IcosahedronGeometry(1,low?4:8)
