@@ -765,6 +765,46 @@ export function build(scene,low){
       add(marram,i%3?0xa9a968:0xc9ae71,x,y-.061,z,h,h,h,i*1.4)
     }
   }
+  // Sample exposed edges of the actual tilted rock faces. Fragments
+  // break off at the sand line and get finer away from the cliff.
+  const edgeA=new V(),edgeB=new V(),foot=new V()
+  const depositsByCell=new Set()
+  for(const shelf of [headwall,crag,reef]){
+    const points=shelf.attributes.position
+    for(const [matrix] of batches.get(shelf)??[]){
+      const e=matrix.elements
+      if(e[14]>222||hypot(e[0],e[1],e[2])<3.6)continue
+      const count=low?42:81
+      let fans=0
+      for(let j=0;j<count&&fans<(low?3:6);j++){
+        const index=3*Math.floor(points.count/3*((j*.618033989+.5)%1))
+        edgeA.fromBufferAttribute(points,index).applyMatrix4(matrix)
+        edgeB.fromBufferAttribute(points,index+1).applyMatrix4(matrix)
+        const a=edgeA.y-earth(edgeA.x,edgeA.z),b=edgeB.y-earth(edgeB.x,edgeB.z)
+        if(a*b>0||Math.abs(a-b)<.025)continue
+        foot.lerpVectors(edgeA,edgeB,a/(a-b))
+        const {x,z}=foot
+        const id=Math.floor(x/1.6)*1024+Math.floor(z/1.6)
+        if(depositsByCell.has(id)||foot.y<.03||foot.y>3||corridor(x,z)||
+          nearPlanks(x/scale,z/scale)||hypot(x-130,z+221)<95||paths.distance(x/scale,z/scale)<.92)continue
+        depositsByCell.add(id)
+        fans++
+        const bearing=Math.atan2(x-e[12],z-e[14])
+        const size=.21+.29*sin(x*2.7+z*1.12)**2
+        for(let k=0;k<(low?5:10);k++){
+          const angle=bearing+.97*sin(j+2.4*k)
+          const distance=.08+(.11+.19*cos(j*3.1+k)**2)*k
+          const px=x+distance*sin(angle),pz=z+distance*cos(angle)
+          const y=earth(px,pz)
+          if(y<-.03||y>foot.y+.26||corridor(px,pz)||nearPlanks(px/scale,pz/scale)||
+            paths.distance(px/scale,pz/scale)<.73)continue
+          const w=size/(1+.67*k)
+          place(k===0?stone:gravel,k%3?0x958779:0x716b64,px,y-w*.15,pz,
+            w*1.52,w*.54,w*.91,bearing+.54*sin(j+4.1*k),.17*cos(k+j))
+        }
+      }
+    }
+  }
   // Shingle falls in narrow fans below the reef. Use metre-scale
   // offsets so individual stones sit on the same triangles as feet.
   for(let i=0;i<364;i++){
