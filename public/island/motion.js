@@ -506,13 +506,18 @@ export function bindMotion(model,bones,get,cc){
         attack.contact=goal.clone()
       }
       if(attack.guarded){
-        const since=age-attack.blockedAt
+        // A guard without a recorded contact time uses the first
+        // frame of the punch window. Never pass an absent time to IK.
+        const impact=Number.isFinite(attack.blockedAt)?attack.blockedAt:duration*.45
+        const since=Math.max(0,age-impact)
         if(attack.blockSurface&&since<.058){
           const compression=1-T.MathUtils.smoothstep(since,.021,.058)
           goal.addScaledVector(guardTravel(attack.blockSurface,.045),compression)
         }
-        // A late block still gets a short compression before recoil.
-        const rebound=T.MathUtils.smoothstep(since,.012,duration*.175)
+        // For a late block, finish the rebound while the wrist is
+        // still constrained to the strike and before the elbow tucks.
+        const release=Math.min(duration*.175,duration*.645-impact)
+        const rebound=T.MathUtils.smoothstep(since,.012,Math.max(.032,release))
         goal.addScaledVector(forward,-.092*rebound)
       }
       const arm=arms[attack.cross?1:0]
