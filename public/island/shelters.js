@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {shift,initialWall,closing} from './scale.js'
 
 // Both mouths share one longitudinal section, including the camera,
 // character soles and the exact slopes of the steel deck.
@@ -8,6 +9,33 @@ export function shelters(scene,kit){
   const {box,post,part,solid,sign,cement,iron,glow,dark}=kit
   const ochre=0xe8a548,carbon=0x273635
   const lamps=[]
+  const speed=(initialWall-5.5)/closing
+  const still=matchMedia('(prefers-reduced-motion: reduce)')
+  // The diagonal wall advances in world metres. Translate each mouth
+  // independently, retaining the twelve metres between the two doors.
+  const edgeAt=z=>{
+    const [x,p]=shift(10,30,z)
+    return (x+p)*Math.SQRT1_2+.38
+  }
+  const north=edgeAt(12.5),south=edgeAt(24.5)
+  // One connected inlay per tread, with the point facing Bay 01.
+  // Tilt the complete chevron with the deck, including the flat landing.
+  const arrow=new T.BufferGeometry()
+  arrow.setAttribute('position',new T.Float32BufferAttribute([
+    -.31,0,.037, 0,0,-.139, .31,0,.037,
+    -.31,0,.127, 0,0,-.049, .31,0,.127
+  ],3))
+  arrow.setIndex([0,3,1,1,3,4,1,4,2,2,4,5])
+  const guides=Array.from({length:4},()=>{
+    const mat=new T.MeshBasicMaterial({color:0x74d9bd})
+    mat.userData.castShadow=false
+    return mat
+  })
+  for(let i=0;i<12;i++){
+    const z=24-i,dir=Math.sign(z-18.5)
+    const pitch=Math.abs(z-18.5)>1.25?-dir*Math.atan(2.55/4.75):0
+    part(arrow,guides[i%4],0xffffff,30,section(z)+.042,z,1,1,1,0,0,pitch)
+  }
   const shell=new T.CylinderGeometry(2.63,2.63,1,26,1,true,.63,Math.PI-1.26)
   const lining=cement.clone()
   lining.side=T.DoubleSide
@@ -31,7 +59,8 @@ export function shelters(scene,kit){
     const id=dir<0?'01':'03'
     const tint=dir<0?0x6fe5d0:0xffb253
     const light=new T.MeshBasicMaterial({color:tint})
-    lamps.push({light,tint,edge:(30+mouth)/Math.SQRT2})
+    light.userData.castShadow=false
+    lamps.push({light,tint,edge:dir<0?north:south})
     for(const side of [-1,1]){
       const a=side>0?0:Math.PI
       part(shell,lining,0x9d9c88,30,2.21,z,1,3.43,1,a)
@@ -85,10 +114,21 @@ export function shelters(scene,kit){
   }
   const bulb=new T.PointLight(0xffdaaa,0,6,1.6)
   bulb.position.set(30,.91,18.5);scene.add(bulb)
+  const warm=bulb.color.clone(),alarm=new T.Color(0xff6135)
+  const clear=new T.Color(0x74d9bd),sealed=new T.Color(0xff3419)
   return (time,eye,radius)=>{
     bulb.intensity=11*(1-T.MathUtils.smoothstep(eye.distanceTo(bulb.position),6,13))
+    const urgency=1-T.MathUtils.smoothstep(radius,south,south+speed*6)
+    const closed=radius<=north
+    bulb.color.copy(warm).lerp(alarm,.81*urgency)
+    for(let i=0;i<guides.length;i++){
+      const chase=still.matches ? .75 : .5+.5*Math.cos(time*4.8-i*Math.PI/2)
+      guides[i].color.copy(closed?sealed:clear)
+        .multiplyScalar(closed?1:.32+urgency*(.31+1.68*chase))
+    }
     for(const {light,tint,edge} of lamps){
-      light.color.setHex(radius<edge+.5?0xff2f13:radius<edge+3.2&&Math.sin(time*7)>0?0xff5721:tint)
+      const approach=1-T.MathUtils.smoothstep(radius,edge,edge+speed*3)
+      light.color.setHex(tint).lerp(sealed,approach)
     }
   }
 }

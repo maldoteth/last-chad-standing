@@ -820,7 +820,7 @@ export function districts(stage,blocks,surface,low,riverbed){
     bob(time)
     hoist(time)
     ventilate(time)
-    passageLights(time,eye,radius/scale)
+    passageLights(time,eye,radius)
     pumps(time,eye)
     clock.value=time;bounce.intensity=22+4*sin(time*6)+3*cos(time*11)
     for(const board of labels)board.visible=eye.distanceToSquared(board.position)<900
