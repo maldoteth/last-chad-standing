@@ -736,6 +736,7 @@ export function bindMotion(model,bones,get,cc){
     plantWeight=1
   }
   const entry=[new V(),new V()]
+  const touchdown=[null,null]
   function landKick(f,phase,support){
     // Foot rotations are already final here except during extension,
     // when the striking leg is free and its aim belongs to align().
@@ -777,25 +778,41 @@ export function bindMotion(model,bones,get,cc){
         at.x+=hold*dx
         at.z+=hold*dz
       }
+      // Keep the landing patch fixed while both knees take the load.
+      // Release a stale contact if collision response displaces the rig.
+      const mark=touchdown[i]
+      if(mark&&Math.hypot(mark.x-at.x,mark.z-at.z)<.19){
+        at.x=mark.x
+        at.z=mark.z
+        pinned=true
+      }
       const floor=f.p.y+T.MathUtils.clamp(ground(at.x,at.z)-f.p.y,-.23,.23)
       const gap=floorPoints[i]()-floor
       if(!Number.isFinite(gap))continue
+      const contactY=at.y-gap
       // Pick up the toe as the knee chambers. On recovery, let the
       // heel pass under the hip before transferring weight back to it.
       const rise=.15*ramp(.15,.269)
-      const sink=.155*(1-ramp(.774,.963))
+      const sink=.155*(1-ramp(.774,.936))
       const clearance=striking?Math.min(rise,sink):.038*4*step*(1-step)
       const dy=clearance-gap
-      const correction=striking&&dy<0?dy*(1-transfer):dy
+      // The knee is free through the swing. Only pull the ankle down
+      // once the heel is passing under the pelvis on the return.
+      const settle=ramp(.843,.936)
+      const correction=striking&&dy<0?dy*(1-transfer+settle):dy
       if(pinned||transfer<1||Math.abs(correction)>.0005){
         at.y+=T.MathUtils.clamp(correction,-.24,.24)
         solve(hip,knee,boot,at,1,null,true,false)
       }
       // Restore the stance anchors at touch-down, before the next
       // input can start a second kick from the opposite leg.
-      if(phase>.936){
-        soles[i]=boot.getWorldPosition(new V())
-        plantWeight=1
+      if(phase>=.936){
+        const landed=boot.getWorldPosition(new V())
+        if(Math.abs(landed.y-contactY)<.012){
+          touchdown[i]=landed
+          soles[i]=landed.clone()
+          plantWeight=1
+        }
       }
     }
   }
@@ -823,6 +840,7 @@ export function bindMotion(model,bones,get,cc){
       const support=f.attack?.round?0:1
       if(kicking&&cycle!==f.attack){
         cycle=f.attack
+        touchdown.fill(null)
         for(let i=0;i<2;i++){
           if(previous[i]&&lastFoot[i].distanceToSquared(f.p)<1.44)entry[i].copy(lastFoot[i])
           else legs[i][2].getWorldPosition(entry[i])
@@ -898,7 +916,9 @@ export function bindMotion(model,bones,get,cc){
         if(name==='Hit_Head'&&!f.heldBy){
           const base=/pelvis|thigh|foot|calf/.test(track.key)
           const arm=/arm_|hand_|clavicle/.test(track.key)
-          sampled.slerp(track.samples.Punch_Jab[0],base?.82:arm?.59:.08)
+          // Return to the fighting stance at both ends of the recoil.
+          // A zero clip weight would blend back to the relaxed idle rig.
+          sampled.slerp(track.samples.Punch_Jab[0],1-weight*(base?.18:arm?.41:.92))
         }
         if(name==='Hook'){
           // Retain the shoulder swing without the deep crouch of the source.
@@ -909,7 +929,7 @@ export function bindMotion(model,bones,get,cc){
           sampled.slerp(track.samples.Punch_Jab[0],1-swing*(lower?.12:upper?.92:.56))
         }
         if(recover)sampled.slerp(track.samples.Punch_Jab[0],recover)
-        bone.quaternion.slerp(sampled,weight)
+        bone.quaternion.slerp(sampled,name==='Hit_Head'&&!f.heldBy?1:weight)
         track.current.slerp(bone.quaternion,blend)
         bone.quaternion.copy(track.current)
       }
@@ -929,6 +949,10 @@ export function bindMotion(model,bones,get,cc){
         offset.z+=.043*turn
         offset.x+=.063*load-.054*turn
         offset.y-=.096*load+.031*turn
+      }
+      if(name==='Hit_Head'&&!f.heldBy){
+        offset.lerp(new V().fromArray(clips.Punch_Jab.root[0]).multiplyScalar(height),1-weight)
+        weight=1
       }
       if(recover)offset.lerp(new V().fromArray(clips.Punch_Jab.root[0]).multiplyScalar(height),recover)
       offset.z+=drive
@@ -972,7 +996,7 @@ export function bindMotion(model,bones,get,cc){
           model.position.y-=.115*scale*sink
           model.position.z-=.077*scale*carry
           waist.quaternion.premultiply(new Q().setFromAxisAngle(swivel,.28*side*carry))
-          waist.quaternion.premultiply(new Q().setFromAxisAngle(hinge,scale*(.28*sink-.081*carry)))
+          waist.quaternion.premultiply(new Q().setFromAxisAngle(hinge,.26*(1-carry)+scale*(.28*sink-.081*carry)))
         }
         neck.head.quaternion.premultiply(new Q().setFromAxisAngle(neck.turn,.43*recoil))
         neck.head.quaternion.premultiply(new Q().setFromAxisAngle(neck.roll,-.16*recoil))
@@ -1129,6 +1153,10 @@ export function bindMotion(model,bones,get,cc){
           }
           solve(...legs[support].slice(0,3),at,pin)
         }
+        // Absorb the return through both legs after the kick unfolds.
+        // Apply this before the sole solve so the boots stay on the floor.
+        const absorb=ramp(.875,.945)*(1-ramp(.948,1))
+        model.position.y-=(f.attack.round?.039:.028)*absorb
         if(plant&&phase<.874)pivotFoot(f,support,phase,plant)
         landKick(f,phase,support)
       }
