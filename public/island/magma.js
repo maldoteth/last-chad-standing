@@ -229,9 +229,18 @@ export function magma(root,stone,clock,low,eruption=clock){
   const pool=new T.Mesh(new T.RingGeometry(.01,27.8,low?64:128,low?22:54).rotateX(-Math.PI/2),lake)
   pool.position.y=3.4
   root.add(pool)
+  const curtain=fallMotion+`
+    vec3 curtainSite(vec3 p,vec2 coord,float seed,float travel){
+      float fall=1.-coord.y;
+      float finger=sin(17.*coord.x+seed);
+      p.x+=fall*(.38*sin(seed-travel)+.16*sin(2.3*travel+finger));
+      p.z+=fall*(.18*finger+.27*cos(coord.x*23.+travel));
+      p.x+=.44*sin(coord.y*11.+seed)*sin(fall*3.14);
+      return p;
+    }`
   const spill=new T.ShaderMaterial({
     side:T.DoubleSide,uniforms:{...uniforms,eruption},
-    vertexShader:fallMotion+`varying vec2 sheet;varying float seed,travel;
+    vertexShader:curtain+`varying vec2 sheet;varying float seed,travel;
       attribute float lipHeight;
       uniform float eruption;
       void main(){
@@ -243,10 +252,7 @@ export function magma(root,stone,clock,low,eruption=clock){
         float stretch=length(modelMatrix[1].xyz);
         float metres=lipHeight*stretch;
         travel=lavaPhase(fall*metres,metres,eruption*sqrt(stretch));
-        float finger=sin(17.*uv.x+seed);
-        p.x+=fall*(.38*sin(seed-travel)+.16*sin(2.3*travel+finger));
-        p.z+=fall*(.18*finger+.27*cos(uv.x*23.+travel));
-        p.x+=.44*sin(uv.y*11.+seed)*sin(fall*3.14);
+        p=curtainSite(p,uv,seed,travel);
         gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
       }`,
     fragmentShader:field+`varying vec2 sheet;varying float seed,travel;
@@ -279,7 +285,7 @@ export function magma(root,stone,clock,low,eruption=clock){
         gl_FragColor=vec4(lava+shell*vec3(.066,.019,.009)*fine,1.);
       }`
   })
-  const jets=[]
+  const jets=[],peels=[],flow=[]
   for(const [a,w,h] of lips){
     const geo=new T.PlaneGeometry(w,h,18,62)
     const p=geo.attributes.position
@@ -293,6 +299,12 @@ export function magma(root,stone,clock,low,eruption=clock){
     const stream=new T.Mesh(geo,spill)
     stream.rotation.y=a;stream.position.y=h*.5+3.15
     root.add(stream)
+    for(let i=0;i<(low?9:27);i++){
+      const row=16+Math.floor(31*((i*.618+2+a*.21)%1))
+      const index=row*19+9+(i%2?1:-1)*(1+i%4)
+      peels.push(p.getX(index),p.getY(index)+stream.position.y,p.getZ(index),geo.attributes.uv.getX(index))
+      flow.push(geo.attributes.uv.getY(index),h,a,i*.731+4+a)
+    }
     for(let i=0;i<(low?45:130);i++){
       const angle=i*2.4+a,r=.27+1.89*(i*.618%1)
       jets.push(17.8*Math.sin(a),17.8*Math.cos(a),i*.736%1,r*Math.cos(angle),r*Math.sin(angle),.32+2.08*(i*.329%1)**3)
@@ -353,6 +365,46 @@ export function magma(root,stone,clock,low,eruption=clock){
   // incandescent spray and falls back through the surface.
   const clasts=new T.InstancedBufferGeometry()
   const shard=new T.IcosahedronGeometry(1,0)
+  // Start each strand on a moving vertex of the curtain. Sample its
+  // position at release so a later surge can't pull it back sideways.
+  const strands=new T.InstancedBufferGeometry()
+  strands.setAttribute('position',shard.attributes.position)
+  strands.instanceCount=peels.length/4
+  strands.setAttribute('originSite',new T.InstancedBufferAttribute(new Float32Array(peels),4))
+  strands.setAttribute('flow',new T.InstancedBufferAttribute(new Float32Array(flow),4))
+  const rain=new T.Mesh(strands,new T.ShaderMaterial({
+    uniforms:{eruption},
+    vertexShader:curtain+`
+      attribute vec4 originSite,flow;
+      uniform float eruption;
+      varying float heat;
+      void main(){
+        float height=flow.y;
+        float stretch=length(modelMatrix[1].xyz);
+        float start=height*(1.-flow.x);
+        float speed=sqrt(4./stretch+19.62*start);
+        float flight=(sqrt(4./stretch+19.62*(height+1.))-speed)/9.81;
+        float age=mod(eruption+flow.w,flight+fract(flow.w*3.1)*.52);
+        float t=min(age,flight);
+        float seed=(modelMatrix[3].y+stretch*(3.15+.5*height))*4.3;
+        float phase=lavaPhase(start*stretch,height*stretch,(eruption-t)*sqrt(stretch));
+        vec3 p=curtainSite(originSite.xyz,vec2(originSite.w,flow.x),seed,phase);
+        float scatter=fract(flow.w*13.23);
+        p.x+=t*(originSite.w-.5)*(3.+6.*scatter);
+        p.z-=t*(2.3+2.6*scatter);
+        p.y-=t*(speed+4.905*t);
+        p.xz=mat2(cos(flow.z),-sin(flow.z),sin(flow.z),cos(flow.z))*p.xz;
+        float radius=(.034+.092*scatter*scatter)*smoothstep(0.,.052,t);
+        vec3 form=position*vec3(.76,1.35+2.7*t/flight,.76);
+        heat=.87+.18*position.y-.34*t/flight+.11*scatter;
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(p+radius*form,1.);
+      }`,
+    fragmentShader:field+`
+      varying float heat;
+      void main(){gl_FragColor=vec4(thermal(heat),1.);}`
+  }))
+  rain.frustumCulled=false
+  root.add(rain)
   clasts.setAttribute('position',shard.attributes.position)
   const launches=[],speeds=[]
   for(let i=0;i<drops.length;i+=6){
@@ -462,5 +514,5 @@ export function magma(root,stone,clock,low,eruption=clock){
   }))
   returns.frustumCulled=false
   root.add(returns)
-  return near=>{returns.visible=rocks.visible=splash.visible=spray.visible=near}
+  return near=>{rain.visible=returns.visible=rocks.visible=splash.visible=spray.visible=near}
 }
