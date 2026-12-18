@@ -74,14 +74,17 @@ export function impacts(scene,low){
     seeds.push(Math.cos(i*2.4)*r,Math.sin(i*2.4)*r,(i*.618)%1)
   }
   g.setAttribute('position',new T.Float32BufferAttribute(seeds,3))
+  const filmHeight={value:360}
   const bursts=[0,1].map(()=>{
     const m=new T.ShaderMaterial({
-      uniforms:{age:{value:1},power:{value:1},lift:{value:0},caught:{value:0}},
+      uniforms:{filmHeight,age:{value:1},power:{value:1},lift:{value:0},caught:{value:0}},
       transparent:true,depthWrite:false,blending:T.AdditiveBlending,
-      vertexShader:`uniform float age,power,lift,caught;
-        varying float alpha;
+      vertexShader:`uniform float age,power,lift,caught,filmHeight;
+        varying float alpha,spread;
+        varying vec2 trail;
         void main(){
           vec3 v=vec3(2.4*position.x,1.+lift+position.y*2.,.45+position.z*2.6);
+          v.z=mix(v.z,.34-1.6*position.z,caught);
           // Fine droplets spread wider and lose speed sooner.
           float drag=mix(5.4,1.3,position.z);
           vec3 p=v*power*(1.-exp(-drag*age))/drag;
@@ -90,15 +93,32 @@ export function impacts(scene,low){
           alpha=(1.-smoothstep(.016,.25-.09*caught,age))*(.39+.49*position.z);
           alpha*=smoothstep(0.,.019,age)*mix(1.,.51*step(.61,position.z),caught);
           gl_Position=projectionMatrix*eye;
-          gl_PointSize=clamp((2.1+position.z*2.)/-eye.z,1.,5.);
+          // Project the ballistic tangent over a short shutter interval.
+          vec3 speed=mat3(modelViewMatrix)*(v*power*exp(-drag*age)-vec3(0.,9.8*age,0.));
+          float depth=max(.12,-eye.z);
+          float pixels=.5*filmHeight*projectionMatrix[1][1]/depth;
+          vec2 motion=(speed.xy+eye.xy*speed.z/depth)*pixels*vec2(1.,-1.);
+          float diameter=clamp(pixels*(.012+.011*position.z),2.3,7.);
+          float distancePx=length(motion)*min(.007,age);
+          float streak=min(distancePx,1.8*diameter);
+          gl_PointSize=diameter+streak;
+          trail=.5*motion*min(.007,age)*streak/max(.001,distancePx)/gl_PointSize;
+          spread=gl_PointSize/diameter;
+          alpha/=1.+.32*(spread-1.);
         }`,
-      fragmentShader:`varying float alpha;
+      fragmentShader:`varying float alpha,spread;
+        varying vec2 trail;
         void main(){
           vec2 q=gl_PointCoord-.5;
+          q-=trail*clamp(dot(q,trail)/max(.00001,dot(trail,trail)),-1.,1.);
+          q*=spread;
           gl_FragColor=vec4(.94,.96,1.,alpha*exp(-15.*dot(q,q)));
         }`
     })
     const burst=new T.Points(g,m)
+    burst.onBeforeRender=renderer=>{
+      filmHeight.value=renderer.getRenderTarget()?.height??renderer.domElement.height
+    }
     burst.frustumCulled=false;burst.visible=false;scene.add(burst)
     return burst
   })
