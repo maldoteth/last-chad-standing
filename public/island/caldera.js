@@ -1,5 +1,5 @@
 import {causeway} from './causeway.js'
-import {magma,lips} from './magma.js'
+import {magma,lips,vents} from './magma.js'
 import {gradeRim} from './rimTrail.js'
 import * as T from 'three'
 import {ridgeX,ridgeZ} from './scale.js'
@@ -290,7 +290,8 @@ export function caldera(scene,stone,low){
     fragmentShader:`varying float fade;void main(){vec2 d=gl_PointCoord-.5;gl_FragColor=vec4(1.,.25,.024,fade*exp(-10.*dot(d,d)));}`
   }))
   embers.frustumCulled=false;root.add(embers)
-  const lights=[[-7,10,3],[6,10,14],[-4,14,31]].map(([x,y,z])=>{
+  const hearths=[[-7,10,5],[6,10,14],[-4,14,31]]
+  const lights=hearths.map(([x,y,z])=>{
     const lamp=new T.PointLight(0xff5615,165,28)
     lamp.position.set(x,y,z);root.add(lamp);return lamp
   })
@@ -298,6 +299,19 @@ export function caldera(scene,stone,low){
     clock.value=t
     const near=hypot(eye.x-ridgeX,eye.z-ridgeZ)<105
     embers.visible=near;spirals.visible=near;spray(near)
-    for(let i=0;i<lights.length;i++)lights[i].intensity=near?192+28*sin(t*4+i)+18*cos(t*7-i):0
+    for(const [i,lamp] of lights.entries()){
+      lamp.intensity=near?192+28*sin(t*4+i)+18*cos(t*7-i):0
+      if(!near||!vents[i])continue
+      // Move the existing bounce light toward the rising spray. Its
+      // brightest part trails ignition and cools before the last drops fall.
+      const vent=vents[i],age=(t+vent.z)%vent.w
+      const pulse=smooth(age,0,.61)*(1-smooth(age,.74,2.92))
+      const [x,y,z]=hearths[i]
+      const rise=3.43+Math.max(0,12.9*age-4.905*age*age)
+      const shift=Math.min(1,2.4/Math.max(.01,hypot(vent.x-x,vent.y-z)))*pulse
+      lamp.position.set(x+(vent.x-x)*shift,y+(rise-y)*pulse,z+(vent.y-z)*shift)
+      lamp.intensity+=147*pulse
+      lamp.color.setRGB(1,.093+.136*pulse,.007+.027*pulse)
+    }
   }
 }
