@@ -105,7 +105,7 @@ export function catchFirelight(material){
           reflectedLight.directSpecular+=light*spec*(.39+.65*fresnel)*(1.-.73*rough);
         }
       }
-      #if defined(LCS_ROSTER_PASS) && LCS_ROSTER_PASS != 3
+      #if defined(LCS_BRIDGE_STONE) || (defined(LCS_ROSTER_PASS) && LCS_ROSTER_PASS != 3)
       // The north-west opening is visible from both decks. Let its
       // reflection travel over the posed skin and equipment as they turn.
       vec3 basinSite=fireSite-calderaSite.xyz;
@@ -113,20 +113,26 @@ export function catchFirelight(material){
         (1.-smoothstep(4.,13.,abs(basinSite.y)));
       float largeOpening=hearth*(1.-smoothstep(186.,260.,tunnel.z));
       float skylightWeight=max(smallOpening,largeOpening);
+      #ifdef LCS_BRIDGE_STONE
+        // The underside receives lake bounce above. Keep the narrow
+        // reflection on the tread and fade it into distant rock.
+        skylightWeight*=crown*(1.-smoothstep(42.,114.,length(vViewPosition)));
+      #endif
       if(skylightWeight>.001){
+        vec3 viewer=normalize(vViewPosition);
+        float grazing=pow(1.-clamp(dot(viewer,normal),0.,1.),2.);
+        float polish=1.-clamp(roughnessFactor,0.,1.);
+        vec3 basinNormal=normal*mat3(viewMatrix);
+        #ifndef LCS_BRIDGE_STONE
         vec3 gapRay=smallOpening>0.?
           vec3(-17.,calderaSite.w-calderaSite.y,-9.)-basinSite:
           vec3(-147.,577.,-82.)-tunnel;
         vec3 gapLight=mat3(viewMatrix)*normalize(gapRay);
-        vec3 viewer=normalize(vViewPosition);
         float exposureToSky=smoothstep(-.12,.87,dot(normal,gapLight));
-        float grazing=pow(1.-clamp(dot(viewer,normal),0.,1.),2.);
         float reflection=clamp(dot(reflect(-viewer,normal),gapLight),0.,1.);
-        float polish=1.-clamp(roughnessFactor,0.,1.);
         float highlight=pow(reflection,4.+15.*polish)*(.09+.33*polish);
         // The environment map describes the open coast. The rim hides
         // most of that sky at deck level, especially below the horizon.
-        vec3 basinNormal=normal*mat3(viewMatrix);
         float openSky=smoothstep(.04,.96,basinNormal.y);
         float shadeFromRim=skylightWeight*(.72-.45*openSky);
         reflectedLight.indirectDiffuse*=1.-shadeFromRim;
@@ -135,6 +141,7 @@ export function catchFirelight(material){
         reflectedLight.directDiffuse*=1.-.19*exposureToSky*skylightWeight;
         reflectedLight.directDiffuse+=skyLightColor*diffuseColor.rgb*.52*exposureToSky;
         reflectedLight.directSpecular+=skyLightColor*exposureToSky*(highlight+grazing*(.16+.24*polish));
+        #endif
         // Reflect a strip of the falling stream instead of a fixed
         // point. Project the view reflection onto its height, then
         // bend the sampled strip back toward the lip of the cliff.
@@ -150,6 +157,7 @@ export function catchFirelight(material){
           float horizontal=max(.1,length(offset));
           float bottom=3.15*sizeOfUnit.y-basin.y;
           float u=clamp((horizontal*risePerMetre-bottom)/height,.03,.97);
+          #ifndef LCS_BRIDGE_STONE
           // Integrate the vertical strip between the lake and the lip.
           // The difference in elevation sines gives its vertical extent
           // on the unit sphere. Foreshorten sheets seen edge-on.
@@ -162,19 +170,33 @@ export function catchFirelight(material){
           float incidence=dot(basinNormal.xz,bearing)*sqrt(max(0.,1.-midY*midY))+basinNormal.y*midY;
           float wrap=max(0.,(incidence+.23)/1.23);
           fallIrradiance+=solidAngle*wrap;
+          #endif
+          // Use the crest's phase at the reflected elevation. The
+          // centre bulges toward the chamber as the hot band widens.
+          float swell=.5+.5*sin(lavaPhase(height*(1.-u),height,sheetScale.w));
+          float fan=smoothstep(.03,.34,1.-u)*(1.-smoothstep(.76,1.,1.-u));
           float ring=17.8+3.9*u+9.3*pow(u,6.);
+          ring-=fan*.31*swell;
           vec3 pointOnFall=vec3(spillBand.x*ring,3.15+u*spillBand.w,spillBand.y*ring)*sizeOfUnit;
           vec3 ray=pointOnFall-basin;
           float distanceToFall=max(.01,length(ray));
           vec3 incomingRay=ray/distanceToFall;
-          float width=clamp(.27*spillBand.z*sizeOfUnit.x/distanceToFall,.008,.18);
+          float bandWidth=spillBand.z+fan*(.64+.95*swell);
+          float width=clamp(.27*bandWidth*sizeOfUnit.x/distanceToFall,.008,.18);
           float spread=width+.028+.25*(1.-polish)*(1.-polish);
           float angularError=1.-clamp(dot(incomingRay,mirrorRay),0.,1.);
           float sheen=exp(-angularError/(spread*spread))*width/spread;
           float facing=smoothstep(-.05,.31,dot(normal,mat3(viewMatrix)*incomingRay));
-          float pulse=.82+.18*sin(lavaPhase(height*(1.-u),height,sheetScale.w));
+          float pulse=.64+.36*swell;
           streaks+=sheen*facing*pulse;
         }
+        #ifdef LCS_BRIDGE_STONE
+        // Rough patches scatter the reflection. The bevel and chipped
+        // banks expose smoother faces, interrupted by glowing seams.
+        float polishedRock=(.11+.42*chipped+.21*grain)*(1.-.81*fracture);
+        float fireTrace=skylightWeight*(1.-exp(-streaks))*polishedRock;
+        reflectedLight.directSpecular+=vec3(1.,.185,.023)*fireTrace*(.46+1.6*grazing);
+        #else
         // Keep the broad return independent of view direction. Only
         // the sharper reflection slides when the camera orbits.
         float amber=skylightWeight*(1.-exp(-2.8*fallIrradiance));
@@ -204,6 +226,7 @@ export function catchFirelight(material){
         reflectedLight.directDiffuse+=diffuseColor.rgb*vec3(.69,.105,.017)*fillFromBelow*onSpan*skylightWeight;
         float glint=(1.-exp(-streaks))*(.21+.53*polish+.43*grazing);
         reflectedLight.directSpecular+=vec3(1.,.216,.036)*skylightWeight*glint;
+        #endif
       }
       #endif
       }
