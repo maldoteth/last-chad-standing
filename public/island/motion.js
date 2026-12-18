@@ -8,6 +8,7 @@ const response=await fetch('/island/motion.json')
 if(!response.ok)throw new Error('Motion library unavailable')
 const clips=await response.json()
 clips.FrontKick=kickClip(clips.Punch_Jab,false)
+clips.FrontMiss=kickClip(clips.Punch_Jab,false,false,true)
 clips.RoundKick=kickClip(clips.Punch_Jab,true)
 clips.RibKick=kickClip(clips.Punch_Jab,true,true)
 clips.RoundMiss=kickClip(clips.Punch_Jab,true,false,true)
@@ -1043,8 +1044,8 @@ export function bindMotion(model,bones,get,cc){
       }else if(kicking){
         name=f.attack.rib?'RibKick':f.attack.round?'RoundKick':'FrontKick'
         phase=f.attack.age/f.attack.duration
-        if(f.attack.round&&f.attack.done&&!f.attack.landed&&phase>.555){
-          name=f.attack.rib?'RibMiss':'RoundMiss'
+        if(f.attack.done&&!f.attack.landed&&phase>.555){
+          name=f.attack.rib?'RibMiss':f.attack.round?'RoundMiss':'FrontMiss'
         }
       }else if(f.stun>0&&f.bodyHit){
         // Keep the feet and shoulders in the guard while compressing
@@ -1616,11 +1617,14 @@ export function bindMotion(model,bones,get,cc){
         // Recover the hand ahead of the descending leg. Keep the rear
         // wrist beside the jaw throughout the weight transfer.
         const tuck=ramp(.05,.31)*(1-ramp(.68,.95))
+        // Bring the free hand forward as the unsupported heel folds.
+        // The rear glove stays beside the face through the catch step.
+        const balance=name==='FrontMiss'?ramp(.592,.727)*(1-ramp(.727,.9)):0
         const counter=ramp(.12,.47)*(1-ramp(.53,.81))
         const chin=targets.head.getWorldPosition(new V())
         for(let i=0;i<2&&tuck>0;i++){
           const offset=i?new V(-.165,-.071,.184):
-            new V(.165+.161*counter,-.091-.171*counter,.29-.164*counter)
+            new V(.165+.161*counter+.061*balance,-.091-.171*counter,.29-.164*counter+.137*balance)
           const elbow=new V(i?-.11:.12+.17*counter,-.32,-.09)
           const goal=offset.multiplyScalar(height).applyQuaternion(f.root.quaternion).add(chin)
           solve(...arms[i],goal,tuck*(i?.91:.86),elbow.applyQuaternion(f.root.quaternion),false,true)

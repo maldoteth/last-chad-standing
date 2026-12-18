@@ -24,9 +24,15 @@ export function kickClip(guard,round,rib=false,miss=false){
     // Both clips share the pose through the last possible contact.
     // With no opposing impulse the hip keeps turning, the shin follows,
     // then the chest takes up the remaining turn over the planted toe.
-    const carry=miss?ramp(.56,.656)*(1-ramp(.656,.832)):0
-    const sweepThrough=miss?ramp(.56,.673)*(1-ramp(.673,.813)):0
-    const follow=miss?ramp(.583,.706)*(1-ramp(.706,.898)):0
+    const carry=round&&miss?ramp(.56,.656)*(1-ramp(.656,.832)):0
+    const sweepThrough=round&&miss?ramp(.56,.673)*(1-ramp(.673,.813)):0
+    const follow=round&&miss?ramp(.583,.706)*(1-ramp(.706,.898)):0
+    // On a missed push kick the heel travels straight on. Keep the
+    // first sample after the contact window identical as well so
+    // interpolation cannot change a possible hit. Fold the heel back
+    // while the thigh is still raised before stepping down.
+    const pass=!round&&miss?ramp(.575,.641)*(1-ramp(.641,.739)):0
+    const foldBack=!round&&miss?ramp(.658,.741)*(1-ramp(.741,.894)):0
     const pivot=(round?1.23:.46)*ramp(.146,.453)*(1-ramp(.546,.883))+.135*carry
     // Let the pelvis lead. The ribs stay wound against it through the
     // chamber, then carry on turning while the knee starts to fold.
@@ -47,15 +53,15 @@ export function kickClip(guard,round,rib=false,miss=false){
     const pose={
       pelvis:turn(-.11,hips,lean*.5),
       spine_01:turn(-.16+.048*gather,round?hips*.63+chest*.37:pivot*.78,-lean*.6),
-      spine_02:turn(-.26+.082*gather,round?hips*.28+chest*.72:pivot*.55,-lean),
-      spine_03:turn((rib?-.105:-.3)+.108*gather+.063*coil,chest,-lean),
+      spine_02:turn(-.26+.082*gather-.06*pass+.08*foldBack,round?hips*.28+chest*.72:pivot*.55,-lean),
+      spine_03:turn((rib?-.105:-.3)+.108*gather+.063*coil-.088*pass+.126*foldBack,chest,-lean),
       Head:turn(.16+.038*gather,-.07+.044*coil+.052*follow,-lean*.3),
       thigh_l:point(.085,-1,.11+.3*load,-pivot*.6),
       calf_l:point(.09,-1,-.24-.38*load,-pivot*.64),
       foot_l:turn(0,.18+pivot,0)
     }
-    const pitch=.48+chamber*(rib?.995:1.18)+snap*(rib?.43:round?.62:.24)-.112*retract+.067*carry
-    const knee=.96+.84*curl-(rib?1.48:1.62)*snap+.318*retract
+    const pitch=.48+chamber*(rib?.995:1.18)+snap*(rib?.43:round?.62:.24)-.112*retract+.067*carry+.09*pass+.13*foldBack
+    const knee=.96+.84*curl-(rib?1.48:1.62)*snap+.318*retract-.36*pass+.282*foldBack
     const leg=a=>point(Math.sin(arc)*Math.sin(a),-Math.cos(a),Math.cos(arc)*Math.sin(a),round?-.85*snap:0)
     pose.thigh_r=leg(pitch)
     // Fold the heel behind the knee, then turn the bent leg into
@@ -74,7 +80,7 @@ export function kickClip(guard,round,rib=false,miss=false){
     // downward while the heel passes behind the supporting foot.
     pose.foot_r=round
       ?shin.clone().multiply(turn(1.22*curl*(1-.35*ramp(.54,.74))-.36*retract,0,0))
-      :turn(.38-1.41*snap,arc,0)
+      :turn(.38-1.41*snap-.45*pass+.18*foldBack,arc,0)
     const counter=round?turn(.32,-1.12*snap,1.08*snap):turn(.1,-.23,.1)
     // Reflect the front kick into the lead leg before blending with
     // the original guard. Mirroring quaternions preserves bone lengths.
