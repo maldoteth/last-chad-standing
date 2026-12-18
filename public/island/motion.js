@@ -97,6 +97,7 @@ export function bindMotion(model,bones,get,cc){
     const fore=bone('lowerarm','Forearm')
     return [bone('upperarm','Upperarm')||fore.parent,fore,bone('hand','Hand')]
   })
+  const collars=[get('clavicle_l','L_Clavicle').o,get('clavicle_r','R_Clavicle').o]
   const headBind=get('head','Head')
   const targets={head:headBind.o,headHeight:headBind.p.y,chest:get('spine_03','Spine02').o,arms}
   const faceAxis=new V(0,0,1).applyQuaternion(headBind.q.clone().invert())
@@ -1402,6 +1403,18 @@ export function bindMotion(model,bones,get,cc){
         // Let the head move with the hit first, then reacquire the rival.
         const recoverView=1-.46*T.MathUtils.smoothstep(f.flinch,0,.113)*(1-T.MathUtils.smoothstep(f.flinch,.113,.18))
         watchRival(f,.86*cover*recoverView,guard)
+        // The wrist gives first. Roll the struck collar along the incoming
+        // path before placing the elbow and glove, keeping bone lengths fixed.
+        if(f.flinch>0&&f.guardImpact&&collars[f.guardArm]){
+          const age=.18-f.flinch
+          const give=T.MathUtils.smoothstep(age,.013,.064)*(1-T.MathUtils.smoothstep(age,.078,.18))
+          const collar=collars[f.guardArm]
+          const reach=arms[f.guardArm][0].getWorldPosition(new V()).sub(collar.getWorldPosition(new V()))
+          const push=f.guardImpact.impulse.clone()
+          push.y=f.guardLow?-.36:.58
+          const load=cover*give*(f.guardKick?.245:.164)
+          if(reach.lengthSq()>.0001)aim(collar,reach,reach.clone().addScaledVector(push,reach.length()*load))
+        }
         const chin=targets.head.getWorldPosition(new V())
         for(let i=0;i<2;i++){
           const side=i?-1:1
