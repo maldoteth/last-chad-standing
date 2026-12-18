@@ -14,6 +14,15 @@ export const fallMotion=`
 // Local x/z, time offset and cycle length. The reflected light, molten
 // surface and ejected droplets all follow the same eruption.
 export const vents=[new T.Vector4(-6.8,14.4,0,5.6),new T.Vector4(7.7,17.1,2.4,6.8)]
+// Track the hottest part of the spray after the first drops leave
+// the pool. Both chambers use local metres and their own eruption clock.
+export function sprayCentre(age){
+  const t=Math.max(0,age-.245)
+  return 3.43+Math.max(0,t*(12.4-4.905*t))
+}
+export function sprayPower(age){
+  return T.MathUtils.smoothstep(age,0,.32)*(1-T.MathUtils.smoothstep(age,1.35,2.77))
+}
 const pressure=`
   uniform float eruption;
   uniform vec4 vents[2];
