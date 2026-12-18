@@ -1376,7 +1376,14 @@ function render(now){
         cam.rotateY(-facePan*blend)
         inverse.copy(cam.quaternion).invert()
       }else facePan=0
-      const edge=Math.atan(.835*tangent)
+      // Compose the held guard and the kick through the same lens.
+      // Use spare space on wide screens without chasing every knee
+      // lift. Throws, crowded fights and portrait play keep their room.
+      const kickRoom=full*T.MathUtils.smoothstep(cam.aspect,1.25,1.72)*
+        (1-T.MathUtils.smoothstep(range,1.48,2.38))*
+        (falling||me.attack?.kind==='f'||rival.attack?.kind==='f'?0:1)
+      const kickZoom=1+.135*kickRoom
+      const edge=Math.atan(.835*tangent/kickZoom)
       let highest=-Infinity
       for(const top of heads){
         top.sub(cam.position).applyQuaternion(inverse)
@@ -1400,19 +1407,26 @@ function render(now){
           for(const point of [foot.rear,foot.front]){
             p.copy(point).sub(cam.position).applyQuaternion(inverse)
             if(p.z>=-.28)continue
-            lowest=Math.min(lowest,Math.atan2(p.y-.047,-p.z))
-            highest=Math.max(highest,Math.atan2(p.y+.105,-p.z))
+            // Use the same boot volume above and below the sight
+            // line as the final fit, including a toe toward the lens.
+            const centre=Math.atan2(p.y+.05,-p.z)
+            const radius=Math.asin(.105/Math.hypot(p.y+.05,p.z))
+            lowest=Math.min(lowest,centre-radius)
+            highest=Math.max(highest,centre+radius)
           }
         }
         if(Number.isFinite(lowest)){
           const middle=(highest+lowest)*.5
-          const slack=Math.max(0,edge-(highest-lowest)*.5)
+          // Allow a little vertical travel inside the frame so the
+          // horizon stays still while a planted fighter bends the knees.
+          const slack=Math.max(.026*kickRoom,edge-(highest-lowest)*.5)
           const fit=T.MathUtils.clamp(headroom,middle-slack,middle+slack)
           tilt=T.MathUtils.lerp(headroom,T.MathUtils.clamp(fit,-.17,.17),full)
-          // Widen only when tilting alone cannot fit the exchange.
+          // Leave a margin for the next step. A crouch can never
+          // draw the camera closer than its standing composition.
           const half=Math.min(1.38,Math.max(highest-tilt,tilt-lowest))
           const extent=Math.max(Math.tan(half),.001)
-          zoom=T.MathUtils.lerp(1,T.MathUtils.clamp(.89*tangent/extent,.79,1),full)
+          zoom=T.MathUtils.lerp(1,T.MathUtils.clamp(.91*tangent/extent,.79,kickZoom),full)
         }
       }
       cam.rotateX(tilt)
@@ -1440,10 +1454,9 @@ function render(now){
         for(const actor of [me,rival]){
           reserve(actor.targets.head.getWorldPosition(joint),.21,blend)
           const upper=blend*(1-full)
-          if(upper>0){
-            reserve(actor.targets.chest.getWorldPosition(joint),.18,upper)
-            for(const arm of actor.targets.arms)reserve(arm[2].getWorldPosition(joint),.155,upper)
-          }
+          if(upper>0)reserve(actor.targets.chest.getWorldPosition(joint),.18,upper)
+          // The rear glove can be the widest point in a counter-swing.
+          for(const arm of actor.targets.arms)reserve(arm[2].getWorldPosition(joint),.155,blend)
           if(full>0)for(const foot of actor.targets.feet){
             if(!foot.valid)continue
             for(const point of [foot.rear,foot.front]){
@@ -1453,7 +1466,7 @@ function render(now){
             }
           }
         }
-        if(zoom===1&&!wide)zoom=Math.min(portraitZoom,Math.max(1,.94*ceiling))
+        if(!wide&&zoom>=1)zoom=Math.max(zoom,Math.min(portraitZoom,Math.max(1,.94*ceiling)))
       }
       // Ease out of the punch close-up as the knee rises. Only a
       // framing constraint should force an immediate change of lens.
