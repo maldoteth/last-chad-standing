@@ -669,7 +669,7 @@ export async function woodland(scene,blocks,low,random,loadMap,wind,trail){
     }
     return grid.values()
   }
-  function* groves(items,g,m){
+  function* groveTiles(items,g,m){
     for(const tile of tiles(items,m===fern?54:69)){
       // Subdivide dense groves around the small combat shadow frustum.
       if((g===trunk||g===rosette)&&tile.length>=240)yield* tiles(tile,23)
@@ -677,7 +677,7 @@ export async function woodland(scene,blocks,low,random,loadMap,wind,trail){
     }
   }
   for(const [g,{m,items}] of batches){
-    for(const tile of groves(items,g,m)){
+    for(const tile of groveTiles(items,g,m)){
       const mesh=new T.InstancedMesh(g,m,tile.length)
       tile.forEach(([matrix,color],i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,color)})
       if(m===leaf)mesh.customDepthMaterial=leafDepth
