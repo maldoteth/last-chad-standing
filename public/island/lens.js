@@ -167,7 +167,8 @@ export function lens(renderer,camera,low){
             vec2 twig=mat2(.81,.59,-.59,.81)*uv;
             float leaves=pattern(twig*vec2(6.6,3.8));
             float detail=pattern(uv*16.);
-            float shade=.57*crown+.31*leaves+.12*detail;
+            float shade=mix(.57*crown+.31*leaves+.12*detail,
+              .39*crown+.39*leaves+.22*detail,woodlandFocus);
             // Restrict leaf-edge suppression to the background. A bright
             // shoulder should retain the same light up to its silhouette.
             float rim=discontinuity*smoothstep(3.2,5.4,z)*(1.-smoothstep(.15,.9,blur));
@@ -180,7 +181,8 @@ export function lens(renderer,camera,low){
             // Wider breaks in the crowns at the two woodland clearings.
             float opening=1.-smoothstep(1.6,5.4,gladeDistance(projected(world)-vec2(1.35,.67)));
             float beam=smoothstep(.61,.78,.82*leaves+.18*detail);
-            float sun=max(smoothstep(.543,.652,shade+.047*opening),beam*opening)*(1.-.91*rim);
+            float sun=max(smoothstep(.543,.652,shade+(.047-.034*woodlandFocus)*opening),
+              beam*opening*(1.-.38*woodlandFocus))*(1.-.91*rim);
             // Thin branches split broad pools of sun across the guard.
             // Keep them on the canopy plane as the camera moves.
             vec2 bough=mat2(.94,-.342,.342,.94)*twig;
@@ -195,7 +197,8 @@ export function lens(renderer,camera,low){
             // Roll the three channels off together ahead of the film curve.
             float excess=max(energy-.36,0.);
             lit=mix(lit,vec3(energy),.115+.11*sun);
-            lit*=mix(1.,inversesqrt(1.+(2.35+1.12*woodlandFocus)*excess),sun);
+            float rolloff=inversesqrt(1.+(2.35+1.12*woodlandFocus)*excess);
+            lit*=mix(1.,rolloff,mix(sun,1.,woodlandFocus));
             lit+=skylight(world)*vec3(1.,.96,.76);
             // Dilute the projected shadow on heavily defocused pixels.
             // The sky beyond a leaf has a different depth than its edge.

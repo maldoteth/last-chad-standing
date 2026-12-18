@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {clearings as sitesForFights} from './clearings.js'
 
 // Fold each blade around its midrib. Slightly curled edges catch the light
 // as the leaf tumbles and the centre rests on sloped ground.
@@ -13,10 +14,11 @@ export function leafFloor(scene,low,height,trail){
   const mat=new T.MeshStandardMaterial({roughness:.83,side:T.DoubleSide})
   const obj=new T.Object3D(),up=new T.Vector3(0,1,0),normal=new T.Vector3()
   const palette=[0x61452a,0x724922,0x96723b,0x7e6c34,0x524329,0x564430,0x947148]
-  const sites=[[-78,130,8],[218,-111,7.6]]
+  const sites=[...sitesForFights.map(([x,z])=>[x,z,8]),[218,-111,7.6]]
   let seed=217
   const random=()=> (seed=seed*16807%2147483647)/2147483647
-  const foot=new T.Vector3(),old=[new T.Vector3(),new T.Vector3()]
+  const foot=new T.Vector3(),v=new T.Vector3(),steps=new WeakMap()
+  let frame=0
   const clearings=sites.map(([cx,cz,radius])=>{
     const leaves=[],count=low?275:680
     const mesh=new T.InstancedMesh(leaf,mat,count)
@@ -36,8 +38,8 @@ export function leafFloor(scene,low,height,trail){
       const a=random()*Math.PI*2,r=radius*random()**.64
       const x=cx+Math.sin(a)*r,z=cz+Math.cos(a)*r
       const y=height(x,z)
-      if(y<.42||x>0&&Math.abs(x-34)<1.28&&Math.abs(z+14)<3.92)continue
-      if(trail(x,z)<.51&&random()<.66)continue
+      if(y<.42||Math.abs(x-221)<4.2&&Math.abs(z+91)<24.05)continue
+      if(trail(x,z)<.51&&random()<.38)continue
       const index=leaves.length
       const item={p:new T.Vector3(x,y+.012,z),v:new T.Vector3(),yaw:random()*6.28,roll:0,
         size:.07+.093*random(),spin:0,active:false,rest:0}
@@ -63,17 +65,27 @@ export function leafFloor(scene,low,height,trail){
       })
     }
   })
-  return (time,dt,eye,player,menu)=>{
+  return (time,dt,eye,fighters)=>{
+    frame++
     const nearby=clearings.filter(({cx,cz,mesh})=>{
       mesh.visible=Math.hypot(eye.x-cx,eye.z-cz)<17&&eye.y<10
       return mesh.visible
     })
     if(!nearby.length||dt<=0)return
-    if(!menu&&!reduce.matches&&player?.targets&&player.down==null){
-      player.targets.legs.forEach((leg,j)=>{
+    if(!reduce.matches)for(const fighter of fighters){
+      if(fighter.down!=null||!nearby.some(({cx,cz})=>Math.hypot(fighter.p.x-cx,fighter.p.z-cz)<11))continue
+      fighter.targets.legs.forEach(leg=>{
         leg[2].getWorldPosition(foot)
-        const v=foot.clone().sub(old[j])
-        old[j].copy(foot)
+        const old=steps.get(leg)
+        if(!old){
+          steps.set(leg,{at:foot.clone(),frame})
+          return
+        }
+        v.subVectors(foot,old.at)
+        old.at.copy(foot)
+        const continuous=old.frame===frame-1
+        old.frame=frame
+        if(!continuous)return
         const speed=v.length()/dt
         if(speed<1.4||speed>24||foot.y-height(foot.x,foot.z)>leg[3]+.16)return
         for(const {leaves} of nearby){
