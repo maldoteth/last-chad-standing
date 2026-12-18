@@ -173,7 +173,26 @@ export function causeway(root,stone,clock,vault=false){
       float cooling=1.-smoothstep(shelfSize.z,shelfSize.w,p.y);
       float wallDepth=(shelfSize.x>16.?121.04:12.)-site.y;
       float crust=1.-smoothstep(.07,.61,wallDepth);
+      // Heat penetrates the outer shelf along a few broken faults.
+      // Use the existing column joints for the fine cracks. The broad
+      // field describes where the molten rock can reach those joints.
+      vec2 plate=p/shelfSize.x;
+      float reach=length(plate);
+      vec2 bend=(folds-.5)*.24+(fault-.5)*.085;
+      vec2 faultSite=plate+bend;
+      float westRift=abs(dot(faultSite,vec2(.61,-.792))+.134);
+      float eastRift=abs(dot(faultSite,vec2(.91,.415))-.119);
+      float northRift=abs(faultSite.y+.53-.16*faultSite.x);
+      float feed=min(min(westRift,eastRift),northRift);
+      float fingers=(1.-smoothstep(.028,.179,feed))*smoothstep(.22,.62,reach);
+      fingers*=1.-smoothstep(.88,1.05,reach);
+      float shelfPulse=.77+.23*sin(.86*craterTime+reach*9.+folds.y*3.);
+      float veins=fingers*shelfPulse*(.47+.53*hot)*crust*crown;
       float fire=hot*cooling*(.08+edge*.92)*crust;
+      fire+=veins*.64*(1.-edge);
+      // Soft reflected heat catches the rough banks either side of
+      // the narrow core and falls away before the next column.
+      totalEmissiveRadiance+=vec3(.18,.024,.002)*veins*chipped*(1.-fracture);
       float glowWidth=fracture*2.43+bevel*.37/(1.+6.*footprint)+branch*.81;
       totalEmissiveRadiance+=mix(vec3(.82,.044,.002),vec3(1.32,.22,.017),hot*fracture)*fire*glowWidth;
       totalEmissiveRadiance+=vec3(.35,.036,.004)*cooling*edge*(.14+grain);

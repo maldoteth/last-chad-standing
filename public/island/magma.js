@@ -259,6 +259,9 @@ export function magma(root,stone,clock,low,eruption=clock){
   })
   const pool=new T.Mesh(new T.RingGeometry(.01,27.8,low?80:144,low?32:54).rotateX(-Math.PI/2),lake)
   pool.position.y=3.4
+  // Fill the opaque shelf, bridge and columns first so their depth
+  // rejects the submerged part of the lake before shading it.
+  pool.renderOrder=1
   root.add(pool)
   const curtain=fallMotion+`
     vec3 curtainSite(vec3 p,vec2 coord,float seed,float travel){
