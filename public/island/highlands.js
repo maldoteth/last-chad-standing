@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {magma,lips,rampFlows} from './magma.js'
+import {gradeRoads} from './roads.js'
 import {updateVentLight} from './ventLight.js'
 import {causeway} from './causeway.js'
 import {shelfRadius} from './scale.js'
@@ -128,7 +129,7 @@ export const mountainAir=`
   mist+=waterMist*vec3(.086,.08,.063);
   gl_FragColor.rgb=mix(gl_FragColor.rgb,mist,air);
 `
-export function highlands(scene,stone,grass,low,sand,runup){
+export function highlands(scene,stone,grass,low,sand,runup,asphalt){
   heights=new Float32Array(stride*stride)
   const terrain=new T.PlaneGeometry(n*step,n*step,n,n).rotateX(-Math.PI/2)
   const clock={value:0},tiles=[]
@@ -138,6 +139,7 @@ export function highlands(scene,stone,grass,low,sand,runup){
     heights[i]=ridge(x,z)
     p.setY(i,heights[i]);uv.setXY(i,x/9,-z/9)
   }
+  gradeRoads(terrain,heights,step,n,outerHeight)
   terrain.computeVertexNormals()
   // Share the collision lattice directly with the sea. Fetch the
   // three corners of the visible triangle, including at the tidal flats.
@@ -148,15 +150,17 @@ export function highlands(scene,stone,grass,low,sand,runup){
   const ground=stone.clone()
   ground.onBeforeCompile=s=>{
     s.uniforms.sward={value:grass}
+    s.uniforms.roadSurface={value:asphalt}
     s.uniforms.strandSand={value:sand}
     s.uniforms.tide=tide
     s.uniforms.furnaceTime=clock
     s.uniforms.outlets={value:outlets}
     s.fragmentShader=runup+'uniform sampler2D strandSand;uniform float tide;\n'+spillLight+s.fragmentShader
-    s.vertexShader='varying vec3 hillside,faceUp;\n'+s.vertexShader.replace('#include <begin_vertex>',`
+    s.vertexShader='attribute vec4 roadCoord;varying vec4 carriageway;varying vec3 hillside,faceUp;\n'+s.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
-      hillside=position;faceUp=normal;
+      hillside=position;faceUp=normal;carriageway=roadCoord;
     `)
+    s.fragmentShader='varying vec4 carriageway;uniform sampler2D roadSurface;\n'+s.fragmentShader
     s.fragmentShader='varying vec3 hillside,faceUp;uniform sampler2D sward;uniform float furnaceTime;\n'+s.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
       vec2 m=hillside.xz;
@@ -192,6 +196,30 @@ export function highlands(scene,stone,grass,low,sand,runup){
         float bubbles=smoothstep(.22,.62,grain.g+.47*bed.g);
         base=mix(base,vec3(.072,.245,.21),.61*wash);
         base=mix(base,vec3(.78,.93,.91),foam*(.32+.58*bubbles));
+      }
+      float loopWidth=carriageway.y<0.?128.:abs(carriageway.x);
+      float feeder=carriageway.w<0.?128.:abs(carriageway.z);
+      float lateral=min(loopWidth,feeder);
+      float footprint=clamp(length(fwidth(m)),.015,4.);
+      if(lateral<13.){
+        float travel=loopWidth<feeder?carriageway.y:carriageway.w;
+        vec3 tar=texture2D(roadSurface,m*.125).rgb;
+        float grit=texture2D(roadSurface,m*.89).r;
+        float ragged=lateral+.62*(bed.g-.18)+.21*grit;
+        float shoulder=1.-smoothstep(5.2,8.4,ragged+1.6*coarse.r);
+        float paved=1.-smoothstep(4.23-.45*footprint,4.52+.45*footprint,ragged);
+        float tracks=min(abs(lateral-1.11),abs(lateral-2.85));
+        float tyre=1.-smoothstep(.06,.43,tracks);
+        vec3 lane=tar*(.47+.27*grit+.18*coarse.r-.09*tyre);
+        float margin=1.-smoothstep(.05,.12+footprint*.43,abs(lateral-3.98));
+        float dash=1.-smoothstep(1.52,1.71+footprint,abs(mod(travel,9.)-4.5));
+        float centre=(1.-smoothstep(.06,.12+footprint*.44,lateral))*dash;
+        float paint=smoothstep(.04,.31,grit+.38*bed.g)*smoothstep(4.6,6.7,max(loopWidth,feeder));
+        paint*=1.-smoothstep(.13,.96,footprint);
+        lane=mix(lane,vec3(.69,.66,.54),.77*margin*paint);
+        lane=mix(lane,vec3(.82,.51,.17),.83*centre*paint);
+        base=mix(base,bed*vec3(.74,.61,.49),shoulder);
+        base=mix(base,lane,paved);
       }
       diffuseColor.rgb=base;
     `).replace('#include <roughnessmap_fragment>',`

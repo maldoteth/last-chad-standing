@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {outerHeight,mountainAir} from './highlands.js'
 import {reefHeight} from './headlands.js'
+import {onRoad} from './roads.js'
 
 const {sin,cos,hypot,floor}=Math
 const stems=new Map()
@@ -115,7 +116,7 @@ export function pineWoods(scene,bark,map,wind,low){
       if(hypot(x+2250,z+312)<11||hypot(x-2821,z+156)<11||hypot(x-104,z-2938)<11)continue
       if(x>-2250&&x<-1980&&Math.abs(z+312-(x+2250)*.139-4*sin(.048*x))<5)continue
       if(Math.abs(outerHeight(x+2,z)-y)>1.65||Math.abs(outerHeight(x,z+2)-y)>1.65)continue
-      if(pineContact({x,z},4.6))continue
+      if(onRoad(x,z)||pineContact({x,z},4.6))continue
       const tree={x,y,z,scale:.72+random()*.81,angle:random()*6.28,tint:.71+random()*.4}
       const cell=key(floor(x/12),floor(z/12)),tile=key(floor(x/144),floor(z/144))
       for(const [grid,id] of [[stems,cell],[tiles,tile]]){
