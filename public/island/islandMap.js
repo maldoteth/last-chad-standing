@@ -27,6 +27,39 @@ function approachRail(reach){
   return {path,duration:stations.length-1}
 }
 const rails=[approachRail(1),approachRail(1.32)]
+// Follow the ring road around either shoulder of the mountain. The
+// last bend feeds into the same downhill line used by the bridge tour.
+function flankRail(cam,east){
+  const stations=east?[
+    [1865,-1702,133],[1638,-1742,68],[1402,-1812,78],[1186,-1748,115],
+    [1037,-1580,149],[925,-1396,175],[784,-1236,194],[598,-1114,193],
+    [372,-1037,162],[166,-1002,144],[52,-1074,121]
+  ]:[
+    [-1693,-1821,149],[-1456,-1885,81],[-1247,-1802,89],[-1112,-1642,117],
+    [-1002,-1447,160],[-909,-1295,169],[-753,-1164,191],[-563,-1066,185],
+    [-350,-1021,157],[-165,-998,136],[-47,-1076,113]
+  ]
+  const points=[cam.position.clone(),...stations.map(([x,z,lift])=>new V(x,height(x,z)+lift,z))]
+  // Lift the neighbouring controls as well as the peak to avoid a
+  // vertical jolt over an isolated ridge. Leave the starting pose alone.
+  for(let i=1;i<points.length;i++){
+    const a=points[i-1],b=points[i]
+    for(let k=1;k<6;k++){
+      const u=k/6
+      const crest=height(MathUtils.lerp(a.x,b.x,u),MathUtils.lerp(a.z,b.z,u))+36
+      const missing=crest-MathUtils.lerp(a.y,b.y,u)
+      if(missing>0){
+        if(i>1)a.y+=missing
+        b.y+=i>1?missing:missing/u
+      }
+    }
+  }
+  return {
+    heading:cam.getWorldDirection(new V()),
+    paths:rails.map(({path})=>new CatmullRomCurve3(
+      [...points,...path.points.slice(points.length)],false,'catmullrom',.42))
+  }
+}
 // A continuous lap from the bridge overlook. Cross the deck line high,
 // descend beside the supports and rise above the far side of the shelf.
 // The low arc stays outside the basalt columns and inside the vent ring.
@@ -69,9 +102,13 @@ function clearRidge(path,u,span,eye,margin){
   const gap=eye.y-minimum
   eye.y=minimum+.5*(gap+Math.sqrt(gap*gap+4))
 }
-function approach(seconds,narrow,cam,scene,shadow){
-  const {path,duration}=rails[narrow?1:0]
-  const t=MathUtils.clamp(seconds,0,duration)
+function approach(seconds,narrow,cam,scene,shadow,flank){
+  const index=narrow?1:0
+  const {duration}=rails[index]
+  const path=flank?flank.paths[index]:rails[index].path
+  // Accelerate from the still overlook into one station per second.
+  const travel=flank?(seconds<1.6?seconds*seconds/3.2:seconds-.8):seconds
+  const t=MathUtils.clamp(travel,0,duration)
   const ease=MathUtils.smoothstep
   const stop=ease(t,duration-2,duration)
   const station=MathUtils.lerp(t,duration,stop)
@@ -79,16 +116,18 @@ function approach(seconds,narrow,cam,scene,shadow){
   const p=cam.position
   // Follow the deck first. Let the road lead the eye until the ridge
   // fills the frame, then look through the gate rather than at its roof.
-  const coast=ease(t,3,7),gate=ease(t,11,14),lake=ease(t,18,24)
+  const coast=flank?1:ease(t,3,7),gate=ease(t,11,14),lake=ease(t,18,24)
   const rise=coast*(1-gate)
   const floor=height(p.x,p.z)
-  if(t>3.5&&t<15){
-    const weight=ease(t,3.5,5)*(1-ease(t,13,15))
+  if((flank||t>3.5)&&t<15){
+    const weight=(flank?ease(t,0,.7):ease(t,3.5,5))*(1-ease(t,13,15))
     const y=p.y
     clearRidge(path,station/duration,.21/duration,p,2.25+rise*18)
     p.y=MathUtils.lerp(Math.max(y,floor+2.25),p.y,weight)
   }else p.y=Math.max(p.y,floor+2.25)
   path.getPoint(Math.min(1,(station+1.6)/duration),look)
+  const sweep=flank?1-ease(t,8,11):0
+  if(sweep>0)probe.copy(look).sub(p).normalize()
   if(rise>0){
     // Blend directions, not world heights. Keep the highway inside
     // the lower frame as the northern rim breaks above the foothills.
@@ -97,12 +136,20 @@ function approach(seconds,narrow,cam,scene,shadow){
     const roadPitch=Math.atan2(roadY-p.y,run)
     const halfView=Math.atan(Math.tan(cam.fov*Math.PI/360)/cam.zoom)
     const top=roadPitch+halfView*(narrow?.49:.78)
-    const pitch=Math.min(top,Math.atan2(316-p.y,p.z-summitZ))
+    const pitch=Math.min(top,Math.atan2(316-p.y,Math.hypot(p.x,p.z-summitZ)))
     summitRay.set(-p.x,0,summitZ-p.z).setLength(run)
     summitRay.y=run*Math.tan(pitch)
     look.lerp(summitRay.add(p),.83*rise)
     const limit=p.y+Math.hypot(look.x-p.x,look.z-p.z)*Math.tan(top)
     look.y=MathUtils.lerp(look.y,Math.min(look.y,limit),rise)
+  }
+  if(sweep>0){
+    // Keep the summit above the moving road as the view turns south.
+    // Blend in direction space so a distant target cannot snap the pan.
+    summitRay.set(-p.x,285-p.y,summitZ-p.z).normalize()
+    probe.lerp(summitRay,narrow?.73:.59).normalize()
+    probe.lerp(flank.heading,1-ease(t,0,2.1)).normalize()
+    look.sub(p).normalize().lerp(probe,sweep).normalize().add(p)
   }
   look.x*=1-lake
   look.y=MathUtils.lerp(look.y,121,lake)
@@ -271,9 +318,11 @@ export function islandMap(scene,cam,open,back,start){
       passage.textContent='Skip to bridge'
       return
     }
+    const flank=!overview&&(current===inner+2||current===inner+8)&&!reduced.matches
+      ?flankRail(cam,current===inner+8):null
     pick(inner+1)
     if(reduced.matches)return
-    flight={approach:true,start:null}
+    flight={approach:true,start:null,flank}
     passage.textContent='Skip to bridge'
   }
   extent.onclick=()=>atlas(!wide)
@@ -291,7 +340,9 @@ export function islandMap(scene,cam,open,back,start){
     current=i;overview=false
     el('landing').textContent=zones[i][0]
     el('terrain').textContent=i<inner?descriptions[i]:regions[i-inner][3]
-    fly.hidden=extent.hidden=true
+    extent.hidden=true
+    fly.hidden=reduced.matches||i!==inner+2&&i!==inner+8
+    if(!fly.hidden)fly.textContent='Fly to the south gate ↗'
     summit.hidden=i!==7
     route.hidden=!routes[i]
     if(routes[i])route.textContent=routes[i][0]+' ↗'
@@ -381,7 +432,7 @@ export function islandMap(scene,cam,open,back,start){
       flight.start??=time
       if(flight.approach||flight.orbit){
         const done=flight.orbit?lakeOrbit(time,flight,narrow,cam,scene,shadow):
-          approach(time-flight.start,narrow,cam,scene,shadow)
+          approach(time-flight.start,narrow,cam,scene,shadow,flight.flank)
         if(done){
           flight=null
           arrival=time
