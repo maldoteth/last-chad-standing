@@ -1,5 +1,6 @@
 import {guardSurface,prepareRibCover} from './guard.js'
 import {regions,inLake,summitZ} from './highlands.js'
+import {pineContact} from './pines.js'
 import {followRim} from './rimTrail.js'
 import {boundary} from './boundary.js'
 import {garden as inGarden,plant as underTruss,bay as passage,bayLevel as section,coast,initialWall,warning,closing,pier,molten} from './scale.js'
@@ -122,7 +123,7 @@ function message(text){$('notice').textContent=text;notice=1.7}
 const normals=Array.from({length:8},(_,i)=>new V(sin(i*PI/4),0,cos(i*PI/4)))
 const {fence,update:drawFence}=boundary(scene,normals)
 function free(p,pad=.65,overRail=false){
-  return !world.blocks.some(b=>!(overRail&&b.rail)&&(!b.deck||p.y<4.59)&&Math.abs(p.x-b.x)<b.w+pad&&Math.abs(p.z-b.z)<b.d+pad)
+  return !pineContact(p,pad)&&!world.blocks.some(b=>!(overRail&&b.rail)&&(!b.deck||p.y<4.59)&&Math.abs(p.x-b.x)<b.w+pad&&Math.abs(p.z-b.z)<b.d+pad)
 }
 function place(f,x,z){
   f.p.set(x,height(x,z),z)
@@ -594,6 +595,7 @@ function update(dt){
         if(f!==me){f.p.x+=Math.sign(-z||1)*dt*2;f.p.z+=Math.sign(x||1)*dt*2}
       }
     }
+    pineContact(f.p,.4,true)
     // Guide fighters up the inland ramp as the diagonal cage wall
     // sweeps the corridor. Keep the normal edge damage while inside.
     if(passage(f.p.x,f.p.z)){
