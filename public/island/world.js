@@ -1161,9 +1161,11 @@ function ocean(scene,low,reefs,outer){
       float haze=smoothstep(32.,235.,distanceSea)*(1.-smoothstep(720.,2450.,cameraPosition.y));
       // The opaque sea can carry its signed wave slope in the unused
       // alpha channel of the scene target. Keep the foam nearly opaque.
-      float ripple=clamp(dot(N.xz,eye.xz)*1.8,-.25,.25);
+      // Short cross-waves still interrupt a reflection after the
+      // footprint filter has flattened the long swell at grazing angles.
+      float ripple=clamp(dot(N.xz,eye.xz)*1.8+.18*(chop-.5)+.095*(roll-.5),-.25,.25);
       float whitewater=clamp(wash+breaker*.79+foam,0.,1.);
-      float seaMask=mix(.35+ripple,1.,max(whitewater,haze));
+      float seaMask=mix(.35+ripple,1.,smoothstep(.16,.88,max(whitewater,haze)));
       gl_FragColor=vec4(mix(col,vec3(.34,.472,.516),haze),seaMask);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
