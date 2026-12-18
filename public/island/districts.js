@@ -1,5 +1,5 @@
 import {compound} from './compound.js'
-import {spans,spanDeck} from './crossings.js'
+import {spans,spanDeck,deckTimber} from './crossings.js'
 import {athletics} from './athletics.js'
 import {resort} from './resort.js'
 import {valley} from './valley.js'
@@ -524,13 +524,14 @@ export function districts(stage,blocks,surface,low,riverbed){
   const river=new T.Mesh(channel,water)
   river.scale.set(scale,1,scale);river.position.set(65,.39,-152.75);river.receiveShadow=true
   area=0
+  const timber=deckTimber(wood)
   for(const b of spans){
     const axis=b.across?'z':'x',along=b.across?'x':'z'
     crossing=(x,z)=>{
       const line=b.across?z:x
       return Math.abs(line-b[axis])>4&&{axis,line:line/scale,centre:b[along]/scale,span:b.half/scale}
     }
-    spanDeck(b,{box,post,wood,iron,glow,rail})
+    spanDeck(b,{box,post,wood:timber,iron,glow,rail})
   }
   // Fractured stone shelves mark the shallow end of the plunge pool.
   for(let j=0;j<34;j++){
