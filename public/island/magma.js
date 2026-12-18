@@ -2,6 +2,16 @@ import * as T from 'three'
 
 // The same lips feed the cataracts, the hot upwellings and the ejecta.
 export const lips=[[-2.48,5.8,29],[-2.32,2.1,24],[2.04,4.2,27],[2.93,3.7,36],[-1.3,3,22]]
+// Local x/z, time offset and cycle length. The reflected light, molten
+// surface and ejected droplets all follow the same eruption.
+export const vents=[new T.Vector4(-6.8,14.4,0,5.6),new T.Vector4(7.7,17.1,2.4,6.8)]
+const pressure=`
+  uniform vec4 vents[2];
+  float ring(float r,float age){
+    float front=r-1.37*age;
+    return exp(-front*front*1.86)*(1.-smoothstep(1.,3.6,age));
+  }
+`
 const field=`
   uniform float clock;
   uniform sampler2D stone;
@@ -29,18 +39,22 @@ const field=`
 
 export function magma(root,stone,clock,low){
   const uniforms={clock,stone:{value:stone.map}}
-  // Position, eruption phase and period for the vents beside the span.
-  const vents=[new T.Vector4(-6.8,14.4,0,5.6),new T.Vector4(7.7,17.1,2.4,6.8)]
   const sources=lips.map(([a])=>new T.Vector2(17.8*Math.sin(a),17.8*Math.cos(a)))
   const lake=new T.ShaderMaterial({
     uniforms:{...uniforms,sources:{value:sources},vents:{value:vents}},
-    vertexShader:`uniform float clock;varying vec2 basin;
+    vertexShader:pressure+`uniform float clock;varying vec2 basin;
       void main(){
         vec3 p=position;basin=p.xz;
         p.y+=.18*sin(p.x*.85+clock)*cos(p.z*.63-clock*.74)+.067*sin(p.z*2.+p.x+clock);
+        for(int i=0;i<2;i++){
+          float age=mod(clock+vents[i].z,vents[i].w);
+          float r=length(basin-vents[i].xy);
+          float uplift=smoothstep(0.,.31,age)*(1.-smoothstep(.38,1.3,age));
+          p.y+=.88*exp(-r*r*.74)*uplift+.29*ring(r,age)*smoothstep(0.,.19,age);
+        }
         gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
       }`,
-    fragmentShader:field+`varying vec2 basin;uniform vec2 sources[5];uniform vec4 vents[2];
+    fragmentShader:field+pressure+`varying vec2 basin;uniform vec2 sources[5];
       void main(){
         float t=clock*.14;
         vec2 p=basin;
@@ -62,7 +76,7 @@ export function magma(root,stone,clock,low){
           float age=mod(clock+vents[i].z,vents[i].w);
           float r=length(basin-vents[i].xy)+.23*(skin-.3);
           float flare=(1.-smoothstep(.2,2.3,r))*(1.-smoothstep(.35,2.8,age));
-          float ripple=(1.-smoothstep(.05,.46,abs(r-1.37*age)))*(1.-smoothstep(1.,3.6,age));
+          float ripple=ring(r,age);
           heat+=.67*flare+.29*ripple;
         }
         vec3 c=thermal(heat)+vec3(.08,.059,.047)*grit;
