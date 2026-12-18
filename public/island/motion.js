@@ -954,9 +954,31 @@ export function bindMotion(model,bones,get,cc){
   }
   const entry=[new V(),new V()]
   const touchdown=[null,null]
+  let landingPad=null
+  function rollLanding(i,boot,amount,round){
+    const heel=new V(),pad=new V()
+    if(!floorPoints[i].sample(heel,pad))return null
+    const line=pad.clone().sub(heel)
+    const span=Math.hypot(line.x,line.z)
+    if(span<.064||span>.39)return null
+    const grade=(ground(pad.x,pad.z)-ground(heel.x,heel.z))/span
+    // Let the existing sole solver handle kerbs and sharp ledges.
+    const blend=amount*(1-T.MathUtils.smoothstep(Math.abs(grade),.38,.68))
+    if(blend>0){
+      // The rear foot lands on the ball after a turning kick. A front
+      // kick returns with a shallower roll under the leading knee.
+      const pitch=Math.atan2(line.y,span)
+      const target=Math.atan(grade)-(round?.214:.134)
+      const delta=T.MathUtils.clamp(target-pitch,-.38,.38)*blend
+      const axis=new V(line.z,0,-line.x).normalize()
+      aim(boot,line.clone(),line.applyAxisAngle(axis,-delta))
+      floorPoints[i].sample(heel,pad)
+    }
+    return pad
+  }
   function landKick(f,phase,support,landingLoad){
-    // Foot rotations are already final here except during extension,
-    // when the striking leg is free and its aim belongs to align().
+    // Leave extension to align(). Set the returning boot's pitch
+    // before sampling the lowest skinned point for floor clearance.
     model.updateMatrixWorld(true)
     const ramp=(a,b)=>T.MathUtils.smoothstep(phase,a,b)
     for(let i=0;i<2;i++){
@@ -998,11 +1020,19 @@ export function bindMotion(model,bones,get,cc){
       // Keep the landing patch fixed while both knees take the load.
       // Release a stale contact if collision response displaces the rig.
       const mark=touchdown[i]
+      const roll=ramp(.811,.926)*(1-ramp(.936,.999))
+      const pad=striking&&(roll>0||landingPad)?rollLanding(i,boot,roll,f.attack.round):null
       if(mark&&Math.hypot(mark.x-at.x,mark.z-at.z)<.19){
-        at.x=mark.x
-        at.z=mark.z
+        if(pad&&landingPad&&Math.hypot(landingPad.x-pad.x,landingPad.z-pad.z)<.19){
+          at.x+=landingPad.x-pad.x
+          at.z+=landingPad.z-pad.z
+        }else{
+          at.x=mark.x
+          at.z=mark.z
+          if(striking)landingPad=null
+        }
         pinned=true
-      }
+      }else if(mark&&striking)landingPad=null
       const floor=f.p.y+T.MathUtils.clamp(ground(at.x,at.z)-f.p.y,-.23,.23)
       const gap=floorPoints[i](at,ground)-floor
       if(!Number.isFinite(gap))continue
@@ -1028,6 +1058,10 @@ export function bindMotion(model,bones,get,cc){
         const landed=boot.getWorldPosition(new V())
         if(Math.abs(landed.y-contactY)<.012){
           touchdown[i]=landed
+          if(pad&&!landingPad){
+            const planted=new V()
+            if(floorPoints[i].sample(new V(),planted))landingPad=planted
+          }
           soles[i]=landed.clone()
           plantWeight=1
         }
@@ -1059,6 +1093,7 @@ export function bindMotion(model,bones,get,cc){
       if(kicking&&cycle!==f.attack){
         cycle=f.attack
         touchdown.fill(null)
+        landingPad=null
         for(let i=0;i<2;i++){
           if(previous[i]&&lastFoot[i].distanceToSquared(f.p)<1.44)entry[i].copy(lastFoot[i])
           else legs[i][2].getWorldPosition(entry[i])
