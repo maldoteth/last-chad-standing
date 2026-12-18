@@ -80,6 +80,12 @@ export function lens(renderer,camera,low,branchMask,weather){
       float distanceAt(vec2 uv){
         return nearClip/max(.00001,1.-texture2D(depthMap,uv).r);
       }
+      // Continue the bank a short distance past the edge without
+      // stretching the last column of trees into a stripe. Fold the
+      // colour and depth at exactly the same screen coordinates.
+      vec2 bankUV(vec2 p){
+        return 1.-abs(1.-abs(p));
+      }
       // Start on the reflected horizon. The depth at that point tells
       // us how far back toward the waterline to place a nearby bank.
       // Both samples come from the original scene, before lens effects.
@@ -91,12 +97,13 @@ export function lens(renderer,camera,low,branchMask,weather){
         vec4 projected=seaProjection*vec4(ray,0.);
         if(projected.w<=.01||ray.y<=0.)return water;
         vec2 horizon=.5+.5*projected.xy/projected.w;
+        vec2 bounds=abs(horizon-.5);
+        float visibility=1.-smoothstep(.56,.62,max(bounds.x,bounds.y));
+        if(visibility<=0.)return water;
         vec2 sampleUV=horizon;
-        float weight=smoothstep(.0,.034,ray.y);
+        float weight=visibility*smoothstep(.0,.034,ray.y);
         for(int i=0;i<${low?1:2};i++){
-          vec2 border=min(sampleUV,1.-sampleUV);
-          weight*=smoothstep(.006,.045,min(border.x,border.y));
-          float depth=textureLod(depthMap,sampleUV,0.).r;
+          float depth=textureLod(depthMap,bankUV(sampleUV),0.).r;
           float ratio=waterDepth*(1.-depth+depth*nearClip/farClip)/nearClip;
           // Reject a fighter, rock or tree in front of the reflecting
           // point. Off-screen scenery falls back to the sky colour.
@@ -104,13 +111,19 @@ export function lens(renderer,camera,low,branchMask,weather){
           if(weight<=0.)return water;
           sampleUV=mix(horizon,vUv,ratio);
         }
+        // Only taper the portion actually outside the frame. Applying
+        // a border on every depth refinement washed out both edges.
+        vec2 outside=max(abs(sampleUV-.5)-.5,vec2(0.));
+        float spill=length(outside);
+        weight*=1.-smoothstep(.0,.046,spill);
+        sampleUV=bankUV(sampleUV);
         float bankDepth=textureLod(depthMap,sampleUV,0.).r;
         float bankRatio=waterDepth*(1.-bankDepth+bankDepth*nearClip/farClip)/nearClip;
         // Blend the skyline into the water colour over the same depth
         // interval as the distant haze. Never switch on one depth code.
         weight*=smoothstep(nearClip/2800.,nearClip/930.,1.-bankDepth);
         weight*=1.-smoothstep(.76,1.,bankRatio);
-        vec4 bank=textureLod(color,sampleUV,${low?'0.':'1.42+abs(slope-.35)*4.'});
+        vec4 bank=textureLod(color,sampleUV,${low?'0.':'1.42+abs(slope-.35)*4.+min(2.,spill*64.)'});
         weight*=smoothstep(.71,.99,bank.a)*(1.-smoothstep(.56,.82,slope));
         float glare=smoothstep(.57,.91,water.g);
         return mix(water,bank.rgb*vec3(.72,.86,.92)+vec3(.018,.056,.063),
