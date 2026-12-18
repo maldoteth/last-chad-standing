@@ -782,7 +782,7 @@ export function districts(stage,blocks,surface,low,riverbed){
     fragmentShader:`varying float alpha;void main(){vec2 uv=gl_PointCoord-.5;gl_FragColor=vec4(.85,.96,1.,alpha*exp(-14.*dot(uv,uv)));}`
   })))
   area=0
-  compound({box,post,solid,sign,iron,glow,cement})
+  compound({box,post,part,solid,sign,iron,glow,cement})
   athletics({box,part,post,solid,iron,cement,glow,wood,sign})
   resort({clock,box,part,post,sign,solid,wood,cement,tiles,plaster,iron,glow})
   const mulch=surface('forest_leaves_03',1)
