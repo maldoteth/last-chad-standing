@@ -1331,14 +1331,21 @@ function render(now){
       // Frame the animated heads, including the near fighter's larger
       // apparent radius. Follow slow shifts and catch fast recoil at the edge.
       const heads=[me,rival].map(actor=>actor.targets.head.getWorldPosition(new V()))
-      const sideEdge=Math.atan(.87*cam.aspect*Math.tan(cam.fov*PI/360))
       const blend=T.MathUtils.smoothstep(duel,.45,.78)
+      const full=blend*(1-crowd)*T.MathUtils.smoothstep(kickView,.18,.81)
+      const hands=inside*(1-full)
+      // Compose for the approaching punch lens before tightening it.
+      // At the base field of view a near brow can look comfortably
+      // inside the frame yet force a pullback as soon as the jab lands.
+      const tangent=Math.tan(cam.fov*PI/360)
+      const portraitZoom=1+.24*hands
+      const sideEdge=Math.atan(.87*cam.aspect*tangent/portraitZoom)
       let left=Infinity,right=-Infinity
       for(const head of heads){
         const p=head.clone().sub(cam.position).applyQuaternion(inverse)
         if(p.z>=-.28)continue
         const center=Math.atan2(p.x,-p.z)
-        const radius=Math.asin(.16/Math.hypot(p.x,p.z))
+        const radius=Math.asin((.16+.05*hands)/Math.hypot(p.x,p.z))
         left=Math.min(left,center-radius)
         right=Math.max(right,center+radius)
       }
@@ -1350,19 +1357,21 @@ function render(now){
         cam.rotateY(-facePan*blend)
         inverse.copy(cam.quaternion).invert()
       }else facePan=0
-      const tangent=Math.tan(cam.fov*PI/360)
       const edge=Math.atan(.835*tangent)
       let highest=-Infinity
       for(const top of heads){
-        top.y+=.21
         top.sub(cam.position).applyQuaternion(inverse)
-        if(top.z<-.28)highest=Math.max(highest,Math.atan2(top.y,-top.z))
+        if(top.z>=-.28)continue
+        // The visible top is tangent to the head, not directly above
+        // its centre when the lens looks up from the near shoulder.
+        const rim=Math.atan2(top.y,-top.z)+Math.asin(.21/Math.hypot(top.y,top.z))
+        highest=Math.max(highest,rim)
       }
-      const wanted=T.MathUtils.clamp(highest-edge,0,.146)*blend
+      const browEdge=Math.atan(.835*tangent/portraitZoom)
+      const wanted=T.MathUtils.clamp(highest-browEdge,0,.146)*blend
       headroom=Math.min(.146*blend,Math.max(wanted,headroom*Math.exp(-dt*2.75)))
       // A wall or uphill stance can move a planted foot closer to the
       // lens than either head. Fit the vertical arc after solving the legs.
-      const full=blend*(1-crowd)*T.MathUtils.smoothstep(kickView,.18,.81)
       let tilt=headroom,zoom=1
       if(full>0&&Number.isFinite(highest)){
         const p=new V()
@@ -1392,7 +1401,6 @@ function render(now){
       // Reproject after tilting, including both ends of each sole.
       // Use the tangent to each joint sphere so an off-axis glove
       // stays in frame even when its centre is still well inside.
-      const hands=inside*(1-full)
       let ceiling=1.35
       if(blend>0){
         inverse.copy(cam.quaternion).invert()
@@ -1426,7 +1434,7 @@ function render(now){
             }
           }
         }
-        if(zoom===1&&!wide)zoom+=Math.min(.24,Math.max(0,.92*ceiling-1))*hands
+        if(zoom===1&&!wide)zoom=Math.min(portraitZoom,Math.max(1,.94*ceiling))
       }
       // Ease out of the punch close-up as the knee rises. Only a
       // framing constraint should force an immediate change of lens.
