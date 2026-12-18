@@ -1,4 +1,5 @@
 import {salvage} from './salvage.js'
+import {bridgeSteel} from './viaduct.js'
 import {spansLane} from './crossings.js'
 import {valleyLane} from './valley.js'
 import {reserved} from './southern.js'
@@ -28,6 +29,7 @@ export function west(scene,blocks,surface,wind){
   const iron=surface('cracked_concrete',1),tar=surface('asphalt_02',1)
   const zinc=surface('damaged_plaster',1),wood=surface('brown_planks_03',1)
   const paint=new T.MeshStandardMaterial({roughness:.69,metalness:.32})
+  const girder=bridgeSteel(zinc.map)
   const deck=iron.clone()
   deck.onBeforeCompile=shader=>{
     // The whole crossing shares a metre-scale concrete surface. Avoid
@@ -165,7 +167,13 @@ export function west(scene,blocks,surface,wind){
       const a=Math.atan2(y-b,2),len=Math.hypot(2,b-y)
       for(const s of [-1,1]){
         const z=92+5.17*s
-        for(const offset of [0,1.22])build(iron,rust,x-1,(y+b)/2+offset,z,len+.22,.43,.57,a)
+        for(const offset of [0,1.22]){
+          const cy=(y+b)/2+offset
+          build(girder,rust,x-1,cy,z,len+.12,.43,.19,a)
+          for(const flange of [-.21,.21]){
+            build(girder,oxide,x-1-flange*Math.sin(a),cy+flange*Math.cos(a),z,len+.16,.074,.63,a)
+          }
+        }
         build(paint,black,x-1,(y+b)/2+.61,z,Math.hypot(2,y-b+1.22),.18,.33,Math.atan2(y-b+1.22,2))
         build(paint,black,x,(y+1)/2,z,.074,y-1,.074)
         build(paint,rust,x,y+.61,z,.38,1.6,.72)
@@ -175,7 +183,7 @@ export function west(scene,blocks,surface,wind){
       // ties alternate between the two chords at the crown.
       if(i%2===0)for(const s of [-1,1]){
         const z=92+s*4.83
-        build(paint,oxide,x,y+.61,z,.65,1.78,.12)
+        build(girder,oxide,x,y+.61,z,.65,1.78,.12)
         for(const k of [-1,1])for(const h of [0,1.22])
           build(paint,grey,x+.19*k,y+h,z-s*.081,.076,.106,.076,0,pipe,Math.PI/2)
       }
@@ -192,7 +200,7 @@ export function west(scene,blocks,surface,wind){
       const tilt=Math.atan2(12*(Math.sin(Math.PI*u/40)-Math.sin(Math.PI*(u+4)/40)),4)
       for(const s of [-1,1]){
         const span=4/Math.cos(tilt)
-        build(iron,0x614740,x,y,92,Math.hypot(span,10.24),.16,.19,tilt,box,0,s*Math.atan2(10.24,span))
+        build(girder,0x614740,x,y,92,Math.hypot(span,10.24),.16,.19,tilt,box,0,s*Math.atan2(10.24,span))
       }
     }
   }

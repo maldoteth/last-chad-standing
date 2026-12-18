@@ -922,7 +922,7 @@ export function build(scene,low){
     }
   }
   const islands=headlands(scene,low,sun,rock.map)
-  viaducts(scene,blocks,asphalt,roadN)
+  viaducts(scene,blocks,asphalt,roadN,texture('damaged_plaster',1))
   const mooring=harbourTug(scene,blocks,groundLevel(16,38))
   const sea=ocean(scene,low,islands.shoal,outer)
   const contacts=wakes(scene,low,land,bay,sea.fluid)
