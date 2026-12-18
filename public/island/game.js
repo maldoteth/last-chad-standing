@@ -1054,7 +1054,12 @@ function render(now){
     // starts. No opponent intent is needed to anticipate the exchange.
     // Keep a constant full-body composition with reduced motion.
     const covering=close&&me.block&&!me.attack
-    const goal=reducedCamera.matches||wide?1:covering ? .62 : 0
+    // Let the lens follow a visible hand exchange even when the player
+    // keeps holding guard. Retain the wide landing across a reset.
+    const boxing=close&&!kicking&&!reducedCamera.matches&&
+      (me.attack?.kind==='j'||rival.attack?.kind==='j')
+    handView=T.MathUtils.lerp(handView,boxing?1:0,1-Math.exp(-dt*(boxing?6:kicking?12:2)))
+    const goal=reducedCamera.matches||wide?1:covering ? .62-.47*handView : 0
     const rate=wide&&!reducedCamera.matches?18:goal>kickView?10:8
     const delta=kickView-goal,decay=Math.exp(-rate*dt)
     const carry=kickRate+rate*delta
@@ -1062,9 +1067,6 @@ function render(now){
     kickRate=reducedCamera.matches?0:(kickRate-rate*carry*dt)*decay
     // Ride through the gaps between punches. Release the close-up as
     // the knee chambers, before the leg has crossed the frame.
-    const boxing=close&&!kicking&&!reducedCamera.matches&&
-      (me.attack?.kind==='j'||rival.attack?.kind==='j')
-    handView=T.MathUtils.lerp(handView,boxing?1:0,1-Math.exp(-dt*(boxing?6:kicking?12:2)))
     const inside=handView*(1-kickView)*(1-crowd)*T.MathUtils.smoothstep(duel,.55,.92)*
       T.MathUtils.smoothstep(cam.aspect,1.38,1.75)*(1-T.MathUtils.smoothstep(range,1.18,1.68))
     const head=me.p.clone();head.y+=1.37
@@ -1307,6 +1309,26 @@ function render(now){
         }
       }
       cam.rotateX(tilt)
+      // Move from the two-shot to a waist-up view through a combination.
+      // Measure the posed gloves after contact alignment, including a
+      // hook passing close to the camera. Keep the existing kick fit.
+      if(inside>.001&&zoom===1&&full<1){
+        inverse.copy(cam.quaternion).invert()
+        const p=new V()
+        let limit=1.24
+        function reserve(joint,radius){
+          joint.getWorldPosition(p).sub(cam.position).applyQuaternion(inverse)
+          const reach=Math.max(Math.abs(p.y)+radius,(Math.abs(p.x)+radius)/cam.aspect)
+          limit=Math.min(limit,.89*tangent*(-p.z-radius*.38)/reach)
+        }
+        for(const actor of [me,rival]){
+          reserve(actor.targets.head,.21)
+          reserve(actor.targets.chest,.18)
+          for(const arm of actor.targets.arms)reserve(arm[2],.155)
+        }
+        const push=Math.max(0,limit-1)*inside*(1-full)
+        zoom+=wide?Math.min(push,Math.max(0,cam.zoom-1)):push
+      }
       const ease=T.MathUtils.lerp(cam.zoom,zoom,1-Math.exp(-dt*4.8))
       shotZoom(zoom<cam.zoom||zoom-ease<.0005?zoom:ease)
     }else{
@@ -1315,7 +1337,7 @@ function render(now){
       // a moment. Restore the normal field of view at the same rate
       // as the landing instead of snapping back at the lock threshold.
       const restore=(1-cam.zoom)*Math.exp(-dt*4.8)
-      shotZoom(reducedCamera.matches||restore<.0005?1:1-restore)
+      shotZoom(reducedCamera.matches||Math.abs(restore)<.0005?1:1-restore)
     }
     if(state==='fight')impactFrame()
     if(state==='fight')hud()
