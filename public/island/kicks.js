@@ -19,15 +19,22 @@ export function kickClip(guard,round,rib=false){
     const snap=ramp(.301,.48)*(1-ramp(.497,.715))
     const load=ramp(0,.14)*(1-ramp(.14,.32))
     const pivot=(round?1.23:.46)*ramp(.146,.453)*(1-ramp(.546,.883))
+    // Let the pelvis lead. The ribs stay wound against it through the
+    // chamber, then carry on turning while the knee starts to fold.
+    const coil=round?ramp(.012,.173)*(1-ramp(.173,.366)):0
+    const trail=round?ramp(.19,.506)*(1-ramp(.57,.846)):0
+    const hips=pivot-.097*coil
+    const chest=round?(rib?.71:.48)*trail-.162*coil:pivot*.38
+    const gather=round?ramp(.62,.749)*(1-ramp(.75,.963)):0
     const arc=rib?-1.34+1.51*ramp(.19,.53)-.98*ramp(.56,.77):round?-1.12+1.27*ramp(.22,.54)-.83*ramp(.56,.76):-.12
     const bank=ramp(.14,.415)*(1-ramp(.57,.855))
     const lean=rib?.12+.17*bank:round?.18+.31*bank:.12
     const pose={
-      pelvis:turn(-.11,pivot,lean*.5),
-      spine_01:turn(-.16,pivot*.78,-lean*.6),
-      spine_02:turn(-.26,pivot*.55,-lean),
-      spine_03:turn(rib?-.105:-.3,pivot*(rib?.57:.38),-lean),
-      Head:turn(.16,-.07,-lean*.3),
+      pelvis:turn(-.11,hips,lean*.5),
+      spine_01:turn(-.16+.048*gather,round?hips*.63+chest*.37:pivot*.78,-lean*.6),
+      spine_02:turn(-.26+.082*gather,round?hips*.28+chest*.72:pivot*.55,-lean),
+      spine_03:turn((rib?-.105:-.3)+.108*gather+.063*coil,chest,-lean),
+      Head:turn(.16+.038*gather,-.07+.044*coil,-lean*.3),
       thigh_l:point(.085,-1,.11+.3*load,-pivot*.6),
       calf_l:point(.09,-1,-.24-.38*load,-pivot*.64),
       foot_l:turn(0,.18+pivot,0)
