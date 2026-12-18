@@ -9,6 +9,7 @@ import {gateArches} from './gateArches.js'
 import {furnaceGalleries} from './furnaceGalleries.js'
 import {shelfChains} from './shelfChains.js'
 import {windingHouse} from './windingHouse.js'
+import {capeRocks} from './southCape.js'
 import {shelfRadius} from './scale.js'
 
 const {sin,cos,hypot,abs,max}=Math
@@ -69,7 +70,7 @@ export const regions=[
   ['Cinder Ridge',-1456,-1885,'Western overlook',-1456,-1885,0,summitZ],
   ['Pine Sound',-2250,-312,'Forested ridges',-2250,-312,0,0],
   ['Sunset Bluffs',-1742,1729,'Wind farm · western slopes',-1742,1729,0,0],
-  ['South Cape',104,2938,'Headland above the sea',104,2938,104,240],
+  ['South Cape',104,2938,'Sea arch · southern headland',104,2938,104,3380],
   ['Salt Steps',saltX,saltZ,'Mineral pools · terraced highlands',saltX,saltZ,saltX+130,saltZ+130],
   ['Eastwatch',2821,-156,'Lookout tower · eastern coast',2821,-156,2782,-146],
   ['Ash Vale',valeX,valeZ,'Ash pass · eastern foothills',valeX,valeZ,0,summitZ]
@@ -192,6 +193,7 @@ export const mountainAir=`
   gl_FragColor.rgb=mix(gl_FragColor.rgb,mist,air);
 `
 export function highlands(scene,stone,grass,low,sand,runup,asphalt){
+  capeRocks(scene,stone,low)
   heights=new Float32Array(stride*stride)
   const terrain=new T.PlaneGeometry(n*step,n*step,n,n).rotateX(-Math.PI/2)
   const clock={value:0},tiles=[]
