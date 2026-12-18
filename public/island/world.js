@@ -3,6 +3,7 @@ import {islandAsset} from './islandAsset.js'
 import {waystones} from './rimTrail.js'
 import {roadside} from './roads.js'
 import {bluffWind} from './bluffWind.js'
+import {eastwatch} from './eastwatch.js'
 import {west,corridor} from './west.js'
 import {landscape,earth,land,setShoreFooting} from './field.js'
 import {caldera} from './caldera.js'
@@ -1112,6 +1113,7 @@ export function build(scene,low){
   waystones(scene,blocks,earth)
   const updateRoadside=roadside(scene,blocks,outerHeight,regions)
   const updateBluffs=bluffWind(scene,blocks,low)
+  const updateWatch=eastwatch(scene,blocks,low)
   const ready=Promise.all([environment,vegetation,dress(scene,blocks,low),...pending]).then(()=>{
     for(const b of blocks){
       if(b.metric)continue
@@ -1145,6 +1147,7 @@ export function build(scene,low){
     scenery(t,eye,player,radius)
     updateRoadside(eye)
     updateBluffs(t,eye,tour)
+    updateWatch(t,eye,tour)
     drift(t,dt,eye,fighters)
     portrait.intensity=menu?7:0
     const anchor=tour?.centre??eye
