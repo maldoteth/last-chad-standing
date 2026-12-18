@@ -715,7 +715,10 @@ export function bindMotion(model,bones,get,cc){
     const travel=shift.length()
     const load=T.MathUtils.smoothstep(travel,.018,.22)
     const airborne=start.ankles.map((p,i)=>Math.max(0,p.y-ground(p.x,p.z)-legs[i][3]))
-    const first=airborne[0]>airborne[1]+.07?0:1
+    const stance=start.ankles[0].clone().sub(start.ankles[1])
+    const first=Math.abs(airborne[0]-airborne[1])>.07
+      ?(airborne[0]>airborne[1]?0:1)
+      :(start.impulse&&stance.dot(start.impulse)>.045?0:1)
     let lower=0
     for(let i=0;i<2;i++){
       const [hip,knee,foot,sole]=legs[i]
@@ -1181,20 +1184,23 @@ export function bindMotion(model,bones,get,cc){
         const progress=1-f.stun/.25
         const swing=(f.reactionSide||0)*Math.sin(Math.PI*Math.sqrt(progress))
         const recoil=swing*(f.bodyHit?.23:1)
+        const push=f.footing?.impulse?.clone().applyQuaternion(f.root.quaternion.clone().invert())
         if(f.bodyHit){
           const drive=T.MathUtils.smoothstep(progress,0,.24)*(1-T.MathUtils.smoothstep(progress,.4,1))
           const fold=T.MathUtils.smoothstep(progress,.06,.39)*(1-T.MathUtils.smoothstep(progress,.54,1))
           const kick=f.footing?.heavy
-          const rib=kick&&Math.abs(f.reactionSide)>.5
+          const rib=kick&&(f.footing?.rib??Math.abs(f.reactionSide)>.5)
           // A turning kick loads one side before the torso folds.
           // Keep the straight push centred over the recovering feet.
           const twist=T.MathUtils.smoothstep(progress,.02,.23)*(1-T.MathUtils.smoothstep(progress,.31,.85))
           if(rib){
-            model.position.x+=.038*twist
-            waist.quaternion.premultiply(new Q().setFromAxisAngle(neck.torso,-.146*twist))
-            neck.head.quaternion.premultiply(new Q().setFromAxisAngle(neck.roll,.088*fold))
+            const lean=T.MathUtils.clamp(f.reactionSide/.87,-1,1)
+            model.position.x+=.038*twist*lean
+            waist.quaternion.premultiply(new Q().setFromAxisAngle(neck.torso,-.146*twist*lean))
+            neck.head.quaternion.premultiply(new Q().setFromAxisAngle(neck.roll,.088*fold*lean))
           }
           model.position.z-=(rib?.112:kick?.146:.09)*drive
+          model.position.x+=(push?.x??0)*.085*drive
           model.position.y-=(kick?.122:.085)*fold
           waist.quaternion.premultiply(new Q().setFromAxisAngle(hinge,.26+(rib?.355:kick?.41:.34)*fold))
           waist.quaternion.premultiply(new Q().setFromAxisAngle(swivel,.19*swing))
@@ -1207,6 +1213,7 @@ export function bindMotion(model,bones,get,cc){
           const scale=.54+.46*Math.abs(side)
           model.position.y-=.115*scale*sink
           model.position.z-=.077*scale*carry
+          model.position.x+=(push?.x??0)*.064*carry
           waist.quaternion.premultiply(new Q().setFromAxisAngle(swivel,.28*side*carry))
           waist.quaternion.premultiply(new Q().setFromAxisAngle(hinge,.26*(1-carry)+scale*(.28*sink-.081*carry)))
         }
@@ -1511,7 +1518,7 @@ export function bindMotion(model,bones,get,cc){
         const ribs=targets.chest.getWorldPosition(new V())
         for(let i=0;i<2;i++){
           const side=i?-1:1
-          const high=!i&&Math.abs(f.reactionSide)>.5
+          const high=side*f.reactionSide<0&&(f.footing?.heavy?f.footing.rib:true)
           const glove=new V(side*.133,high?.22:.087,.283).multiplyScalar(height).applyQuaternion(f.root.quaternion).add(ribs)
           const pole=new V(side*.109,-.31,-.075).applyQuaternion(f.root.quaternion)
           solve(...arms[i],glove,.89*tuck,pole)
