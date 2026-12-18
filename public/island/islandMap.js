@@ -26,7 +26,19 @@ function approachRail(reach){
   return {path,duration:stations.length-1}
 }
 const rails=[approachRail(1),approachRail(1.32)]
-const look=new V()
+const look=new V(),summitRay=new V(),probe=new V()
+// Sample both sides of the camera along the flight path. Begin lifting
+// before a crest instead of following every triangle at ground level.
+function clearRidge(path,u,span,eye,margin){
+  let minimum=height(eye.x,eye.z)+margin
+  for(const step of [-2,-1,1,2]){
+    path.getPoint(MathUtils.clamp(u+span*step,0,1),probe)
+    const run=Math.hypot(probe.x-eye.x,probe.z-eye.z)
+    minimum=Math.max(minimum,height(probe.x,probe.z)+margin-.46*run)
+  }
+  const gap=eye.y-minimum
+  eye.y=minimum+.5*(gap+Math.sqrt(gap*gap+4))
+}
 function approach(seconds,narrow,cam,scene,shadow){
   const {path,duration}=rails[narrow?1:0]
   const t=MathUtils.clamp(seconds,0,duration)
@@ -40,9 +52,28 @@ function approach(seconds,narrow,cam,scene,shadow){
   const coast=ease(t,3,7),gate=ease(t,11,14),lake=ease(t,18,24)
   const rise=coast*(1-gate)
   const floor=height(p.x,p.z)
-  p.y=Math.max(p.y,floor+2.25+rise*18)
+  if(t>3.5&&t<15){
+    const weight=ease(t,3.5,5)*(1-ease(t,13,15))
+    const y=p.y
+    clearRidge(path,station/duration,.21/duration,p,2.25+rise*18)
+    p.y=MathUtils.lerp(Math.max(y,floor+2.25),p.y,weight)
+  }else p.y=Math.max(p.y,floor+2.25)
   path.getPoint(Math.min(1,(station+1.6)/duration),look)
-  look.y=MathUtils.lerp(look.y,285,rise*.52)
+  if(rise>0){
+    // Blend directions, not world heights. Keep the highway inside
+    // the lower frame as the northern rim breaks above the foothills.
+    const roadY=height(look.x,look.z)
+    const run=Math.hypot(look.x-p.x,look.z-p.z)
+    const roadPitch=Math.atan2(roadY-p.y,run)
+    const halfView=Math.atan(Math.tan(cam.fov*Math.PI/360)/cam.zoom)
+    const top=roadPitch+halfView*(narrow?.49:.78)
+    const pitch=Math.min(top,Math.atan2(316-p.y,p.z-summitZ))
+    summitRay.set(-p.x,0,summitZ-p.z).setLength(run)
+    summitRay.y=run*Math.tan(pitch)
+    look.lerp(summitRay.add(p),.83*rise)
+    const limit=p.y+Math.hypot(look.x-p.x,look.z-p.z)*Math.tan(top)
+    look.y=MathUtils.lerp(look.y,Math.min(look.y,limit),rise)
+  }
   look.x*=1-lake
   look.y=MathUtils.lerp(look.y,121,lake)
   look.z=MathUtils.lerp(look.z,summitZ,lake)
@@ -291,6 +322,7 @@ export function islandMap(scene,cam,open,back,start){
       const progress=Math.min(1,(time-flight.start)/14)
       const u=progress*progress*(3-2*progress)
       flight.path.getPoint(u,cam.position)
+      clearRidge(flight.path,u,.018,cam.position,3)
       const v=cam.position.z-summitZ
       const gate=MathUtils.smoothstep(u,0,.285)
       const bridge=MathUtils.smoothstep(u,.51,.92)
@@ -299,7 +331,8 @@ export function islandMap(scene,cam,open,back,start){
       cam.lookAt(0,y,summitZ+gate*(1-bridge)*Math.max(0,v-161))
       scene.fog.density=.00036+.00124*bridge
       cam.near=26-25*gate
-      shadow.centre.set(0,200,summitZ+282);shadow.span=840
+      shadow.centre.set(0,200-78*bridge,summitZ+282-225*bridge)
+      shadow.span=840-600*bridge
       if(progress===1){
         flight=null
         arrival=time
@@ -309,7 +342,8 @@ export function islandMap(scene,cam,open,back,start){
     }
     // Remain on the lake side of the arch even in portrait orientation.
     arrival??=time
-    const drift=reduced.matches?0:Math.sin((time-arrival)*.16)
+    const age=time-arrival
+    const drift=reduced.matches?0:Math.sin(age*.16)*MathUtils.smoothstep(age,0,1.4)
     const reach=narrow?1.32:1
     cam.position.set((-37+26*drift)*reach,154+6*drift,summitZ+(83+11*drift)*reach)
     cam.lookAt(0,121,summitZ)
