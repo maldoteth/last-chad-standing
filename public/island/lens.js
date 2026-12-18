@@ -32,6 +32,7 @@ export function lens(renderer,camera,low,branchMask,weather){
     limbs:{value:exposure.segments},moving:{value:0},
     eyePosition:{value:camera.position},canopy:{value:noise},inverseViewProjection:{value:new T.Matrix4()},clock:{value:0},woods:{value:0},
     color:{value:target.texture},depthMap:{value:target.depthTexture},branchMask,
+    seaProjection:{value:new T.Matrix4()},farClip:{value:camera.far},
     nearClip:{value:camera.near},focus:{value:2},pixel:{value:new T.Vector2()}
   }
   const material=new T.ShaderMaterial({
@@ -47,6 +48,8 @@ export function lens(renderer,camera,low,branchMask,weather){
       uniform sampler2D canopy,branchMask;
       uniform vec3 eyePosition;
       uniform mat4 inverseViewProjection;
+      uniform mat4 seaProjection;
+      uniform float farClip;
       uniform float clock,woods;
       struct Limb {vec3 joint;vec3 tip;vec4 motion;float radius;};
       uniform Limb limbs[2];
@@ -76,6 +79,40 @@ export function lens(renderer,camera,low,branchMask,weather){
       }
       float distanceAt(vec2 uv){
         return nearClip/max(.00001,1.-texture2D(depthMap,uv).r);
+      }
+      // Start on the reflected horizon. The depth at that point tells
+      // us how far back toward the waterline to place a nearby bank.
+      // Both samples come from the original scene, before lens effects.
+      vec3 coastReflection(vec3 water,vec3 site,float slope,float waterDepth){
+        vec3 ray=normalize(vec3(site.x,0.,site.z)-eyePosition);
+        float grazing=1.-smoothstep(.04,.41,-ray.y);
+        if(grazing<=0.)return water;
+        ray.y=-ray.y+.21*(slope-.35);
+        vec4 projected=seaProjection*vec4(ray,0.);
+        if(projected.w<=.01||ray.y<=0.)return water;
+        vec2 horizon=.5+.5*projected.xy/projected.w;
+        vec2 sampleUV=horizon;
+        float weight=1.;
+        for(int i=0;i<${low?1:2};i++){
+          vec2 border=min(sampleUV,1.-sampleUV);
+          weight*=smoothstep(.006,.045,min(border.x,border.y));
+          float depth=textureLod(depthMap,sampleUV,0.).r;
+          float ratio=waterDepth*(1.-depth+depth*nearClip/farClip)/nearClip;
+          // Reject a fighter, rock or tree in front of the reflecting
+          // point. Off-screen scenery falls back to the sky colour.
+          weight*=1.-smoothstep(.76,1.,ratio);
+          if(weight<=0.||depth>=1.)return water;
+          sampleUV=mix(horizon,vUv,ratio);
+        }
+        float bankDepth=textureLod(depthMap,sampleUV,0.).r;
+        if(bankDepth>=1.)return water;
+        float bankRatio=waterDepth*(1.-bankDepth+bankDepth*nearClip/farClip)/nearClip;
+        weight*=1.-smoothstep(.76,1.,bankRatio);
+        vec4 bank=textureLod(color,sampleUV,${low?'0.':'1.42+abs(slope-.35)*4.'});
+        weight*=smoothstep(.71,.99,bank.a)*(1.-smoothstep(.56,.82,slope));
+        float glare=smoothstep(.57,.91,water.g);
+        return mix(water,bank.rgb*vec3(.72,.86,.92)+vec3(.018,.056,.063),
+          .71*grazing*weight*(1.-glare));
       }
       // Opposing rays cancel the slope of a continuous surface.
       float cavity(float z){
@@ -138,7 +175,8 @@ export function lens(renderer,camera,low,branchMask,weather){
         // Let the lens open continuously as a duel closes the distance.
         blur*=1.-travel;
         float lod=${low?'0.':'1.52*blur'};
-        vec3 c=textureLod(color,vUv,lod).rgb;
+        vec4 scenePixel=textureLod(color,vUv,lod);
+        vec3 c=scenePixel.rgb;
         // Average the air path over the lens aperture. A single depth
         // sample would outline each blurred branch against the haze.
         float path=0.;
@@ -163,6 +201,10 @@ export function lens(renderer,camera,low,branchMask,weather){
           float depth=texture2D(depthMap,vUv).r;
           vec4 point=inverseViewProjection*vec4(vUv*2.-1.,depth*2.-1.,1.);
           vec3 world=point.xyz/point.w;
+          if(scenePixel.a<.82&&abs(world.y)<.06&&eyePosition.y>.1&&blur<.36&&focus<60.){
+            float seaDepth=nearClip/(1.-depth+depth*nearClip/farClip);
+            c=mix(coastReflection(c,world,scenePixel.a,seaDepth),c,smoothstep(.03,.36,blur));
+          }
           if(moving>0&&z<5.5)c=integrate(world,c,z);
           if(depth<1.&&focus<100.){
             // Trees and slopes share the shadow of the visible cloud bank.
@@ -285,6 +327,8 @@ export function lens(renderer,camera,low,branchMask,weather){
     camera.updateMatrixWorld()
     uniforms.moving.value=low||reduce.matches?0:exposure.sample(fighters,dt)
     uniforms.inverseViewProjection.value.multiplyMatrices(camera.matrixWorld,camera.projectionMatrixInverse)
+    uniforms.seaProjection.value.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
+    uniforms.farClip.value=camera.far
     uniforms.clock.value=time
     const {x,z}=camera.position
     const [[gx,gz],[jx,jz]]=clearings
