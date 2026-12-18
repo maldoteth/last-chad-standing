@@ -44,14 +44,21 @@ performance.mark('island-assets')
 // Cull whole branches near a flyover camera instead of slicing leaves across the view.
 const canopy=scene.children.filter(o=>o.userData.canopy)
 const opponentSight={value:new T.Vector4(0,0,0,0)}
-const soleSight={value:Array.from({length:4},()=>new T.Vector4(0,0,0,0))}
-function trackSoles(actor,start){
+// Two poses, each with a chest, head and two elbow/hand/knee/foot chains.
+// Update after the contact solve so the mask follows the actual guard.
+const palmPose={value:Array.from({length:20},()=>new V())}
+function trackPalmPose(actor,start){
+  if(!actor?.root.visible)return
+  const pose=palmPose.value,{head,chest,arms,legs,feet}=actor.targets
+  chest.getWorldPosition(pose[start])
+  head.getWorldPosition(pose[start+1])
   for(let i=0;i<2;i++){
-    const target=soleSight.value[start+i],foot=actor?.targets.feet[i]
-    target.w=0
-    if(!foot?.valid||!actor.root.visible)continue
-    const a=foot.rear,b=foot.front
-    target.set((a.x+b.x)*.5,(a.y+b.y)*.5,(a.z+b.z)*.5,1)
+    const k=start+2+4*i,foot=feet[i]
+    arms[i][1].getWorldPosition(pose[k])
+    arms[i][2].getWorldPosition(pose[k+1]).lerp(pose[k],-.17)
+    legs[i][1].getWorldPosition(pose[k+2])
+    if(foot.valid)pose[k+3].lerpVectors(foot.rear,foot.front,.5)
+    else legs[i][2].getWorldPosition(pose[k+3])
   }
 }
 for(const o of canopy){
@@ -67,45 +74,59 @@ for(const o of canopy){
     shader.uniforms.flyover=clip;shader.uniforms.sight=sight
     if(palm){
       shader.uniforms.opponentSight=opponentSight
-      shader.uniforms.soleSight=soleSight
+      shader.uniforms.palmPose=palmPose
       // Project each visible point on the wind-bent canopy onto the
       // fighter's depth plane. Keep the rest of the tree and its shadow.
       shader.fragmentShader=`
-        uniform vec4 sight,opponentSight,soleSight[4];
-        float legCover(vec3 p,vec3 hip,vec4 boot){
-          if(boot.w<=0.)return 0.;
-          vec3 endPoint=(viewMatrix*vec4(boot.xyz,1.)).xyz;
-          if(p.z<=min(hip.z,endPoint.z))return 0.;
+        uniform vec4 sight,opponentSight;
+        uniform vec3 palmPose[20];
+        vec3 palmJoint(int i){return (viewMatrix*vec4(palmPose[i],1.)).xyz;}
+        float limbCover(vec3 p,vec3 joint,vec3 endPoint){
+          if(p.z<=min(joint.z,endPoint.z))return 0.;
           // Measure the ray at each endpoint's depth. Interpolate the
           // gap in metres, so a kick toward the lens still has width.
           vec2 ray=p.xy/p.z;
-          vec2 startGap=hip.xy-ray*hip.z;
+          vec2 startGap=joint.xy-ray*joint.z;
           vec2 stepGap=endPoint.xy-ray*endPoint.z-startGap;
           float u=clamp(-dot(startGap,stepGap)/max(.0001,dot(stepGap,stepGap)),0.,1.);
-          float lead=p.z-mix(hip.z,endPoint.z,u);
+          float lead=p.z-mix(joint.z,endPoint.z,u);
           float gap=length(startGap+stepGap*u);
           return (1.-smoothstep(.24,.51,gap))*smoothstep(0.,.18,lead);
         }
-        float palmCover(vec3 p,vec4 actor,vec4 leftBoot,vec4 rightBoot){
+        float palmCover(vec3 p,vec4 actor,int first){
           if(actor.w<=0.)return 0.;
           vec3 centre=(viewMatrix*vec4(actor.xyz,1.)).xyz;
           float lead=p.z-centre.z;
           if(lead< -1.6)return 0.;
+          // Skip the limb tests outside the fighter's reach, even when
+          // the camera looks obliquely across a trunk at arm's length.
+          vec3 separation=centre-p*max(1.,dot(centre,p)/dot(p,p));
+          if(dot(separation,separation)>6.25)return 0.;
           vec2 offset=p.xy*(centre.z/p.z)-centre.xy;
           offset.y=max(0.,abs(offset.y)-.54);
           float torso=(1.-smoothstep(.42,.93,length(offset)))*smoothstep(0.,.26,lead);
           if(torso>=1.)return actor.w;
           vec3 hip=centre-mat3(viewMatrix)*vec3(0.,.29,0.);
-          float legs=max(legCover(p,hip,leftBoot),legCover(p,hip,rightBoot));
-          return actor.w*max(torso,legs);
+          vec3 chest=palmJoint(first);
+          float cover=max(torso,limbCover(p,chest,palmJoint(first+1)));
+          for(int i=0;i<2;i++){
+            if(cover>=1.)break;
+            int k=first+2+4*i;
+            vec3 elbow=palmJoint(k),knee=palmJoint(k+2);
+            cover=max(cover,limbCover(p,chest,elbow));
+            cover=max(cover,limbCover(p,elbow,palmJoint(k+1)));
+            cover=max(cover,limbCover(p,hip,knee));
+            cover=max(cover,limbCover(p,knee,palmJoint(k+3)));
+          }
+          return actor.w*cover;
         }
       `+shader.fragmentShader.replace('#include <clipping_planes_fragment>',`
         #include <clipping_planes_fragment>
         if(sight.w>0.&&vViewPosition.z<24.){
           vec3 leafEye=-vViewPosition;
           float fade=1.-smoothstep(.23,.82,-leafEye.z);
-          fade=max(fade,palmCover(leafEye,sight,soleSight[0],soleSight[1]));
-          fade=max(fade,palmCover(leafEye,opponentSight,soleSight[2],soleSight[3]));
+          fade=max(fade,palmCover(leafEye,sight,0));
+          if(fade<1.)fade=max(fade,palmCover(leafEye,opponentSight,10));
           // A stable screen-space threshold keeps depth writes and
           // avoids sorting thousands of overlapping transparent leaves.
           float threshold=fract(52.982*fract(dot(floor(gl_FragCoord.xy),vec2(.06711,.005837))));
@@ -1371,8 +1392,9 @@ function render(now){
   }
   world.animate(time,dt,cam.position,state==='menu',me,state==='fight'?radius:initialWall,state==='fight'?alive:[],state==='map'?atlas.shadow:null)
   if(state==='fight'||state==='finish'){
-    trackSoles(me,0)
-    trackSoles(sightRival,2)
+    trackPalmPose(me,0)
+    if(sightRival?.root.visible)trackPalmPose(sightRival,10)
+    else opponentSight.value.w=0
   }
   for(const tree of canopy){
     const u=tree.material.userData
