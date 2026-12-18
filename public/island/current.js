@@ -4,6 +4,17 @@ import {scale} from './scale.js'
 // The channel has one vertex per atlas unit and drops into the sea
 // along its last seven columns. Match the mesh between those vertices.
 export const channelHeight=x=>.39-.43*T.MathUtils.smoothstep(x,36,43)
+export const falls=[[-18.54,-37.37,1.41,5.25],[-17.95,-37.49,.88,6.3],[-16.32,-37.59,1.84,6.82],[-14.46,-37.56,1.36,5.98],[-13.82,-37.32,.79,4.72]]
+// Intersect the falling sheet with the river surface, using the same
+// lateral spread and lip curvature as the visible ribbon.
+export function poolEntry(index,u){
+  const [x,z,width,h]=falls[index%falls.length]
+  const t=Math.sqrt(1-channelHeight(x)/(4*h))
+  const phase=x*scale*5.71,lane=u*9+phase
+  const px=x+(u-.5)*(width+.74*t*t)+.18*Math.cos(phase)*t
+  const pz=z+1.94*t+.155*Math.sin(lane)+.093*Math.cos(lane*3+t)
+  return new T.Vector3(px,pz,width*.5)
+}
 export function waterLevel(x,z){
   const u=x/scale,v=z/scale
   if(u< -24||u>44||v< -38.7||v> -7)return 0
@@ -28,9 +39,11 @@ export function current(floor,time){
   water.onBeforeCompile=shader=>{
     shader.uniforms.flow=time
     shader.uniforms.bedLevel={value:bed}
+    shader.uniforms.fallSites={value:falls.map((_,i)=>poolEntry(i,.5))}
     shader.fragmentShader=`
     uniform float flow;
     uniform sampler2D bedLevel;
+    uniform vec3 fallSites[5];
     float foamSeed(vec2 p){
       vec3 v=fract(p.xyx*vec3(.1031,.11369,.13787));
       v+=dot(v,v.yzx+19.19);
@@ -68,14 +81,27 @@ export function current(floor,time){
       float riffle=eddy(metres*vec2(1.63,3.9)+vec2(swell,chop));
       float resolved=1.-smoothstep(.08,.36,length(fwidth(metres)));
       grain=mix(.5,grain,resolved);
-      float pool=length(p.xz-vec2(-16.,-35.));
-      // Interfering wakes spread out from separate impact points.
-      float west=length(p.xz-vec2(-17.83,-35.56));
-      float east=length(p.xz-vec2(-14.54,-35.64));
-      float band=.42*sin(west*11.-flow*5.+2.1*swell)+.32*sin(east*14.-flow*6.+chop)
-                 +.26*sin(pool*8.-flow*4.2+3.*chop);
-      float surge=1.-smoothstep(.75,3.,pool);
+      float surge=0.,band=0.;
+      vec2 wash=vec2(0.);
+      if(abs(p.x+16.)<7.&&abs(p.z+35.5)<4.){
+        float weight=0.;
+        for(int i=0;i<5;i++){
+          vec3 inlet=fallSites[i];
+          vec2 offset=p.xz-inlet.xy;
+          offset.x-=clamp(offset.x,-inlet.z*.74,inlet.z*.74);
+          float r=length(offset);
+          float energy=1.-smoothstep(.22,2.38,r);
+          float crest=sin(r*12.-flow*5.6+1.7*swell+float(i));
+          band+=energy*crest;
+          wash+=offset/max(.05,r)*energy*crest;
+          weight+=energy;
+          surge=max(surge,energy);
+        }
+        band/=max(1.,weight);
+        wash/=max(1.,weight);
+      }
       vec2 wave=tangent*(chop-.5+.82*(riffle-.5))+across*(swell-.5+grain-.5);
+      wave+=.54*wash;
       normal=normalize(normal+mat3(viewMatrix)*vec3(wave.x,0.,wave.y)*(.18+.17*surge));
       float sky=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),3.);
       vec3 shallow=vec3(.124,.165,.098)*(.69+.48*grain);
