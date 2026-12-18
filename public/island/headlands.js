@@ -55,10 +55,14 @@ export function headlands(scene,low,sun,stone){
         float seam=(1.-smoothstep(.02,.16,abs(sin(ripple))))*(1.-smoothstep(.4,2.,fwidth(ripple)));
         float mottling=(.56+2.35*strata.g)*(1.-.29*seam*(1.-w.y));
         vec3 light=vec3(.45,.59,.64)*(.58+.42*n.y)+vec3(1.12,1.,.79)*max(0.,dot(n,sun));
-        float layer=bed*.43+1.3*sin(site.z*.087+site.x*.045)+strata.r;
-        float band=smoothstep(-.9,.75,sin(layer));
-        float cliff=1.-smoothstep(.55,.91,n.y+.16*(strata.r-.24));
-        vec3 rock=mix(vec3(.137,.107,.094),vec3(.39,.313,.229),band);
+        // Broad outcrops follow the rock texture rather than a repeating
+        // height interval. Narrow runoff stains cross the bedding planes.
+        vec2 fault=texture2D(stone,site.xz*.012+site.y*vec2(.004,-.007)).rg;
+        vec2 flow=site.xz*.046+fault*.24+site.y*vec2(.002,.003);
+        float stain=texture2D(stone,flow).g;
+        float exposure=smoothstep(.055,.37,.59*fault.r+.41*stain);
+        float cliff=1.-smoothstep(.55,.91,n.y+.16*(strata.r-.24)+.23*(fault.g-.18));
+        vec3 rock=mix(vec3(.168,.134,.103),vec3(.299,.244,.191),exposure);
         vec3 c=mix(albedo,rock,cliff*.87)*light*mottling;
         float dry=smoothstep(.15,1.3,site.y+.46*strata.g);
         gl_FragColor=vec4(c*mix(.52,1.,dry),1.);
