@@ -14,7 +14,7 @@ export const vaultShade=`
 const smooth=MathUtils.smoothstep
 const [angle,,drop]=lips.reduce((a,b)=>a[2]>b[2]?a:b)
 
-export function updateVentLight(clock,origin,scale){
+export function updateVentLight(clock,origin,scale,flowTime=clock){
   lakeZ.value=origin
   for(let i=0;i<vents.length;i++){
     const vent=vents[i]
@@ -27,7 +27,7 @@ export function updateVentLight(clock,origin,scale){
     sources[i].set(vent.x*scale.x,(3.43+rise)*scale.y,origin+vent.y*scale.z,.15+1.83*pulse)
   }
   const radius=17.8+.43*3.9+.43**6*9.3
-  const glow=.78+.12*Math.sin(clock*2.7)+.07*Math.sin(clock*4.9)
+  const glow=.78+.12*Math.sin(flowTime*2.7)+.07*Math.sin(flowTime*4.9)
   sources[2].set(Math.sin(angle)*radius*scale.x,(3.15+.43*drop)*scale.y,
     origin+Math.cos(angle)*radius*scale.z,glow)
 }

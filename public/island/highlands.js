@@ -340,7 +340,8 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
   const lava=new T.Group()
   lava.scale.set(lavaWidth,lavaHeight,lavaWidth)
   throat.add(lava)
-  const spray=magma(lava,stone,clock,low)
+  const eruption={value:0}
+  const spray=magma(lava,stone,clock,low,eruption)
   rampFlows(throat,stone,clock,step,z=>outerHeight(0,summitZ+z))
   // The spray at the five impact sites rolls up into the chamber.
   // Wind pulls it inward from the cliff as it cools above the pool.
@@ -627,7 +628,10 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
   function update(time,eye,tour){
     tide.value=time
     clock.value=time*.61
-    updateVentLight(clock.value,summitZ,lava.scale)
+    // Scale flight duration with the square root of the height so
+    // ballistic motion retains the same acceleration in world units.
+    eruption.value=time/Math.sqrt(lavaHeight)
+    updateVentLight(eruption.value,summitZ,lava.scale,clock.value)
     const distance=hypot(eye.x,eye.z-summitZ)
     throat.visible=distance<1560||!!tour
     spray(distance<530)
