@@ -1,5 +1,5 @@
 import {causeway} from './causeway.js'
-import {magma,lips,vents} from './magma.js'
+import {magma,lips,vents,fallMotion} from './magma.js'
 import {gradeRim} from './rimTrail.js'
 import * as T from 'three'
 import {ridgeX,ridgeZ,shelfRadius} from './scale.js'
@@ -38,7 +38,7 @@ export function caldera(scene,stone,low){
   basalt.onBeforeCompile=s=>{
     s.uniforms.fallTime=clock
     s.uniforms.falls={value:falls}
-    s.fragmentShader=`uniform float fallTime;
+    s.fragmentShader=fallMotion+`uniform float fallTime;
       uniform vec4 falls[${falls.length}];
     `+s.fragmentShader.replace('#include <emissivemap_fragment>',`
       #include <emissivemap_fragment>
@@ -63,7 +63,7 @@ export function caldera(scene,stone,low){
         vec3 ray=vec3(loc.x,3.15+lip.w*v,loc.y)-p;
         float d2=dot(ray,ray);
         float exposure=.21+.79*max(0.,dot(face,ray*inversesqrt(d2+.001)));
-        float pulse=.89+.11*sin(3.72*fallTime-10.*sqrt(1.04-v)+lip.w*2.15);
+        float pulse=.89+.11*sin(lavaPhase((1.-v)*lip.w,lip.w,fallTime));
         bounce+=exposure*pulse*lip.z/(4.6+d2);
       }
       totalEmissiveRadiance+=bounce*vec3(.84,.113,.018)*(.35+1.87*shale.r);

@@ -28,7 +28,10 @@ export function updateVentLight(clock,origin,scale,flowTime=clock){
     sources[i].set(vent.x*scale.x,(3.43+rise)*scale.y,origin+vent.y*scale.z,.15+1.83*pulse)
   }
   const radius=17.8+.43*3.9+.43**6*9.3
-  const glow=.78+.12*Math.sin(flowTime*2.7)+.07*Math.sin(flowTime*4.9)
+  // Sample the same moving band as the rock at 43% of the tallest fall.
+  const metres=drop*scale.y
+  const travel=(Math.sqrt(4+19.62*.57*metres)-2)/9.81
+  const glow=.78+.12*Math.sin(3.72*(travel-flowTime)+.73*metres)+.07*Math.sin(flowTime*4.9)
   sources[2].set(Math.sin(angle)*radius*scale.x,(3.15+.43*drop)*scale.y,
     origin+Math.cos(angle)*radius*scale.z,glow)
 }

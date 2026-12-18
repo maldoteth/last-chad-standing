@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {magma,lips,rampFlows} from './magma.js'
+import {magma,lips,rampFlows,fallMotion} from './magma.js'
 import {gradeRoads} from './roads.js'
 import {updateVentLight,vaultShade} from './ventLight.js'
 import {causeway} from './causeway.js'
@@ -27,7 +27,8 @@ function spillway(x,z,level){
   }
   return T.MathUtils.lerp(level,target,blend)
 }
-const spillLight=`
+const spillLight=fallMotion+`
+  uniform float fallSeconds;
   vec3 bankLight(vec3 site,float time){
     float reach=smoothstep(261.,287.,site.z)*(1.-smoothstep(621.,650.,site.z));
     if(reach<=0.)return vec3(0.);
@@ -39,7 +40,7 @@ const spillLight=`
     return vec3(1.13,.098,.006)*pulse*reach/(1.+.118*dot(gap,gap));
   }
   uniform vec4 outlets[5];
-  vec3 reflectedFire(vec3 p,float time){
+  vec3 reflectedFire(vec3 p){
     float light=0.;
     for(int i=0;i<5;i++){
       vec4 vent=outlets[i];
@@ -47,7 +48,7 @@ const spillLight=`
       float curve=160.2+35.1*u+83.7*pow(u,6.);
       float edge=max(0.,abs(dot(p.xz,vec2(vent.y,-vent.x)))-vent.z*.77);
       vec3 gap=vec3(dot(p.xz,vent.xy)-curve,edge,max(p.y-vent.w,0.));
-      float pulse=.84+.16*sin(17.*sqrt(1.04-u)-time*6.32+vent.w);
+      float pulse=.84+.16*sin(lavaPhase((1.-u)*(vent.w-37.8),vent.w-37.8,fallSeconds));
       light+=pulse/(1.+dot(gap,gap)*.0019);
     }
     return light*vec3(1.54,.136,.006);
@@ -206,6 +207,7 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
     s.uniforms.roadSurface={value:asphalt}
     s.uniforms.strandSand={value:sand}
     s.uniforms.tide=tide
+    s.uniforms.fallSeconds=tide
     s.uniforms.furnaceTime=clock
     s.uniforms.outlets={value:outlets}
     s.fragmentShader=runup+'uniform sampler2D strandSand;uniform float tide;\n'+spillLight+s.fragmentShader
@@ -290,7 +292,7 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
       float lit=(1.-smoothstep(182.,392.,d))*(1.-smoothstep(55.,290.,hillside.y));
       totalEmissiveRadiance+=shelter*vec3(.082,.012,.002)*(.29+bed.r);
       totalEmissiveRadiance+=lit*vec3(.62,.061,.003)*(.16+bed.r);
-      if(d<375.)totalEmissiveRadiance+=reflectedFire(hillside+vec3(0.,0.,2028.),furnaceTime)*(.32+bed.r);
+      if(d<375.)totalEmissiveRadiance+=reflectedFire(hillside+vec3(0.,0.,2028.))*(.32+bed.r);
       if(abs(m.x)<64.)totalEmissiveRadiance+=bankLight(hillside+vec3(0.,0.,2028.),furnaceTime)*(.34+bed.r);
       if(d<840.&&hillside.y>68.){
         float az=atan(m.x,m.y+2028.);
@@ -412,6 +414,7 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
   basalt.color.set(0x65555a)
   basalt.onBeforeCompile=s=>{
     s.uniforms.chamberTime=clock
+    s.uniforms.fallSeconds=tide
     s.uniforms.outlets={value:outlets}
     s.fragmentShader=spillLight+s.fragmentShader
     s.fragmentShader='uniform float chamberTime;\n'+s.fragmentShader.replace('#include <emissivemap_fragment>',`
@@ -427,7 +430,7 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
       float pool=1.-smoothstep(178.,364.,length(vaultPos.xz));
       float drift=.88+.12*sin(chamberTime*3.1+vaultPos.x*.11+vaultPos.z*.033);
       totalEmissiveRadiance+=vec3(1.,.092,.004)*hearth*hearth*pool*drift*(.29+1.23*chips.r);
-      if(length(vaultPos.xz)<346.)totalEmissiveRadiance+=reflectedFire(vaultPos,chamberTime)*(.38+chips.r);
+      if(length(vaultPos.xz)<346.)totalEmissiveRadiance+=reflectedFire(vaultPos)*(.38+chips.r);
       totalEmissiveRadiance+=bankLight(vaultPos,chamberTime)*(.45+chips.r);
     `)
   }
@@ -690,7 +693,7 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
     // Scale flight duration with the square root of the height so
     // ballistic motion retains the same acceleration in world units.
     eruption.value=time/Math.sqrt(lavaHeight)
-    updateVentLight(eruption.value,summitZ,lava.scale,clock.value)
+    updateVentLight(eruption.value,summitZ,lava.scale,time)
     const distance=hypot(eye.x,eye.z-summitZ)
     throat.visible=distance<1560||!!tour
     spray(distance<530)
