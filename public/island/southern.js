@@ -88,6 +88,86 @@ export const reserved=(x,z)=>x>69&&x<139&&z>209&&z<262||
   x< -125&&x> -187&&z>146&&z<190||abs(x+156)<5&&z>=190&&z<218||
   x> -132&&x< -73&&z>243&&z<268
 
+// The Deck sits above the west end of the promenade. Keep the four
+// openings clear through the tower so the bell reads against the sky.
+function belfry({box,post,part,plaster,iron,wood,cloth}){
+  const x=-156-3*5.2,z=173.5,floor=terrace+5.8
+  const ivory=0xffecc9,coral=0xce6843,brass=0xc48b40,patina=0x327473
+  const sides=[-1,1]
+  function course(h,w,d,tint){
+    box(plaster,tint,x,floor+h,z,w,d,w)
+  }
+  course(.09,5.18,.26,ivory)
+  course(.34,4.76,.32,coral)
+  course(.58,4.88,.18,ivory)
+  course(1.11,4.34,.9,coral)
+  course(1.59,4.59,.18,ivory)
+  const spring=floor+4.08,span=1.42
+  for(const a of sides)for(const b of sides){
+    const px=x+a*1.72,pz=z+b*1.72
+    box(plaster,ivory,px,spring-1.22,pz,.61,2.52,.61)
+    for(const dy of [-2.27,-.12])box(plaster,coral,px,spring+dy,pz,.78,.26,.78)
+    post(iron,brass,px+a*.279,spring-1.17,pz+b*.279,.076,2.17)
+  }
+  // Fill the spandrels down to a semicircle on each face.
+  const shape=new T.Shape()
+  shape.moveTo(-2.04,0)
+  shape.lineTo(-span,0)
+  shape.absarc(0,0,span,PI,0,true)
+  shape.lineTo(2.04,0)
+  shape.lineTo(2.04,1.81)
+  shape.lineTo(-2.04,1.81)
+  shape.closePath()
+  const arch=new T.ExtrudeGeometry(shape,{depth:.61,curveSegments:12,bevelSegments:1,
+    bevelThickness:.025,bevelSize:.023}).translate(0,0,-.305)
+  for(let i=0;i<4;i++){
+    const a=PI*.5*i,dx=sin(a),dz=cos(a)
+    part(arch,plaster,ivory,x+1.72*dx,spring,z+1.72*dz,1,1,1,a)
+    for(let k=0;k<15;k++){
+      const u=(k+.5)*PI/15,offset=1.55*cos(u)
+      box(plaster,k===7?brass:coral,x+2.057*dx+offset*dz,spring+1.55*sin(u),
+        z+2.057*dz-offset*dx,k===7?.44:.25,.297,.099,a,u)
+    }
+  }
+  course(5.96,4.34,.18,coral)
+  course(6.14,4.61,.21,ivory)
+  course(6.34,4.38,.2,patina)
+  function turned(profile,tint,h,segments){
+    const geo=new T.LatheGeometry(profile.map(([r,y])=>new T.Vector2(r,y)),segments)
+    part(geo,iron,tint,x,floor+h,z,1,1,1)
+  }
+  // Bronze skirt with a hollow mouth, suspended from a timber yoke.
+  for(const a of sides)box(wood,0x6a4831,x+a*1.72,floor+4.61,z,.32,.38,3.59)
+  box(wood,0x6a4831,x,floor+4.26,z,3.74,.35,.39)
+  for(const a of sides)box(iron,brass,x+a*.23,floor+4.01,z,.086,.81,.48)
+  turned([[0,1.28],[.29,1.22],[.46,.56],[.62,.21],[.74,.06],[.87,0],[.91,.094],[.82,.18],[.79,.24],[.69,.28],
+    [.57,.56],[.46,1.13],[.49,1.19],[.48,1.24],[.44,1.26],[.41,1.39],[.24,1.48],
+    [0,1.48]],0xb87a36,2.29,32)
+  post(iron,0x563e2d,x,floor+2.81,z,.054,1.37)
+  part(new T.SphereGeometry(.159,12,8),iron,0x774524,x,floor+2.16,z,1,1,1)
+  // Patinated cupola, raised seams and a narrow brass finial.
+  const roof=[[2.18,0],[2.18,.11],[1.97,.2],[1.78,.44],[1.68,.88],
+    [1.43,1.36],[1.12,1.73],[.56,2.12],[.27,2.46],[.21,2.69],[0,2.69]]
+  turned(roof,patina,6.42,48)
+  const seam=new T.TubeGeometry(new T.CatmullRomCurve3(roof.slice(1,-1).map(([r,h])=>
+    new T.Vector3(r+.015,h,0))),24,.039,5,false)
+  for(let i=0;i<12;i++)part(seam,iron,brass,x,floor+6.42,z,1,1,1,i*PI/6)
+  post(iron,brass,x,floor+10.06,z,.067,2.52)
+  part(new T.SphereGeometry(.29,16,10),iron,brass,x,floor+9.32,z,1,1,1)
+  const banner=new T.PlaneGeometry(2.62,1.14,24,12).translate(1.31,0,0)
+  const p=banner.attributes.position,colors=[]
+  for(let i=0;i<p.count;i++){
+    const u=p.getX(i)/2.62,v=abs(p.getY(i))/.57
+    p.setX(i,p.getX(i)-.74*(1-v)*u**3)
+    const c=new T.Color(v>.79||u<.07?ivory:patina)
+    colors.push(c.r,c.g,c.b)
+  }
+  banner.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+  banner.computeBoundingSphere()
+  banner.boundingSphere.radius+=.81
+  part(banner,cloth,0xffffff,x,floor+10.64,z,1.48,1,1,-.38)
+}
+
 export function southern({box,post,part,sign,solid,rail,cargo,wood,iron,tiles,plaster,cement,glow,earth,clock}){
   const navy=0x243738,red=0xb94838,ochre=0xe9a63b,teal=0x318988,cream=0xffebbc
   const oak=0xa47953,slate=0x4f5756,sky=0x6199ac
@@ -126,7 +206,7 @@ export function southern({box,post,part,sign,solid,rail,cargo,wood,iron,tiles,pl
           for(let j=-6;j<=6;j++)post(wood,cream,x+j*.411,y+3.99,f+s*1.04,.042,.94)
           box(wood,cream,x,y+4.47,f+s*1.04,5.2,.094,.096)
         }
-        box(tiles,red,x,y+h+.44,z+s*1.51,5.37,.29,3.26,0,0,s*.31)
+        if(i!==-3)box(tiles,red,x,y+h+.44,z+s*1.51,5.37,.29,3.26,0,0,s*.31)
       }
       for(let j=-5;j<=5;j++)box(plaster,j%2?cream:tint,x+j*.438,y+3.13,z+3.28,.44,.092,1.91,0,0,.24)
       sign(['TIDE CLUB','THE DECK','COCOS','LIDO','PALOMA','LA ISLA'][i<0?i+4:i+1],x,y+2.69,z+4.24,3.82)
@@ -313,6 +393,7 @@ export function southern({box,post,part,sign,solid,rail,cargo,wood,iron,tiles,pl
   }
   flag.setAttribute('color',new T.Float32BufferAttribute(signalColors,3))
   cloth.vertexColors=true
+  belfry({box,post,part,plaster,iron,wood,cloth})
   part(flag,cloth,0xffffff,mast,ly+9.13,lz,1,1,1,-.28)
   // Reinforced harbour edge and battered pilings below the apron.
   const tyre=new T.TorusGeometry(.47,.147,8,20)
