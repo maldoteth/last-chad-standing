@@ -355,7 +355,7 @@ export async function woodland(scene,blocks,low,random,loadMap,wind,trail){
   // of the island. Grow outward from a woody centre over uneven sand.
   // Fold each blade along its midrib. All the leaves meet below the
   // soil, even on a steep bank viewed from the opposite shore.
-  const rosette=new T.BufferGeometry(),xyz=[],tints=[],indices=[]
+  const rosette=new T.BufferGeometry(),xyz=[],tints=[],indices=[],outline=[],shrubs=[]
   const wax=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.56})
   const jointCount=low?3:5
   for(let i=0;i<(low?8:13);i++){
@@ -363,6 +363,10 @@ export async function woodland(scene,blocks,low,random,loadMap,wind,trail){
     const young=(i%5)/4,extent=.89-.59*young+.083*Math.sin(i*8)
     const rise=.25+.59*young+.105*Math.cos(i*3)
     const first=xyz.length/3
+    // Keep the tip, shoulders and base of every distant blade.
+    const inner=first+3*Math.round(jointCount/3),outer=first+3*Math.round(2*jointCount/3)
+    outline.push(first+1,inner+2,inner,inner,inner+2,outer,
+      outer,inner+2,outer+2,outer,outer+2,first+jointCount*3+1)
     for(let j=0;j<=jointCount;j++){
       const u=j/jointCount,middle=Math.sin(u*Math.PI)
       const y=rise*u+.28*middle*(1-.42*young)
@@ -384,7 +388,11 @@ export async function woodland(scene,blocks,low,random,loadMap,wind,trail){
   rosette.setAttribute('color',new T.Float32BufferAttribute(tints,3))
   rosette.setIndex(indices)
   rosette.computeVertexNormals()
-  wax.onBeforeCompile=shader=>{
+  const farRosette=new T.BufferGeometry()
+  for(const [name,attr] of Object.entries(rosette.attributes))farRosette.setAttribute(name,attr)
+  farRosette.setIndex(outline)
+  const waxDepth=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,side:T.DoubleSide})
+  wax.onBeforeCompile=waxDepth.onBeforeCompile=shader=>{
     shader.uniforms.breeze=wind
     shader.vertexShader='uniform float breeze;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
@@ -651,38 +659,55 @@ export async function woodland(scene,blocks,low,random,loadMap,wind,trail){
       }
     }
   }
-  for(const [g,{m,items}] of batches){
-    // Keep foliage batches local so the camera and shadow frusta can
-    // reject entire groves, especially the dense fern meshes.
+  function tiles(items,span){
     const grid=new Map()
     for(const item of items){
-      const e=item[0].elements,span=m===fern?54:69
+      const e=item[0].elements
       const key=Math.floor(e[12]/span)+','+Math.floor(e[14]/span)
       if(!grid.has(key))grid.set(key,[])
       grid.get(key).push(item)
     }
-    for(const tile of grid.values()){
+    return grid.values()
+  }
+  function* groves(items,g,m){
+    for(const tile of tiles(items,m===fern?54:69)){
+      // Subdivide dense groves around the small combat shadow frustum.
+      if((g===trunk||g===rosette)&&tile.length>=240)yield* tiles(tile,23)
+      else yield tile
+    }
+  }
+  for(const [g,{m,items}] of batches){
+    for(const tile of groves(items,g,m)){
       const mesh=new T.InstancedMesh(g,m,tile.length)
       tile.forEach(([matrix,color],i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,color)})
       if(m===leaf)mesh.customDepthMaterial=leafDepth
       if(m===leaf||m===bark)mesh.userData.canopy=true
       mesh.castShadow=m!==fern&&(!low||m!==wax);mesh.receiveShadow=true
+      if(m===wax&&mesh.castShadow)mesh.customDepthMaterial=waxDepth
       mesh.computeBoundingSphere()
-      if(m===fern)bedsInView.push(mesh)
+      if(m===fern){
+        const roots=new T.Box3(),point=new T.Vector3()
+        for(const [matrix] of tile)roots.expandByPoint(point.setFromMatrixPosition(matrix))
+        bedsInView.push({mesh,roots})
+      }
+      if(g===trunk||g===rosette)mesh.computeBoundingBox()
+      if(g===rosette)shrubs.push(mesh)
       if(g===trunk)wood.push(mesh)
       scene.add(mesh)
     }
   }
   return (eye,tour)=>{
     fernRange.value=tour?2000:135
-    for(const bed of bedsInView){
-      const {center,radius}=bed.boundingSphere
-      bed.visible=tour||eye.distanceToSquared(center)<(fernRange.value+radius+2)**2
+    for(const {mesh,roots} of bedsInView){
+      mesh.visible=tour||roots.distanceToPoint(eye)<fernRange.value+2
+    }
+    for(const shrub of shrubs){
+      const range=shrub.geometry===rosette?59:48
+      shrub.geometry=shrub.boundingBox.distanceToPoint(eye)<range?rosette:farRosette
     }
     for(const tree of wood){
-      const {center,radius}=tree.boundingSphere
       const range=tree.geometry===trunk?86:74
-      tree.geometry=eye.distanceToSquared(center)<(radius+range)**2?trunk:distant
+      tree.geometry=tree.boundingBox.distanceToPoint(eye)<range?trunk:distant
     }
   }
 }
