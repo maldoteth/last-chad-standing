@@ -4,6 +4,7 @@ import {gradeRoads} from './roads.js'
 import {updateVentLight,vaultShade} from './ventLight.js'
 import {causeway,brokenLip} from './causeway.js'
 import {gateArches} from './gateArches.js'
+import {furnaceGalleries} from './furnaceGalleries.js'
 import {shelfRadius} from './scale.js'
 
 const {sin,cos,hypot,abs,max}=Math
@@ -501,7 +502,8 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
       }
     `)
   }
-  gateArches(throat,basalt,(x,z)=>outerHeight(x,summitZ+z))
+  const stations=gateArches(throat,basalt,(x,z)=>outerHeight(x,summitZ+z))
+  const galleries=stations?furnaceGalleries(throat,stations,low):null
   const spires=[],dummy=new T.Object3D()
   function pipe(x,y,z,w,h,d,angle,lean){
     dummy.position.set(x,y-h*.5,z)
@@ -813,6 +815,7 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
     updateVentLight(eruption.value,summitZ,lava.scale,time)
     const distance=hypot(eye.x,eye.z-summitZ)
     throat.visible=distance<1560||!!tour
+    galleries?.(time,eye.z-summitZ,Math.abs(eye.x)<(low?242:420))
     spray(distance<530)
     vapor.visible=distance<720
     cinders.visible=distance<490
