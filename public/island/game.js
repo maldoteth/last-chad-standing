@@ -1311,7 +1311,7 @@ function render(now){
       let tilt=headroom,zoom=1
       if(full>0&&Number.isFinite(highest)){
         const p=new V()
-        let lowest=Infinity,across=0
+        let lowest=Infinity
         for(const actor of [me,rival])for(const foot of actor.targets.feet){
           if(!foot.valid)continue
           for(const point of [foot.rear,foot.front]){
@@ -1319,7 +1319,6 @@ function render(now){
             if(p.z>=-.28)continue
             lowest=Math.min(lowest,Math.atan2(p.y-.047,-p.z))
             highest=Math.max(highest,Math.atan2(p.y+.105,-p.z))
-            across=Math.max(across,(Math.abs(p.x)+.105)/(-p.z))
           }
         }
         if(Number.isFinite(lowest)){
@@ -1329,33 +1328,57 @@ function render(now){
           tilt=T.MathUtils.lerp(headroom,T.MathUtils.clamp(fit,-.17,.17),full)
           // Widen only when tilting alone cannot fit the exchange.
           const half=Math.min(1.38,Math.max(highest-tilt,tilt-lowest))
-          const extent=Math.max(Math.tan(half),across/cam.aspect,.001)
+          const extent=Math.max(Math.tan(half),.001)
           zoom=T.MathUtils.lerp(1,T.MathUtils.clamp(.89*tangent/extent,.79,1),full)
         }
       }
       cam.rotateX(tilt)
-      // Move from the two-shot to a waist-up view through a combination.
-      // Measure the posed gloves after contact alignment, including a
-      // hook passing close to the camera. Keep the existing kick fit.
-      if(inside>.001&&zoom===1&&full<1){
+      // Pitch changes the apparent width of a boot near the lens.
+      // Reproject after tilting, including both ends of each sole.
+      // Use the tangent to each joint sphere so an off-axis glove
+      // stays in frame even when its centre is still well inside.
+      const hands=inside*(1-full)
+      let ceiling=1.35
+      if(blend>0){
         inverse.copy(cam.quaternion).invert()
         const p=new V()
-        let limit=1.24
-        function reserve(joint,radius){
-          joint.getWorldPosition(p).sub(cam.position).applyQuaternion(inverse)
-          const reach=Math.max(Math.abs(p.y)+radius,(Math.abs(p.x)+radius)/cam.aspect)
-          limit=Math.min(limit,.89*tangent*(-p.z-radius*.38)/reach)
+        function extent(offset,radius){
+          const depth=-p.z
+          const base=depth*depth-radius*radius
+          return (Math.abs(offset)*depth+radius*Math.sqrt(base+offset*offset))/base
         }
+        function reserve(point,radius,amount){
+          p.copy(point).sub(cam.position).applyQuaternion(inverse)
+          if(p.z>=-.28)return
+          const reach=Math.max(extent(p.y,radius),extent(p.x,radius)/cam.aspect)
+          const fit=T.MathUtils.clamp(.965*tangent/reach,.79,1.35)
+          ceiling=Math.min(ceiling,T.MathUtils.lerp(1.35,fit,amount))
+        }
+        const joint=new V()
         for(const actor of [me,rival]){
-          reserve(actor.targets.head,.21)
-          reserve(actor.targets.chest,.18)
-          for(const arm of actor.targets.arms)reserve(arm[2],.155)
+          reserve(actor.targets.head.getWorldPosition(joint),.21,blend)
+          const upper=blend*(1-full)
+          if(upper>0){
+            reserve(actor.targets.chest.getWorldPosition(joint),.18,upper)
+            for(const arm of actor.targets.arms)reserve(arm[2].getWorldPosition(joint),.155,upper)
+          }
+          if(full>0)for(const foot of actor.targets.feet){
+            if(!foot.valid)continue
+            for(const point of [foot.rear,foot.front]){
+              joint.copy(point)
+              joint.y+=.05
+              reserve(joint,.105,full)
+            }
+          }
         }
-        const push=Math.max(0,limit-1)*inside*(1-full)
-        zoom+=wide?Math.min(push,Math.max(0,cam.zoom-1)):push
+        if(zoom===1&&!wide)zoom+=Math.min(.24,Math.max(0,.92*ceiling-1))*hands
       }
-      const ease=T.MathUtils.lerp(cam.zoom,zoom,1-Math.exp(-dt*4.8))
-      shotZoom(zoom<cam.zoom||zoom-ease<.0005?zoom:ease)
+      // Ease out of the punch close-up as the knee rises. Only a
+      // framing constraint should force an immediate change of lens.
+      const targetZoom=Math.min(zoom,ceiling)
+      const rate=targetZoom<cam.zoom?14:4.8
+      const ease=T.MathUtils.lerp(cam.zoom,targetZoom,1-Math.exp(-dt*rate))
+      shotZoom(Math.abs(targetZoom-ease)<.0005?targetZoom:Math.min(ease,ceiling))
     }else{
       headroom=facePan=0
       // Releasing target lock mid-kick can leave the lens wide for
