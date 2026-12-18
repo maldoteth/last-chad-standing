@@ -110,6 +110,7 @@ export async function loadRoster(progress){
           // The shared atlases carry boots and trunks as well as skin.
           s.fragmentShader=lightSites+`
             uniform vec3 guardPoints[6];
+            uniform vec4 incoming[2];
             // Estimate the blocked hemisphere from the nearest point
             // on a posed limb. Back-facing centres exclude the limb's
             // own skin and keep the silhouette free of dark outlines.
@@ -163,10 +164,13 @@ export async function loadRoster(progress){
             if(trees>.001){
               vec3 opening=mat3(viewMatrix)*normalize(vec3(-.52,.87,-.44));
               float top=smoothstep(-.21,.89,dot(normal,opening));
+              // Keep sky bounce on the underside of the jaw and arms
+              // from becoming a second key light in the clearing.
+              outgoingLight*=1.-trees*skin*(.12+.32*(1.-top));
               vec3 halfSun=normalize(opening+normalize(vViewPosition));
               float spec=max(0.,dot(halfSun,normal));
               float gloss=.36*pow(spec,18.)+.64*pow(spec,87.);
-              vec3 warm=tint*vec3(.83,.77,.61)*top*shade;
+              vec3 warm=tint*vec3(.66,.62,.49)*top*shade;
               vec3 sheen=vec3(.34,.30,.24)*(gloss+.32*top*rim);
               outgoingLight+=trees*skin*(warm+sheen);
             }
@@ -175,6 +179,11 @@ export async function loadRoster(progress){
               float cover=blockedSky(site,wn,guardPoints[0],guardPoints[1],.084)
                          +blockedSky(site,wn,guardPoints[2],guardPoints[3],.084)
                          +blockedSky(site,wn,guardPoints[4],guardPoints[5],.119);
+              // Shade the receiving surface as a glove or instep closes
+              // the gap. A passing limb can occlude light even on a miss.
+              if(incoming[0].w>0.){
+                cover+=incoming[1].w*blockedSky(site,wn,incoming[0].xyz,incoming[1].xyz,incoming[0].w);
+              }
               cover=(1.-exp(-1.6*cover))*(1.-smoothstep(3.,6.,vViewPosition.z));
               vec3 ambient=reflectedLight.indirectDiffuse+reflectedLight.indirectSpecular;
               outgoingLight-=min(outgoingLight*.63,ambient*.78+outgoingLight*.24)
@@ -380,6 +389,8 @@ function soleShadows(model,root){
 }
 function guardLighting(model,targets){
   const points=Array.from({length:6},()=>new V())
+  const incoming=[new T.Vector4(),new T.Vector4()]
+  const from=new V(),tip=new V()
   // The final roster slot shares its mesh with the first fighter.
   // Isolate uniforms per actor while reusing the compiled program.
   const materials=new Map()
@@ -391,13 +402,15 @@ function guardLighting(model,targets){
       local.onBeforeCompile=(shader,renderer)=>{
         source.onBeforeCompile(shader,renderer)
         shader.uniforms.guardPoints={value:points}
+        shader.uniforms.incoming={value:incoming}
       }
       local.customProgramCacheKey=()=>source.customProgramCacheKey()
       materials.set(source,local)
     }
     o.material=materials.get(source)
   })
-  return ()=>{
+  return attackers=>{
+    incoming[0].w=0
     for(let i=0;i<2;i++){
       const [,elbow,wrist]=targets.arms[i]
       elbow.getWorldPosition(points[i*2])
@@ -405,6 +418,30 @@ function guardLighting(model,targets){
     }
     targets.chest.getWorldPosition(points[4])
     targets.head.getWorldPosition(points[5])
+    if(!attackers)return
+    let best=.64
+    for(const attacker of attackers){
+      const a=attacker.attack
+      if(!a||a.target?.targets!==targets||a.kind==='f')continue
+      const u=a.age/a.duration
+      if(u<=.15||u>=.81)continue
+      const kick=a.kind==='k'
+      const chain=kick?attacker.targets.legs[a.round?1:0]:attacker.targets.arms[a.cross?1:0]
+      chain[2].getWorldPosition(tip)
+      const gap=Math.min(tip.distanceToSquared(points[4]),tip.distanceToSquared(points[5]))
+      if(gap>=best)continue
+      best=gap
+      chain[1].getWorldPosition(from)
+      const toe=kick&&chain[2].children.find(b=>b.isBone)
+      if(toe){
+        from.copy(tip)
+        toe.getWorldPosition(tip)
+      }
+      tip.lerp(from,kick?-.23:-.32)
+      const weight=T.MathUtils.smoothstep(u,.15,.37)*(1-T.MathUtils.smoothstep(u,.58,.81))
+      incoming[0].set(from.x,from.y,from.z,kick?.097:.089)
+      incoming[1].set(tip.x,tip.y,tip.z,weight*1.35)
+    }
   }
 }
 export function fighter(scene,id,model){
@@ -419,9 +456,9 @@ export function fighter(scene,id,model){
   const groundFeet=soleShadows(model,root)
   f.targets=model.userData.contactRig.targets
   const lightGuard=guardLighting(model,f.targets)
+  f.lightGuard=lightGuard
   f.align=cam=>{
     model.userData.contactRig.align(f)
-    lightGuard()
     groundFeet(f,cam)
   }
   f.pose=(t,moving,cam,willAlign=false)=>{
