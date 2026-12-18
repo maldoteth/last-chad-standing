@@ -67,15 +67,23 @@ export function causeway(root,stone,clock,vault=false){
       vec2 slabCore;
       vec4 field=jointField(q+.29*warp+.034*grain+.054*sin(q.yx*4.7),slabCore);
       float gap=field.x;
-      float sharp=max(.004,min(.06,fwidth(gap)*.48));
-      float fracture=1.-smoothstep(.005,.016+sharp,gap);
+      // The unsigned gap can have the same value on opposite sides
+      // of a thin seam. Project the pixel onto the joint normal before
+      // filtering, so the far end of the bridge doesn't sparkle.
+      vec2 seamDir=field.zw*inversesqrt(max(.0001,dot(field.zw,field.zw)));
+      float span=abs(dot(dFdx(q),seamDir))+abs(dot(dFdy(q),seamDir));
+      float footprint=max(span,.48*fwidth(gap));
+      float sharp=clamp(footprint,.004,.12);
+      float aperture=.009+.009*smoothstep(.22,.75,fault.y+.21*warp.x);
+      float fracture=1.-smoothstep(max(0.,aperture-sharp),aperture+sharp,gap);
+      fracture*=min(1.,2.*aperture/(aperture+footprint));
       float bevel=1.-smoothstep(.01,.068+sharp,gap);
       // The line between the two column centres is perpendicular to
       // their shared fracture. Tilt each bank toward the seam, fading
       // the relief before the edge becomes smaller than a pixel.
       vec2 bankAxis=field.zw*columnBasis;
       bankAxis*=inversesqrt(max(.0001,dot(bankAxis,bankAxis)));
-      float resolved=1.-smoothstep(.028,.155,fwidth(gap));
+      float resolved=1.-smoothstep(.028,.155,2.*footprint);
       float crown=smoothstep(.55,.93,(normal*mat3(viewMatrix)).y);
       float exposed=smoothstep(.17,.72,folds.x*.47+fault.y*.53+warp.x*.23);
       // Small splits travel inwards from one edge and die out before
@@ -99,7 +107,7 @@ export function causeway(root,stone,clock,vault=false){
       float wallDepth=(shelfSize.x>16.?121.04:12.)-site.y;
       float crust=1.-smoothstep(.07,.61,wallDepth);
       float fire=hot*cooling*(.08+edge*.92)*crust;
-      float glowWidth=fracture*2.43+bevel*.37+branch*.81;
+      float glowWidth=fracture*2.43+bevel*.37/(1.+6.*footprint)+branch*.81;
       totalEmissiveRadiance+=mix(vec3(.82,.044,.002),vec3(1.32,.22,.017),hot*fracture)*fire*glowWidth;
       totalEmissiveRadiance+=vec3(.35,.036,.004)*cooling*edge*(.14+grain);
       if(wallDepth>.07){
