@@ -1164,7 +1164,7 @@ export function build(scene,low){
   })
   const lightRight=new V().crossVectors(new V(0,1,0),sun).normalize()
   const lightUp=new V().crossVectors(sun,lightRight).normalize()
-  return {blocks,sea,ready,branchMask,weather,rockRoom:coastCamera.room,coastRocks:coastCamera,animate(t,dt,eye,menu,player,radius=initialWall,fighters=[],tour=null){
+  return {blocks,sea,ready,branchMask,weather,rockRoom:coastCamera.room,coastRocks:coastCamera,animate(t,dt,eye,menu,player,radius=initialWall,fighters=[],tour=null,strideTime=dt){
     weather.update(t);islands.update(t);mountain(t,eye);outer.update(t,eye,tour)
     mooring(t,eye,tour)
     // Inside Furnace Crown the lake replaces the daylight bouncing off
@@ -1182,7 +1182,7 @@ export function build(scene,low){
     updateRoadside(eye)
     updateBluffs(t,eye,tour)
     updateWatch(t,eye,tour)
-    drift(t,dt,eye,fighters)
+    drift(t,strideTime,eye,fighters)
     portrait.intensity=menu?7:0
     const anchor=tour?.centre??eye
     const span=tour?.span??(eye.y>11?29:16)
