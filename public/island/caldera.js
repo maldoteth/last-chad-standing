@@ -171,10 +171,19 @@ export function caldera(scene,stone,low){
   for(let j=0;j<152;j++){
     const a=j*2.39996
     if(cos(a)>.86)continue
+    // Recess the spurs behind the falling streams. Between them,
+    // broken terraces advance into the lake on different fault lines.
+    let setback=0
+    for(const [angle,width] of lips){
+      const gap=40*abs(sin((a-angle)*.5))-width*.5
+      setback=Math.max(setback,1-smooth(gap,.6,3.8))
+    }
     const thicket=.5+.5*sin(8*a+.53*cos(19*a))
-    const r=20.4+2.17*rnd()+1.54*thicket
-    const top=6.8+thicket*10+12.1*rnd()
+    const terrace=(.5+.5*cos(3*a+1.16*sin(5*a)+.24*sin(17*a)))*(1-setback)
+    const r=20.4+2.17*rnd()+1.54*thicket+3.1*setback-4.1*terrace
+    const top=6.8+thicket*10+12.1*rnd()+terrace*5-3*setback
     const w=.89+1.46*rnd(),tilt=(rnd()-.5)*.75
+    const shoulder=.32+.39*sin(3*a+1.7)**2
     const hue=new T.Color(0x676063).multiplyScalar(.53+.47*rnd())
     const rim=Array.from({length:6},(_,k)=>{
       const t=k*PI/3+a*.5
@@ -182,8 +191,9 @@ export function caldera(scene,stone,low){
     })
     function corner(k,t){
       const [dx,dz,chip]=rim[k%6]
-      const radius=w*(1.39-.46*t+.043*sin(41*t+a+dx))
-      const x=dx*radius+tilt*t,z=r+dz*radius+1.4*t
+      const split=smooth(t,shoulder-.06,shoulder+.07)*terrace
+      const radius=w*(1.39-.46*t+.043*sin(41*t+a+dx)-.22*split)
+      const x=dx*radius+tilt*t+.6*split*sin(a*7),z=r+dz*radius+1.4*t+.83*split
       return [sin(a)*z+cos(a)*x,1+t*(top-1+w*(chip+tilt*dx)),cos(a)*z-sin(a)*x]
     }
     function face(v1,v2,v3,cap=false){

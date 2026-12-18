@@ -559,7 +559,21 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
     const h=7+22*sin(i*1.217+side)**4
     pipe(side*(32+5*cos(i)),floor+h,z,5,h+12,7,i*.31,.13*side)
   }
-  const grove=new T.InstancedMesh(new T.CylinderGeometry(.76,1,1,6),basalt,spires.length)
+  // Split each long shaft into ledges instead of stretching a single
+  // flat face from the lake to the roof. Leave both end rings intact
+  // so the cap stones still meet the arches above the crossing.
+  const shaft=new T.CylinderGeometry(.76,1,1,6,low?4:7).toNonIndexed()
+  const joints=shaft.attributes.position
+  for(let i=0;i<joints.count;i++){
+    const x=joints.getX(i),y=joints.getY(i),z=joints.getZ(i)
+    if(abs(y)>=.5)continue
+    const level=y+.5
+    const offset=.047*sin(x*3+z*2+level*7)
+    const breadth=1+.088*sin(19*level+z*1.7)+.043*cos(x*4+z)
+    joints.setXYZ(i,x*breadth+.051*sin(7*level),y+offset,z*breadth+.046*cos(9*level))
+  }
+  shaft.computeVertexNormals()
+  const grove=new T.InstancedMesh(shaft,basalt,spires.length)
   spires.forEach((m,i)=>grove.setMatrixAt(i,m))
   grove.receiveShadow=grove.castShadow=true
   throat.add(grove)
