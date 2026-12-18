@@ -1142,6 +1142,22 @@ export function bindMotion(model,bones,get,cc){
         waist.quaternion.premultiply(new Q().setFromAxisAngle(neck.torso,-.12*swing))
         model.position.x+=.046*swing
       }
+      if(f.guardImpact&&f.down==null&&!f.preview&&!f.fall&&!f.heldBy&&f.evade<=0){
+        // Keep the feet pinned while the hips receive the blow. The
+        // shoulder returns first, with the knees uncoiling underneath.
+        const age=t-f.guardImpact.at
+        const end=f.guardKick?.325:.231
+        if(age>=0&&age<end){
+          const force=f.guardKick?1:.64
+          const drive=T.MathUtils.smoothstep(age,.011,.078)*(1-T.MathUtils.smoothstep(age,.091,end*.88))
+          const load=T.MathUtils.smoothstep(age,.034,.106)*(1-T.MathUtils.smoothstep(age,.114,end))
+          const yieldWeight=force*(f.attack?1-T.MathUtils.smoothstep(f.attack.age,0,.082):1)
+          const local=f.guardImpact.impulse.clone().applyQuaternion(f.root.quaternion.clone().invert())
+          model.position.addScaledVector(local,.084*drive*yieldWeight)
+          model.position.y-=(f.guardLow?.078:.052)*load*yieldWeight
+          waist.quaternion.premultiply(new Q().setFromAxisAngle(neck.torso,-.097*local.x*load*yieldWeight))
+        }
+      }
       if(f.flinch>0){
         // Let the struck shoulder yield before the legs take the load.
         // A body block closes the ribs instead of throwing the chin up.
@@ -1150,8 +1166,6 @@ export function bindMotion(model,bones,get,cc){
         const force=f.guardKick?1:.64
         const recoil=force*T.MathUtils.smoothstep(u,.045,.36)*(1-T.MathUtils.smoothstep(u,.41,.97))
         const load=force*T.MathUtils.smoothstep(u,.19,.59)*(1-T.MathUtils.smoothstep(u,.61,1))
-        model.position.z-=.084*recoil
-        model.position.y-=(f.guardLow?.078:.052)*load
         waist.quaternion.premultiply(new Q().setFromAxisAngle(hinge,(f.guardLow?.155:-.146)*recoil))
         waist.quaternion.premultiply(new Q().setFromAxisAngle(swivel,side*.164*recoil))
         neck.head.quaternion.premultiply(new Q().setFromAxisAngle(neck.turn,-side*.097*recoil))

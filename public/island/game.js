@@ -185,6 +185,7 @@ function place(f,x,z){
   f.p.set(x,height(x,z),z)
   f.reading=null
   f.guardTime=0
+  f.guardImpact=null
   f.lastMove=null
   f.resetUntil=0
   Object.assign(f,{hp:100,en:100,cd:0,evade:0,stun:0,fall:0,flinch:0,down:null,heldBy:null,round:false,lastRoundLow:false,previousRound:false,alertness:0,lookYaw:0,lookLift:0,combo:0,attack:null,block:false})
@@ -476,8 +477,24 @@ function resolve(f,a,tip,contact){
     if(a.kind==='k')a.blockedAt=a.age
     b.guardKick=a.kind==='k'
     b.guardLow=a.hook||b.guardKick&&(!a.round||a.rib)
+    // Keep the incoming direction in world space while the guard
+    // turns. A glancing hook carries more sideways momentum than a jab.
+    const impulse=direction.clone()
+    impulse.y=0
+    impulse.normalize()
+    if(tip&&a.approachTip){
+      const arc=tip.clone().sub(a.approachTip)
+      arc.y=0
+      const travel=arc.length()
+      if(travel>.001&&arc.normalize().dot(impulse)>-.25){
+        const sweep=(a.hook||a.round)?.56:.29
+        impulse.lerp(arc,sweep*T.MathUtils.smoothstep(travel,.008,.063)).normalize()
+      }
+    }
+    b.guardImpact={impulse,at:elapsed}
   }
   else{
+    b.guardImpact=null
     // Sample the defender before cancelling an interrupted stride.
     b.footing=a.kind==='f'?null:{
       origin:b.p.clone(),heavy:a.kind==='k',
