@@ -5,6 +5,12 @@ import {lips,vents} from './magma.js'
 // The same world positions serve every rig and both faces of the deck.
 const sources=[new Vector4(),new Vector4(),new Vector4()]
 const lakeZ={value:0}
+export const vaultShade=`
+  float underArch(vec3 p){
+    float depth=smoothstep(251.,326.,p.z)*(1.-smoothstep(553.,635.,p.z));
+    return depth*(1.-smoothstep(43.,74.,abs(p.x)))*(1.-smoothstep(146.,176.,p.y));
+  }
+`
 const smooth=MathUtils.smoothstep
 const [angle,,drop]=lips.reduce((a,b)=>a[2]>b[2]?a:b)
 
@@ -37,10 +43,21 @@ export function catchFirelight(material){
     compile.call(this,shader,renderer)
     shader.uniforms.ventLights={value:sources}
     shader.uniforms.lakeZ=lakeZ
-    shader.fragmentShader='uniform vec4 ventLights[3];uniform float lakeZ;\n'+shader.fragmentShader.replace(
+    shader.fragmentShader=vaultShade+'uniform vec4 ventLights[3];uniform float lakeZ;\n'+shader.fragmentShader.replace(
       '#include <lights_fragment_end>',`
       #include <lights_fragment_end>
       vec3 fireSite=cameraPosition-vViewPosition*mat3(viewMatrix);
+      vec3 tunnel=fireSite-vec3(0.,0.,lakeZ);
+      float shade=underArch(tunnel);
+      if(shade>0.){
+        reflectedLight.directDiffuse*=1.-.81*shade;
+        reflectedLight.directSpecular*=1.-.76*shade;
+        reflectedLight.indirectDiffuse*=1.-.58*shade;
+        vec3 n=normal*mat3(viewMatrix);
+        float sideGlow=.18+.69*abs(n.x)+.31*max(0.,-n.y);
+        float pulse=.9+.1*sin(tunnel.z*.32+ventLights[2].w*7.);
+        reflectedLight.directDiffuse+=diffuseColor.rgb*vec3(.52,.087,.013)*sideGlow*pulse*shade;
+      }
       float hearth=1.-smoothstep(194.,277.,length(fireSite.xz-vec2(0.,lakeZ)));
       hearth*=1.-smoothstep(186.,280.,fireSite.y);
       if(hearth>0.){
