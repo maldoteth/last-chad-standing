@@ -63,7 +63,23 @@ const field=`
 
 // Two shallow faults carry heat down the south ramp. Follow each row
 // of the ground lattice so the banks hide the sides of the moving rock.
-export function rampFlows(root,stone,clock,spacing,floor){
+// Five fissures on each bank, staggered by two terrain cells.
+// The mouth, the airborne fragments and the light share one cycle.
+export const channelPulse=`
+  float fractureAge(float z,float seconds){
+    return mod(seconds+mod(z*.273,7.3),7.6+1.4*sin(z*.13));
+  }
+  float fractureHeat(vec2 site,float seconds){
+    float first=site.x<0.?299.:325.;
+    float z=first+65.*clamp(floor((site.y-first)/65.+.5),0.,4.);
+    float gap=abs(site.y-z);
+    if(gap>25.)return 0.;
+    float age=fractureAge(z,seconds);
+    return smoothstep(0.,.42,age)*(1.-smoothstep(.72,3.2,age))*(1.-smoothstep(1.,25.,gap));
+  }
+`
+
+export function rampFlows(root,stone,clock,spacing,floor,low){
   const positions=[],indices=[]
   for(const side of [-1,1]){
     const first=positions.length/3
@@ -86,7 +102,7 @@ export function rampFlows(root,stone,clock,spacing,floor){
         rangeToEye=length(eye.xyz);
         gl_Position=projectionMatrix*eye;
       }`,
-    fragmentShader:field+`varying vec3 channel;varying float rangeToEye;
+    fragmentShader:field+channelPulse+`varying vec3 channel;varying float rangeToEye;
       void main(){
         float side=sign(channel.x);
         float s=channel.z+side*87.;
@@ -105,6 +121,7 @@ export function rampFlows(root,stone,clock,spacing,floor){
         float thread=crustNoise(vec2(x*2.7+fold,s*.68-speed*clock));
         float heat=.61+.37*fold+.21*thread+.27*seams-.37*edge;
         heat-=.58*smoothstep(.48,.62,crust+.11*grain);
+        heat+=.89*fractureHeat(channel.xz,clock/.61)*exp(-x*x*.41)*(1.-edge);
         float mouth=smoothstep(260.,286.,channel.z)*(1.-smoothstep(621.,650.,channel.z));
         vec3 glow=thermal(heat*mouth);
         glow+=vec3(.16,.085,.068)*grain*(1.-smoothstep(.25,.65,heat*mouth));
@@ -113,6 +130,51 @@ export function rampFlows(root,stone,clock,spacing,floor){
       }`
   })
   root.add(new T.Mesh(strip,material))
+  // Throw dense clumps first, then a fan of fine spray. Release at
+  // exact strip vertices so the jets stay seated on the sloping flow.
+  const clasts=new T.InstancedBufferGeometry()
+  clasts.setAttribute('position',new T.IcosahedronGeometry(1,0).attributes.position)
+  const mouths=[],launch=[],count=low?18:48
+  for(const side of [-1,1])for(let i=0;i<5;i++){
+    const z=(side<0?299:325)+65*i
+    for(let j=0;j<count;j++){
+      const a=j*2.4+z,d=j/count
+      const spread=.24+1.34*d
+      mouths.push(side*26,floor(z)-.905,z,d)
+      launch.push(Math.sin(a)*spread,5.6+9.4*Math.sin(a*3.1)**2,
+        .56+Math.cos(a)*spread,.062+.27*(1-d)**3)
+    }
+  }
+  clasts.setAttribute('mouth',new T.InstancedBufferAttribute(new Float32Array(mouths),4))
+  clasts.setAttribute('launch',new T.InstancedBufferAttribute(new Float32Array(launch),4))
+  clasts.instanceCount=mouths.length/4
+  const jets=new T.Mesh(clasts,new T.ShaderMaterial({
+    uniforms:{clock},
+    vertexShader:channelPulse+`
+      uniform float clock;
+      attribute vec4 mouth,launch;
+      varying float warmth;
+      void main(){
+        float age=fractureAge(mouth.z,clock/.61)-.33-mouth.w*.56;
+        float t=max(0.,age);
+        vec3 p=mouth.xyz+launch.xyz*t;
+        p.y-=4.905*t*t;
+        float scale=launch.w*smoothstep(0.,.055,t)*(1.-smoothstep(2.*launch.y/9.81,2.*launch.y/9.81+.14,t));
+        float spin=mouth.w*19.+t*6.;
+        vec3 chip=position*vec3(.87,1.58,.91);
+        chip.xy=mat2(cos(spin),sin(spin),-sin(spin),cos(spin))*chip.xy;
+        warmth=(1.-smoothstep(.16,3.35,t))*(.82+.18*position.y);
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(p+chip*scale,1.);
+      }`,
+    fragmentShader:`varying float warmth;
+      void main(){
+        gl_FragColor=vec4(.28+2.7*warmth,.027+.69*warmth*warmth,.009+.088*warmth,1.);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`
+  }))
+  clasts.boundingSphere=new T.Sphere(new T.Vector3(0,94,442),167)
+  root.add(jets)
 }
 
 export function magma(root,stone,clock,low,eruption=clock){
