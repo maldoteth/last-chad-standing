@@ -154,7 +154,7 @@ function approach(distances){
   return best
 }
 
-let boom=Infinity,railLift=0,headroom=0,facePan=0
+let boom=Infinity,railLift=0,headroom=0,facePan=0,craterView=0
 function reset(){
   finish=null
   elapsed=0;radius=initialWall;ko=0;yaw=.36;pitch=.24;cool=ttl=impactTime=0;shake=0;lastStep=0
@@ -166,6 +166,7 @@ function reset(){
   }
   boom=Infinity;railLift=0;headroom=0;facePan=0;crowd=0;duel=0;kickView=0;wideUntil=0;handView=0;manualUntil=0;shot.set(0,0,0)
   const spawns=[[-76.96,127.3],[-212,83],[-136,-110],[-97,-202],[137,-20],[199,113],[104,250]]
+  craterView=0
   const others=roster.filter(f=>f!==me)
   const pair=drop?.pair
   const rival=roster[(selection+1)%portraits.length]
@@ -886,6 +887,20 @@ function render(now){
       aim.lerp(head,duel)
     }
     const back=facing().negate().multiplyScalar(Math.cos(pitch));back.y=Math.sin(pitch)
+    // Let the tunnel frame the falls first. Rise above the exposed
+    // span, then return to shoulder height on the central shelf.
+    const crossing=me.p.z+221
+    const reveal=elapsed>manualUntil&&!reducedCamera.matches&&!falling&&Math.abs(me.p.y-12)<.32
+      ?(1-T.MathUtils.smoothstep(Math.abs(me.p.x-130),2.65,3.8))*
+        T.MathUtils.smoothstep(crossing,4,13)*(1-T.MathUtils.smoothstep(crossing,16,24)):0
+    craterView=mixShot(craterView,reveal,dt)
+    const sweep=craterView*(1-duel)**2*(1-crowd)
+    if(sweep>.001){
+      back.addScaledVector(new V(cos(yaw),0,sin(yaw)),.47*sweep)
+      back.y+=.91*sweep
+      back.normalize()
+      aim.y-=.91*sweep
+    }
     if(duel>.001&&shot.lengthSq()>.1)back.lerp(shot.clone().add(new V(0,.025-.071*inside,0)),duel*.9).normalize()
     if(crowd>.001&&elapsed>manualUntil){
       back.y+=crowd*1.22
@@ -896,7 +911,7 @@ function render(now){
       head.y-=lower;aim.y-=lower
     }
     const framing=1.32-.149*inside+.664*kickView+.21*clamp(range-1)
-    const distance=T.MathUtils.lerp(cam.aspect<1?3.9:3.05,Math.max(framing,(2.02-.12*inside)/cam.aspect),duel)+crowd*duel*1.57
+    const distance=T.MathUtils.lerp(cam.aspect<1?3.9:3.05,Math.max(framing,(2.02-.12*inside)/cam.aspect),duel)+crowd*duel*1.57+3.74*sweep
     // Look across the rope instead of treating it as a full-height wall.
     // Ramp in as the camera comes around to the side of the bridge.
     const bridge=duel>.001&&world.blocks.some(b=>b.rail&&
