@@ -25,7 +25,7 @@ export function road(x,z){
   return (Math.abs(x+108)<=6&&z>=-60&&z<=244)||
     (x>=-253&&x<=-114&&Math.abs(z-92)<=5.6)
 }
-export function west(scene,blocks,surface,wind){
+export function west(scene,blocks,surface,wind,low){
   const iron=surface('cracked_concrete',1),tar=surface('asphalt_02',1)
   const zinc=surface('damaged_plaster',1),wood=surface('brown_planks_03',1)
   const paint=new T.MeshStandardMaterial({roughness:.69,metalness:.32})
@@ -222,6 +222,10 @@ export function west(scene,blocks,surface,wind){
     }
     for(const v of [1.5,h*.46,h+.48])build(paint,black,x+w/2+.13,v,z,.33,.28,d+.8)
   }
+  const lip=new T.CylinderGeometry(1.71,1.71,1.17,32,1,true)
+  const lining=new T.MeshStandardMaterial({roughness:.89,side:T.DoubleSide})
+  const walkway=new T.RingGeometry(1.62,2.58,32).rotateX(-Math.PI/2)
+  const rail=new T.TorusGeometry(2.49,.045,6,32).rotateX(-Math.PI/2)
   for(const s of [-1,1]){
     shed(-233,92+s*16,17,11,10+s*2,s<0?0x87402b:0x706354)
     shed(-251,92+s*21,12,14,16,0x554d43)
@@ -236,6 +240,15 @@ export function west(scene,blocks,surface,wind){
     build(iron,0x764339,x,17,z,1.67,34,1.67,0,pipe)
     solid(x,z,3.34,3.34)
     for(let i=0;i<11;i++)build(paint,i>8?white:black,x,2+i*3.1,z,1.8,.37,1.8,0,pipe)
+    build(paint,0x151514,x,34.025,z,1.69,.06,1.69,0,pipe)
+    build(lining,0x4c3b33,x,34.58,z,1,1,1,0,lip)
+    build(lining,0x56493e,x,29.3,z,1,1,1,0,walkway)
+    for(const y of [29.3,29.83,30.39])build(paint,y===29.3?black:gold,x,y,z,1,1,1,0,rail)
+    for(let i=0;i<16;i++){
+      const a=i*Math.PI/8,dx=Math.cos(a),dz=-Math.sin(a)
+      build(paint,gold,x+2.49*dx,29.84,z+2.49*dz,.041,1.14,.041,0,pipe)
+      if(i%2===0)build(paint,oxide,x+2.02*dx,28.76,z+2.02*dz,1.48,.14,.12,.76,box,0,a,'YXZ')
+    }
     for(let i=0;i<3;i++){
       const x=-233-i*9
       const line=92+s*6
@@ -256,6 +269,7 @@ export function west(scene,blocks,surface,wind){
       solid(x,92+s*6,.66,.66)
     }
   }
+  stackDrift(scene,wind,zinc.map,low)
   shed(-257,92,9,19,24,0x503a32)
   for(const y of [12,17,22]){
     build(iron,0x55483d,-245,y,92,23,.67,16)
@@ -427,10 +441,9 @@ export function west(scene,blocks,surface,wind){
   }
   for(let k=0;k<3;k++)wire([-222,7.33,85],[-226,8.7,99],1.29+.38*k)
   tarp(-227,9.4,92,9,14,2.8,0x99532c,.88)
-  for(let i=0;i<22;i++){
-    build(paint,0x443d34,-252.3,1.3+i*.35,92,.32,.24,10)
-  }
-  sign(-251.93,6,92,7.61,'04   /   LOADING',Math.PI/2)
+  // Keep the shutter slats and transom exposed below the rain hood.
+  build(girder,black,-252.18,10.06,92,.26,2.11,8.52)
+  sign(-252.02,10.06,92,7.61,'04   /   LOADING',Math.PI/2)
   // The north mill carries an enclosed ore conveyor to the top
   // transfer floor. Keep all supports inside existing footprints.
   const run=28,rise=11.3,slope=-Math.atan2(rise,run)
@@ -440,6 +453,43 @@ export function west(scene,blocks,surface,wind){
   const length=Math.hypot(run,rise)
   belt(.5,0,0,length,.42,3.1,0,iron,0x453832)
   belt(.5,.49,0,length,.41,1.29,0,paint,black)
+  // Hide the return at both transfer hoods. The belt and its cargo
+  // share a local frame, so the load stays seated all the way uphill.
+  for(const u of [.035,.965]){
+    belt(u,1.76,0,2.38,.19,2.19,0,zinc,rust)
+    for(const s of [-1,1])belt(u,.94,s*.97,2.28,1.68,.14,0,paint,oxide)
+  }
+  const ore=new T.IcosahedronGeometry(1,0)
+  const cargo=new T.MeshStandardMaterial({roughness:.91,flatShading:true})
+  const cargoDepth=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking})
+  const payload=new T.InstancedMesh(ore,cargo,low?70:126)
+  const travel=[]
+  for(let i=0;i<payload.count;i++){
+    const u=(i*.618033989)%1
+    const size=.11+.147*Math.sin(13*i+.5)**4
+    payload.setMatrixAt(i,obj.matrix.makeTranslation(0,.49*Math.cos(slope)+.205+size*.72,.37*Math.sin(i*4.38)))
+    payload.setColorAt(i,new T.Color([0x4f4035,0x765040,0x483e38,0x9a7051][i%4]))
+    travel.push(u,size,Math.sin(i*7.13))
+  }
+  ore.setAttribute('parcel',new T.InstancedBufferAttribute(new Float32Array(travel),3))
+  for(const mat of [cargo,cargoDepth])mat.onBeforeCompile=shader=>{
+    shader.uniforms.beltTime=wind
+    shader.uniforms.beltLength={value:length}
+    shader.vertexShader='uniform float beltTime,beltLength;attribute vec3 parcel;\n'+shader.vertexShader.replace(
+      '#include <begin_vertex>',`
+        float u=fract(parcel.x+beltTime*1.38/beltLength);
+        float admit=smoothstep(0.,.04,u)*(1.-smoothstep(.96,1.,u));
+        #include <begin_vertex>
+        transformed*=vec3(1.37+.28*parcel.z,.95,.91)*parcel.y*admit;
+        transformed.x+=(.5-u)*beltLength;
+      `)
+  }
+  payload.customDepthMaterial=cargoDepth
+  payload.castShadow=payload.receiveShadow=true
+  payload.position.set(-218-run*.5,8.6+rise*.5,85.3)
+  payload.rotation.z=slope
+  payload.boundingSphere=new T.Sphere(new T.Vector3(),length*.5+2)
+  scene.add(payload)
   for(const side of [-1,1]){
     for(const h of [-.76,1.16,1.62])belt(.5,h,side*1.47,length,.13,.13)
     for(let j=0;j<=15;j++){
@@ -480,4 +530,63 @@ export function west(scene,blocks,surface,wind){
     items.forEach(([matrix,c],i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,c)})
     mesh.castShadow=mat!==bulbs;mesh.receiveShadow=true;scene.add(mesh)
   }
+}
+
+// The hot column rises straight out of each flue before the wind
+// carries it across the galleries. Both columns use one draw call.
+function stackDrift(scene,wind,noise,low){
+  const quad=new T.PlaneGeometry(1,1)
+  const smoke=new T.InstancedBufferGeometry()
+  smoke.setIndex(quad.index)
+  smoke.setAttribute('position',quad.attributes.position)
+  const seeds=[],count=low?14:28
+  for(const s of [-1,1])for(let i=0;i<count;i++){
+    seeds.push(s,(i+.27*s)/count,Math.sin(i*3.1+s*4.2))
+  }
+  smoke.instanceCount=seeds.length/3
+  smoke.setAttribute('puff',new T.InstancedBufferAttribute(new Float32Array(seeds),3))
+  smoke.boundingSphere=new T.Sphere(new T.Vector3(16,14,0),58)
+  const plume=new T.Mesh(smoke,new T.ShaderMaterial({
+    transparent:true,depthWrite:false,
+    uniforms:{millTime:wind,soot:{value:noise},density:{value:low?.34:.21}},
+    vertexShader:`
+      uniform float millTime;
+      attribute vec3 puff;
+      varying vec2 offset,swirl;
+      varying float age,opacity;
+      void main(){
+        float u=fract(puff.y+millTime*(.099+.008*puff.x));
+        float angle=puff.z*4.1+u*(1.34+.42*puff.z);
+        vec3 p=vec3(36.*u*u,32.*u-8.*u*u,12.*puff.x+6.*u*u);
+        p.xz+=u*vec2(2.2*sin(12.*u+millTime*.94+puff.x),3.*puff.z);
+        float width=3.1+u*(19.+5.*puff.z);
+        vec4 eye=modelViewMatrix*vec4(p,1.);
+        offset=position.xy;
+        swirl=mat2(cos(angle),sin(angle),-sin(angle),cos(angle))*offset
+          +vec2(puff.z+u*.36,puff.y-u*.41);
+        age=u;
+        opacity=smoothstep(.22,1.,-eye.z/width)*(1.-smoothstep(220.,580.,-eye.z));
+        eye.xy+=width*offset;
+        gl_Position=projectionMatrix*eye;
+      }`,
+    fragmentShader:`
+      uniform sampler2D soot;
+      uniform float density;
+      varying vec2 offset,swirl;
+      varying float age,opacity;
+      void main(){
+        float n=texture2D(soot,swirl*.63).g;
+        float detail=texture2D(soot,swirl*1.89+n*.14).r;
+        float edge=length(offset)+.29*(n-.32)+.11*(detail-.28);
+        float mask=(1.-smoothstep(.085,.46,edge))*(1.-smoothstep(.39,.5,length(offset)));
+        float lift=smoothstep(-.26,.53,offset.y-.47*offset.x+.43*n);
+        vec3 tint=mix(vec3(.045,.037,.034),vec3(.43,.39,.33),lift*(.41+.5*age));
+        float fade=smoothstep(0.,.042,age)*(1.-smoothstep(.33,1.,age));
+        gl_FragColor=vec4(tint,opacity*mask*fade*density);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`
+  }))
+  plume.position.set(-248,35.14,92)
+  scene.add(plume)
 }
