@@ -13,7 +13,7 @@ import {islandMap} from './islandMap.js'
 import {lens} from './lens.js'
 import * as T from 'three'
 import {build,V,cos,sin,PI,tau,clamp,gallery} from './world.js'
-import {fighter,loadRoster} from './fighters.js'
+import {fighter,loadRoster,warmRoster} from './fighters.js'
 import {makePortal} from './portal.js'
 
 const $=id=>document.getElementById(id), low=matchMedia('(pointer:coarse)').matches
@@ -849,7 +849,7 @@ for(const f of roster)f.root.traverse(o=>{
   if(o.isSkinnedMesh&&o.frustumCulled){o.frustumCulled=false;warming.push(o)}
 })
 try{
-  draw(scene,3,0,false,[],0,true)
+  warmRoster(renderer,models,()=>draw(scene,3,0,false,[],0,true))
 }finally{
   for(const o of warming)o.frustumCulled=true
   renderer.setRenderTarget(null)
