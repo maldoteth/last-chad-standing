@@ -860,7 +860,7 @@ export function build(scene,low){
   }
   const islands=headlands(scene,low,sun,rock.map)
   const sea=ocean(scene,low,islands.shoal,outer)
-  const contacts=wakes(scene,low,earth,bay,sea.fluid)
+  const contacts=wakes(scene,low,land,bay,sea.fluid)
   const drift=leafFloor(scene,low,land,(x,z)=>paths.distance(x/scale,z/scale))
   let updateGrove,updatePines
   const branchMask={value:null}

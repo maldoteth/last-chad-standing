@@ -1,4 +1,17 @@
 import * as T from 'three'
+import {scale} from './scale.js'
+
+// The channel has one vertex per atlas unit and drops into the sea
+// along its last seven columns. Match the mesh between those vertices.
+export const channelHeight=x=>.39-.43*T.MathUtils.smoothstep(x,36,43)
+export function waterLevel(x,z){
+  const u=x/scale,v=z/scale
+  if(u< -24||u>44||v< -38.7||v> -7)return 0
+  const radius=Math.hypot(u,v)
+  if(radius>46||radius>42&&Math.abs(v+14)>2.25)return 0
+  const column=Math.floor(u)
+  return Math.max(0,T.MathUtils.lerp(channelHeight(column),channelHeight(column+1),u-column))
+}
 
 // Store the height of the rendered riverbed in a narrow strip from the
 // pool to the estuary. Decks and walkways never enter the depth field.

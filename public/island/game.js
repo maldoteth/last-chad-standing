@@ -1,6 +1,7 @@
 import {guardSurface,bootGuard,prepareRibCover} from './guard.js'
 import {regions,inLake,summitZ} from './highlands.js'
 import {pineContact} from './pines.js'
+import {waterLevel} from './current.js'
 import {followRim} from './rimTrail.js'
 import {boundary} from './boundary.js'
 import {garden as inGarden,plant as underTruss,bay as passage,bayLevel as section,coast,initialWall,warning,closing,pier,molten} from './scale.js'
@@ -671,7 +672,7 @@ function update(dt){
     }
     if(f===me&&stride!==lastStep){
       lastStep=stride
-      const wet=f.p.y<.14&&!passage(f.p.x,f.p.z)
+      const wet=f.p.y<Math.max(.14,waterLevel(f.p.x,f.p.z)+.035)&&!passage(f.p.x,f.p.z)
       mix?.step(f.p,wet,f.moving,stride%2?1:-1)
     }
   }
