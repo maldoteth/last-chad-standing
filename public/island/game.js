@@ -850,6 +850,7 @@ function update(dt){
 
 // Preserve the actual contact pose for a frame. A hit applies velocity,
 // stun and reaction only after both skeletons have finished alignment.
+const contactStart=a=>a.kind==='k'?.475:.45
 const contactEnd=a=>a.kind==='k'?.555:.525
 function impactFrame(){
   for(const f of alive){
@@ -863,7 +864,7 @@ function impactFrame(){
     const tip=joint.getWorldPosition(new V())
     // Sample the aligned motion before contact. Keep enough history
     // for a direction even when a frame ends exactly at extension.
-    if(u<(kick?.475:.45)){
+    if(u+1e-7<contactStart(a)){
       if(!a.approachTip||a.age-a.approachAge>.036){
         a.approachTip=tip
         a.approachAge=a.age
@@ -1090,35 +1091,34 @@ function render(now){
   opponentSight.value.w=0
   let sightRival=null
   if(state==='fight'&&!descend(dt)){
+    const poseStart=elapsed
     const slowed=Math.min(dt,impactTime)
     impactTime-=slowed
     let left=dt-.84*slowed
     while(left>0&&state==='fight'){
       let step=Math.min(left,1/60)
-      // When the first pose narrowly clears a guard, preserve the
-      // last legal contact pose too. A slow display can otherwise
-      // jump directly from early extension into recovery.
-      let finish=false
+      // Split at the first contact pose, then at the last legal pose
+      // on a near miss. A full substep can consume most of a jab's
+      // contact window. The earliest boundary wins on a trade.
+      let contactPose=false
       for(const f of alive){
         const a=f.attack
-        if(!a?.checkFinish||a.done||f!==me&&a.target!==me)continue
-        const remaining=a.duration*contactEnd(a)-a.age
+        if(!a||a.done||a.kind==='f'||f!==me&&a.target!==me)continue
+        const opening=contactStart(a)
+        const before=a.age/a.duration+1e-7<opening
+        if(!before&&!a.checkFinish)continue
+        const remaining=a.duration*(before?opening:contactEnd(a))-a.age
         if(remaining>0&&remaining<=step){
           step=remaining
-          finish=true
+          contactPose=true
         }
       }
       update(step);left-=step
-      if(finish)break
-      // Stop at extension even on a long display frame. Otherwise a
-      // short jab can pass through its entire contact window unseen.
-      if(alive.some(f=>{
-        const a=f.attack
-        if(!a||a.done||a.kind==='f'||f!==me&&a.target!==me)return false
-        const t=a.duration*(a.kind==='k'?.475:.45)
-        return a.age>=t&&a.age-step<t
-      }))break
+      if(contactPose)break
     }
+    // Let impact slowdown hold the composition with the two poses.
+    // Manual orbit and obstacle clearance still respond immediately.
+    const poseDt=elapsed-poseStart
     const rival=nearest(me)
     const range=rival?me.p.distanceTo(rival.p):Infinity
     if(rival&&range<4.6){
@@ -1136,7 +1136,7 @@ function render(now){
     }
     crowd=T.MathUtils.lerp(crowd,pressure,1-Math.exp(-dt*(pressure>crowd?11:3)))
     const desired=close?clamp((3.25-range)/1.6):0
-    duel=mixShot(duel,desired,dt)
+    duel=mixShot(duel,desired,close?poseDt:dt)
     const falling=me.fall>0||rival?.fall>0
     const kicking=falling||['k','f'].includes(me.attack?.kind)||['k','f'].includes(rival?.attack?.kind)
     // Keep the landing and the whole diagonal reset in frame. A punch
@@ -1155,15 +1155,20 @@ function render(now){
     // keeps holding guard. Retain the wide landing across a reset.
     const boxing=close&&!kicking&&!reducedCamera.matches&&
       (me.attack?.kind==='j'||rival.attack?.kind==='j')
-    handView=T.MathUtils.lerp(handView,boxing?1:0,1-Math.exp(-dt*(boxing?6:kicking?12:2)))
+    // Begin opening the shot as the player coils for a buffered kick.
+    // Release the cue if the input is cancelled or the target changes.
+    const winding=close&&me.attack?.kind==='j'&&me.link?.key==='k'&&
+      me.link.from===me.attack&&me.attack.target===rival&&me.en>=moves.k[1]
+    const prepare=winding?1-T.MathUtils.smoothstep(me.cd,0,.15):0
+    handView=T.MathUtils.lerp(handView,boxing?1-prepare:0,1-Math.exp(-poseDt*(boxing?6:kicking?12:2)))
     // Keep the planted heel inside the frame when a block becomes a
     // kick. Close the same distance as before once punches take over.
-    const goal=reducedCamera.matches||wide?1:covering ? .79-.64*handView : 0
-    const rate=wide&&!reducedCamera.matches?18:goal>kickView?10:8
-    const delta=kickView-goal,decay=Math.exp(-rate*dt)
+    const goal=reducedCamera.matches||wide?1:covering ? .79-.64*handView : .64*prepare
+    const rate=wide&&!reducedCamera.matches?18:winding?14:goal>kickView?10:8
+    const delta=kickView-goal,decay=Math.exp(-rate*poseDt)
     const carry=kickRate+rate*delta
-    kickView=reducedCamera.matches?1:clamp(goal+(delta+carry*dt)*decay)
-    kickRate=reducedCamera.matches?0:(kickRate-rate*carry*dt)*decay
+    kickView=reducedCamera.matches?1:clamp(goal+(delta+carry*poseDt)*decay)
+    kickRate=reducedCamera.matches?0:(kickRate-rate*carry*poseDt)*decay
     // Ride through the gaps between punches. Release the close-up as
     // the knee chambers, before the leg has crossed the frame.
     const inside=handView*(1-kickView)*(1-crowd)*T.MathUtils.smoothstep(duel,.55,.92)*
@@ -1206,7 +1211,7 @@ function render(now){
         const orbit=T.MathUtils.lerp(.29+.44*shoulder,falling?0:.32*depth,kickView)
         side.addScaledVector(axis,orbit*(1-crowd)).normalize()
       }
-      shot.lerp(side,1-Math.exp(-dt*7)).normalize()
+      shot.lerp(side,1-Math.exp(-poseDt*7)).normalize()
       const rise=Math.min(.14,.32*Math.abs(rival.p.y-me.p.y))
       head.lerp(me.p.clone().lerp(rival.p,.5).add(new V(0,1.345+rise-.352*kickView-.023*inside,0)),duel)
       aim.lerp(head,duel)
@@ -1304,7 +1309,7 @@ function render(now){
       break
     }
     // Retract immediately at a wall. Dampen the return after passing it.
-    boom=room<=boom?room:T.MathUtils.lerp(boom,room,1-Math.exp(-dt*14))
+    boom=room<=boom?room:T.MathUtils.lerp(boom,room,1-Math.exp(-(close?poseDt:dt)*14))
     clearAt(boom)
     cam.position.copy(test)
     if(duel>.15){
@@ -1375,7 +1380,7 @@ function render(now){
       if(left<=right){
         const mid=(left+right)*.5
         const slack=Math.max(0,sideEdge-(right-left)*.5)
-        const follow=T.MathUtils.lerp(facePan,mid*.68,1-Math.exp(-dt*10))
+        const follow=T.MathUtils.lerp(facePan,mid*.68,1-Math.exp(-poseDt*10))
         facePan=T.MathUtils.clamp(T.MathUtils.clamp(follow,mid-slack,mid+slack),-.38,.38)
         cam.rotateY(-facePan*blend)
         inverse.copy(cam.quaternion).invert()
@@ -1399,7 +1404,7 @@ function render(now){
       }
       const browEdge=Math.atan(.835*tangent/portraitZoom)
       const wanted=T.MathUtils.clamp(highest-browEdge,0,.146)*blend
-      headroom=Math.min(.146*blend,Math.max(wanted,headroom*Math.exp(-dt*2.75)))
+      headroom=Math.min(.146*blend,Math.max(wanted,headroom*Math.exp(-poseDt*2.75)))
       // A wall or uphill stance can move a planted foot closer to the
       // lens than either head. Fit the vertical arc after solving the legs.
       let tilt=headroom,zoom=1
@@ -1476,7 +1481,7 @@ function render(now){
       // framing constraint should force an immediate change of lens.
       const targetZoom=Math.min(zoom,ceiling)
       const rate=targetZoom<cam.zoom?14:4.8
-      const ease=T.MathUtils.lerp(cam.zoom,targetZoom,1-Math.exp(-dt*rate))
+      const ease=T.MathUtils.lerp(cam.zoom,targetZoom,1-Math.exp(-poseDt*rate))
       shotZoom(Math.abs(targetZoom-ease)<.0005?targetZoom:Math.min(ease,ceiling))
     }else{
       headroom=facePan=0
