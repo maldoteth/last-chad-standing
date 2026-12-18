@@ -272,6 +272,7 @@ export function lens(renderer,camera,low,branchMask,weather){
             float beam=smoothstep(.61,.78,.82*leaves+.18*detail);
             float sun=max(smoothstep(.543,.652,shade+(.047-.034*woodlandFocus)*opening),
               beam*opening*(1.-.38*woodlandFocus))*(1.-.91*rim);
+            float directGap=0.;
             // Stagger the forks at two heights. Wind moves the shadows
             // over the fighters and floor in the same sunlight plane.
             if(woodlandFocus>.001&&blur<1.){
@@ -301,8 +302,22 @@ export function lens(renderer,camera,low,branchMask,weather){
               float groundY=world.x<0.?${clearings[0][2].toFixed(2)}:${clearings[1][2].toFixed(2)};
               float understory=smoothstep(.71,1.39,world.y-groundY+.17*(leaves-.5));
               shaft*=mix(.24+.27*leaves,.97,understory);
+              // A shorter fork opens toward the river. Its long axis
+              // follows the bank, cutting the approach across the shoulder.
+              // Project onto the same plane as the leaves so the light
+              // stays on the clearing when the fighters trade sides.
+              vec2 fork=groveOffset-vec2(2.06,.23);
+              vec2 patchUV=vec2(dot(fork,vec2(.95,.312)),dot(fork,vec2(-.312,.95)));
+              patchUV.y+=.13*branchEdge+.052*sin(1.13*clock+twig.x);
+              float radius=length(patchUV*vec2(1.13,2.38));
+              float patchEdge=radius+.41*(leaves-.5)+.22*(detail-.5);
+              float gapLight=1.-smoothstep(.51,1.19,patchEdge);
+              float cutout=(1.-.82*lower)*(1.-.49*higher);
+              directGap=gapLight*cutout*mix(.19,1.,understory)*
+                woodlandFocus*(1.-blur)*(1.-.91*rim);
               sun*=1.-shadeLine*woodlandFocus*(1.-blur);
               sun=max(sun,shaft*woodlandFocus*(1.-blur)*(1.-.91*rim));
+              sun=max(sun,directGap);
             }
             // A broad patch of open sky still fills the shadows beneath
             // individual leaves. Keep the floor and distant trunks dark.
@@ -310,6 +325,7 @@ export function lens(renderer,camera,low,branchMask,weather){
             float fill=woodlandFocus*aboveFloor*(1.-smoothstep(2.8,5.4,z))*(.36+.64*opening);
             vec3 skylit=vec3(.183,.217,.224)+vec3(.125,.145,.164)*fill;
             vec3 shafts=mix(skylit,vec3(2.66,2.61,2.31),sun);
+            shafts+=vec3(1.38,1.24,.96)*directGap*directGap;
             vec3 forest=mix(shafts,vec3(.32,.397,.315),smoothstep(4.,13.,z));
             vec3 lit=c*forest;
             float energy=dot(lit,vec3(.2126,.7152,.0722));
