@@ -10,6 +10,7 @@ import {land as height,location as district,terrainLevel} from './field.js'
 import {soundscape} from './soundscape.js'
 import {impacts,rockfall} from './impact.js'
 import {islandMap} from './islandMap.js'
+import {palmOrbit} from './palmOrbit.js'
 import {lens} from './lens.js'
 import * as T from 'three'
 import {build,V,cos,sin,PI,tau,clamp,gallery} from './world.js'
@@ -44,6 +45,7 @@ const [models]=await Promise.all([fightersReady,world.ready])
 performance.mark('island-assets')
 // Keep foreground shadows intact while revealing the fighters through foliage.
 const foreground=scene.children.filter(o=>o.userData.canopy||o.userData.cliff)
+const framePalms=palmOrbit(world.blocks)
 const opponentSight={value:new T.Vector4(0,0,0,0)}
 // Two poses, each with a chest, head and two elbow/hand/knee/heel/toe chains.
 // Update after the contact solve so the mask follows the actual guard.
@@ -1325,6 +1327,19 @@ function render(now){
       }
       return free(test,.22,railLift>.12,true)&&test.y>=height(test.x,test.z)+.16
     }
+    // Keep manual orbit, throws and crowded exchanges under their
+    // original camera rules. The full boom sweep below still runs on
+    // every intermediate angle, even on the way back to profile.
+    const palmWeight=automatic&&!reducedCamera.matches&&!falling
+      ?T.MathUtils.smoothstep(duel,.28,.88)*(1-crowd):0
+    framePalms(head,back,distance,me.p,rival?.p,palmWeight,poseDt,(ray,reach)=>{
+      if(world.rockRoom(head,ray,reach)<reach-.01)return false
+      for(const fraction of [.45,.74,1]){
+        test.copy(head).addScaledVector(ray,reach*fraction)
+        if(!free(test,.25,railLift>.12,true)||test.y<height(test.x,test.z)+.2)return false
+      }
+      return true
+    })
     const limit=world.rockRoom(head,back,distance)
     let room=0
     while(room<limit){
