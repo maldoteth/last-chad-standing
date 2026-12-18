@@ -6,6 +6,7 @@ import {caldera} from './caldera.js'
 import {scale,shift,bay} from './scale.js'
 import {headlands} from './headlands.js'
 import {viaducts} from './viaduct.js'
+import {harbourTug} from './harbourTug.js'
 import {pineWoods} from './pines.js'
 import {highlands,summitZ} from './highlands.js'
 import {wakes} from './wakes.js'
@@ -845,6 +846,7 @@ export function build(scene,low){
   }
   const islands=headlands(scene,low,sun,rock.map)
   viaducts(scene,blocks,asphalt,roadN)
+  const mooring=harbourTug(scene,blocks,groundLevel(16,38))
   const sea=ocean(scene,low,islands.shoal,outer)
   const contacts=wakes(scene,low,land,bay,sea.fluid)
   const drift=leafFloor(scene,low,land,(x,z)=>paths.distance(x/scale,z/scale))
@@ -878,6 +880,7 @@ export function build(scene,low){
   const lightUp=new V().crossVectors(sun,lightRight).normalize()
   return {blocks,sea,ready,branchMask,animate(t,dt,eye,menu,player,radius=50,fighters=[],tour=null){
     weather(t);islands.update(t);mountain(t,eye);outer.update(t,eye,tour)
+    mooring(t,eye,tour)
     // Inside Furnace Crown the lake replaces the daylight bouncing off
     // the ground. Keep a cooler overhead fill to separate heads from ash.
     const chamber=hypot(eye.x,eye.z-summitZ)
