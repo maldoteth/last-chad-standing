@@ -184,7 +184,7 @@ export function bindMotion(model,bones,get,cc){
       near.y-=.048
       const pole=side.clone().multiplyScalar(.13)
       pole.y=-.3
-      if(guard)solve(...arms[0],near,guard,pole)
+      if(guard)solve(...arms[0],near,guard,pole,false,true)
       if(swing){
         // Let the elbow lead out of guard. The hand passes below it,
         // carries through the strike and folds back inside on recovery.
@@ -220,6 +220,32 @@ export function bindMotion(model,bones,get,cc){
       const sole=f.root.quaternion.clone().multiply(new Q().setFromAxisAngle(axisX,-1.24)).multiply(soleRest)
       const local=boot.parent.getWorldQuaternion(new Q()).invert().multiply(sole)
       boot.quaternion.slerp(local,ramp(.23,.435)*(1-ramp(.56,.73)))
+    }
+    // Close the rear elbow before the strike extends. A straight kick
+    // meets both forearms, while a hook passes under the lead glove.
+    // Recover independently of the attacker's leg or fist retraction.
+    const straight=kind==='k'&&!attack.round
+    if((straight||attack.hook)&&!target.attack&&!target.heldBy&&
+      target.down==null&&!target.fall&&target.evade<=0&&target.hp>0&&
+      (attack.guarded||!attack.landed&&target.block&&target.en>7)){
+      const facing=new V(0,0,1).applyQuaternion(target.root.quaternion)
+      const incoming=new V(0,0,1).applyQuaternion(f.root.quaternion)
+      const face=T.MathUtils.smoothstep(-facing.dot(incoming),.52,.92)
+      const near=attack.guarded?1:1-T.MathUtils.smoothstep(target.p.distanceTo(f.p),attack.reach,attack.reach+.16)
+      const close=straight?ramp(.185,.432)*(1-ramp(.584,.828)):ramp(.21,.425)*(1-ramp(.54,.784))
+      const amount=close*face*near
+      if(amount>0){
+        const give=attack.guarded?wristGive(target):0
+        const arm=target.targets.arms[1]
+        const span=arm[1].getWorldPosition(new V()).distanceTo(arm[2].getWorldPosition(new V()))
+        const scale=T.MathUtils.clamp(span/.27,.87,1.14)
+        const chest=target.targets.chest.getWorldPosition(new V())
+        const glove=new V(straight?-.126:-.158,(straight?.122:.092)+.028*give,
+          (straight?.249:.223)-.046*give).multiplyScalar(scale)
+        glove.applyQuaternion(target.root.quaternion).add(chest)
+        const elbow=new V(straight?-.084:-.16,-.32,.062-.107*give)
+        solve(...arm,glove,amount,elbow.applyQuaternion(target.root.quaternion),false,true)
+      }
     }
     if(!weight&&(kind!=='k'||!attack.done||phase>.79))return
     const forward=new V(0,0,1).applyQuaternion(f.root.quaternion)
