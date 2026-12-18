@@ -436,7 +436,7 @@ $('world').onpointermove=e=>{
 $('world').onpointerup=e=>{if(drag&&drag.total<8&&state==='fight')requestMove(e.button===2?'k':'j');drag=null}
 $('world').onpointercancel=()=>drag=null
 window.oncontextmenu=e=>e.preventDefault()
-function resolve(f,a,tip){
+function resolve(f,a,tip,contact){
   const b=a.target
   if(b.hp<=0||b.fall>0||b.evade>0||b.p.distanceTo(f.p)>a.reach)return
   const direction=b.p.clone().sub(f.p).normalize()
@@ -472,7 +472,7 @@ function resolve(f,a,tip){
     b.v.addScaledVector(direction,a.kind==='f'?10:a.kind==='k'?7:4.4)
   }
   if(f===me||b===me){
-    if(!guard&&a.kind!=='f')spray.hit(b,direction,a,tip)
+    if(a.kind!=='f'&&(!guard||contact))spray.hit(b,direction,a,tip,guard?contact:null)
     impactTime=guard?.031:a.kind==='j'&&!a.hook?.05:.083
     shake=guard?.013:a.kind==='k'?.048:.033
     mix?.hit(a.kind,guard,a.kind!=='j'||a.hook)
@@ -782,23 +782,33 @@ function impactFrame(){
     const a=f.attack
     if(!a||a.kind==='f'||a.done||f.hp<=0)continue
     const kick=a.kind==='k',u=a.age/a.duration
-    if(u<(kick?.475:.45))continue
+    if(u<.23)continue
     if(u>contactEnd(a)+1e-6){a.done=true;continue}
     const b=a.target
     const joint=kick?f.targets.legs[a.round?1:0][2]:f.targets.arms[a.cross?1:0][2]
+    const tip=joint.getWorldPosition(new V())
+    // Sample the aligned motion before contact. Keep enough history
+    // for a direction even when a frame ends exactly at extension.
+    if(u<(kick?.475:.45)){
+      if(!a.approachTip||a.age-a.approachAge>.036){
+        a.approachTip=tip
+        a.approachAge=a.age
+      }
+      continue
+    }
     const body=kick?(!a.round||a.rib):a.hook
     const mark=body?b.targets.chest:b.targets.head
-    const tip=joint.getWorldPosition(new V())
     const gap=tip.distanceTo(mark.getWorldPosition(new V()))
-    let blocked=false
+    let blocked=false,contact=null
     if(b.block&&b.en>7){
       // A body hit caught by a tucked elbow also needs an arm to
       // absorb the blow. Preserve the existing reach and damage rules.
       const guard=kick?bootGuard(b.targets.arms,joint,tip):guardSurface(b.targets.arms,tip)
       a.guardArm=guard.arm
       blocked=guard.gap<=0
+      if(blocked)contact=guard.point
     }
-    if(blocked||gap<=(kick?body?.405:.34:body?.365:.302))resolve(f,a,tip)
+    if(blocked||gap<=(kick?body?.405:.34:body?.365:.302))resolve(f,a,tip,contact)
     if(kick&&blocked&&a.guarded)a.contact=tip.clone()
     a.done=!!a.landed||u>=contactEnd(a)-1e-6||b.evade>0
     a.checkFinish=!a.done&&b.p.distanceTo(f.p)<=a.reach+.06
