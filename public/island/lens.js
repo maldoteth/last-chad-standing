@@ -293,6 +293,11 @@ export function lens(renderer,camera,low,branchMask,weather){
               // Leave the lower spray in silhouette against the gap.
               // Fine gaps in the upper leaves soften the outer edge.
               float shaft=sunbreak*(.69+.31*detail)*(1.-.84*lower)*(1.-.29*higher);
+              // Low growth breaks up the direct beam below the waist.
+              // Keep the fill and the existing flecks of sun on the floor.
+              float groundY=world.x<0.?${clearings[0][2].toFixed(2)}:${clearings[1][2].toFixed(2)};
+              float understory=smoothstep(.71,1.39,world.y-groundY+.17*(leaves-.5));
+              shaft*=mix(.24+.27*leaves,.97,understory);
               sun*=1.-shadeLine*woodlandFocus*(1.-blur);
               sun=max(sun,shaft*woodlandFocus*(1.-blur)*(1.-.91*rim));
             }
