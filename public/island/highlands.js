@@ -615,7 +615,9 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
       const g=section.geometry,sphere=g.boundingSphere
       const range=g.index===fine?1260:1030
       const close=sphere.center.distanceToSquared(eye)<(range+sphere.radius)**2
-      g.setIndex(close?fine:coarse)
+      const index=close?fine:coarse
+      if(g.index!==index)g.setIndex(index)
+      section.renderOrder=close?2:4
       section.castShadow=close||!!tour
     }
   }

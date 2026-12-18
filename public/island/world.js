@@ -976,7 +976,19 @@ function ocean(scene,low,reefs,outer){
   shoals.magFilter=shoals.minFilter=T.LinearFilter
   shoals.wrapS=shoals.wrapT=T.RepeatWrapping
   shoals.needsUpdate=true
-  const surface=new T.PlaneGeometry(18600,18600,1,1).rotateX(-PI/2)
+  // Cut the dry bunker stairwell out of the mesh. The sea stays at
+  // y=0, so its world-space opening needs no per-fragment discard.
+  const surface=new T.BufferGeometry(),seaPoints=[],seaFaces=[]
+  const edgesX=[-9300,195-2.13,195+2.13,9300]
+  const edgesZ=[-9300,120.25-4.7,120.25+4.7,9300]
+  for(const z of edgesZ)for(const x of edgesX)seaPoints.push(x,0,z)
+  for(let row=0;row<3;row++)for(let col=0;col<3;col++){
+    if(row===1&&col===1)continue
+    const a=4*row+col
+    seaFaces.push(a,a+4,a+1,a+1,a+4,a+5)
+  }
+  surface.setAttribute('position',new T.Float32BufferAttribute(seaPoints,3))
+  surface.setIndex(seaFaces)
   const n=64,data=new Uint8Array(n*n)
   // UNORM keeps linear filtering available on mobile WebGL as well.
   const field=new T.DataTexture(data,n,n,T.RedFormat)
@@ -1037,7 +1049,6 @@ function ocean(scene,low,reefs,outer){
     }
     void main(){
       vec2 p=wp.xz/6.5;
-      if(abs(wp.x-195.)<2.13&&abs(wp.z-120.25)<4.7)discard;
       float footprint=length(fwidth(p));
       float h=wave(p,footprint);
       vec2 tap=vec2(.048,0.);
@@ -1099,7 +1110,11 @@ function ocean(scene,low,reefs,outer){
       #include <colorspace_fragment>
     }`
   })
-  scene.add(new T.Mesh(surface,mat))
+  // Let opaque silhouettes and land fill depth before evaluating
+  // the swell and its four neighbouring normal samples.
+  const water=new T.Mesh(surface,mat)
+  water.renderOrder=6
+  scene.add(water)
   // Project soft foam particles along the same contour used by the beach.
   const foam=new T.BufferGeometry(),points=[]
   for(let i=0;i<(low?4500:14000);i++){
