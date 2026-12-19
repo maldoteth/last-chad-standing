@@ -10,6 +10,9 @@ export function wakes(scene,low,bed,passage,fluid,onBeach){
   const reduced=matchMedia('(prefers-reduced-motion: reduce)')
   const tracks=new WeakMap(),point=new T.Vector3(),velocity=new T.Vector3()
   const pool=Array.from({length:limit},()=>({p:new T.Vector3(),age:2,v:new T.Vector3(),power:0}))
+  const trail=Array.from({length:22},()=>({p:new T.Vector3(),age:2}))
+  const lastStroke=new T.Vector3()
+  let tail=0,tracking=false
   let cursor=0,frame=0
   const quad=new T.PlaneGeometry(2,2).rotateX(-Math.PI/2)
   const rings=new T.InstancedMesh(quad,new T.ShaderMaterial({
@@ -23,7 +26,17 @@ export function wakes(scene,low,bed,passage,fluid,onBeach){
       void main(){
         float age=state.x,power=state.y;
         float r=length(coord),a=atan(coord.y,coord.x);
-        if(state.z>.5){
+        if(state.z>1.5){
+          float drift=state.z+coord.y*1.6-age*3.;
+          float x=abs(coord.x+.034*sin(3.*drift)+.018*sin(19.*coord.y+drift));
+          float rim=exp(-92.*(x-.69)*(x-.69));
+          float bubbles=.5+.24*sin(47.*coord.x+drift)+.26*sin(15.*coord.y-23.*x+drift);
+          float froth=smoothstep(.27,.81,bubbles);
+          float mask=(1.-smoothstep(.06,.98,abs(coord.y)))*(1.-smoothstep(.71,.96,x));
+          float curl=rim*(.25+.75*froth)+.48*exp(-9.*x*x)*froth;
+          gl_FragColor=vec4(mix(vec3(.026,.18,.19),vec3(.8,.96,.93),clamp(curl*1.8,0.,1.)),
+            power*mask*(.09+.63*curl));
+        }else if(state.z>.5){
           float contact=exp(-r*r*5.);
           gl_FragColor=vec4(.007,.049,.057,power*contact);
         }else{
@@ -37,8 +50,8 @@ export function wakes(scene,low,bed,passage,fluid,onBeach){
           gl_FragColor=vec4(tint,(.43*trough+.58*crest)*power*broken*(1.-smoothstep(.08,.92,age)));
         }
       }`
-  }),limit+16)
-  rings.name='Sole wakes'
+  }),limit+16+trail.length)
+  rings.name='Surface wakes'
   rings.frustumCulled=false;rings.visible=false
   rings.instanceMatrix.setUsage(T.DynamicDrawUsage)
   scene.add(rings)
@@ -77,10 +90,39 @@ export function wakes(scene,low,bed,passage,fluid,onBeach){
       void main(){vec2 d=gl_PointCoord-.5;
         gl_FragColor=vec4(.91,.98,1.,alpha*(1.-smoothstep(.04,.25,dot(d,d))));}`
   }))
-  spray.name='Boot spray';spray.frustumCulled=false;spray.visible=false;scene.add(spray)
-  return (time,dt,eye,fighters)=>{
+  spray.name='Contact spray';spray.frustumCulled=false;spray.visible=false;scene.add(spray)
+  // Leave each patch in the water where the swimmer passed. Turning
+  // or stopping changes the bow wave but cannot rotate the older wake.
+  function trailWake(f,dt){
+    if(f?.swim>.55&&f.paddle>.17){
+      const dx=f.p.x-lastStroke.x,dz=f.p.z-lastStroke.z
+      const distance=Math.hypot(dx,dz)
+      if(tracking&&distance>=.17&&distance<.7){
+        const patch=trail[tail++%trail.length]
+        patch.p.set(f.p.x,f.water,f.p.z)
+        patch.yaw=Math.atan2(dx,dz)
+        patch.age=0
+        patch.strength=f.swim*f.paddle*(.74+.23*Math.cos(2*f.stroke))
+        patch.phase=2+f.stroke%(2*Math.PI)
+      }
+      if(!tracking||distance>=.17)lastStroke.copy(f.p)
+      tracking=true
+    }else tracking=false
+    for(const patch of trail){
+      if(patch.age>=1.68)continue
+      patch.age+=dt
+      const age=patch.age
+      const fade=T.MathUtils.smoothstep(age,.055,.29)*(1-T.MathUtils.smoothstep(age,.45,1.68))
+      if(fade>0)stamp(patch.p,.39+.73*age,.265+.08*age,patch.yaw,age,patch.strength*fade,patch.phase)
+    }
+  }
+  return (time,dt,eye,fighters,strokeSound,channelBed,player)=>{
     frame++;clock.value=time
     rings.count=0;spray.visible=false;rings.visible=false
+    if(reduced.matches||!fighters.length){
+      tracking=false
+      for(const patch of trail)patch.age=2
+    }else if(dt>0)trailWake(player,dt)
     if(!fighters.length||dt<=0){
       if(pool.some(item=>item.age<.92)){
         g.attributes.source.array.fill(0)
@@ -112,7 +154,7 @@ export function wakes(scene,low,bed,passage,fluid,onBeach){
           tracks.set(boot,prev)
         }
         const {x,z}=point
-        const water=waterLevel(x,z),ground=bed(x,z),radius2=x*x+z*z
+        const water=waterLevel(x,z),ground=swimming&&channelBed?channelBed(x,z):bed(x,z),radius2=x*x+z*z
         // The run-up is a thin film painted onto the sloping beach.
         // Use the crest to decide which steps are wet, then emit from
         // the sand itself rather than a horizontal plane above it.
@@ -121,24 +163,35 @@ export function wakes(scene,low,bed,passage,fluid,onBeach){
         const depth=wash?swashHeight(x,z,time)-ground:water-ground
         const level=wash?ground:water
         const wet=depth>(wash?0:-.018)&&point.y<level+.045
-        if(wet&&!wash){
+        if(wet&&!wash&&(!swimming||point.y>water-.16)){
           const yaw=!swimming&&pad.valid?Math.atan2(pad.front.x-pad.rear.x,pad.front.z-pad.rear.z):f.root.rotation.y
           stamp({x,y:level,z},.24,.39,yaw,0,.72,1)
         }
-        if(prev.frame===frame-1&&wet&&!reduced.matches&&time>=prev.rest){
+        // A fast hand can cross the surface in one render. Interpolate
+        // the crossing instead of following the hand below the water.
+        const entering=point.y<=level
+        const stroke=swimming&&depth>.04&&entering!==(prev.p.y<=level)
+        if(prev.frame===frame-1&&(swimming?stroke:wet)&&time>=prev.rest){
           velocity.subVectors(point,prev.p).multiplyScalar(1/dt)
           const speed=velocity.length()
-          if(speed>1.1&&speed<25&&(prev.p.y>level+.035||velocity.y<-.61||speed>2.4)){
+          if(speed<25&&(stroke?speed>.54:speed>1.1&&(prev.p.y>level+.035||velocity.y<-.61||speed>2.4))){
+            prev.rest=time+(stroke?.14:.235)
+            if(stroke)strokeSound?.(point,speed,entering)
+            if(reduced.matches){
+              prev.frame=frame;prev.p.copy(point)
+              continue
+            }
             const index=cursor++%limit,item=pool[index]
             item.age=0;item.p.set(x,level,z)
+            if(stroke)item.p.lerpVectors(prev.p,point,(level-prev.p.y)/(point.y-prev.p.y))
             item.power=Math.min(1.19,.49+.064*speed+.047*Math.abs(velocity.y))
+            if(stroke&&!entering)item.power*=.66
             item.wash=wash
             if(wash)item.power*=.28+.58*T.MathUtils.smoothstep(depth,0,.15)
             item.v.copy(velocity).multiplyScalar(.105).clampLength(0,1.07)
-            prev.rest=time+.235
-            if(!wash&&level===0)fluid.displace(point.x/scale,point.z/scale,.61,.036*item.power)
+            if(!wash&&level===0)fluid.displace(item.p.x/scale,item.p.z/scale,.61,.036*item.power)
             for(let j=index*count;j<(index+1)*count;j++){
-              g.attributes.source.setXYZW(j,point.x,point.z,time,item.power)
+              g.attributes.source.setXYZW(j,item.p.x,item.p.z,time,item.power)
               g.attributes.drift.setXYZ(j,item.v.x,item.v.z,level)
             }
             dirty=true
