@@ -168,6 +168,80 @@ function belfry({box,post,part,plaster,iron,wood,cloth}){
   part(banner,cloth,0xffffff,x,floor+10.64,z,1.48,1,1,-.38)
 }
 
+const stackCount=(side,lane,row)=>1+((row+lane+(side>0?1:0))%3)
+const freightRow=j=>222+7*j+(j>=2?3:0)
+// Lash each corner to a mast on the container below. The centre of
+// the loading lane stays clear for vehicles and the ferry approach.
+function freightCanvas({part,box,post,iron,clock}){
+  const cloth=new T.MeshStandardMaterial({roughness:.92,side:T.DoubleSide,vertexColors:true})
+  const sheet=new T.PlaneGeometry(1,1,48,28).rotateX(-PI/2)
+  const colour=[]
+  const positions=sheet.attributes.position
+  for(let i=0;i<positions.count;i++){
+    const u=positions.getX(i)+.5,v=positions.getZ(i)+.5
+    const seam=(i%49)%8===0
+    const hem=Math.min(u,1-u,v,1-v)<.025
+    const sun=.87+.11*cos(u*21+v*5)+.04*sin(42*v-18*u)
+    const dye=hem ? .38 : seam ? .62 : sun
+    colour.push(dye,dye,dye)
+  }
+  sheet.setAttribute('color',new T.Float32BufferAttribute(colour,3))
+  const wave=`
+    uniform float portTime;
+    vec3 sheetSite(vec3 p){
+      vec2 uv=p.xz*2.;
+      vec2 slack=1.-uv*uv;
+      float phase=portTime*2.7+instanceMatrix[3].x*.37;
+      float gust=phase+1.6*uv.y-2.7*uv.x+.39*sin(phase*.54);
+      float fold=sin(uv.x*12.56+gust)+.36*sin(uv.y*17.+gust*1.35);
+      p.y+=.21*uv.x*uv.y-.89*slack.x-.29*slack.y;
+      p.y+=(.58*slack.x+.42*slack.y)*(.18*sin(gust)+.057*fold);
+      p.z-=.067*uv.y*slack.x;
+      p.x-=.036*uv.x*slack.y;
+      return p;
+    }
+  `
+  function deform(s){
+    s.uniforms.portTime=clock
+    s.vertexShader=wave+s.vertexShader.replace('#include <begin_vertex>',
+      'vec3 transformed=sheetSite(position);')
+  }
+  cloth.onBeforeCompile=s=>{
+    deform(s)
+    s.vertexShader=s.vertexShader.replace('#include <beginnormal_vertex>',`
+      #include <beginnormal_vertex>
+      vec3 here=sheetSite(position);
+      objectNormal=normalize(cross(sheetSite(position+vec3(0.,0.,.002))-here,
+        sheetSite(position+vec3(.002,0.,0.))-here));
+    `)
+  }
+  const depth=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,side:T.DoubleSide})
+  depth.onBeforeCompile=deform
+  depth.customProgramCacheKey=()=>'port-canvas-depth'
+  cloth.userData.windDepth=depth
+  sheet.computeBoundingSphere()
+  sheet.boundingSphere.radius+=1.55
+  function rig(x,z,width,y,left,right,tint){
+    part(sheet,cloth,tint,x,y,z,width,1,4.96)
+    for(const side of [-1,1]){
+      const roof=.71+2.56*(side<0?left:right)
+      const px=x+side*width*.5
+      for(const end of [-1,1]){
+        const pz=z+end*2.48,top=y+.21*side*end
+        post(iron,0x423e37,px,(roof+top)*.5,pz,.074,top-roof+.26)
+        box(iron,0x66544a,px,roof+.04,pz,.32,.13,.36)
+        post(iron,0xc6904c,px,top,pz,.123,.16)
+      }
+      box(iron,0x66544a,px,roof+.18,z,.12,.17,5.08)
+    }
+  }
+  rig(104,freightRow(0),11.86,7.44,stackCount(-1,0,0),stackCount(1,0,0),0xd18c42)
+  for(const [side,row,y,tint] of [[-1,2,6.43,0x9e5941],[1,2,9.12,0xe2bc7c],[1,3,8.98,0xb47c41]]){
+    rig(104+side*17.5,freightRow(row),4.86,y,
+      stackCount(side,side<0?2:1,row),stackCount(side,side<0?1:2,row),tint)
+  }
+}
+
 export function southern({box,post,part,sign,solid,rail,cargo,wood,iron,tiles,plaster,cement,glow,earth,clock}){
   const navy=0x243738,red=0xb94838,ochre=0xe9a63b,teal=0x318988,cream=0xffebbc
   const oak=0xa47953,slate=0x4f5756,sky=0x6199ac
@@ -408,6 +482,7 @@ export function southern({box,post,part,sign,solid,rail,cargo,wood,iron,tiles,pl
     solid(x,258,.56,.54)
   }
   // Two inland freight lanes with two transverse passages to the pier.
+  freightCanvas({part,box,post,iron,clock})
   for(let j=0;j<8;j++)for(let i=0;i<8;i++){
     const x=74+8*i,z=215.75+5.5*j
     box(cement,0xb6ae94,x+2,.49,z,8,.44,5.5)
@@ -416,9 +491,9 @@ export function southern({box,post,part,sign,solid,rail,cargo,wood,iron,tiles,pl
     for(let lane=0;lane<3;lane++){
       const x=104+side*(7+lane*7)
       for(let j=0;j<4;j++){
-        const z=222+7*j+(j>=2?3:0)
+        const z=freightRow(j)
         if((lane===1&&j===1)||(lane===0&&j===3))continue
-        const n=1+((j+lane+(side>0?1:0))%3)
+        const n=stackCount(side,lane,j)
         for(let k=0;k<n;k++)cargo(x,z,stripe[(j+lane+k+(side>0?2:0))%4],k,.71)
       }
       for(const s of sides)for(let i=0;i<8;i++)box(iron,ochre,x+s*1.76,.722,221+i*3.62,.095,.015,2.62)
