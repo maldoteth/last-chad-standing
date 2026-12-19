@@ -621,7 +621,7 @@ export function lens(renderer,camera,low,branchMask,weather){
             // A turning shoulder changes incidence, not the size of
             // the canopy opening. Shape the light after the nonlinear
             // gap response so a half-lit cheek doesn't lose the key twice.
-            float exposure=mix(1.,.52+.58*wrap,shaping);
+            float exposure=mix(1.,.38+.78*wrap,shaping);
             float openSun=smoothstep(.33,.86,sun);
             float keyLight=mix(sun,sun*(.48+.85*openSun),closeLight);
             vec3 skylit=vec3(.183,.217,.224)+vec3(.125,.145,.164)*fill;
@@ -661,9 +661,14 @@ export function lens(renderer,camera,low,branchMask,weather){
             // Roll the three channels off together ahead of the film curve.
             float excess=max(energy-.36,0.);
             float brightGap=closeLight*openSun*smoothstep(.23,.89,energy);
-            float shoulder=nearClearing*aboveFloor*brightGap;
-            lit=mix(lit,vec3(energy),.115+.11*sun+.17*brightGap-.12*shoulder);
-            float rolloff=inversesqrt(1.+(2.35+1.12*woodlandFocus-.68*brightGap+1.65*shoulder)*excess);
+            // Let the open sun read as a pale highlight on a turning
+            // shoulder. Leave the mask and shaded planes in colour.
+            // Use the surface response only where depth is continuous.
+            float shoulder=shaping*brightGap*wrap;
+            float silver=shoulder*smoothstep(.35,1.42,energy);
+            lit=mix(lit,vec3(energy),.115+.11*sun+.17*brightGap+.28*silver);
+            float compression=2.35+1.12*woodlandFocus-.68*brightGap;
+            float rolloff=inversesqrt(1.+mix(compression,1.08,shoulder)*excess);
             lit*=mix(1.,rolloff,mix(sun,1.,woodlandFocus));
             lit+=skylight(world)*vec3(1.,.96,.76);
             // Dilute the projected shadow on heavily defocused pixels.
