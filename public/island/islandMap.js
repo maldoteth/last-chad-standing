@@ -428,6 +428,44 @@ function circuitShot(index,seconds,time,scale,u=0){
   return shot
 }
 
+// Descend east of the first arch. Stay in the vehicle lane beneath
+// both spans and rise through the open court before the loading canopy.
+// Match the normal district poses at both ends, including portrait.
+function steelPass(index,scale){
+  const eyes=[],targets=[]
+  function endpoint(seconds){
+    const s=circuitShot(index,seconds,0,scale)
+    eyes.push(new V(s.x+Math.sin(s.angle)*s.range,s.y+clearance(s),s.z+Math.cos(s.angle)*s.range))
+    targets.push(new V(s.x,s.focus,s.z))
+  }
+  endpoint(0)
+  for(const [x,y,z,tx,ty,tz] of [
+    [-130,42,128,-184,10,96],[-111,26,110,-158,8,92],
+    [-106,12,96,-142,6,92],[-110,5.3,92,-138,4.4,92],
+    [-121,3.8,91.6,-146,3.9,92],[-135,3.2,91.3,-158,3.6,92],
+    [-150,3.4,91.8,-175,3.7,92],[-165,3.1,92.6,-191,3.6,92],
+    [-180,3.3,92.8,-204,3.8,92],[-194,3.5,92.3,-221,4.4,92],
+    [-205,4.7,92,-232,6,92],[-212,9,92,-238,8,92],
+    [-211,18,92,-241,10,92],[-200,26,95,-235,10,92]
+  ]){
+    eyes.push(new V(x,y,z))
+    targets.push(new V(tx,ty,tz))
+  }
+  endpoint(passTime)
+  const eye=new CatmullRomCurve3(eyes),aim=new CatmullRomCurve3(targets)
+  return (t,cam,shadow)=>{
+    const u=t*t*(3-2*t)
+    const street=MathUtils.smoothstep(u,0,.32)*(1-MathUtils.smoothstep(u,.76,1))
+    eye.getPoint(u,cam.position)
+    const target=aim.getPoint(u)
+    cam.lookAt(target)
+    cam.near=1-.86*street
+    shadow.centre.lerp(target.lerp(cam.position,.54),street)
+    shadow.span=MathUtils.lerp(shadow.span,46,street)
+    shadow.branchClearance=MathUtils.lerp(shadow.branchClearance,5,street)
+  }
+}
+
 // Keep eight metres clear along the near half of the viewing ray.
 // The far end stays on the landmark as the camera rises.
 function clearance(shot){
@@ -446,7 +484,7 @@ function clearance(shot){
 // Measure one crossing at a time. Include the climb and the sweep of
 // the camera around its aim point, especially when leaving the crater.
 function crossingPath(index,scale){
-  if(index===circuit.length-1)return {duration:3,progress:()=>0,raise:()=>0}
+  if(index===circuit.length-1)return {pass:passTime,duration:3,progress:()=>0,raise:()=>0}
   const steps=36,poses=[],arc=[0],rise=[]
   for(let i=0;i<=steps;i++){
     const shot=circuitShot(index,passTime,0,scale,i/steps)
@@ -473,7 +511,8 @@ function crossingPath(index,scale){
   }
   const length=arc[steps]
   const duration=MathUtils.clamp(1.46+length/47,3.4,9.8)
-  return {duration,
+  const steel=circuit[index]===3?steelPass(index,scale):null
+  return {duration,steel,pass:steel?21:passTime,
     progress(t){
       const distance=length*MathUtils.smoothstep(t,0,duration)
       let i=1
@@ -986,20 +1025,21 @@ export function islandMap(scene,cam,open,back,start){
           const previous=tour.path
           tour.path=crossingPath(tour.index,reach)
           tour.reach=reach
-          if(previous&&tour.age>passTime)
-            tour.age=passTime+(tour.age-passTime)*tour.path.duration/previous.duration
+          if(previous&&tour.age>previous.pass)
+            tour.age=tour.path.pass+(tour.age-previous.pass)*tour.path.duration/previous.duration
         }
-        while(tour.index<circuit.length-1&&tour.age>=passTime+tour.path.duration){
-          tour.age-=passTime+tour.path.duration
+        while(tour.index<circuit.length-1&&tour.age>=tour.path.pass+tour.path.duration){
+          tour.age-=tour.path.pass+tour.path.duration
           tour.path=crossingPath(++tour.index,reach)
         }
         const {index,age:seconds,path}=tour
-        const progress=path.progress(seconds-passTime)
+        const progress=path.progress(seconds-path.pass)
         const zone=circuit[index+(progress>=.5?1:0)]
         if(zone!==current)pick(zone,true)
-        const shot=circuitShot(index,seconds,tour.poseTime,reach,progress)
+        const shot=circuitShot(index,path.steel?seconds*passTime/path.pass:seconds,tour.poseTime,reach,progress)
         shot.lift=Math.max(clearance(shot),shot.lift+path.raise(progress))
         districtCamera(shot,cam,scene,shadow)
+        if(path.steel&&seconds<path.pass)path.steel(seconds/path.pass,cam,shadow)
         if(index===circuit.length-1&&seconds>=passTime+3){
           pick(current)
           resortReady=true
