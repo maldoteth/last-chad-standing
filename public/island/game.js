@@ -690,6 +690,7 @@ $('pause').onclick=pause
 window.onblur=pause
 document.onvisibilitychange=()=>{if(document.hidden)pause()}
 const moves={j:[.38,9,14,1.38],k:[.73,18,24,1.38],f:[.92,22,28,1.12]}
+const handReset=.29
 function nearest(f){
   let best=null,d=Infinity
   for(const b of alive)if(b!==f&&b.hp>0){
@@ -1211,7 +1212,7 @@ function update(dt){
       if(a.age>=a.duration){
         if(f!==me&&a.kind==='k'&&a.guarded)f.resetUntil=elapsed+.32
         if(f!==me&&a.kind==='j'&&a.guarded&&(a.cross||a.hook)){
-          f.resetUntil=elapsed+.29
+          f.resetUntil=elapsed+handReset
           f.combo=0
         }
         f.attack=null
@@ -1854,12 +1855,25 @@ function render(now){
     const winding=close&&me.attack?.kind==='j'&&me.link?.key==='k'&&
       me.link.from===me.attack&&me.attack.target===rival&&me.en>=moves.k[1]
     const prepare=winding?1-T.MathUtils.smoothstep(me.cd,0,.15):0
-    const handTarget=boxing?1-prepare:.46*pocket
-    const handRate=wide||winding?12:boxing?9:handTarget>handView?3.5:2
+    // Let the retraction of a blocked rear hand lead into the visible
+    // step back. Keep the jab and cross together through contact, then
+    // open gradually over the same clock as the retreat. A counter or
+    // a fresh punch immediately takes over from the recovery.
+    let handRelease=0
+    if(covering&&!wide&&!reducedCamera.matches&&rival.reading===me){
+      const a=rival.attack
+      if(receiving&&a.guarded&&(a.cross||a.hook)){
+        handRelease=T.MathUtils.smoothstep(a.age-a.duration,-.135,handReset)
+      }else if(!a&&rival.lastMove==='j'&&rival.resetUntil>elapsed){
+        handRelease=T.MathUtils.smoothstep(elapsed-rival.resetUntil+handReset,-.135,handReset)
+      }
+    }
+    const handTarget=(boxing?1-prepare:.46*pocket)*(1-handRelease)
+    const handRate=wide||winding?12:boxing||handRelease>0?9:handTarget>handView?3.5:2
     handView=T.MathUtils.lerp(handView,handTarget,1-Math.exp(-poseDt*handRate))
     // Keep the planted heel inside the frame when a block becomes a
     // kick. Close the same distance as before once punches take over.
-    const goal=reducedCamera.matches||wide?1:covering ? .79-.64*handView : .64*prepare
+    const goal=reducedCamera.matches||wide?1:covering ? .79-.64*handView*(1-handRelease) : .64*prepare
     const rate=wide&&!reducedCamera.matches?18:winding?14:boxing?12:goal>kickView?10:8
     const delta=kickView-goal,decay=Math.exp(-rate*poseDt)
     const carry=kickRate+rate*delta
