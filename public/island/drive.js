@@ -2,6 +2,7 @@ import * as T from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {islandAsset} from './islandAsset.js'
 import {duneBuggy} from './buggy.js'
+import {catchFirelight} from './ventLight.js'
 import {land} from './field.js'
 import {coast,molten,bay} from './scale.js'
 import {inLake,summitZ} from './highlands.js'
@@ -17,6 +18,25 @@ export function garage(scene,free,normals,onLoad=()=>{}){
   let car=null,speed=0,angle=0,steer=0,spin=0,boom=6,braking=false
   let orbit=0,elevation=0,hold=0,follow=0,grade=0
   const reduced=matchMedia('(prefers-reduced-motion: reduce)')
+  // The cage, wheel assemblies and trim share finishes. Install the
+  // light response once per finish, including instanced suspension.
+  const lit=new WeakSet()
+  function park(name,vehicle){
+    const {model}=vehicle
+    model.traverse(o=>{
+      if(!o.isMesh)return
+      o.castShadow=o.receiveShadow=true
+      for(const finish of Array.isArray(o.material)?o.material:[o.material]){
+        if(!finish?.isMeshStandardMaterial||lit.has(finish))continue
+        lit.add(finish)
+        finish.defines={...finish.defines,LCS_VEHICLE:1}
+        catchFirelight(finish)
+      }
+    })
+    model.visible=false
+    chassis.add(model)
+    cars.set(name,vehicle)
+  }
   function load(name){
     if(cars.has(name)||pending.has(name))return
     const sport=name==='sedan-sports'
@@ -25,13 +45,10 @@ export function garage(scene,free,normals,onLoad=()=>{}){
     return islandAsset(loader,'/island/kit/'+name+'.glb').then(({scene:model})=>{
       const wheels=[]
       model.traverse(o=>{
-        if(o.isMesh)o.castShadow=o.receiveShadow=true
         if(/^wheel-(front|back)-(left|right)$/.test(o.name))wheels.push(o)
       })
       model.scale.setScalar(1.43)
-      model.visible=false
-      chassis.add(model)
-      cars.set(name,{model,wheels,sport})
+      park(name,{model,wheels,sport})
     }).catch(error=>console.warn('Car unavailable',name,error)).finally(()=>{
       pending.delete(name)
       onLoad(sport,cars.has(name)?'ready':'failed')
@@ -86,10 +103,7 @@ export function garage(scene,free,normals,onLoad=()=>{}){
     enter(p,yaw,radius,sport){
       const name=sport==='buggy'?'buggy':sport?'sedan-sports':'suv'
       if(name==='buggy'&&!cars.has(name)){
-        const buggy=duneBuggy()
-        buggy.model.visible=false
-        chassis.add(buggy.model)
-        cars.set(name,buggy)
+        park(name,duneBuggy())
       }
       if(!cars.has(name)){load(name);return 'Loading car • Try again in a moment'}
       for(const turn of [0,.45,-.45,.95,-.95,Math.PI/2]){
