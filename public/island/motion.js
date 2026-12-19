@@ -2,17 +2,18 @@ import {intercept,bootGuard} from './guard.js'
 import {footprints} from './soles.js'
 import {land as ground} from './field.js'
 import {kickClip} from './kicks.js'
+import {kickSources} from './kickSources.js'
 import * as T from 'three'
 
-const response=await fetch('/island/motion.json')
+const [response,[push,high,bodyKick]]=await Promise.all([fetch('/island/motion.json'),kickSources()])
 if(!response.ok)throw new Error('Motion library unavailable')
 const clips=await response.json()
-clips.FrontKick=kickClip(clips.Punch_Jab,false)
-clips.FrontMiss=kickClip(clips.Punch_Jab,false,false,true)
-clips.RoundKick=kickClip(clips.Punch_Jab,true)
-clips.RibKick=kickClip(clips.Punch_Jab,true,true)
-clips.RoundMiss=kickClip(clips.Punch_Jab,true,false,true)
-clips.RibMiss=kickClip(clips.Punch_Jab,true,true,true)
+clips.FrontKick=kickClip(clips.Punch_Jab,false,false,false,push)
+clips.FrontMiss=kickClip(clips.Punch_Jab,false,false,true,push)
+clips.RoundKick=kickClip(clips.Punch_Jab,true,false,false,high)
+clips.RibKick=kickClip(clips.Punch_Jab,true,true,false,bodyKick)
+clips.RoundMiss=kickClip(clips.Punch_Jab,true,false,true,high)
+clips.RibMiss=kickClip(clips.Punch_Jab,true,true,true,bodyKick)
 // Reflect the captured rear hook across the sagittal plane for the
 // lead-hand finish. Keep the jab stance below the hips so the feet
 // stay in the same order as the preceding cross.

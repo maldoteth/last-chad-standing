@@ -8,7 +8,7 @@ function point(x,y,z,roll=0){
   const axis=new Vector3(x,y,z).normalize()
   return new Quaternion().setFromAxisAngle(axis,roll).multiply(new Quaternion().setFromUnitVectors(down,axis))
 }
-export function kickClip(guard,round,rib=false,miss=false){
+export function kickClip(guard,round,rib=false,miss=false,capture=null){
   const result=Object.fromEntries(Object.keys(guard).map(key=>[key,[]]))
   const restChest=new Quaternion().fromArray(guard.spine_03[0]).invert()
   for(let i=0;i<=40;i++){
@@ -46,7 +46,7 @@ export function kickClip(guard,round,rib=false,miss=false){
     // whole hinge toward the line of travel before the boot descends.
     const sweep=rib?-1.34+1.51*ramp(.19,.53)-.98*ramp(.56,.77):round?-1.12+1.27*ramp(.22,.54)-.83*ramp(.56,.76):-.12
     const square=round?ramp(.632,.811):0
-    const arc=MathUtils.lerp(sweep,-.105,square)+(rib?.258:.218)*sweepThrough
+    let arc=MathUtils.lerp(sweep,-.105,square)+(rib?.258:.218)*sweepThrough
     const retract=round?ramp(.65,.778)*(1-ramp(.778,.932)):0
     const bank=ramp(.14,.415)*(1-ramp(.57,.855))
     const lean=rib?.12+.17*bank:round?.18+.31*bank:.12
@@ -60,8 +60,21 @@ export function kickClip(guard,round,rib=false,miss=false){
       calf_l:point(.09,-1,-.24-.38*load,-pivot*.64),
       foot_l:turn(0,.18+pivot,0)
     }
-    const pitch=.48+chamber*(rib?.995:1.18)+snap*(rib?.43:round?.62:.24)-.112*retract+.067*carry+.09*pass+.13*foldBack
-    const knee=.96+.84*curl-(rib?1.48:1.62)*snap+.318*retract-.36*pass+.282*foldBack
+    let pitch=.48+chamber*(rib?.995:1.18)+snap*(rib?.43:round?.62:.24)-.112*retract+.067*carry+.09*pass+.13*foldBack
+    let knee=.96+.84*curl-(rib?1.48:1.62)*snap+.318*retract-.36*pass+.282*foldBack
+    if(capture){
+      const sample=capture(t)
+      // Keep target alignment authoritative through the contact window.
+      // Preserve the longer follow-through when a strike misses.
+      const strength=.86*ramp(.065,.19)*(1-ramp(.78,.952))*
+        (1-.83*ramp(.36,.466)*(1-ramp(.555,.638)))*(miss?1-.59*ramp(.575,.67):1)
+      const adapt=(pose,actual,limit)=>pose+strength*MathUtils.clamp(actual-pose,-limit,limit)
+      pitch=adapt(pitch,sample.pitch,.43)
+      knee=adapt(knee,sample.knee,.61)
+      const delta=sample.arc-arc
+      arc+=strength*MathUtils.clamp(Math.atan2(Math.sin(delta),Math.cos(delta)),-.37,.37)*
+        MathUtils.smoothstep(sample.pitch,.33,.92)
+    }
     // Swing the entire bent leg from the hip. The yaw places the
     // knee on its arc and the local thigh roll turns the hinge plane.
     // Roll out of the chamber before the heel passes the planted leg.
