@@ -803,7 +803,7 @@ export function bindMotion(model,bones,get,cc){
       const slope=(outer-inner)/.18
       const continuous=(1-T.MathUtils.smoothstep(Math.abs(outer+inner),.012,.045))*
         (1-T.MathUtils.smoothstep(Math.abs(slope),.46,.78))
-      bank=T.MathUtils.clamp(Math.atan(slope),-.15,.15)*continuous
+      bank=T.MathUtils.clamp(Math.atan(slope),-.15,.15)*continuous*planted
     }
     if(Math.abs(pitch)+Math.abs(bank)<.0005)return
     stepTurn.setFromAxisAngle(rollAxis,pitch*weight)
@@ -815,7 +815,7 @@ export function bindMotion(model,bones,get,cc){
     padRise.even=even
     return padRise
   }
-  function guardFoot(i,at,surface,phase,weight,goal,planted=false){
+  function guardFoot(i,at,surface,phase,weight,goal,planted=0){
     if(i===0)model.updateMatrixWorld(true)
     const grade=followGround(i,at,surface,phase,weight,goal,planted)
     if(!grade)return
@@ -828,7 +828,10 @@ export function bindMotion(model,bones,get,cc){
     if(planted){
       const bottom=floorPoints[i](at,ground)
       const neutral=surface+legs[i][3]
-      if(Number.isFinite(bottom))at.y=neutral+T.MathUtils.clamp(ankle.y+surface-bottom-neutral,-.055,.055)*weight
+      if(Number.isFinite(bottom)){
+        const contact=neutral+T.MathUtils.clamp(ankle.y+surface-bottom-neutral,-.055,.055)*weight
+        at.y=T.MathUtils.lerp(at.y,contact,planted)
+      }
     }
   }
   // Both ankles share one pelvis. Find the hip height that leaves a
@@ -932,10 +935,17 @@ export function bindMotion(model,bones,get,cc){
       const [,,boot,sole]=legs[i],footprint=steps[i]
       const surface=ground(footprint.x,footprint.z)
       const swingFoot=i===stepping
-      if(turning)pivotBoot(i,yaw,swingFoot?turnArc*swing:0)
+      // Keep the planted boot on its old heading even when a pivot
+      // turns into a travelling step. Only the raised foot catches up.
+      const arc=turning?turnArc:angleGap(yaw-facingAtPlant[i])
+      pivotBoot(i,yaw,swingFoot?arc*swing:0)
       footprint.y=T.MathUtils.clamp(surface,f.p.y-.19,f.p.y+.19)+sole+
         (swingFoot?(turning?.054:.074)*lift*lift:0)
-      guardFoot(i,footprint,surface,swingFoot&&!turning?phase:0,1,landing)
+      // Match the cross-slope used in the idle stance. Bank the
+      // swinging sole near takeoff and landing. Keep the step-height cap
+      // on broken ground where the pads could sample a lower ledge.
+      const planted=Math.abs(surface-f.p.y)>.19?0:swingFoot?1-T.MathUtils.smoothstep(lift,0,.68):1
+      guardFoot(i,footprint,surface,swingFoot&&!turning?phase:0,1,landing,planted)
       lower=Math.max(lower,legDrop(i,footprint,boot.getWorldPosition(new V())))
     }
     // Let the hips rise gradually as the trailing foot catches up.
@@ -1135,7 +1145,7 @@ export function bindMotion(model,bones,get,cc){
       anchor.y=surface+sole
       if(planted){
         pivotBoot(i,f.root.rotation.y,0)
-        guardFoot(i,anchor,surface,0,weight,null,true)
+        guardFoot(i,anchor,surface,0,weight,null,1)
         const slope=T.MathUtils.smoothstep(Math.abs(surface-f.p.y),.008,.06)
         const reachWeight=Math.max(slope,stanceShift)
         if(reachWeight)drop=Math.max(drop,reachWeight*legDrop(i,anchor,p))
@@ -1427,7 +1437,7 @@ export function bindMotion(model,bones,get,cc){
       // sole below determine height once, after the turn.
       if(!striking){
         const weight=1-T.MathUtils.smoothstep(entryLift[i],.025,.14)*(1-ramp(0,.155))
-        if(weight>0)followGround(i,at,ground(at.x,at.z),0,weight,null,true)
+        if(weight>0)followGround(i,at,ground(at.x,at.z),0,weight,null,1)
       }
       // The toe joint sets the pivot arc, but the actual pressure pad
       // moves with the skinned boot as the heel rolls up. Keep that
