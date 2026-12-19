@@ -436,7 +436,20 @@ export function lens(renderer,camera,low,branchMask,weather){
               float cutout=(1.-.82*lower)*(1.-.49*higher);
               directGap=gapLight*cutout*mix(.19,1.,understory)*
                 woodlandFocus*(1.-blur)*(1.-.91*rim);
+              // A long break in the low branches lets light reach the
+              // footpath. Use the same projection across the leaf litter,
+              // ankles and bent knee so a moving leg crosses the patch.
+              vec2 trail=groveOffset-vec2(.91,-.26);
+              float along=dot(trail,vec2(.198,-.98));
+              float across=dot(trail,vec2(.98,.198))+.62*branchEdge;
+              float fringe=length(vec2(across*2.08,along*.62))
+                +.31*(.5-leaves)+.23*(.5-detail);
+              float lowGap=1.-smoothstep(.42,1.08,fringe);
+              float filtered=(1.-.54*lower)*(1.-.32*higher)*(.73+.27*crown);
+              float lowLight=lowGap*filtered*(1.-understory)*woodlandFocus*
+                (1.-blur)*(1.-.91*rim);
               sun*=1.-shadeLine*woodlandFocus*(1.-blur);
+              sun=max(sun,lowLight*mix(.52,.84,smoothstep(.02,.39,world.y-groundY)));
               sun=max(sun,shaft*woodlandFocus*(1.-blur)*(1.-.91*rim));
               sun=max(sun,directGap);
             }
