@@ -6,7 +6,7 @@ import {catchFirelight} from './ventLight.js'
 import {land} from './field.js'
 import {coast,molten,bay} from './scale.js'
 import {inLake,summitZ,crownPitch} from './highlands.js'
-import {furnaceGuide,northAxis} from './roads.js'
+import {furnaceGuide,northAxis,circuitGuide} from './roads.js'
 import {bridgeCeiling} from './viaduct.js'
 import {wheelDust} from './wheelDust.js'
 
@@ -142,6 +142,9 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
       return load(sport?'sedan-sports':'suv')
     },
     ready(sport){return sport==='buggy'||cars.has(sport?'sedan-sports':'suv')},
+    canStart([x,z],[tx,tz],radius){
+      return fits(x,land(x,z),z,Math.atan2(tx-x,z-tz),radius)
+    },
     get active(){return !!car},
     // Transform camera-space foliage rays into the pitched and banked
     // chassis frame. Dimensions here are in metres after model scaling.
@@ -162,10 +165,13 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
     get speed(){return speed},
     get loadFactor(){return loadFactor},
     get engineType(){return car?.sport?'sport':car?.suspension?'buggy':'suv'},
-    get guided(){return guide},
+    get guided(){return !!guide},
+    get circling(){return guide===circuitGuide},
     toggleGuide(p){
-      guide=!guide&&!!furnaceGuide(p,angle,speed)
-      return guide
+      if(guide)guide=false
+      else if(circuitGuide(p,angle,speed))guide=circuitGuide
+      else if(furnaceGuide(p,angle,speed))guide=furnaceGuide
+      return !!guide
     },
     get angle(){return angle},
     enter(p,yaw,radius,sport){
@@ -208,12 +214,12 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
     },
     step(p,dt,throttle,turn,brake,radius){
       const prior=speed
-      const path=guide&&abs(turn)<.12&&throttle>=0&&furnaceGuide(p,angle,speed)
+      const path=guide&&abs(turn)<.12&&throttle>=0&&guide(p,angle,speed)
       if(!path)guide=false
       else{
         // The driver supplies all acceleration. Ease off into bends and
         // bring the vehicle down to a crawl before the far shelf.
-        const remaining=p.z-summitZ-15
+        const remaining=guide===circuitGuide?Infinity:p.z-summitZ-15
         const limit=Math.min(path.limit,Math.sqrt(16+20*Math.max(0,remaining-19)),
           Math.sqrt(12*Math.max(0,remaining)))
         if(remaining<.25||speed>limit+.6)brake=true
