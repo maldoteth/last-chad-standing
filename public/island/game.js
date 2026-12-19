@@ -305,11 +305,35 @@ function vehicleControls(){
     if(i===2)b.style.gridColumn=ride.active?'2 / -1':''
   })
 }
-function dismount(){
-  ride.leave()
+let arrival=null
+function dismount(park=false){
+  let exit=null
+  if(park&&ride.obstruction&&Math.abs(ride.speed)<2.8&&
+     alive.every(f=>f===me||f.p.distanceToSquared(me.p)>16)){
+    for(const side of [-1,1]){
+      const step=me.p.clone().addScaledVector(new V(cos(yaw),0,sin(yaw)),side*1.86)
+      step.y=height(step.x,step.z)
+      const station=step.z-summitZ
+      if(station>250&&station<650&&Math.abs(step.x)>19&&Math.abs(step.x)<46)continue
+      if(Math.abs(step.y-me.p.y)>.39||step.y<.13||!free(step,.59)||molten(step.x,step.z)||
+        inLake(step.x,step.z)||normals.some(n=>step.dot(n)>radius-1))continue
+      exit=step
+      break
+    }
+  }
+  ride.leave(!!exit)
+  if(exit){
+    me.p.copy(exit)
+    if(!reducedCamera.matches){
+      arrival={eye:cam.position.clone(),aim:cam.getWorldDirection(new V()).multiplyScalar(7).add(cam.position),age:0}
+      boom=Infinity
+    }
+    message(low?'Parked • Tap Drive to get back in':'Parked • E to get back in')
+  }
   // The three touch pedals share buttons with grab, kick and punch.
   // Require a fresh press after returning to the fighter.
-  for(const key of ['f','k','j',' ','v','b'])input.delete(key)
+  for(const key of ['f','k','j',' ','v','b','w','a','s','d'])input.delete(key)
+  stick.setScalar(0);$('stick').firstChild.style.transform=''
   drag=null
   me.root.visible=true
   me.root.rotation.y=PI-yaw
@@ -318,14 +342,16 @@ function dismount(){
   mix?.motor?.(null)
 }
 function drive(sport){
-  if(ride.active){dismount();return}
+  if(ride.active){dismount(true);return}
   if(me.attack||me.fall>0||me.evade>0||me.stun>0||me.heldBy||me.hp<=0)return
-  if(alive.some(f=>f!==me&&f.p.distanceToSquared(me.p)<16)){
+  const parked=!sport&&ride.nearby?.(me.p)?ride.parkedAt:null
+  if(alive.some(f=>f!==me&&(f.p.distanceToSquared(me.p)<16||parked&&f.p.distanceToSquared(parked)<16))){
     message('Move clear of the fight to drive');return
   }
   const reason=ride.enter(me.p,yaw,radius,sport)
   if(reason){message(reason);return}
   yaw=ride.angle
+  arrival=null
   me.root.visible=false;me.block=false;me.link=null;me.moving=0;me.v.setScalar(0)
   portal.gate.visible=false
   duel=kickView=handView=0
@@ -333,6 +359,7 @@ function drive(sport){
   message(low?'Stick to steer • Assist follows the amber road':'W/S drive • A/D steer • Q road assist • Space brake • E exit')
 }
 function free(p,pad=.65,overRail=false,camera=false){
+  if(ride.obstruction?.(p,pad))return false
   if(!camera&&world.coastRocks.blocked(p.x,p.z,pad,terrainLevel))return false
   return !pineContact(p,pad)&&!world.blocks.some(b=>!(camera&&b.palm)&&!(overRail&&b.rail)&&(!b.deck||p.y<4.59)&&Math.abs(p.x-b.x)<b.w+pad&&Math.abs(p.z-b.z)<b.d+pad)
 }
@@ -416,6 +443,8 @@ function shotZoom(value){
 }
 function reset(){
   if(ride.active)dismount()
+  ride.clearParked?.()
+  arrival=null
   takeControl()
   shotZoom(1)
   finish=null
@@ -1012,6 +1041,7 @@ function update(dt){
         if(f!==me){f.p.x+=Math.sign(-z||1)*dt*2;f.p.z+=Math.sign(x||1)*dt*2}
       }
     }
+    ride.obstruction?.(f.p,.4,true,f===me?0:dt*2)
     pineContact(f.p,.4,true)
     world.coastRocks.slide(f.p,oldX,oldZ,terrainLevel)
     // Guide fighters up the inland ramp as the diagonal cage wall
@@ -1645,7 +1675,20 @@ function render(now){
       head.y-=lower;aim.y-=lower
     }
     const framing=1.32-.149*inside+.664*kickView+.21*clamp(range-1)
-    const distance=T.MathUtils.lerp(cam.aspect<1?3.9:3.05,Math.max(framing,(2.02-.12*inside)/cam.aspect),duel)+crowd*duel*1.57+3.74*sweep+8.78*ledge+2.55*exterior
+    let distance=T.MathUtils.lerp(cam.aspect<1?3.9:3.05,Math.max(framing,(2.02-.12*inside)/cam.aspect),duel)+crowd*duel*1.57+3.74*sweep+8.78*ledge+2.55*exterior
+    // Keep the chase view for the first step out of a parked car.
+    // Sweep the blended boom through the same walls as normal play.
+    if(arrival){
+      arrival.age+=dt
+      const ray=arrival.eye.clone().sub(head)
+      if(arrival.age>=.72||reducedCamera.matches||drag||range<3.6||ray.dot(back)<.3)arrival=null
+      else{
+        const weight=1-T.MathUtils.smoothstep(arrival.age,0,.72)
+        distance=T.MathUtils.lerp(distance,ray.length(),weight)
+        back.lerp(ray.normalize(),weight).normalize()
+        aim.lerp(arrival.aim,weight)
+      }
+    }
     // Look across the rope instead of treating it as a full-height wall.
     // Ramp in as the camera comes around to the side of the bridge.
     const bridge=duel>.001&&world.blocks.some(b=>b.rail&&
