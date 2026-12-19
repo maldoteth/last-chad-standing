@@ -14,12 +14,13 @@ function point(x,y,z,roll=0){
 export function kickClip(guard,round,rib=false,miss=false,capture=null){
   const result=Object.fromEntries(Object.keys(guard).map(key=>[key,[]]))
   const restChest=new Quaternion().fromArray(guard.spine_03[0]).invert()
-  const side=round?'r':'l'
-  const thighKey='thigh_'+side,shinKey='calf_'+side,bootKey='foot_'+side
   const rest=key=>new Quaternion().fromArray(guard[key][0])
   const relative=(parent,child)=>parent.clone().invert().multiply(child)
-  const restKnee=relative(rest(thighKey),rest(shinKey))
-  const restAnkle=relative(rest(shinKey),rest(bootKey))
+  const chains=['l','r'].map(side=>{
+    const thigh='thigh_'+side,shin='calf_'+side,boot='foot_'+side
+    return {thigh,shin,boot,striking:side===(round?'r':'l'),
+      knee:relative(rest(thigh),rest(shin)),ankle:relative(rest(shin),rest(boot))}
+  })
   for(let i=0;i<=40;i++){
     const t=i/40
     const ramp=(a,b)=>MathUtils.smoothstep(t,a,b)
@@ -177,14 +178,19 @@ export function kickClip(guard,round,rib=false,miss=false,capture=null){
     // Blend flexion relative to the parent segment. Separate shortest
     // paths in character space can turn the shin away from the thigh
     // as the raised knee folds back into the starting stance.
-    if(weight>0&&weight<1){
+    if(weight>0&&weight<1)for(const chain of chains){
+      const {thigh:thighKey,shin:shinKey,boot:bootKey}=chain
       const thigh=rest(thighKey).slerp(pose[thighKey],weight)
       result[thighKey].push(thigh.toArray())
       const flex=relative(pose[thighKey],pose[shinKey])
-      const ankle=relative(pose[shinKey],pose[bootKey])
-      const calf=thigh.multiply(restKnee.clone().slerp(flex,weight))
+      const calf=thigh.multiply(chain.knee.clone().slerp(flex,weight))
       result[shinKey].push(calf.toArray())
-      result[bootKey].push(calf.multiply(restAnkle.clone().slerp(ankle,weight)).toArray())
+      // The planted boot keeps its ground heading in character space.
+      // Only the airborne boot follows the returning shin.
+      if(chain.striking){
+        const ankle=relative(pose[shinKey],pose[bootKey])
+        result[bootKey].push(calf.multiply(chain.ankle.clone().slerp(ankle,weight)).toArray())
+      }
     }
     // Clavicles inherit the chest turn. Preserve their offsets in
     // the starting guard, then roll just the trailing shoulder back.
