@@ -88,19 +88,19 @@ export function soundscape(ctx){
   // Kenney Impact Sounds 1.0 (CC0). Keep the procedural layers available
   // during loading and on browsers without an Ogg Vorbis decoder.
   const clips=new Map(),last=new Map()
-  function sample(name,volume,pan=0){
+  function sample(name,volume,pan=0,rate=1,delay=0){
     const bank=clips.get(name)
     if(!bank?.length||quiet)return false
     const n=((last.get(name)??-1)+1+Math.floor(random()*Math.max(1,bank.length-1)))%bank.length
     last.set(name,n)
     const src=ctx.createBufferSource(),gain=ctx.createGain(),side=ctx.createStereoPanner()
-    src.buffer=bank[n];src.playbackRate.value=.93+.13*random()
+    src.buffer=bank[n];src.playbackRate.value=rate*(.93+.13*random())
     gain.gain.value=volume;side.pan.value=pan
-    src.connect(gain);gain.connect(side);side.connect(effects);src.start()
+    src.connect(gain);gain.connect(side);side.connect(effects);src.start(ctx.currentTime+delay)
     return true
   }
   if(document.createElement('audio').canPlayType('audio/ogg; codecs="vorbis"')){
-    for(const name of ['impactPunch_heavy','impactPunch_medium','impactSoft_heavy',
+    for(const name of ['impactPunch_heavy','impactPunch_medium','impactSoft_heavy','impactSoft_medium',
       'footstep_concrete','footstep_grass','impactMetal_medium']){
       const bank=[]
       clips.set(name,bank)
@@ -279,9 +279,9 @@ export function soundscape(ctx){
       src.start(t,random()*3);src.stop(end+.01)
       sweeps.set(action,{filter,side,drive})
     },
-    hit(action,guard,pan=0,gain=1){
+    hit(action,guard,pan=0,gain=1,speed=null){
       if(quiet)return
-      const kind=action.kind,heavy=kind!=='j'||action.hook
+      const kind=action.kind,heavy=kind!=='j'||action.hook||action.cross
       // A catch arrests the sweep. A miss keeps its natural tail.
       const sweep=sweeps.get(action)
       if(sweep){
@@ -289,19 +289,30 @@ export function soundscape(ctx){
         sweep.drive.gain.setTargetAtTime(0,ctx.currentTime,guard?.004:.009)
         sweeps.delete(action)
       }
-      const kick=kind==='k',level=(guard?.61:heavy?1:.77)*gain,pitch=.88+random()*.24
-      const thud=kind==='f'?136:kick?192:heavy?232:306
-      const tail=kind==='f'?.36:kick?.26:heavy?.21:.14
-      const recorded=sample(guard||kind==='f'?'impactSoft_heavy':heavy?'impactPunch_heavy':'impactPunch_medium',
-        .83*level,pan)
-      // Short leather snap, displaced air and a damped body resonance.
-      // A guarded blow loses the deep tail and picks up a second tap.
+      const kick=kind==='k',fall=kind==='f'
+      const ribs=action.hook||kick&&(!action.round||action.rib)
+      const power=fall?1:!Number.isFinite(speed)?.62:1-fade(speed,1.3,kick?10:7.5)
+      const level=gain*(guard?(kick?.74:.56):heavy?1:.77)*(.67+.36*power)
+      const pitch=(fall?.81:ribs?.92:1)*(.93+.11*power+.06*random())
+      const thud=fall?136:kick?192:heavy?232:306
+      const tail=guard?(kick?.145:.095):fall?.36:kick?.26:heavy?.21:.14
+      const clip=guard?(kick?'impactSoft_heavy':'impactSoft_medium'):
+        fall?'impactSoft_heavy':heavy?'impactPunch_heavy':'impactPunch_medium'
+      const recorded=sample(clip,.86*level,pan,pitch)
+      // Separate glove contact from the slower compression of the
+      // guard or torso. Keep the synthetic snap for missing recordings.
       if(!recorded)burst((guard?2120:1290)*pitch,.71*level,.063,0,pan,.0018,620)
-      burst(thud*pitch,1.52*level,tail,.003,pan,.007,88)
-      burst(730*pitch,.59*level,tail*.72,.009,pan,.004,286)
-      body((guard?124:kick?94:113)*pitch,guard?85:55,.19*level,tail*.84,.006,pan)
-      if(guard)burst(1470*pitch,.36*gain,.081,.021+random()*.017,pan*.7)
-      else burst(3200*pitch,.14*level,.137,.014,pan,.011,820)
+      if(guard){
+        const delay=.038-.018*power
+        if(!sample('impactPunch_medium',.31*level,pan*.85,1.12*pitch,delay))
+          burst(1470*pitch,.44*level,.081,delay,pan*.85)
+      }else if(ribs){
+        sample('impactSoft_medium',.38*level,pan,.84*pitch,.014)
+      }else if(!fall)burst(3200*pitch,.14*level,.137,.014,pan,.011,820)
+      const weight=level*(recorded?.58:1)
+      burst(thud*pitch,1.52*weight,tail,.003,pan,.007,88)
+      burst(730*pitch,.59*weight,tail*.72,.009,pan,.004,286)
+      body((guard?124:kick?94:113)*pitch,guard?85:55,(guard?.09:.19)*weight,tail*.84,.006,pan)
     },
     cue(freq){
       if(quiet)return
