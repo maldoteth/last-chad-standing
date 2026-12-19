@@ -179,9 +179,8 @@ for(const o of foreground){
           if(palmNear>0.){
             branchMasking=1.-smoothstep(.055,.81,vViewPosition.z-palmNear);
             ${m.userData.palmBlade?`
-              // Blade centres are evaluated only within four metres.
-              // Farther blades carry a two metre placeholder depth.
-              if(palmNear<=1.)branchMasking=max(branchMasking,1.-smoothstep(.19,.97,bladeDepth-palmNear));
+              // Fade the entire leaflet before its nearest edge clips.
+              branchMasking=max(branchMasking,1.-smoothstep(.19,.97,bladeDepth-palmNear));
             `:''}
           }
         `:''}
