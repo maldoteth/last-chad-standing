@@ -792,8 +792,8 @@ export async function woodland(scene,blocks,low,random,loadMap,wind,trail){
     add(bough,bark,mid.x,mid.y,mid.z,width,length+.45*width,width,pitch,yaw,0,0x897566)
     return root.clone().add(step)
   }
-  function riverArch(x,y,z,side,phase,width){
-    const yaw=-side*Math.PI*.5+.28*Math.sin(phase*1.52)
+  function riverArch(x,y,z,side,phase,width,heading=-side*Math.PI*.5){
+    const yaw=heading+.28*Math.sin(phase*1.52)
     const start=new T.Vector3(x,Math.max(4.26,y+3.1)+.57*Math.cos(phase),z)
     const knee=forkFrom(start,yaw,.92,2.24,width*.58)
     const split=forkFrom(knee,yaw+.21*Math.cos(phase),1.37,2.15,width*.45)
@@ -818,6 +818,30 @@ export async function woodland(scene,blocks,low,random,loadMap,wind,trail){
       if(dir===side){
         const drop=Math.min(tip.y-3.85,1.38+1.1*Math.sin(phase*2)**2)
         if(drop>.48)add(vine,ivy,tip.x,tip.y,tip.z,.95,drop,.95,0,bearing,0,0x9ca85a)
+      }
+    }
+  }
+  // Follow the bend west of the clearing. Short stems split toward
+  // the river below the taller forest, leaving a gap between crowns.
+  for(const [dx,dz,bearing,width] of [[-12.4,-3.3,2.68,.34],[-18.7,-8.6,3.8,.47],
+    [-22.3,-4.2,2.16,.27],[-31.6,-10.9,3.49,.38]]){
+    const x=bankX+dx,z=bankZ+dz,y=earth(x,z)
+    if(y<.36||corridor(x,z)||trail(x/scale,z/scale)<.42)continue
+    const phase=dx*1.74
+    const h=Math.max(4.85,5.67-y)+.81*Math.cos(phase)**2
+    add(trunk,bark,x,y+h*.5-.26,z,width,h+.52,width,0,bearing,0,0x897456)
+    blocks.push({x,z,w:width,d:width,metric:true})
+    riverArch(x,y,z,1,phase,width,bearing)
+    for(let i=0;i<3;i++){
+      const yaw=bearing+1.62+i*1.73
+      const root=new T.Vector3(x,y+h-1.6-.42*i,z)
+      const tip=forkFrom(root,yaw,.69+.26*i,2.45+.53*Math.cos(i+phase),width*.43)
+      for(let j=0;j<(low?3:6);j++){
+        const a=yaw+j*2.4,size=1.48+.92*Math.sin(a+phase)**2
+        const tilt=1.27+.79*Math.cos(a*2)
+        const reach=.5*size*Math.sin(tilt)
+        add(card,leaf,tip.x+reach*Math.sin(a),tip.y+.5*size*Math.cos(tilt),
+          tip.z+reach*Math.cos(a),size*.91,size,1,tilt,a,0,j%2?0xa2bd67:0x70834a)
       }
     }
   }
