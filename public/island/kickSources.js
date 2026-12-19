@@ -43,7 +43,10 @@ function extract({skeleton,clip},side){
     const i=Math.floor(f),next=Math.min(i+1,finish)
     const sample=key=>frames[i][key].clone().lerp(frames[next][key],f-i).normalize()
     const a=sample('a'),b=sample('b')
-    return {pitch:Math.acos(MathUtils.clamp(-a.y,-1,1)),arc:Math.atan2(a.x,a.z),knee:a.angleTo(b)}
+    // Keep the cross product unnormalised. Near extension the bend
+    // plane loses definition and should contribute less to thigh roll.
+    return {pitch:Math.acos(MathUtils.clamp(-a.y,-1,1)),arc:Math.atan2(a.x,a.z),
+      knee:a.angleTo(b),hinge:a.clone().cross(b)}
   }
 }
 
