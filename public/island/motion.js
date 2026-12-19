@@ -887,7 +887,11 @@ export function bindMotion(model,bones,get,cc){
   function runContact(f,phase,sprintWeight){
     const angle=phase*Math.PI*2
     const forward=new V(0,0,1).applyQuaternion(f.root.quaternion)
-    for(let i=0;i<2;i++){
+    // The loaded leg sets pelvis height before the swing foot clears
+    // the ground. Contact lasts less than half a stride.
+    const first=angle<Math.PI?0:1
+    for(let pass=0;pass<2;pass++){
+      const i=first^pass
       const [hip,knee,boot,sole]=legs[i]
       const end=boot.getWorldPosition(new V())
       const original=end.clone()
@@ -904,8 +908,22 @@ export function bindMotion(model,bones,get,cc){
           p.addScaledVector(right,offset)
           foot=landings[i]={key,p}
         }
-        end.lerp(foot.p,load*T.MathUtils.lerp(.91,.72,sprintWeight))
-        end.y=original.y
+        // Anchor the ball of the foot as the heel comes up. A fixed
+        // ankle makes the toes scrape backwards during push-off.
+        model.updateMatrixWorld(true)
+        const target=foot.p.clone()
+        if(floorPoints[i].sample(heelPad,toePad)){
+          toePad.sub(original)
+          toePad.y=0
+          foot.lever??=toePad.clone()
+          target.add(heelPad.subVectors(foot.lever,toePad).clampLength(0,.085))
+        }
+        const offset=target.sub(original)
+        offset.y=0
+        // Release an old footprint on a hard cut instead of pulling
+        // the trailing shin across the new direction of travel.
+        const release=T.MathUtils.smoothstep(offset.length(),.27,.53)
+        end.addScaledVector(offset,load*(1-release))
       }else landings[i]=null
       const groundY=ground(end.x,end.z)
       const slope=T.MathUtils.clamp(groundY-f.p.y,-.26,.26)
@@ -913,8 +931,6 @@ export function bindMotion(model,bones,get,cc){
       const contactY=f.p.y+slope+sole+toe
       const clearance=f.p.y+slope+sole
       end.y=Math.max(clearance,T.MathUtils.lerp(end.y,contactY,load))
-      const correction=end.distanceTo(original)
-      if(correction>.001)solve(hip,knee,boot,end.clone(),1)
       if(load>.01){
         const ahead=ground(end.x+forward.x*.17,end.z+forward.z*.17)
         const pitch=T.MathUtils.clamp(Math.atan2(groundY-ahead,.17),-.47,.47)
@@ -922,6 +938,21 @@ export function bindMotion(model,bones,get,cc){
         const rotation=new Q().setFromAxisAngle(axis,pitch*load)
         const parent=boot.parent.getWorldQuaternion(new Q())
         boot.quaternion.premultiply(parent.clone().invert().multiply(rotation).multiply(parent))
+        // Use the rolled boot's lowest vertex, including the studs,
+        // rather than the neutral ankle height on a sloping path.
+        const bottom=floorPoints[i](end,ground)
+        if(Number.isFinite(bottom)){
+          const contact=original.y+f.p.y+slope-bottom
+          end.y+=load*T.MathUtils.clamp(contact-contactY,-.078,.078)
+        }
+        const flex=T.MathUtils.lerp(.34,.26,sprintWeight)*load
+        const sink=T.MathUtils.clamp(legDrop(i,end,original,flex),0,.085)*load
+        model.position.y-=sink
+      }
+      const posed=boot.getWorldPosition(new V())
+      if(end.distanceToSquared(posed)>1e-6){
+        const pole=load>.01?loadedKnee(f,i,end,posed,.64*load,true):null
+        solve(hip,knee,boot,end,1,pole)
       }
     }
   }
