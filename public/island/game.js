@@ -1738,9 +1738,17 @@ function render(now){
     // the same two-shot through the short gap into a cross or hook.
     // Break the hold immediately on a dodge, manual orbit or new rival.
     const automatic=rival&&elapsed>manualUntil&&!portal.gate.visible
-    if(!automatic||reducedCamera.matches||me.evade>0||me.fall>0||range>2.08){
+    const falling=me.fall>0||rival?.fall>0
+    const kicking=falling||['k','f'].includes(me.attack?.kind)||['k','f'].includes(rival?.attack?.kind)
+    const throwing=automatic&&me.attack?.kind==='j'&&me.attack.target===rival
+    const receiving=automatic&&rival.attack?.kind==='j'&&rival.attack.target===me
+    // Keep a blocked jab and the return cross in the same composition.
+    // An incoming punch alone must never lock a running player in place.
+    const exchange=throwing||receiving&&(me.block||me.moving<.2)
+    if(!automatic||reducedCamera.matches||kicking||range>2.08||
+       me.evade>0||rival.evade>0||me.heldBy||rival.heldBy){
       punchPartner=null;punchUntil=0
-    }else if(me.attack?.kind==='j'&&me.attack.target===rival&&range<1.78){
+    }else if(exchange&&range<1.78){
       punchPartner=rival;punchUntil=elapsed+.115
     }else if(punchPartner!==rival||elapsed>=punchUntil)punchPartner=null
     // Keep an established two-shot through a guarded sidestep. Fade
@@ -1759,13 +1767,13 @@ function render(now){
     const retreat=shuffle&&me.moving>=.2&&punchPartner!==rival?T.MathUtils.smoothstep(range,1.94,2.55):0
     const desired=close?clamp((3.25-range)/1.6)*(1-retreat):0
     duel=mixShot(duel,desired,close?poseDt:dt)
-    const falling=me.fall>0||rival?.fall>0
-    const kicking=falling||['k','f'].includes(me.attack?.kind)||['k','f'].includes(rival?.attack?.kind)
     // Keep the landing and the whole diagonal reset in frame. A punch
     // can take over once both feet have settled, even in a fast chain.
     const leg=me.attack?.kind==='k'||rival?.attack?.kind==='k'
     if(kicking)wideUntil=elapsed+(leg?.24:.144)
-    const settling=close&&rival.resetUntil>elapsed
+    // The short step after a cross is a hand recovery. Forcing a
+    // full-body shot here pulls back even during a player's counter.
+    const settling=close&&rival.resetUntil>elapsed&&rival.lastMove==='k'
     const wide=kicking||settling||elapsed<wideUntil&&me.attack?.kind!=='j'&&rival?.attack?.kind!=='j'
     // A critically damped move starts gently, clears the knee before
     // extension and keeps the landing visible through the next jab.
@@ -1776,8 +1784,7 @@ function render(now){
     // Let the lens follow a visible hand exchange even when the player
     // keeps holding guard. Retain the wide landing across a reset.
     const boxing=close&&!wide&&!reducedCamera.matches&&
-      (me.attack?.kind==='j'&&me.attack.target===rival||
-       rival.attack?.kind==='j'&&rival.attack.target===me)
+      (throwing||receiving||punchPartner===rival)
     // Settle closer when the pair are already within jab range. Use
     // visible spacing alone so the lens never gives away the next move.
     const pocket=close&&!wide&&!reducedCamera.matches&&!me.heldBy&&!rival.heldBy
