@@ -415,6 +415,17 @@ export function soundscape(ctx){
       if(!sample('impactMetal_medium',.078*level,pan,1.43,.052))
         burst(3460,.047*level,.081,.052,pan)
     },
+    landing(p,pan,gain,thrown,wet,wash){
+      if(quiet)return
+      const level=gain*(thrown?1:.72)
+      const pitch=(thrown?.81:.91)*(.96+.08*random())
+      const recorded=sample('impactSoft_heavy',.84*level,pan,pitch)
+      const weight=level*(recorded?.58:1)
+      burst(136*pitch,1.52*weight,.36,.003,pan,.007,88)
+      body(92*pitch,46,.18*weight,.29,.008,pan)
+      // Bring in the same surface texture as a footfall at this spot.
+      this.step(p,wet,.73*level,1,pan,wash)
+    },
     hit(action,guard,pan=0,gain=1,speed=null){
       if(quiet)return
       const kind=action.kind,heavy=kind!=='j'||action.hook||action.cross
@@ -425,9 +436,16 @@ export function soundscape(ctx){
         sweep.drive.gain.setTargetAtTime(0,ctx.currentTime,guard?.004:.009)
         sweeps.delete(action)
       }
-      const kick=kind==='k',fall=kind==='f'
+      // The grip releases in the air. Save the heavy sample for
+      // contact with the ground, including a finishing throw.
+      if(kind==='f'){
+        burst(890,.17*gain,.16,0,pan,.014,270)
+        burst(2110,.074*gain,.11,.015,pan,.016,830)
+        return
+      }
+      const kick=kind==='k'
       const ribs=action.hook||kick&&(!action.round||action.rib)
-      const power=fall?1:!Number.isFinite(speed)?.62:1-fade(speed,1.3,kick?10:7.5)
+      const power=!Number.isFinite(speed)?.62:1-fade(speed,1.3,kick?10:7.5)
       // Separate a sliding boot from a square catch. The contact
       // point runs from elbow to wrist, where the glove adds padding.
       const surface=guard&&!bagHits.has(action)&&action.blockSurface
@@ -444,13 +462,13 @@ export function soundscape(ctx){
         }
       }
       const level=gain*(guard?(kick?.74:.56):heavy?1:.77)*(.67+.36*power)*(1-.24*brush)
-      const pitch=(fall?.81:ribs?.92:1)*(.93+.11*power+.06*random())*(1-.12*glove)
-      const thud=fall?136:kick?192:heavy?232:306
+      const pitch=(ribs?.92:1)*(.93+.11*power+.06*random())*(1-.12*glove)
+      const thud=kick?192:heavy?232:306
       // Only a square catch carries the weight of the rear hand.
       const loaded=guard&&heavy&&power*(1-brush)>.42
-      const tail=guard?(kick?.145:loaded?.124:.095):fall?.36:kick?.26:heavy?.21:.14
+      const tail=guard?(kick?.145:loaded?.124:.095):kick?.26:heavy?.21:.14
       const clip=guard?(kick||loaded?'impactSoft_heavy':'impactSoft_medium'):
-        fall?'impactSoft_heavy':heavy?'impactPunch_heavy':'impactPunch_medium'
+        heavy?'impactPunch_heavy':'impactPunch_medium'
       const recorded=sample(clip,.86*level,pan,pitch)
       // Separate glove contact from the slower compression of the
       // guard or torso. Keep the synthetic snap for missing recordings.
@@ -464,7 +482,7 @@ export function soundscape(ctx){
         if(brush>.04)burst(2850*pitch,.29*level*brush,.076+.06*brush,.003,pan,.009,760)
       }else if(ribs){
         sample('impactSoft_medium',.38*level,pan,.84*pitch,.014)
-      }else if(!fall)burst(3200*pitch,.14*level,.137,.014,pan,.011,820)
+      }else burst(3200*pitch,.14*level,.137,.014,pan,.011,820)
       const weight=level*(recorded?.58:1)*(1-.48*brush)
       burst(thud*pitch,1.52*weight,tail,.003,pan,.007,88)
       burst(730*pitch,.59*weight,tail*.72,.009,pan,.004,286)
