@@ -143,17 +143,33 @@ export function bindMotion(model,bones,get,cc){
     const end=foot.getWorldPosition(new V()),rotation=foot.getWorldQuaternion(new Q())
     goal.lerp(end,1-amount)
     const a=knee.distanceTo(hip),b=end.distanceTo(knee),axis=goal.clone().sub(hip)
-    const d=T.MathUtils.clamp(axis.length(),Math.abs(a-b)+.001,a+b-.001)
+    const leg=legs.some(chain=>chain[0]===thigh)
+    if(axis.lengthSq()<1e-8)return
+    // Keep a small bend at extension. Clamp the ankle itself as well
+    // as the triangle, or the shin aims past the solved joint.
+    const d=T.MathUtils.clamp(axis.length(),leg?Math.hypot(a-b,.5*Math.sqrt(a*b)):Math.abs(a-b)+.001,
+      a+b-(leg?.0025:.001))
     axis.normalize()
+    if(leg)goal.copy(hip).addScaledVector(axis,d)
     const projection=(a*a-b*b+d*d)/(2*d)
     const bend=knee.clone().sub(hip)
-    if(carry){
+    if(carry||leg){
       // Transfer the animated hinge plane to the new leg axis. Using
       // the old knee position as the pole can flip the bend when the
       // target crosses in front of an almost straight leg.
       const source=end.clone().sub(hip).normalize()
       bend.addScaledVector(source,-bend.dot(source))
       bend.applyQuaternion(new Q().setFromUnitVectors(source,axis))
+    }
+    if(leg){
+      // When the leg straightens the knee position alone loses its
+      // direction. Transport the bind-pose kneecap with the thigh.
+      const front=hinges.get(thigh).front.clone().applyQuaternion(thigh.getWorldQuaternion(new Q()))
+      front.projectOnPlane(axis)
+      if(front.lengthSq()>.001){
+        const confidence=T.MathUtils.smoothstep(bend.length(),.018,.088)
+        bend.lerp(front.setLength(.086),1-confidence)
+      }
     }
     if(pole)bend.lerp(pole,amount)
     bend.addScaledVector(axis,-bend.dot(axis)).normalize()
@@ -569,6 +585,41 @@ export function bindMotion(model,bones,get,cc){
     [thigh,calf,foot,get('foot_r','R_Foot').p.y]
   ]
   targets.legs=legs
+  // Both skeleton families have their own bind rotations. Keep the
+  // lateral axis of the knee consistent through flexion, without
+  // changing joint positions or a planted boot's world rotation.
+  const hinges=new Map()
+  for(const [hip,knee,ankle] of legs)for(const [bone,tip] of [[hip,knee],[knee,ankle]]){
+    const bind=bones.get(bone.name)
+    const down=bones.get(tip.name).p.clone().sub(bind.p).normalize()
+    const right=new V(1,0,0).projectOnPlane(down).normalize()
+    const inv=bind.q.clone().invert()
+    hinges.set(bone,{front:down.clone().cross(right).applyQuaternion(inv),right:right.applyQuaternion(inv)})
+  }
+  function settleKnees(){
+    for(const [hip,knee,ankle] of legs){
+      const joint=knee.getWorldPosition(new V())
+      const upper=joint.clone().sub(hip.getWorldPosition(new V())).normalize()
+      const lower=ankle.getWorldPosition(new V()).sub(joint).normalize()
+      const sole=ankle.getWorldQuaternion(new Q())
+      const thighQ=hip.getWorldQuaternion(new Q()),shinQ=knee.getWorldQuaternion(new Q())
+      const lateral=hinges.get(hip).right.clone().applyQuaternion(thighQ)
+      const axis=upper.clone().cross(lower)
+      const flex=T.MathUtils.smoothstep(axis.length(),.09,.46)*
+        T.MathUtils.smoothstep(Math.abs(axis.dot(lateral)),0,.16)
+      if(axis.dot(lateral)<0)axis.negate()
+      const shared=lateral.lerp(axis.normalize(),flex).normalize()
+      for(const [bone,dir,rotation] of [[hip,upper,thighQ],[knee,lower,shinQ]]){
+        const side=hinges.get(bone).right.clone().applyQuaternion(rotation)
+        const want=shared.clone().projectOnPlane(dir).normalize()
+        const angle=Math.atan2(dir.dot(side.clone().cross(want)),side.dot(want))
+        const limit=bone===hip?.63:.94
+        rotation.premultiply(new Q().setFromAxisAngle(dir,T.MathUtils.clamp(angle,-limit,limit)*.84))
+        bone.quaternion.copy(bone.parent.getWorldQuaternion(new Q()).invert().multiply(rotation))
+      }
+      ankle.quaternion.copy(ankle.parent.getWorldQuaternion(new Q()).invert().multiply(sole))
+    }
+  }
   const supportLength=legs[1][0].getWorldPosition(new V()).distanceTo(legs[1][1].getWorldPosition(new V()))+
     legs[1][1].getWorldPosition(new V()).distanceTo(legs[1][2].getWorldPosition(new V()))
   // In stance, keep each boot on its own patch of terrain. Blend in
@@ -1123,7 +1174,7 @@ export function bindMotion(model,bones,get,cc){
   let strideBlend=0
   let coil=0,landingAge=Infinity,landingDepth=0,landingSide=0
   return {
-    align,targets,legs,floorPoints,
+    align,targets,legs,floorPoints,settleKnees,
     reset(){
       for(const [bone,track] of tracks)bone.quaternion.copy(track.rest)
     },
