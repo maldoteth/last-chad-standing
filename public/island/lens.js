@@ -28,6 +28,32 @@ export function lens(renderer,camera,low,branchMask,weather){
   noise.minFilter=noise.magFilter=T.LinearFilter
   noise.needsUpdate=true
   const exposure=shutter(camera)
+  // Sample the final guard after alignment. Keep the two nearest
+  // fighters, including a stationary defender outside the shutter pass.
+  const guards=Array.from({length:4},()=>({
+    elbow:new T.Vector3(),wrist:new T.Vector3(),fist:new T.Vector3()
+  }))
+  function sampleGuards(fighters){
+    let first=null,second=null,a=25,b=25
+    for(const f of fighters){
+      const d=f.p.distanceToSquared(camera.position)
+      if(d<a){second=first;b=a;first=f;a=d}
+      else if(d<b){second=f;b=d}
+    }
+    let count=0
+    for(const actor of [first,second]){
+      if(!actor)continue
+      for(let side=0;side<2;side++){
+        const [,elbow,wrist]=actor.targets.arms[side]
+        const arm=guards[count++]
+        elbow.getWorldPosition(arm.elbow)
+        wrist.getWorldPosition(arm.wrist)
+        const finger=actor.targets.knuckles?.[side]??wrist
+        finger.getWorldPosition(arm.fist)
+      }
+    }
+    return count
+  }
   const sweepBounds=exposure.segments.map(()=>new T.Vector4())
   const projected=new T.Vector3()
   // Project once per pose. Each endpoint carries UV, reciprocal depth
@@ -60,6 +86,7 @@ export function lens(renderer,camera,low,branchMask,weather){
   }
   const uniforms={
     ...weather.uniforms,
+    guards:{value:guards},guardCount:{value:0},
     ashBasin:{value:new T.Vector4()},ashStrength:{value:0},heatMotion:{value:0},
     limbs:{value:exposure.segments},moving:{value:0},sweepBounds:{value:sweepBounds},
     eyePosition:{value:camera.position},canopy:{value:noise},inverseViewProjection:{value:new T.Matrix4()},clock:{value:0},woods:{value:0},
@@ -92,6 +119,23 @@ export function lens(renderer,camera,low,branchMask,weather){
       uniform Limb limbs[2];
       uniform vec4 sweepBounds[2];
       uniform int moving;
+      #ifdef LIGHT_SCATTER
+      struct Guard {vec3 elbow;vec3 wrist;vec3 fist;};
+      uniform Guard guards[4];
+      uniform int guardCount;
+      // The key already casts a shadow. Remove only the diffuse fill
+      // hidden by a nearby forearm or glove on the outward hemisphere.
+      // The centre of a surface's own limb lies behind its normal.
+      float coverFill(vec3 p,vec3 normalAtP,vec3 a,vec3 b,float radius){
+        vec3 axis=b-a;
+        float u=clamp(dot(p-a,axis)/max(.00001,dot(axis,axis)),0.,1.);
+        vec3 delta=a+u*axis-p;
+        float dist2=max(.00001,dot(delta,delta));
+        float facing=dot(delta,normalAtP)*inversesqrt(dist2);
+        float reach=1.-smoothstep(.0324,.1444,dist2);
+        return reach*smoothstep(.04,.82,facing)*min(1.,radius*radius/dist2);
+      }
+      #endif
       // Fit the middle of the exposure in screen space, then recover
       // the position along the bone in 3D. A hook aimed into the lens
       // can put the wrist considerably closer than the elbow.
@@ -594,6 +638,21 @@ export function lens(renderer,camera,low,branchMask,weather){
             float skyLoss=sun*min(1.,exposure);
             float underside=1.-smoothstep(-.74,.19,plane.y*inversesqrt(max(1.e-20,area2)));
             vec3 reflected=vec3(.132,.088,.054)*shaping*underside*(1.-skyLoss);
+            #ifdef LIGHT_SCATTER
+            if(shaping>.01&&guardCount>0){
+              vec3 surfaceDir=plane*inversesqrt(max(1.e-20,area2));
+              float blocked=0.;
+              for(int i=0;i<4;i++){
+                if(i>=guardCount)break;
+                Guard arm=guards[i];
+                float sleeve=coverFill(world,surfaceDir,arm.elbow,arm.wrist,.068);
+                float glove=coverFill(world,surfaceDir,arm.wrist,arm.fist,.094);
+                blocked=max(blocked,max(sleeve,glove));
+              }
+              skylit*=1.-.56*blocked*shaping;
+              reflected*=1.-.43*blocked*shaping;
+            }
+            #endif
             vec3 shafts=skylit*(1.-skyLoss)+directSun*exposure+reflected;
             vec3 forest=mix(shafts,vec3(.32,.397,.315),smoothstep(4.,13.,z));
             vec3 lit=c*forest;
@@ -703,6 +762,7 @@ export function lens(renderer,camera,low,branchMask,weather){
     const jungle=1-T.MathUtils.smoothstep(distance,29,65)
     const canopy=.81+.17*(1-T.MathUtils.smoothstep(distance,6,19))
     uniforms.woods.value=focus>100?0:(menu?.26:1)*Math.max(grove,canopy*jungle)
+    uniforms.guardCount.value=!low&&uniforms.woods.value>.001?sampleGuards(fighters):0
     renderer.getDrawingBufferSize(size)
     target.setSize(warm?160:size.x,warm?90:size.y)
     uniforms.pixel.value.set(size.y/size.x,1).multiplyScalar(low?.0022:.0029)
