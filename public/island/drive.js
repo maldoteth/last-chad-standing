@@ -123,6 +123,15 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
     },
     ready(sport){return sport==='buggy'||cars.has(sport?'sedan-sports':'suv')},
     get active(){return !!car},
+    // Transform camera-space foliage rays into the pitched and banked
+    // chassis frame. Dimensions here are in metres after model scaling.
+    sightline(cam,viewToCar,bounds){
+      chassis.updateWorldMatrix(true,false)
+      cam.updateWorldMatrix(true,false)
+      viewToCar.copy(chassis.matrixWorld).invert().multiply(cam.matrixWorld)
+      bounds.set(car.suspension?1.06:1.09,car.sport?1.38:car.suspension?1.63:1.87,
+        car.suspension?1.54:1.94)
+    },
     obstruction,clearParked,
     nearby(p){return !!parked&&p.distanceToSquared(chassis.position)<3.2**2},
     get parkedAt(){return parked?chassis.position:null},
