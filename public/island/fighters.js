@@ -584,11 +584,16 @@ function kneeVolume(targets){
     shader.uniforms.kneeUpper={value:upper}
     shader.uniforms.kneeLower={value:lower}
     shader.vertexShader='uniform vec3 kneeCentres[2],kneeUpper[2],kneeLower[2];\n'+shader.vertexShader.replace(
-      '#include <skinning_vertex>',`
-        #include <skinning_vertex>
+      '#include <skinbase_vertex>',`
+        #include <skinbase_vertex>
         #ifdef USE_SKINNING
-          vec3 fromLeft=skinVertex.xyz-kneeCentres[0];
-          vec3 fromRight=skinVertex.xyz-kneeCentres[1];
+          // Measure the rest surface before the normal and position
+          // paths diverge. Both passes use the same bounded recovery.
+          vec3 kneeOffset=vec3(0.);
+          mat3 kneeFrame=mat3(0.);
+          vec3 bindPoint=(bindMatrix*vec4(position,1.)).xyz;
+          vec3 fromLeft=bindPoint-kneeCentres[0];
+          vec3 fromRight=bindPoint-kneeCentres[1];
           int limb=dot(fromLeft,fromLeft)<dot(fromRight,fromRight)?0:1;
           vec3 radial=limb==0?fromLeft:fromRight;
           float restRadius=length(radial);
@@ -599,21 +604,46 @@ function kneeVolume(targets){
             float along=clamp(dot(radial,shaft)/max(.001,dot(shaft,shaft)),0.,1.);
             vec3 spoke=radial-shaft*along*smoothstep(.096,.19,restRadius);
             float shaftMask=(1.-smoothstep(.52,.81,along))*(1.-smoothstep(.32,.41,restRadius));
-            float front=smoothstep(-.073,.037,spoke.z);
+            vec3 longAxis=normalize(kneeUpper[limb]-kneeLower[limb]);
+            vec3 anterior=vec3(0.,0.,1.)-longAxis*longAxis.z;
+            anterior*=inversesqrt(max(.001,dot(anterior,anterior)));
+            float front=smoothstep(-.073,.037,dot(spoke,anterior));
             float recover=mix(.31,.91,front)*shaftMask*(1.-smoothstep(.14,.20,length(spoke)));
-            mat3 blendRotation=mat3(boneMatX)*skinWeight.x+mat3(boneMatY)*skinWeight.y+
-              mat3(boneMatZ)*skinWeight.z+mat3(boneMatW)*skinWeight.w;
-            // Polar rotation by bounded iteration. No matrix inversion
-            // at deep flexion and no displacement for a rigid rotation.
-            mat3 rotation=blendRotation;
-            for(int j=0;j<3;j++){
-              rotation=rotation*(mat3(1.5)-.5*transpose(rotation)*rotation);
+            if(recover>.0001){
+              mat3 blendRotation=mat3(boneMatX)*skinWeight.x+mat3(boneMatY)*skinWeight.y+
+                mat3(boneMatZ)*skinWeight.z+mat3(boneMatW)*skinWeight.w;
+              // Polar rotation by bounded iteration. No matrix inversion
+              // at deep flexion and no displacement for a rigid rotation.
+              mat3 rotation=blendRotation;
+              for(int j=0;j<3;j++){
+                rotation=rotation*(mat3(1.5)-.5*transpose(rotation)*rotation);
+              }
+              vec3 correction=(rotation-blendRotation)*spoke;
+              float limit=mix(.034,.016,smoothstep(.11,.23,restRadius));
+              recover*=min(1.,limit/max(.0001,length(correction)));
+              kneeOffset=mat3(bindMatrixInverse)*correction*recover;
+              kneeFrame=mat3(bindMatrixInverse)*(rotation-blendRotation)*mat3(bindMatrix)*recover;
             }
-            vec3 correction=(rotation-blendRotation)*spoke;
-            float limit=mix(.034,.016,smoothstep(.11,.23,restRadius));
-            correction*=min(1.,limit/max(.0001,length(correction)));
-            transformed+=mat3(bindMatrixInverse)*correction*recover;
           }
+        #endif
+      `).replace('#include <skinnormal_vertex>',`
+        #ifdef USE_SKINNING
+          vec3 kneeNormal=kneeFrame*objectNormal;
+          #ifdef USE_TANGENT
+            vec3 kneeTangent=kneeFrame*objectTangent;
+          #endif
+        #endif
+        #include <skinnormal_vertex>
+        #ifdef USE_SKINNING
+          objectNormal+=kneeNormal;
+          #ifdef USE_TANGENT
+            objectTangent+=kneeTangent;
+          #endif
+        #endif
+      `).replace('#include <skinning_vertex>',`
+        #include <skinning_vertex>
+        #ifdef USE_SKINNING
+          transformed+=kneeOffset;
         #endif
       `)
   }
