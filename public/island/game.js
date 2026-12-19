@@ -492,7 +492,7 @@ function approach(distances){
   return best
 }
 
-let boom=Infinity,railLift=0,headroom=0,facePan=0,craterView=0,spanView=0,gateView=0
+let boom=Infinity,railLift=0,headroom=0,facePan=0,faceTilt=0,craterView=0,spanView=0,gateView=0
 function shotZoom(value){
   if(cam.zoom===value)return
   cam.zoom=value
@@ -513,7 +513,7 @@ function reset(){
     yaw=Math.atan2(tx-me.p.x,me.p.z-tz)
     if(drop.route==='rim')pitch=.095
   }
-  boom=Infinity;railLift=0;headroom=0;facePan=0;crowd=0;duel=0;kickView=0;wideUntil=0;handView=0;manualUntil=0;shot.set(0,0,0)
+  boom=Infinity;railLift=0;headroom=0;facePan=0;faceTilt=0;crowd=0;duel=0;kickView=0;wideUntil=0;handView=0;manualUntil=0;shot.set(0,0,0)
   punchPartner=null;punchUntil=0
   const spawns=[[-76.96,127.3],[-212,83],[-136,-110],[-97,-202],[137,-20],[199,113],[104,250]]
   craterView=spanView=gateView=kickRate=kickAngle=0
@@ -1926,21 +1926,37 @@ function render(now){
         (falling||me.attack?.kind==='f'||rival.attack?.kind==='f'?0:1)
       const kickZoom=1+.22*kickRoom
       const edge=Math.atan(.835*tangent/kickZoom)
-      let highest=-Infinity
+      let highest=-Infinity,faceElevation=0,visibleFaces=0
       for(const top of heads){
         top.sub(cam.position).applyQuaternion(inverse)
         if(top.z>=-.28)continue
         // The visible top is tangent to the head, not directly above
         // its centre when the lens looks up from the near shoulder.
-        const rim=Math.atan2(top.y,-top.z)+Math.asin(.21/Math.hypot(top.y,top.z))
+        const centre=Math.atan2(top.y,-top.z)
+        const rim=centre+Math.asin(.21/Math.hypot(top.y,top.z))
+        faceElevation+=centre
+        visibleFaces++
         highest=Math.max(highest,rim)
       }
       const browEdge=Math.atan(.835*tangent/portraitZoom)
       const wanted=T.MathUtils.clamp(highest-browEdge,0,.146)*blend
       headroom=Math.min(.146*blend,Math.max(wanted,headroom*Math.exp(-poseDt*2.75)))
+      // Compose close exchanges from both animated faces. Let a slip
+      // travel inside the upper third without dragging the camera down.
+      // Keep the higher brow clear even when the other fighter ducks.
+      let tilt=headroom,zoom=1
+      if(hands>0&&visibleFaces===2){
+        const low=Math.atan(.29*tangent/portraitZoom)
+        const high=Math.atan(.46*tangent/portraitZoom)
+        const mean=.5*faceElevation
+        const shift=mean-T.MathUtils.clamp(mean,low,high)
+        const room=T.MathUtils.clamp(highest-browEdge,-.069,.146)
+        const target=Math.max(room,T.MathUtils.clamp(shift,-.069,.095))
+        faceTilt=T.MathUtils.lerp(faceTilt,target,1-Math.exp(-poseDt*5))
+        tilt=T.MathUtils.lerp(headroom,Math.max(room,faceTilt),hands)
+      }else faceTilt=0
       // A wall or uphill stance can move a planted foot closer to the
       // lens than either head. Fit the vertical arc after solving the legs.
-      let tilt=headroom,zoom=1
       if(full>0&&Number.isFinite(highest)){
         const p=new V()
         let lowest=Infinity
@@ -1966,7 +1982,7 @@ function render(now){
           // horizon stays still while a planted fighter bends the knees.
           const slack=Math.max(.015*kickRoom,edge-(highest-lowest)*.5)
           const fit=T.MathUtils.clamp(headroom,middle-slack,middle+slack)
-          tilt=T.MathUtils.lerp(headroom,T.MathUtils.clamp(fit,-.17,.17),full)
+          tilt=T.MathUtils.lerp(tilt,T.MathUtils.clamp(fit,-.17,.17),full)
           // Leave a margin for the next step. A crouch can never
           // draw the camera closer than its standing composition.
           const half=Math.min(1.38,Math.max(highest-tilt,tilt-lowest))
@@ -2027,7 +2043,7 @@ function render(now){
       const ease=T.MathUtils.lerp(cam.zoom,targetZoom,1-Math.exp(-poseDt*rate))
       shotZoom(Math.abs(targetZoom-ease)<.0005?targetZoom:Math.min(ease,ceiling))
     }else{
-      headroom=facePan=0
+      headroom=facePan=faceTilt=0
       // Releasing target lock mid-kick can leave the lens wide for
       // a moment. Restore the normal field of view at the same rate
       // as the landing instead of snapping back at the lock threshold.
