@@ -1,11 +1,20 @@
 import * as T from 'three'
 
 const {sin,cos,abs}=Math
+const brokenZ=406,archRadius=37,archStep=Math.PI/31
+const lastRight=4,firstLeft=24
+
+// Inner corners of the surviving wedges on the approach side.
+export function brokenCorner(side,floor){
+  const a=(side<0?firstLeft:lastRight+1)*archStep
+  const r=archRadius-4.42
+  return new T.Vector3(r*cos(a),floor(brokenZ)+29+r*sin(a),brokenZ+4.46)
+}
 
 // Build the masonry in two batches. Arch stones widen at their
 // outer edge so the radial joints stay tight around the curve.
 export function gateArches(root,material,ground){
-  const radius=37,angle=Math.PI/31
+  const radius=archRadius,angle=archStep
   const block=new T.Object3D(),inner=new T.Vector3(),p=new T.Vector3()
   const courses=[],wedges=[],stations=[]
   function place(batch,x,y,z,w,h,d,turn,seed){
@@ -17,7 +26,7 @@ export function gateArches(root,material,ground){
   }
   // The posts sit on the outer banks, beyond the channels. Follow
   // the grade but keep the spring line level across each station.
-  for(const [index,z] of [596,493,406,309].entries()){
+  for(const [index,z] of [596,493,brokenZ,309].entries()){
     const floor=ground(0,z)
     stations.push({floor,z})
     const spring=floor+[49,35,29,18][index]
@@ -41,7 +50,7 @@ export function gateArches(root,material,ground){
     }
     for(let i=0;i<31;i++){
       // Only the two haunches remain at the third crossing.
-      if(index===2&&i>4&&i<24)continue
+      if(index===2&&i>lastRight&&i<firstLeft)continue
       const a=(i+.5)*angle
       const seed=i+index*7.2
       place(wedges,radius*cos(a),spring+radius*sin(a),z+.14*cos(seed*2.7),

@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {brokenCorner} from './gateArches.js'
 
 // The same lips feed the cataracts, the hot upwellings and the ejecta.
 export const lips=[[-2.48,5.8,29],[-2.32,2.1,24],[2.04,4.2,27],[2.93,3.7,36],[-1.3,3,22]]
@@ -75,6 +76,10 @@ const field=`
 // Five fissures on each bank, staggered by two terrain cells.
 // The mouth, the airborne fragments and the light share one cycle.
 export const channelPulse=`
+  // Signed seconds from impact, with enough lead time for the fall.
+  float rockAge(float side,float seconds){
+    return mod(seconds+(side<0.?4.1:10.7),side<0.?13.7:16.3)-4.;
+  }
   float fractureAge(float z,float seconds){
     return mod(seconds+mod(z*.273,7.3),7.6+1.4*sin(z*.13));
   }
@@ -82,9 +87,12 @@ export const channelPulse=`
     float first=site.x<0.?299.:325.;
     float z=first+65.*clamp(floor((site.y-first)/65.+.5),0.,4.);
     float gap=abs(site.y-z);
-    if(gap>25.)return 0.;
+    float impact=rockAge(site.x,seconds);
+    float splash=smoothstep(-.04,.12,impact)*(1.-smoothstep(.17,1.63,impact))*
+      (1.-smoothstep(.5,8.,abs(site.y-416.)));
+    if(gap>25.)return splash;
     float age=fractureAge(z,seconds);
-    return smoothstep(0.,.42,age)*(1.-smoothstep(.72,3.2,age))*(1.-smoothstep(1.,25.,gap));
+    return max(splash,smoothstep(0.,.42,age)*(1.-smoothstep(.72,3.2,age))*(1.-smoothstep(1.,25.,gap)));
   }
 `
 
@@ -144,8 +152,8 @@ export function rampFlows(root,stone,clock,spacing,floor,low){
   const clasts=new T.InstancedBufferGeometry()
   clasts.setAttribute('position',new T.IcosahedronGeometry(1,0).attributes.position)
   const mouths=[],launch=[],count=low?18:48
-  for(const side of [-1,1])for(let i=0;i<5;i++){
-    const z=(side<0?299:325)+65*i
+  for(const side of [-1,1])for(let i=0;i<=5;i++){
+    const z=i===5?416:(side<0?299:325)+65*i
     for(let j=0;j<count;j++){
       const a=j*2.4+z,d=j/count
       const spread=.24+1.34*d
@@ -164,7 +172,8 @@ export function rampFlows(root,stone,clock,spacing,floor,low){
       attribute vec4 mouth,launch;
       varying float warmth;
       void main(){
-        float age=fractureAge(mouth.z,clock/.61)-.33-mouth.w*.56;
+        float age=mouth.z==416.?rockAge(mouth.x,clock/.61)-mouth.w*.26:
+          fractureAge(mouth.z,clock/.61)-.33-mouth.w*.56;
         float t=max(0.,age);
         vec3 p=mouth.xyz+launch.xyz*t;
         p.y-=4.905*t*t;
@@ -184,6 +193,59 @@ export function rampFlows(root,stone,clock,spacing,floor,low){
   }))
   clasts.boundingSphere=new T.Sphere(new T.Vector3(0,94,442),167)
   root.add(jets)
+  // The fragment at the centre of each fan reaches the stream at
+  // age zero. Smaller pieces shear off later and trail the main block.
+  const debris=new T.InstancedBufferGeometry()
+  const rock=new T.IcosahedronGeometry(1,0)
+  debris.setAttribute('position',rock.attributes.position)
+  debris.setAttribute('normal',rock.attributes.normal)
+  const seeds=[],starts=[],pieces=low?7:19
+  for(const side of [-1,1]){
+    const corner=brokenCorner(side,floor)
+    for(let i=0;i<pieces;i++){
+      const a=i*2.4,d=i/pieces
+      starts.push(corner.x,corner.y,corner.z,floor(416)-.905)
+      seeds.push(26*side+1.85*d*Math.cos(a),416+1.7*d*Math.sin(a),d,
+        i===0?1.05:.11+.41*(1-d)**3)
+    }
+  }
+  debris.instanceCount=starts.length/4
+  debris.setAttribute('startPoint',new T.InstancedBufferAttribute(new Float32Array(starts),4))
+  debris.setAttribute('landing',new T.InstancedBufferAttribute(new Float32Array(seeds),4))
+  debris.boundingSphere=new T.Sphere(new T.Vector3(0,floor(416)+26,413),48)
+  root.add(new T.Mesh(debris,new T.ShaderMaterial({
+    uniforms:{clock},
+    vertexShader:channelPulse+`
+      uniform float clock;
+      attribute vec4 startPoint,landing;
+      varying vec3 stoneColor;
+      void main(){
+        float drop=startPoint.y-startPoint.w;
+        float duration=sqrt(drop/4.905);
+        float age=rockAge(landing.x,clock/.61)-.39*landing.z;
+        float t=max(0.,duration+age);
+        vec3 p=startPoint.xyz;
+        p.xz=mix(p.xz,landing.xy,t/duration);
+        p.y-=4.905*t*t;
+        float size=landing.w*smoothstep(0.,.16,t)*(1.-smoothstep(.01,.09,age));
+        float spin=landing.z*37.+t*(1.9+landing.z*4.);
+        mat2 turn=mat2(cos(spin),sin(spin),-sin(spin),cos(spin));
+        vec3 n=normal;
+        vec3 shard=position*vec3(.86,1.34,.73);
+        n.yz=turn*n.yz;
+        shard.yz=turn*shard.yz;
+        float glow=1.-smoothstep(0.,32.,p.y-startPoint.w);
+        stoneColor=vec3(.083,.059,.054)*(.52+.38*n.y)+
+          vec3(1.38,.171,.016)*(.54-.46*n.y)*glow*glow;
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(p+shard*size,1.);
+      }`,
+    fragmentShader:`varying vec3 stoneColor;
+      void main(){
+        gl_FragColor=vec4(stoneColor,1.);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`
+  })))
 }
 
 export function magma(root,stone,clock,low,eruption=clock){
