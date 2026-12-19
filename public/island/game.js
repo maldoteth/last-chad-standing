@@ -235,7 +235,8 @@ const drawIsland=islandRadar()
 const outerPins=regions.slice(2).map(([,x,z])=>({x,z}))
 let finish=null
 let state='menu',time=0,elapsed=0,radius=initialWall,yaw=0,pitch=.27,ttl=0,cool=0,notice=0,ko=0
-let sound,mix,muted=false,impactTime=0,shake=0,alive=[]
+let sound,mix,muted=false,impactTime=0,impactAt=-1,alive=[]
+const impactAxis=new V()
 const footfalls=new Map(),listenerRight=new V()
 const soundRay=new V(),soundView=new T.Quaternion()
 function soundPan(point){
@@ -496,7 +497,7 @@ function reset(){
   takeControl()
   shotZoom(1)
   finish=null
-  elapsed=0;radius=initialWall;ko=0;yaw=.36;pitch=.24;cool=ttl=impactTime=0;shake=0
+  elapsed=0;radius=initialWall;ko=0;yaw=.36;pitch=.24;cool=ttl=impactTime=0;impactAt=-1
   footfalls.clear()
   place(me,...(drop?safePoint(...drop.spawn):[-78,130]))
   if(drop){
@@ -825,7 +826,12 @@ function resolve(f,a,tip,contact){
   if(personal){
     if(a.kind!=='f'&&(!guard||contact))spray.hit(b,direction,a,tip,guard?contact:null)
     impactTime=guard?.031:a.kind==='j'&&!a.hook?.05:.083
-    shake=guard?.013:a.kind==='k'?.048:.033
+    // Follow the same incoming arc as the defender. Aim in radians
+    // so the response stays small even with the camera against a wall.
+    impactAt=time
+    impactAxis.copy(impulse)
+    impactAxis.y=a.kind==='f'?-.65:body?-.23:.32
+    impactAxis.normalize().multiplyScalar(guard?.005:a.kind==='k'?.016:a.hook||a.cross?.012:.009)
     if(b===me)$('hurt').style.boxShadow='inset 0 0 90px #fa3125ad'
     if(b.hp<=0&&f===me){ko++;message('Knockout  +1')}
   }
@@ -1820,10 +1826,15 @@ function render(now){
       cam.position.y=Math.min(cam.position.y,section(cam.position.z)+2.21)
     }
     if(underTruss(cam.position)||inGarden(cam.position))cam.position.y=Math.min(3.95,cam.position.y)
-    cam.position.y+=shake*sin(time*134)
+    // One push during contact, then a smaller return. Time it on the
+    // real clock so hit stop doesn't hold the camera off centre.
+    const sinceHit=time-impactAt
+    if(sinceHit<.28&&automatic&&!reducedCamera.matches){
+      const kickback=sinceHit<.11?sin(PI*sinceHit/.11):-.23*sin(PI*(sinceHit-.11)/.17)
+      aim.addScaledVector(impactAxis,kickback*cam.position.distanceTo(aim))
+    }
     cam.lookAt(aim)
-    shake*=Math.exp(-dt*12)
-    if(shake<.02)$('hurt').style.boxShadow=''
+    if(sinceHit>.075)$('hurt').style.boxShadow=''
     prepareBodyCover(alive)
     poseBatch.length=0
     for(const f of alive){
