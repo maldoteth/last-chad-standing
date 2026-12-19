@@ -25,6 +25,34 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
   let dust=null
   let loadFactor=0,guide=false
   const fleet=[]
+  // Keep the contact shade directly below each tyre even when braking
+  // pitches the body forward. Share one draw across nearby vehicles.
+  const shade=new T.InstancedMesh(new T.PlaneGeometry(2,2).rotateX(-Math.PI/2),
+    new T.ShaderMaterial({
+      transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1,
+      vertexShader:`varying vec2 patchUV;
+        void main(){
+          patchUV=position.xz;
+          gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);
+        }`,
+      fragmentShader:`varying vec2 patchUV;
+        void main(){
+          float r=dot(patchUV,patchUV);
+          gl_FragColor=vec4(.009,.007,.006,.56*exp(-6.*r)+.26*exp(-26.*r));
+        }`
+    }),128)
+  shade.count=0
+  shade.frustumCulled=false
+  shade.instanceMatrix.setUsage(T.DynamicDrawUsage)
+  scene.add(shade)
+  const patch=new T.Object3D()
+  function tyreShade(vehicle,group,eye){
+    if(group.position.distanceToSquared(eye)>36**2)return
+    for(const matrix of vehicle.patches){
+      if(shade.count===shade.instanceMatrix.count)break
+      shade.setMatrixAt(shade.count++,matrix)
+    }
+  }
   let selected=null,generation=0
   let backOut=false
   const contacts=[]
@@ -196,18 +224,27 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
     const bankLoad=clamp(speed*speed*curve,-12,12)*.0042*travelGain
     chassis.rotation.set(lerp(chassis.rotation.x,-slope+dive,ease),
       Math.PI-angle,lerp(chassis.rotation.z,roll-bankLoad,ease),'YXZ')
+    if(!car.patches)car.patches=car.wheels.map(()=>new T.Matrix4())
+    let tyre=0
     for(const w of car.wheels){
       const front=w.name.includes('front')
       const scale=car.model.scale.x
       const a=w.position.z*scale,b=car.suspension?-w.position.x:w.position.x>0?-.79:.79
       const pitch=chassis.rotation.x,bank=chassis.rotation.z
-      const travel=floor(a,b)-p.y+a*sin(pitch)+b*sin(bank)*cos(pitch)
+      const ground=floor(a,b)
+      const travel=ground-p.y+a*sin(pitch)+b*sin(bank)*cos(pitch)
       const lift=(.429+travel)/Math.max(.75,cos(bank)*cos(pitch))-.429
       const limit=car.suspension?.19:.118
       w.position.y=(.429+clamp(lift,-limit,limit))/scale
       // The inner wheel runs a shorter arc and steers more tightly.
       // The two front wheel axes intersect on the rear axle line.
       const along=1-b*curve,side=front?wheelbase*curve:0
+      patch.position.set(p.x+dx*a-dz*b,ground+.012,p.z+dz*a+dx*b)
+      patch.rotation.set(-slope,Math.PI-angle,roll,'YXZ')
+      if(front)patch.rotateY(-Math.atan2(side,along))
+      patch.scale.set(.56,1,.71)
+      patch.updateMatrix()
+      car.patches[tyre++].copy(patch.matrix)
       const arc=speed*dt*hypot(along,side)
       const spin=w.userData.rollAngle=(w.userData.rollAngle+arc/.429)%(Math.PI*2)
       w.rotation.set(spin,-Math.atan2(side,along),0,'YXZ')
@@ -237,6 +274,13 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
         car.suspension?1.54:1.94)
     },
     obstruction,clearParked,tyreContacts,
+    shadeTyres(eye,playing){
+      shade.count=0
+      if(!playing)return
+      if(car)tyreShade(car,chassis,eye)
+      for(const entry of fleet)tyreShade(entry.vehicle,entry.group,eye)
+      if(shade.count)shade.instanceMatrix.needsUpdate=true
+    },
     updateDust(dt,playing){dust?.update(dt,playing&&!reduced.matches)},
     async scatter(sites,radius,players){
       const round=++generation
@@ -246,20 +290,20 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
       const available=names.filter(name=>cars.has(name))
       if(!available.length)return
       const p=new T.Vector3(),body=new T.Group()
-      for(const [x,z,heading] of sites){
+      for(const [x,z,heading,marked] of sites){
         for(let attempt=0;attempt<6;attempt++){
-          const across=(Math.random()-.5)*(attempt?3:1)
-          const along=(Math.random()-.5)*(attempt?12:2)
+          const across=(Math.random()-.5)*(marked?.36:attempt?3:1)
+          const along=(Math.random()-.5)*(marked?.74:attempt?12:2)
           const px=x+cos(heading)*across+sin(heading)*along
           const pz=z+sin(heading)*across-cos(heading)*along
           p.set(px,land(px,pz),pz)
-          const face=heading+(Math.random()-.5)*.24
+          const face=heading+(Math.random()-.5)*(marked?.09:.24)
           if(players.some(f=>f.p.distanceToSquared(p)<25)||
             !fits(px,p.y,pz,face,radius)||clearance(px,pz,face,radius,6)<6)continue
           const template=cars.get(available[Math.floor(Math.random()*available.length)])
           const model=template.model.clone(true)
           model.visible=true
-          const vehicle={...template,model,wheels:axles(model)}
+          const vehicle={...template,model,wheels:axles(model),patches:null}
           pose(p,0,0,body,vehicle,face)
           storeCar(vehicle,face,p,body.rotation)
           break
