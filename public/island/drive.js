@@ -1,0 +1,122 @@
+import * as T from 'three'
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
+import {islandAsset} from './islandAsset.js'
+import {land} from './field.js'
+import {coast,molten,bay} from './scale.js'
+import {inLake,summitZ} from './highlands.js'
+
+const {sin,cos,hypot,abs,exp}=Math
+const {clamp,lerp}=T.MathUtils
+// Kenney Car Kit 3.1 (CC0). Keep the four independent wheel pivots.
+// The rear spare on the SUV belongs to the body, not the rear axle.
+export function garage(scene,free,normals){
+  const loader=new GLTFLoader(),cars=new Map(),pending=new Set()
+  const chassis=new T.Group(),probe=new T.Vector3()
+  scene.add(chassis)
+  let car=null,speed=0,angle=0,steer=0,spin=0,boom=6,braking=false
+  function load(name){
+    if(cars.has(name)||pending.has(name))return
+    pending.add(name)
+    return islandAsset(loader,'/island/kit/'+name+'.glb').then(({scene:model})=>{
+      const wheels=[]
+      model.traverse(o=>{
+        if(o.isMesh)o.castShadow=o.receiveShadow=true
+        if(/^wheel-(front|back)-(left|right)$/.test(o.name))wheels.push(o)
+      })
+      model.scale.setScalar(1.43)
+      model.visible=false
+      chassis.add(model)
+      cars.set(name,{model,wheels,sport:name==='sedan-sports'})
+    }).catch(()=>{}).finally(()=>pending.delete(name))
+  }
+  function fits(x,y,z,heading,radius){
+    const dx=sin(heading),dz=-cos(heading)
+    if(hypot(x,z)>coast-2.4||normals.some(n=>n.x*x+n.z*z>radius-2.4))return false
+    for(const offset of [0,1.06,-1.06]){
+      const px=x+dx*offset,pz=z+dz*offset
+      const floor=land(px,pz),gate=pz-summitZ
+      if(!Number.isFinite(floor)||floor<.13||abs(floor-y)>.81||molten(px,pz)||inLake(px,pz)||bay(px,pz)||
+         (gate>250&&gate<650&&abs(px)>19&&abs(px)<46)||!free(probe.set(px,floor,pz),1.04))return false
+      for(const side of [-.87,.87]){
+        const edge=land(px-dz*side,pz+dx*side)
+        if(edge<.06||abs(edge-floor)>.53)return false
+      }
+    }
+    return true
+  }
+  function pose(p,dt){
+    const dx=sin(angle),dz=-cos(angle)
+    const floor=(a,b)=>land(p.x+dx*a-dz*b,p.z+dz*a+dx*b)
+    const slope=Math.atan2(floor(.98,0)-floor(-.98,0),1.96)
+    const roll=Math.atan2(floor(0,-.8)-floor(0,.8),1.6)
+    const ease=dt?1-exp(-dt*13):1
+    chassis.position.copy(p)
+    chassis.rotation.set(lerp(chassis.rotation.x,-slope+(braking?.035:0),ease),
+      Math.PI-angle,lerp(chassis.rotation.z,roll-steer*speed*.006,ease),'YXZ')
+    for(const w of car.wheels){
+      const front=w.name.includes('front')
+      const a=w.position.z*1.43,b=w.position.x>0?-.79:.79
+      const travel=floor(a,b)-p.y-a*Math.sin(slope)+b*Math.sin(roll)
+      w.position.y=.3+clamp(travel/1.43,-.082,.084)
+      w.rotation.set(spin,front?-steer:0,0,'YXZ')
+    }
+  }
+  return {
+    preload(){return Promise.all([load('suv'),load('sedan-sports')])},
+    ready(sport){return cars.has(sport?'sedan-sports':'suv')},
+    get active(){return !!car},
+    get speed(){return speed},
+    get angle(){return angle},
+    enter(p,yaw,radius,sport){
+      const name=sport?'sedan-sports':'suv'
+      if(!cars.has(name)){load(name);return 'Loading car • Try again in a moment'}
+      for(const turn of [0,.45,-.45,.95,-.95,Math.PI/2]){
+        if(!fits(p.x,p.y,p.z,yaw+turn,radius))continue
+        car=cars.get(name)
+        car.model.visible=true
+        angle=yaw+turn;speed=steer=spin=0;braking=false;boom=6
+        pose(p,0)
+        return ''
+      }
+      return 'Move onto open, level ground'
+    },
+    leave(){
+      if(car)car.model.visible=false
+      car=null;speed=0
+    },
+    step(p,dt,throttle,turn,brake,radius){
+      const prior=speed
+      braking=brake||speed*throttle<-.2
+      const drag=.013*speed*abs(speed)+.24*speed
+      speed+=dt*((braking?0:throttle*(car.sport?16:12))-drag)
+      const friction=(braking?23:throttle?0:3.7)*dt
+      speed=Math.sign(speed)*Math.max(0,abs(speed)-friction)
+      speed=clamp(speed,-9,car.sport?29:22)
+      steer=lerp(steer,turn*.56/(1+.075*abs(speed)),1-exp(-dt*9))
+      const next=angle+dt*speed*Math.tan(steer)/2.04
+      const x=p.x+sin(next)*speed*dt,z=p.z-cos(next)*speed*dt
+      const y=land(x,z)
+      if(!fits(x,y,z,next,radius)||abs(y-p.y)>.11+abs(speed)*dt*.63){
+        speed=0
+        return abs(prior)>3
+      }
+      p.set(x,y,z);angle=next;spin=(spin+speed*dt/.429)%(Math.PI*2)
+      pose(p,dt)
+      return false
+    },
+    camera(cam,p,dt){
+      const dx=sin(angle),dz=-cos(angle)
+      const far=(cam.aspect<1?7.4:5.7)+abs(speed)*.061
+      let length=far
+      for(let d=1.6;d<far;d+=.45){
+        probe.set(p.x-dx*d,p.y+1.6+.34*d,p.z-dz*d)
+        if(!free(probe,.27,false,true)||land(probe.x,probe.z)>probe.y-.35){
+          length=Math.max(1.1,d-.47);break
+        }
+      }
+      boom=Math.min(length,lerp(boom,length,1-exp(-dt*5)))
+      cam.position.set(p.x-dx*boom,p.y+1.85+boom*.31,p.z-dz*boom)
+      cam.lookAt(p.x+dx*3,p.y+.88,p.z+dz*3)
+    }
+  }
+}

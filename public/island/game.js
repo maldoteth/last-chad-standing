@@ -8,6 +8,7 @@ import {boundary} from './boundary.js'
 import {garden as inGarden,plant as underTruss,bay as passage,bayLevel as section,coast,initialWall,warning,closing,pier,molten} from './scale.js'
 import {land as height,location as district,terrainLevel} from './field.js'
 import {soundscape} from './soundscape.js'
+import {garage} from './drive.js'
 import {impacts,rockfall} from './impact.js'
 import {islandMap} from './islandMap.js'
 import {palmOrbit} from './palmOrbit.js'
@@ -195,6 +196,55 @@ function note(freq){
 function message(text){$('notice').textContent=text;notice=1.7}
 const normals=Array.from({length:8},(_,i)=>new V(sin(i*PI/4),0,cos(i*PI/4)))
 const {fence,update:drawFence}=boundary(scene,normals)
+const ride=garage(scene,free,normals)
+const startCars=document.createElement('div')
+$('go').parentElement.after(startCars)
+for(const sport of [false,true]){
+  const button=document.createElement('button')
+  button.textContent=sport?'DRIVE SPORTS CAR':'DRIVE SUV'
+  button.disabled=true
+  button.onclick=()=>{
+    drop={spawn:[0,-263],aim:[0,-410],route:'drive',sport}
+    $('go').click()
+  }
+  startCars.append(button)
+}
+const driveButton=document.createElement('button')
+driveButton.textContent='Drive'
+driveButton.onclick=()=>press('e')
+$('top').prepend(driveButton)
+const touchKeys=Array.from(document.querySelectorAll('#touch [data-key]'))
+const labels=touchKeys.map(b=>b.textContent)
+function vehicleControls(){
+  driveButton.textContent=ride.active?'Exit car':'Drive'
+  touchKeys.forEach((b,i)=>{
+    b.hidden=ride.active&&i<3
+    b.textContent=ride.active?['','','','REVERSE','BRAKE','GAS'][i]:labels[i]
+  })
+}
+function dismount(){
+  ride.leave()
+  me.root.visible=true
+  me.root.rotation.y=PI-yaw
+  me.v.setScalar(0)
+  vehicleControls()
+  mix?.motor?.(null)
+}
+function drive(sport){
+  if(ride.active){dismount();return}
+  if(me.attack||me.fall>0||me.evade>0||me.stun>0||me.heldBy||me.hp<=0)return
+  if(alive.some(f=>f!==me&&f.p.distanceToSquared(me.p)<16)){
+    message('Move clear of the fight to drive');return
+  }
+  const reason=ride.enter(me.p,yaw,radius,sport)
+  if(reason){message(reason);return}
+  yaw=ride.angle
+  me.root.visible=false;me.block=false;me.link=null;me.moving=0;me.v.setScalar(0)
+  portal.gate.visible=false
+  duel=kickView=handView=0
+  vehicleControls()
+  message(low?'Stick to steer • Gas to drive':'W/S drive • A/D steer • Space brake • E exit')
+}
 function free(p,pad=.65,overRail=false,camera=false){
   if(!camera&&world.coastRocks.blocked(p.x,p.z,pad,terrainLevel))return false
   return !pineContact(p,pad)&&!world.blocks.some(b=>!(camera&&b.palm)&&!(overRail&&b.rail)&&(!b.deck||p.y<4.59)&&Math.abs(p.x-b.x)<b.w+pad&&Math.abs(p.z-b.z)<b.d+pad)
@@ -277,6 +327,7 @@ function shotZoom(value){
   cam.updateProjectionMatrix()
 }
 function reset(){
+  if(ride.active)dismount()
   takeControl()
   shotZoom(1)
   finish=null
@@ -347,6 +398,7 @@ function reset(){
   }
 }
 function cover(title,body,button){
+  startCars.hidden=true
   $('leave').hidden=false
   $('leave').textContent=state==='over'?'CHANGE DROP':'LEAVE MATCH'
   $('hud').hidden=true;$('cover').hidden=false;$('title').innerHTML=title;$('summary').textContent=body;$('go').textContent=button
@@ -357,17 +409,20 @@ function pause(){
   state='paused';cover('Time <b>out</b>','The match is paused. Your rivals are frozen.','RESUME')
 }
 $('go').onclick=()=>{
+  ride.preload()
   if(!sound&&window.AudioContext)sound=new AudioContext()
   sound?.resume()
   if(sound&&!mix){
     mix=soundscape(sound)
     mix.mute(muted)
   }
-  if(state!=='paused'){reset();note(740)}
+  const restart=state!=='paused'
+  if(restart){reset();note(740)}
   $('leave').hidden=true
   $('atlas').hidden=true
   $('choose').hidden=true
   state='fight';$('hud').hidden=false;$('cover').hidden=true
+  if(restart&&drop?.route==='drive')drive(drop.sport)
 }
 $('audio').onclick=()=>{muted=!muted;mix?.mute(muted);$('audio').textContent=muted?'Muted':'Sound on'}
 $('pause').onclick=pause
@@ -426,6 +481,7 @@ function act(f,k){
 // same handoff, but release cancels an automatic repeat.
 function strikeKey(k){return k==='j'||k==='k'}
 function requestMove(k){
+  if(ride.active)return
   const a=me.attack
   if(strikeKey(k)&&a&&strikeKey(a.kind)&&me.cd>0&&me.cd<=.15){
     me.link={from:a,key:k,tapped:true}
@@ -462,11 +518,16 @@ function press(k){
   if(k==='escape'){if(state==='paused')$('go').click();else pause();return}
   if(state!=='fight')return
   takeControl()
+  if(k==='e'||k==='r'){drive(k==='r');return}
   input.add(k)
+  if(ride.active)return
   if(k==='q')openGate()
   else requestMove(k)
 }
-window.onkeydown=e=>{if(!e.repeat)press(e.key.toLowerCase())}
+window.onkeydown=e=>{
+  if(ride.active&&state==='fight'&&e.key===' ')e.preventDefault()
+  if(!e.repeat)press(e.key.toLowerCase())
+}
 window.onkeyup=e=>input.delete(e.key.toLowerCase())
 for(const b of document.querySelectorAll('[data-key]')){
   b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);press(b.dataset.key)}
@@ -491,7 +552,7 @@ $('world').onpointerdown=e=>{
   drag={x:e.clientX,y:e.clientY,total:0}
 }
 $('world').onpointermove=e=>{
-  if(!drag||state!=='fight')return
+  if(!drag||state!=='fight'||ride.active)return
   const dx=e.clientX-drag.x,dy=e.clientY-drag.y
   drag.total+=Math.abs(dx)+Math.abs(dy);drag.x=e.clientX;drag.y=e.clientY
   if(drag.total>6)manualUntil=elapsed+2.5
@@ -639,6 +700,18 @@ function update(dt){
   if(old>5.5&&radius<=5.5){message('Final octagon');note(920)}
   cool-=dt;ttl-=dt;notice-=dt
   if(ttl<=0||radius<9||normals.some(n=>Math.max(portal.gate.position.dot(n),portal.destination.dot(n))>radius-.6))portal.gate.visible=false
+  if(ride.active){
+    const turn=Number(input.has('d'))-Number(input.has('a'))+stick.x
+    const gas=Number(input.has('w')||input.has('j'))-Number(input.has('s')||input.has('f'))-stick.z
+    const brake=input.has(' ')||input.has('k')
+    if(ride.step(me.p,dt,clamp(gas,-1,1),clamp(turn,-1,1),brake,radius))mix?.collision?.()
+    yaw=ride.angle
+    // Let close encounters resolve on foot. The car cannot trap a
+    // fighter against the cage or bypass the shrinking boundary.
+    if(normals.some(n=>me.p.dot(n)>radius-2.5)||alive.some(f=>f!==me&&f.p.distanceToSquared(me.p)<7.29)){
+      dismount();message('Back on foot')
+    }
+  }
   if(portal.gate.visible&&Math.hypot(me.p.x-portal.gate.position.x,me.p.z-portal.gate.position.z)<1.18){
     me.p.copy(portal.destination);yaw=Math.atan2(-me.p.x,me.p.z);portal.gate.visible=false
     message(district(me.p.x,me.p.z)[0]);note(860)
@@ -647,6 +720,7 @@ function update(dt){
     if(f.hp<=0)continue
     f.flinch=Math.max(0,f.flinch-dt);f.fall=Math.max(0,f.fall-dt)
     f.cd-=dt;f.stun-=dt;f.evade-=dt
+    if(f===me&&ride.active)continue
     const walk=new V(),target=nearest(f)
     if(!target)continue
     const dist=f.p.distanceTo(target.p)
@@ -943,6 +1017,7 @@ function eliminations(){
   }
   alive=alive.filter(f=>f.hp>0)
   if(me.hp<=0||alive.length===1){
+    if(ride.active)dismount()
     const loser=me.hp>0?roster.find(f=>f.down===0):me
     const winner=me.hp>0?me:nearest(me)
     finish={age:0,loser,winner}
@@ -1032,6 +1107,7 @@ function hud(){
   $('health').value=me.hp;$('energy').value=me.en
   $('power').textContent=radius<9?'Portals sealed':portal.gate.visible?'Portal open · '+Math.ceil(ttl)+'s':cool>0?'Portal · '+Math.ceil(cool)+'s':'Q  /  Portal ready'
   const mapScale=124/Math.max(300,Math.min(radius,coast))
+  if(ride.active)$('power').textContent=(ride.speed<0?'R  ':'')+Math.round(Math.abs(ride.speed)*3.6)+' km/h'
   drawIsland(ctx,mapScale)
   ctx.strokeStyle='#ff9059';ctx.lineWidth=4;ctx.beginPath()
   for(let i=0;i<=8;i++){
@@ -1052,6 +1128,7 @@ $('leave').onclick=()=>{
   if(state!=='paused'&&state!=='over')return
   drop=null;state='menu'
   reset();select(0)
+  startCars.hidden=false
   $('leave').hidden=true
   $('title').innerHTML=initialTitle
   $('summary').textContent=initialSummary
@@ -1092,6 +1169,10 @@ $('prev').onclick=()=>select(-1)
 $('next').onclick=()=>select(1)
 $('choose').hidden=false
 $('go').disabled=false;$('go').textContent='DROP IN  ↗'
+ride.preload().then(()=>{
+  startCars.firstChild.disabled=!ride.ready(false)
+  startCars.lastChild.disabled=!ride.ready(true)
+})
 performance.mark('island-playable')
 let last=performance.now()
 const reducedCamera=matchMedia('(prefers-reduced-motion: reduce)')
@@ -1164,6 +1245,7 @@ function kickChamber(attack){
 function render(now){
   const dt=T.MathUtils.clamp((now-last)*.001,0,.08);last=now
   mix?.update(me.p,yaw,time,state==='fight')
+  mix?.motor?.(ride.active&&state==='fight'?ride.speed:null)
   if(state==='paused')return
   if(state!=='fight')shotZoom(1)
   // Keep droplets in the same time domain as the fighters on impact.
@@ -1203,7 +1285,7 @@ function render(now){
     // Manual orbit and obstacle clearance still respond immediately.
     const poseDt=elapsed-poseStart
     strideTime=poseDt
-    const rival=nearest(me)
+    const rival=ride.active?null:nearest(me)
     const range=rival?me.p.distanceTo(rival.p):Infinity
     if(rival&&range<4.6){
       sightRival=rival
@@ -1655,6 +1737,10 @@ function render(now){
       // as the landing instead of snapping back at the lock threshold.
       const restore=(1-cam.zoom)*Math.exp(-dt*4.8)
       shotZoom(reducedCamera.matches||Math.abs(restore)<.0005?1:1-restore)
+    }
+    if(ride.active){
+      shotZoom(1)
+      ride.camera(cam,me.p,dt)
     }
     if(state==='fight')impactFrame()
     if(state==='fight')hud()

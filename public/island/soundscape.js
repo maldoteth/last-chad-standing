@@ -40,6 +40,61 @@ export function soundscape(ctx){
   }
   const shore=bed(610,-.46),wash=bed(1590,.54),water=bed(3450,0),cascade=bed(430,0),grove=bed(2070,-.33)
   const furnace=bed(173,0),crackle=bed(1160,.26)
+  // Kenney Impact Sounds 1.0 (CC0). Keep the procedural layers available
+  // during loading and on browsers without an Ogg Vorbis decoder.
+  const clips=new Map(),last=new Map()
+  function sample(name,volume,pan=0){
+    const bank=clips.get(name)
+    if(!bank?.length||quiet)return false
+    const n=((last.get(name)??-1)+1+Math.floor(random()*Math.max(1,bank.length-1)))%bank.length
+    last.set(name,n)
+    const src=ctx.createBufferSource(),gain=ctx.createGain(),side=ctx.createStereoPanner()
+    src.buffer=bank[n];src.playbackRate.value=.93+.13*random()
+    gain.gain.value=volume;side.pan.value=pan
+    src.connect(gain);gain.connect(side);side.connect(effects);src.start()
+    return true
+  }
+  if(document.createElement('audio').canPlayType('audio/ogg; codecs="vorbis"')){
+    for(const name of ['impactPunch_heavy','impactPunch_medium','impactSoft_heavy',
+      'footstep_concrete','footstep_grass','impactMetal_medium']){
+      const bank=[]
+      clips.set(name,bank)
+      for(let i=0;i<(name==='impactMetal_medium'?1:3);i++){
+        fetch('/island/kit/'+name+'_00'+i+'.ogg').then(r=>r.arrayBuffer())
+          .then(data=>ctx.decodeAudioData(data)).then(buffer=>bank.push(buffer)).catch(()=>{})
+      }
+    }
+  }
+  let engine=null,lastRev=-1
+  function motor(speed){
+    const t=ctx.currentTime
+    if(speed==null){
+      if(engine){
+        engine.level.gain.setTargetAtTime(0,t,.025)
+        engine.src.stop(t+.16);engine.hiss.stop(t+.16);engine=null
+      }
+      return
+    }
+    if(!engine){
+      const src=ctx.createOscillator(),level=ctx.createGain(),tone=ctx.createBiquadFilter()
+      const {src:hiss,filter}=noise('lowpass',550,.5),road=ctx.createGain()
+      src.setPeriodicWave(ctx.createPeriodicWave(new Float32Array(9),
+        new Float32Array([0,.66,.23,.47,.12,.17,.22,.07,.095])))
+      level.gain.value=0;road.gain.value=0
+      src.connect(tone);tone.connect(level);level.connect(effects)
+      hiss.loop=true;filter.connect(road);road.connect(level)
+      src.start();hiss.start()
+      engine={src,level,tone,hiss,road};lastRev=-1
+    }
+    if(t-lastRev<.04)return
+    lastRev=t
+    const v=Math.abs(speed),gear=v<8?1:v<16?1.54:v<23?2.16:2.79
+    const rpm=36+v*12/gear+1.3*sin(13*t)
+    engine.src.frequency.setTargetAtTime(rpm,t,.072)
+    engine.tone.frequency.setTargetAtTime(245+rpm*3,t,.08)
+    engine.level.gain.setTargetAtTime(.052+.043*Math.min(1,v/9),t,.08)
+    engine.road.gain.setTargetAtTime(Math.min(1.7,v*.075),t,.14)
+  }
   let quiet=false,under=false,lastMix=-1
   function layer(src,node,level,attack,length,delay,pan){
     const t=ctx.currentTime+delay
@@ -68,6 +123,12 @@ export function soundscape(ctx){
   }
   return {
     output:bus,
+    motor,
+    collision(){
+      if(quiet)return
+      sample('impactMetal_medium',.41)
+      burst(215,.82,.22)
+    },
     mute(value){
       quiet=value
       bus.gain.setTargetAtTime(value?0:1,ctx.currentTime,.009)
@@ -109,7 +170,7 @@ export function soundscape(ctx){
       }else if(steel){
         burst(2400,.13,.122,0,pan)
         for(const f of [379,702,1213])body(f*pitch,f*.97*pitch,.019,.18,.009,pan)
-      }else{
+      }else if(!sample(leaves?'footstep_grass':'footstep_concrete',.23*level,pan)){
         burst(leaves?2850:1130,.077*level,.13,.008,pan)
         if(leaves)for(let i=0;i<3;i++)burst(3250+random()*2300,.048,.084,.028+i*.03,pan)
       }
@@ -122,9 +183,11 @@ export function soundscape(ctx){
       const kick=kind==='k',level=guard?.61:heavy?1:.77,pitch=.88+random()*.24
       const thud=kind==='f'?136:kick?192:heavy?232:306
       const tail=kind==='f'?.36:kick?.26:heavy?.21:.14
+      const recorded=sample(guard||kind==='f'?'impactSoft_heavy':heavy?'impactPunch_heavy':'impactPunch_medium',
+        .83*level,pan)
       // Short leather snap, displaced air and a damped body resonance.
       // A guarded blow loses the deep tail and picks up a second tap.
-      burst((guard?2120:1290)*pitch,.71*level,.063,0,pan,.0018,620)
+      if(!recorded)burst((guard?2120:1290)*pitch,.71*level,.063,0,pan,.0018,620)
       burst(thud*pitch,1.52*level,tail,.003,pan,.007,88)
       burst(730*pitch,.59*level,tail*.72,.009,pan,.004,286)
       body((guard?124:kick?94:113)*pitch,guard?85:55,.19*level,tail*.84,.006,pan)
