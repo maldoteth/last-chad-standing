@@ -1152,7 +1152,8 @@ export function build(scene,low){
   const islands=headlands(scene,low,sun,rock.map)
   viaducts(scene,blocks,asphalt,roadN,texture('damaged_plaster',1),land)
   const mooring=harbourTug(scene,blocks,groundLevel(16,38))
-  const sea=ocean(scene,low,islands.shoal,outer,mooring)
+  const washMap=rockWaterline(batches,[reef,crag,headwall],low)
+  const sea=ocean(scene,low,islands.shoal,outer,mooring,washMap)
   const onBeach=(x,z)=>
     paths.distance(x/scale,z/scale)>.95&&!nearPlanks(x/scale,z/scale)&&
     hypot(x-130,z+221)>95&&!(Math.abs(x-104)<34&&z<258&&z>209)&&
@@ -1252,7 +1253,54 @@ export function build(scene,low){
   }}
 }
 
-function ocean(scene,low,reefs,outer,mooring){
+// Intersect the actual sloping faces with sea level once. Store a band
+// of squared distances to the cuts so the surf can wrap around notches
+// without a second scene render or a per-frame search through the rocks.
+function rockWaterline(batches,shapes,low){
+  const n=low?768:1536,scale=n/768,reach=2.5*scale
+  const bytes=new Uint8Array(n*n)
+  const a=new V(),b=new V(),c=new V(),start=new V(),end=new V()
+  function stamp(p,q){
+    const x=p.x*scale+n/2-.5,z=p.z*scale+n/2-.5
+    const dx=(q.x-p.x)*scale,dz=(q.z-p.z)*scale
+    const inv=1/Math.max(.00001,dx*dx+dz*dz)
+    const x0=Math.max(0,Math.ceil(x+Math.min(0,dx)-reach))
+    const x1=Math.min(n-1,Math.floor(x+Math.max(0,dx)+reach))
+    const z0=Math.max(0,Math.ceil(z+Math.min(0,dz)-reach))
+    const z1=Math.min(n-1,Math.floor(z+Math.max(0,dz)+reach))
+    for(let j=z0;j<=z1;j++)for(let i=x0;i<=x1;i++){
+      const u=clamp(((i-x)*dx+(j-z)*dz)*inv)
+      const d2=(i-x-u*dx)**2+(j-z-u*dz)**2
+      const value=255*(1-d2/(reach*reach))
+      if(value>bytes[j*n+i])bytes[j*n+i]=Math.round(value)
+    }
+  }
+  for(const shape of shapes){
+    const v=shape.attributes.position
+    for(const [matrix] of batches.get(shape)??[]){
+      const e=matrix.elements
+      const level=i=>v.getX(i)*e[1]+v.getY(i)*e[5]+v.getZ(i)*e[9]+e[13]
+      // The creased basalt is a triangle list. Reject dry and submerged
+      // faces before transforming the two intersection points.
+      for(let i=0;i<v.count;i+=3){
+        const x=level(i),y=level(i+1),z=level(i+2)
+        if((x>0)===(y>0)&&(y>0)===(z>0))continue
+        const first=(x>0)===(y>0)?2:(x>0)===(z>0)?1:0
+        a.fromBufferAttribute(v,i+first).applyMatrix4(matrix)
+        b.fromBufferAttribute(v,i+(first+1)%3).applyMatrix4(matrix)
+        c.fromBufferAttribute(v,i+(first+2)%3).applyMatrix4(matrix)
+        start.lerpVectors(a,b,a.y/(a.y-b.y))
+        end.lerpVectors(a,c,a.y/(a.y-c.y))
+        stamp(start,end)
+      }
+    }
+  }
+  const map=new T.DataTexture(bytes,n,n,T.RedFormat)
+  map.magFilter=map.minFilter=T.LinearFilter
+  map.needsUpdate=true
+  return map
+}
+function ocean(scene,low,reefs,outer,mooring,washMap){
   const fluid=createFluid({bounds:{min:{x:-29,y:31},max:{x:-1,y:53}},bed:(x,z)=>earth(x*scale,z*scale),level:0,cell:low?.65:.45})
   // Sample the actual bed, including inlets and headlands. Store the
   // shoreline band in one channel and a seamless wind field in the other.
@@ -1288,10 +1336,11 @@ function ocean(scene,low,reefs,outer,mooring){
   field.magFilter=field.minFilter=T.LinearFilter
   const mat=new T.ShaderMaterial({
     uniforms:{t:{value:0},field:{value:field},shoals:{value:shoals},reefs:{value:reefs},seabed:{value:outer.seabed},
-      tugFromWorld:{value:mooring.inverse},tugPosition:{value:mooring.position}},
+      rockLine:{value:washMap},tugFromWorld:{value:mooring.inverse},tugPosition:{value:mooring.position}},
     vertexShader:`varying vec3 wp;void main(){wp=position;gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);}`,
     fragmentShader:runup+`varying vec3 wp;uniform float t;uniform sampler2D field,shoals,reefs;
     uniform highp sampler2D seabed;
+    uniform sampler2D rockLine;
     ${mooring.wash||''}
     float shelfDepth(vec2 metres){
       ivec2 last=textureSize(seabed,0)-1;
@@ -1384,6 +1433,21 @@ function ocean(scene,low,reefs,outer,mooring){
       // Carry the colour of the outer shelves out over the shallows.
       // Project back along the view ray for a broken dark reflection.
       float rangeXZ=length(p);
+      if(rangeXZ>39.&&rangeXZ<58.&&distanceSea<46.){
+        float bank=texture2D(rockLine,wp.xz/768.+.5).r;
+        if(bank>.01){
+          float gap=2.5*sqrt(max(0.,1.-bank));
+          float surge=swashHeight(wp.xz,t)*4.+.31*h;
+          float reach=.37+1.16*surge+.37*roll+.29*(chop-.5);
+          float film=1.-smoothstep(.2,1.08+surge,gap);
+          float crest=1.-smoothstep(.045,.31,abs(gap-reach+.22*(froth-.5)));
+          float frothMask=smoothstep(.15,.83,.49*froth+.51*chop+.14*surge);
+          float lace=clamp(film*(.26+.73*frothMask)+crest*(.24+.54*frothMask),0.,1.);
+          lace*=smoothstep(.01,.27,bank)*(1.-smoothstep(27.,46.,distanceSea));
+          col=mix(col,vec3(.78,.93,.91),lace);
+          foam=max(foam,lace);
+        }
+      }
       if(rangeXZ>49.&&rangeXZ<145.){
         vec2 flow=p/288.+.5;
         float bar=texture2D(reefs,flow).r;
