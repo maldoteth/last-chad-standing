@@ -1,4 +1,5 @@
 import {guardSurface,bootGuard,prepareBodyCover,intercept} from './guard.js'
+import {kickPlant} from './kicks.js'
 import {shelfShadows} from './causeway.js'
 import {regions,inLake,summitZ,crossingWalk} from './highlands.js'
 import {pineContact} from './pines.js'
@@ -259,6 +260,7 @@ const outerPins=regions.slice(2).map(([,x,z])=>({x,z}))
 let finish=null
 let state='menu',time=0,elapsed=0,radius=initialWall,yaw=0,pitch=.27,ttl=0,cool=0,notice=0,ko=0
 let sound,mix,muted=false,impactTime=0,impactAt=-1,alive=[]
+let landingCarry=0
 const impactAxis=new V()
 const footfalls=new Map(),listenerRight=new V()
 const soundRay=new V(),soundView=new T.Quaternion()
@@ -557,6 +559,7 @@ function reset(){
   shotZoom(1)
   finish=null
   elapsed=0;radius=initialWall;ko=0;yaw=.36;pitch=.24;cool=ttl=impactTime=0;impactAt=-1
+  landingCarry=0
   footfalls.clear()
   let launch=null
   if(drop?.route==='steel'){
@@ -1740,7 +1743,23 @@ function render(now){
     const poseStart=elapsed
     const slowed=Math.min(dt,impactTime)
     impactTime-=slowed
-    let left=dt-.84*slowed
+    // Pay back at most one physics step per render so a buffered
+    // follow-up still shows its windup after a slow landing frame.
+    const repayment=Math.min(landingCarry,dt*.25,1/60)
+    let left=dt-.84*slowed+repayment
+    landingCarry-=repayment
+    // At low frame rates an entire landing can fall between renders.
+    // Reserve a grounded pose before update clears the kick or starts
+    // a queued punch. Carry unused time into subsequent frames.
+    const frameSpan=left
+    for(const f of alive){
+      const a=f.attack
+      if(a?.kind!=='k'||(f!==me&&a.target!==me))continue
+      if(a.age>=kickPlant*a.duration||a.age+frameSpan<a.duration)continue
+      const plantIn=(kickPlant+.004)*a.duration-a.age
+      left=Math.min(left,plantIn)
+    }
+    landingCarry+=frameSpan-left
     while(left>0&&state==='fight'){
       let step=Math.min(left,1/60)
       // Split at the first contact pose, then at the last legal pose
