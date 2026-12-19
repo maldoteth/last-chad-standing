@@ -143,7 +143,11 @@ export function west(scene,blocks,surface,wind,low){
     build(paint,white,-108,1.041,z,.12,.015,2.12)
     for(const s of [-1,1]){
       const x=-108+5.79*s
-      if(s<0&&Math.abs(z-92)<8||Math.abs(z-2-Math.round((z-2)/28)*28)<1)continue
+      // Draw and collide with the very same four-metre sections.
+      // Wider exits give a turning car room to clear
+      // the ends of the rails on both sides of the carriageway.
+      if(s<0&&Math.abs(z-92)<8||(z-2)%28===0||(z-34)%84===0)continue
+      solid(x,z,.17,4)
       build(paint,white,x-s*.48,1.04,z,.145,.014,4)
       build(paint,grey,x,1.73,z,.16,.27,4)
       build(paint,grey,x,1.38,z,.12,.12,4)
@@ -157,11 +161,6 @@ export function west(scene,blocks,surface,wind,low){
         build(bulbs,white,x-s*2,8.91,z,.9,.084,.32)
       }
     }
-  }
-  // Leave pedestrian gaps in the roadside barriers.
-  for(const s of [-1,1])for(let z=-56;z<242;z+=4){
-    if(s<0&&Math.abs(z-92)<10||z%28===0)continue
-    solid(-108+s*5.79,z,.17,4)
   }
   for(const x of [-114,-102])build(paint,grey,x,4.5,42,.25,7.4,.25)
   for(const y of [6.9,7.96])build(paint,grey,-108,y,42,12.4,.13,.13)

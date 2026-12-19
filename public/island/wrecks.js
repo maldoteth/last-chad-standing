@@ -114,5 +114,4 @@ export function wrecks({build,solid,pipe,paint,tread,tyre}){
     fit(paint,0xb1a284,2.259,1.407,.084,.031,.102,.327,0,undefined,.082)
   }
   car(-207,95.65,-.178,0x54625c,true)
-  car(-238,88.08,.138,0x8b432d,false)
 }
