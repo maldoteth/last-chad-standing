@@ -165,7 +165,7 @@ export function valley(scene,{box,part,post,sign,solid,cargo,wood,cement,tiles,p
       box(wood,cream,x,3.59,z,.4,5.26,.24)
       box(wood,oak,-234+s*2.47,6.71,z,5.48,.21,.22,0,-s*.45)
       box(wood,oak,-234+s*3.71,5.04,z,2.75,.19,.19,0,-s*.71)
-      box(wood,cream,-234,5.94,z,9.68,.18,.21)
+      if(s===1)box(wood,cream,-234,5.94,z,9.68,.18,.21)
     }
     for(const z of [-48,-34]){
       const side=z===-48?-1:1
@@ -174,7 +174,7 @@ export function valley(scene,{box,part,post,sign,solid,cargo,wood,cement,tiles,p
       solid(px,z,2.65,.26)
       for(const y of [1.4,5.55])box(wood,cream,px,y,z+side*.16,2.64,.19,.12)
       box(wood,cream,px,3.46,z+side*.16,4.86,.16,.11,0,s*1.05)
-      for(let k=0;k<8;k++)box(wood,red,-234,6.11+k*.242,z,9.6-k*1.09,.26,.24)
+      if(s===1)for(let k=0;k<8;k++)box(wood,red,-234,6.11+k*.242,z,9.6-k*1.09,.26,.24)
       box(wood,cream,-234+s*2.61,7.09,z+side*.61,5.91,.212,.2,0,-s*.45)
     }
     for(let k=0;k<3;k++){
@@ -205,12 +205,35 @@ export function valley(scene,{box,part,post,sign,solid,cargo,wood,cement,tiles,p
     vanes.push(new T.BoxGeometry(.161,3.69,.14).translate(0,1.91,0).rotateZ(a))
     vanes.push(new T.BoxGeometry(.77,2.11,.079).rotateY(.34).translate(0,2.91,0).rotateZ(a))
   }
+  // Both blade hoops and the crank behind the tower share the axle.
+  for(const r of [1.91,3.8])vanes.push(new T.TorusGeometry(r,.046,6,54).translate(0,0,.03))
+  vanes.push(new T.BoxGeometry(.61,.15,.13).translate(.199,0,-2.16),
+    new T.CylinderGeometry(.094,.094,.36,12).rotateX(PI/2).translate(.385,0,-2.32))
   const rotor=new T.Mesh(mergeGeometries(vanes),new T.MeshStandardMaterial({color:0xc1bc9d,metalness:.38,roughness:.65}))
   rotor.position.set(mx,12.55,mz+1.06);rotor.castShadow=true;scene.add(rotor)
   drum(red,mx,12.55,mz+.71,.49,1.39)
+  drum(ink,mx,12.55,mz-.54,.133,1.25)
+  box(iron,green,mx,12.32,mz,1.28,.65,1.26)
+  const drive=pumpDrive(scene,mx,mz-1.31)
+  drive(0)
+  post(iron,green,mx,4.14,mz-1.31,.26,6.22)
+  for(const y of [1.56,6.38,7.23])post(iron,brass,mx,y,mz-1.31,.32,.13)
+  // The delivery line crosses above the footpath and discharges inside
+  // the tank rim. Keep both supports within the existing footprints.
+  const line=mx+.75
+  part(tube,iron,green,mx+.376,6.72,mz-1.31,.129,.76,.129,0,PI/2)
+  drum(green,line,6.72,-8.455,.132,6.29)
+  for(const z of [-5.31,-7.41,-10.51,-11.6])drum(ink,line,6.72,z,.201,.15)
+  post(iron,green,line,6.48,-11.6,.137,.58)
+  post(iron,brass,line,6.21,-11.6,.17,.08)
+  post(iron,ink,line,5.94,-10.51,.086,1.52)
   post(wood,oak,-212,3.48,-13,2.89,4.78)
   solid(-212,-13,5.81,5.81)
   for(let k=0;k<5;k++)post(iron,ink,-212,1.41+k*1.08,-13,2.95,.138)
+  part(new T.CylinderGeometry(2.89,2.89,.51,40,1,true),wood,oak,mx,6.1,-13,1,1,1)
+  const lining=new T.MeshStandardMaterial({roughness:.71,side:T.BackSide})
+  part(new T.CylinderGeometry(2.82,2.82,.51,40,1,true),lining,0x684530,mx,6.1,-13,1,1,1)
+  part(new T.TorusGeometry(2.89,.081,6,40),iron,ink,mx,6.355,-13,1,1,1,0,0,PI/2)
   post(water,0xffffff,-212,5.89,-13,2.82,.035)
   for(const s of sides)for(let i=0;i<6;i++){
     const x=-234+s*(5.4+i*4.2)
@@ -283,7 +306,38 @@ export function valley(scene,{box,part,post,sign,solid,cargo,wood,cement,tiles,p
     if(still.matches)return
     windTime.value=time
     rotor.rotation.z=-time*.41
+    drive(rotor.rotation.z)
     transfer(time)
+  }
+}
+
+function pumpDrive(scene,x,z){
+  const length=4.34
+  const rod=new T.Mesh(mergeGeometries([
+    new T.CylinderGeometry(.057,.057,length,8).translate(0,-length*.5,0),
+    new T.CylinderGeometry(.152,.152,.117,12).rotateX(PI/2),
+    new T.CylinderGeometry(.124,.124,.147,12).rotateX(PI/2).translate(0,-length,0)
+  ]),new T.MeshStandardMaterial({color:brass,metalness:.49,roughness:.4}))
+  const piston=new T.Mesh(new T.CylinderGeometry(.098,.098,1.67,10),rod.material)
+  rod.castShadow=piston.castShadow=true
+  const flow=new T.Mesh(new T.CylinderGeometry(.098,.073,.31,12),
+    new T.MeshStandardMaterial({color:0x9ec8bc,roughness:.23}))
+  flow.position.set(x+.75,6.035,-11.6)
+  const ripple=new T.Mesh(new T.TorusGeometry(1,.039,5,28),flow.material)
+  ripple.rotation.x=PI/2
+  ripple.position.set(x+.75,5.911,-11.6)
+  scene.add(rod,piston,flow,ripple)
+  return angle=>{
+    const dx=.385*cos(angle),y=12.55+.385*sin(angle)
+    // Constrain the bottom pin to the vertical guide for the entire turn.
+    rod.position.set(x+dx,y,z)
+    rod.rotation.z=-Math.asin(dx/length)
+    piston.position.set(x,y-Math.sqrt(length*length-dx*dx)-.835,z)
+    const pulse=.79+.21*cos(angle)
+    flow.scale.set(pulse,1,pulse)
+    const phase=(-angle*4/PI)%1
+    ripple.position.y=5.888+.023*sin(phase*PI)
+    ripple.scale.set(.106+.69*phase,.106+.69*phase,.46)
   }
 }
 
