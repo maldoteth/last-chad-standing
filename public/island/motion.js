@@ -725,12 +725,13 @@ export function bindMotion(model,bones,get,cc){
   }
   // Both ankles share one pelvis. Find the hip height that leaves a
   // bend in each knee before solving either side of the stance.
-  function legDrop(i,at,end){
+  function legDrop(i,at,end,flex=0){
     const socket=legs[i][0].getWorldPosition(new V())
     const bend=legs[i][1].getWorldPosition(new V())
-    const span=socket.distanceTo(bend)+bend.distanceTo(end)-.006
+    const a=socket.distanceTo(bend),b=bend.distanceTo(end)
+    const spanSq=flex>0?a*a+b*b+2*a*b*Math.cos(flex):(a+b-.006)**2
     const lateral=(socket.x-at.x)**2+(socket.z-at.z)**2
-    return socket.y-at.y-Math.sqrt(Math.max(0,span*span-lateral))
+    return socket.y-at.y-Math.sqrt(Math.max(0,spanSq-lateral))
   }
   let shuffleDrop=0
   function shuffle(f,dt,moving){
@@ -1035,20 +1036,6 @@ export function bindMotion(model,bones,get,cc){
     const y=f.p.y+T.MathUtils.clamp(ground(target.x,target.z)-f.p.y,-.26,.26)
     target.y=T.MathUtils.lerp(ankle.y,y+sole+(lever.length()+.081)*Math.sin(lift),amount)
     if(target.distanceToSquared(ankle)>.04)return
-    // Keep the standing leg loaded as the other knee opens. Use the
-    // performer's flexion as a reach limit, leaving a deeper crouch
-    // from a block or a slope intact. Never stretch a bone to fit.
-    const capture=f.attack.round?(f.attack.rib?bodyKick:high):push
-    if(capture?.supportBend&&amount>0){
-      const socket=hip.getWorldPosition(new V()),joint=knee.getWorldPosition(new V())
-      const a=socket.distanceTo(joint),b=joint.distanceTo(ankle)
-      const flex=T.MathUtils.clamp(capture.supportBend(phase),.24,.79)
-      const reachSq=a*a+b*b+2*a*b*Math.cos(flex)
-      const lateral=(socket.x-target.x)**2+(socket.z-target.z)**2
-      const rise=Math.sqrt(Math.max(0,reachSq-lateral))
-      const drop=socket.y-target.y-rise
-      model.position.y-=amount*T.MathUtils.clamp(drop,0,.048*supportLength)
-    }
     // Axial bone roll alone turns the boot but leaves the knee pointing
     // straight ahead. Steer the bend around the hip-to-ankle axis using
     // the actual toe direction, including mirrored lead-leg kicks.
@@ -1298,6 +1285,20 @@ export function bindMotion(model,bones,get,cc){
     // Both targets must be reachable at the same hip height. Settle
     // over the lower foot before solving either knee, in either stance.
     drop=ramp(.843,.936)*Math.min(drop,.087*supportLength)
+    // Measure reach after the sole has rolled onto its actual pressure
+    // pad. Pinning the toe can move the ankle away from the hip again,
+    // especially for a bare foot or a pivot across a slope.
+    const planted=returningFeet[support].at
+    const pivot=ramp(.19,.32)*(1-ramp(.69,.874))
+    if(planted&&pivot>0){
+      const source=f.attack.round?(f.attack.rib?bodyKick:high):push
+      const load=ramp(.24,.4)*(1-ramp(.56,.74))
+      const minimum=.24+load*(f.attack.round?.16:.09)
+      const flex=T.MathUtils.clamp(source?.supportBend?.(phase)??minimum,minimum,.79)
+      const end=legs[support][2].getWorldPosition(new V())
+      const settle=legDrop(support,planted,end,flex)
+      drop=Math.max(drop,pivot*T.MathUtils.clamp(settle,0,.082*supportLength))
+    }
     model.position.y-=drop
     for(let i=0;i<2;i++){
       const {at,contactY,pad,load,adjust}=returningFeet[i]
