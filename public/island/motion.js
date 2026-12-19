@@ -297,7 +297,13 @@ export function bindMotion(model,bones,get,cc){
       }
       return
     }
-    let weight=kind==='k'?ramp(.238,.474)*(1-ramp(.507,.722)):ramp(.25,.445)*(1-ramp(.54,.73))
+    const caught=kind==='k'&&attack.guarded&&Number.isFinite(attack.blockedAt)
+    const since=caught?Math.max(0,age-attack.blockedAt):0
+    // Keep the full contact pose through pad compression. A late catch
+    // must not hand the foot back to a clip already folding at the knee.
+    const returnEnd=.726
+    const unload=caught?ramp((attack.blockedAt+.022)/duration,returnEnd):0
+    let weight=caught?1-unload:kind==='k'?ramp(.238,.474)*(1-ramp(.507,.722)):ramp(.25,.445)*(1-ramp(.54,.73))
     if(kind==='k'&&!attack.round){
       const boot=legs[0][2]
       // A push kick presents the sole. Derive the ankle from the
@@ -407,12 +413,15 @@ export function bindMotion(model,bones,get,cc){
       // knee before dropping the thigh, with a shorter rebound on a miss.
       // The guard can catch the boot anywhere in the contact window.
       // Start the fold from that frame, even when the catch is late.
-      const caught=attack.guarded&&Number.isFinite(attack.blockedAt)
-      const since=caught?Math.max(0,age-attack.blockedAt):0
-      const release=caught?ramp((attack.blockedAt+.021)/duration,.695)
+      const release=caught?unload
         :hit?ramp((hit.at+.024)/duration,.695):ramp(attack.landed?.479:.539,.688)
-      goal.y-=release*(attack.round?.188:.067)
-      goal.addScaledVector(forward,-release*(attack.round?.202:.263))
+      // The guard normal below already pushes a caught foot back.
+      // Applying the free-strike retreat as well shortens the leg twice
+      // and makes the knee fold abruptly as the heel leaves the glove.
+      if(!caught){
+        goal.y-=release*(attack.round?.188:.067)
+        goal.addScaledVector(forward,-release*(attack.round?.202:.263))
+      }
       if(attack.landed&&!attack.guarded&&attack.round){
         const start=hit?hit.at/duration:.477
         const peak=Math.max(.565,start+.071)
@@ -421,7 +430,7 @@ export function bindMotion(model,bones,get,cc){
       }
       const [upper,lower,boot]=legs[attack.round?1:0]
       const currentBoot=boot.getWorldPosition(new V())
-      const returning=T.MathUtils.smoothstep(release,0,.24)
+      const returning=caught?1:T.MathUtils.smoothstep(release,0,.24)
       const destination=attack.landed&&returning>0&&weight>0&&weight<1
         ? recoverBoot(upper,lower,currentBoot,goal,weight,returning):currentBoot.lerp(goal,weight)
       followHit(destination)
@@ -440,7 +449,9 @@ export function bindMotion(model,bones,get,cc){
       if(caught&&(attack.round||surfaceHit)){
         // Keep the outside arc around a high glove. Let the angle of
         // the caught instep steer the first part of the return path.
-        rebound=T.MathUtils.smoothstep(since,.022,.096)*(1-ramp(.63,.742))
+        // Fade the deflection on the same clock as the ankle target.
+        // Both reach zero before the landing solver takes the foot.
+        rebound=T.MathUtils.smoothstep(since,.022,.096)*(1-unload*unload)
         if(attack.round){
           destination.addScaledVector(new V(-forward.z,0,forward.x),(attack.rib?.069:.169)*rebound)
           destination.addScaledVector(forward,-(attack.rib?.037:.085)*rebound)
