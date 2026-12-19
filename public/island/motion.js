@@ -645,8 +645,8 @@ export function bindMotion(model,bones,get,cc){
   const angleGap=a=>Math.atan2(Math.sin(a),Math.cos(a))
   const takeoff=new V(),landing=new V(),correction=new V()
   const heelPad=new V(),toePad=new V(),bootAxis=new V(),rollAxis=new V()
-  const stepTurn=new Q(),parentTurn=new Q()
-  function guardFoot(i,at,surface,phase,weight,goal){
+  const stepTurn=new Q(),parentTurn=new Q(),bankTurn=new Q()
+  function guardFoot(i,at,surface,phase,weight,goal,planted=false){
     if(i===0)model.updateMatrixWorld(true)
     if(!floorPoints[i].sample(heelPad,toePad))return
     const boot=legs[i][2],ankle=boot.getWorldPosition(bootAxis)
@@ -672,9 +672,20 @@ export function bindMotion(model,bones,get,cc){
       const pulse=Math.sin(phase*Math.PI*2)
       pitch+=push*pulse*(pulse>0?.225:.124)
     }
-    if(Math.abs(pitch)<.0005)return
     rollAxis.set(z/span,0,-x/span)
+    let bank=0
+    if(planted){
+      const dx=.09*rollAxis.x,dz=.09*rollAxis.z
+      const outer=ground(at.x+dx,at.z+dz)-surface
+      const inner=ground(at.x-dx,at.z-dz)-surface
+      const slope=(outer-inner)/.18
+      const continuous=(1-T.MathUtils.smoothstep(Math.abs(outer+inner),.012,.045))*
+        (1-T.MathUtils.smoothstep(Math.abs(slope),.46,.78))
+      bank=T.MathUtils.clamp(Math.atan(slope),-.15,.15)*continuous
+    }
+    if(Math.abs(pitch)+Math.abs(bank)<.0005)return
     stepTurn.setFromAxisAngle(rollAxis,pitch*weight)
+    if(bank)stepTurn.multiply(bankTurn.setFromAxisAngle(rollAxis.set(x/span,0,z/span),bank*weight))
     // Preserve the lowest pad's clearance through the roll.
     const low=Math.min(heelPad.y,toePad.y)
     heelPad.applyQuaternion(stepTurn)
@@ -683,6 +694,11 @@ export function bindMotion(model,bones,get,cc){
     boot.parent.getWorldQuaternion(parentTurn)
     stepTurn.multiply(parentTurn).premultiply(parentTurn.invert())
     boot.quaternion.premultiply(stepTurn)
+    if(planted){
+      const bottom=floorPoints[i](at,ground)
+      const neutral=surface+legs[i][3]
+      if(Number.isFinite(bottom))at.y=neutral+T.MathUtils.clamp(ankle.y+surface-bottom-neutral,-.055,.055)*weight
+    }
   }
   // Both ankles share one pelvis. Find the hip height that leaves a
   // bend in each knee before solving either side of the stance.
@@ -929,8 +945,11 @@ export function bindMotion(model,bones,get,cc){
       return
     }
     plantWeight=Math.min(1,plantWeight+dt*9)
+    const weight=plantWeight*(1-release)
+    const planted=!f.attack&&!f.heldBy&&!(f.stun>0)
+    let drop=0
     for(let i=0;i<2;i++){
-      const [hip,knee,boot,sole]=legs[i]
+      const [,,boot,sole]=legs[i]
       const p=boot.getWorldPosition(new V())
       let anchor=soles[i]
       if(!anchor||Math.hypot(anchor.x-p.x,anchor.z-p.z)>.39){
@@ -938,9 +957,18 @@ export function bindMotion(model,bones,get,cc){
       }
       const surface=ground(anchor.x,anchor.z)
       anchor.y=surface+sole
-      if(f.block&&!f.attack)guardFoot(i,anchor,surface,0,plantWeight*(1-release))
+      if(planted){
+        guardFoot(i,anchor,surface,0,weight,null,true)
+        const slope=T.MathUtils.smoothstep(Math.abs(surface-f.p.y),.008,.06)
+        if(slope)drop=Math.max(drop,slope*legDrop(i,anchor,p))
+      }
+    }
+    model.position.y-=Math.min(drop,.1)*weight
+    for(let i=0;i<2;i++){
+      const [hip,knee,boot]=legs[i],anchor=soles[i]
+      const p=boot.getWorldPosition(new V())
       const pole=loadedKnee(f,i,anchor,p,guardLoad,false)
-      solve(hip,knee,boot,anchor.clone(),plantWeight*(1-release),pole)
+      solve(hip,knee,boot,anchor.clone(),weight,pole)
     }
   }
   const ankle=side=>model.parent.worldToLocal(legs[side][2].getWorldPosition(new V()))
