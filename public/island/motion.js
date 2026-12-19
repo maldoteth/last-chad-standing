@@ -1139,6 +1139,26 @@ export function bindMotion(model,bones,get,cc){
     const retained=(1-pressure)*T.MathUtils.lerp(1,confidence*reliable,T.MathUtils.smoothstep(pressure,0,.24))
     return line.applyAxisAngle(axis,angle*retained).multiplyScalar(Math.max(.127*pressure,radius))
   }
+  // As the hips move over the receiving leg, the opposite boot can
+  // rock back on its heel. Use the actual sole pads so different boot
+  // lengths keep the same contact point. Leave the stance anchor intact.
+  function guardRoll(i,at,pressure){
+    if(pressure<.002||!floorPoints[i].sample(heelPad,toePad))return
+    const boot=legs[i][2]
+    const ankle=boot.getWorldPosition(bootAxis)
+    heelPad.sub(ankle)
+    toePad.sub(ankle)
+    const dx=toePad.x-heelPad.x,dz=toePad.z-heelPad.z
+    const span=Math.hypot(dx,dz)
+    if(span<.06||span>.39)return
+    const rise=ground(at.x+toePad.x,at.z+toePad.z)-ground(at.x+heelPad.x,at.z+heelPad.z)
+    const even=1-T.MathUtils.smoothstep(Math.abs(rise),.019,.063)
+    if(!even)return
+    stepTurn.setFromAxisAngle(rollAxis.set(dz/span,0,-dx/span),-.16*pressure*even)
+    at.add(heelPad).sub(heelPad.applyQuaternion(stepTurn))
+    boot.parent.getWorldQuaternion(parentTurn)
+    boot.quaternion.premultiply(groundTurn.copy(parentTurn).invert().multiply(stepTurn).multiply(parentTurn))
+  }
   function stance(f,dt,moving,release,guardLoad){
     if(f.preview||f.down!=null||f.fall>0||moving>.06||f.evade>0||release>=1||dt<=0){
       plantWeight=0
@@ -1148,6 +1168,12 @@ export function bindMotion(model,bones,get,cc){
     plantWeight=Math.min(1,plantWeight+dt*9)
     const weight=plantWeight*(1-release)
     const planted=!f.attack&&!f.heldBy&&!(f.stun>0)
+    let transfer=0
+    if(planted&&guardLoad&&f.guardImpact?.shift&&soles[0]&&soles[1]){
+      const base=new V().subVectors(soles[1],soles[0])
+      base.y=0
+      transfer=T.MathUtils.clamp(base.dot(f.guardImpact.shift)/Math.max(.24,base.length()),-1,1)*guardLoad
+    }
     let drop=0
     for(let i=0;i<2;i++){
       const [,,boot,sole]=legs[i]
@@ -1163,8 +1189,9 @@ export function bindMotion(model,bones,get,cc){
         pivotBoot(i,f.root.rotation.y,0)
         guardFoot(i,anchor,surface,0,weight,null,1)
         const slope=T.MathUtils.smoothstep(Math.abs(surface-f.p.y),.008,.06)
-        const reachWeight=Math.max(slope,stanceShift)
-        if(reachWeight)drop=Math.max(drop,reachWeight*legDrop(i,anchor,p,.28+.16*guardLoad))
+        const reachWeight=Math.max(slope,stanceShift,guardLoad)
+        const load=guardLoad+(i?transfer:-transfer)*.55
+        if(reachWeight)drop=Math.max(drop,reachWeight*legDrop(i,anchor,p,.28+.16*load))
       }
     }
     model.position.y-=Math.min(drop,.1)*weight
@@ -1173,8 +1200,11 @@ export function bindMotion(model,bones,get,cc){
       const p=boot.getWorldPosition(new V())
       const steer=planted&&facingAtPlant[i]!=null
         ? .69*T.MathUtils.smoothstep(Math.abs(angleGap(f.root.rotation.y-facingAtPlant[i])),.025,.38):0
-      const pole=loadedKnee(f,i,anchor,p,Math.max(guardLoad,steer,planted?.42*stanceShift:0))
-      solve(hip,knee,boot,anchor.clone(),weight,pole)
+      const target=anchor.clone()
+      const share=i?transfer:-transfer
+      if(share<0)guardRoll(i,target,-share*weight)
+      const pole=loadedKnee(f,i,target,p,Math.max(guardLoad+.38*share,steer,planted?.42*stanceShift:0))
+      solve(hip,knee,boot,target,weight,pole)
     }
   }
   const ankle=side=>model.parent.worldToLocal(legs[side][2].getWorldPosition(new V()))
@@ -1867,17 +1897,19 @@ export function bindMotion(model,bones,get,cc){
       // stance, even when the feet straddle a slope or a change of yaw.
       const rhythm=t*(4.18+.19*(f.id%4))+f.id*2.19
       const beat=rhythm+.54*Math.sin(t*1.87+f.id)
+      const catchAge=f.guardImpact?t-f.guardImpact.at:Infinity
+      const sway=1-.86*T.MathUtils.smoothstep(catchAge,0,.052)*(1-T.MathUtils.smoothstep(catchAge,.112,.29))
       const balanced=stancePose&&!f.attack&&!bridging&&moving<.05&&f.evade<=0&&soles[0]&&soles[1]
       stanceShift=balanced?T.MathUtils.lerp(f.alertness,1,guard)*plantWeight:0
       if(stanceShift>0){
         const line=new V().subVectors(soles[0],soles[1])
         line.y=0
         line.applyQuaternion(f.root.quaternion.clone().invert()).clampLength(0,.82)
-        const rock=Math.sin(beat+.39)
+        const rock=Math.sin(beat+.39)*sway
         offset.addScaledVector(line,.092*rock*stanceShift)
         // Flex through the middle of the transfer, then settle over
         // the receiving foot. Blend out with the base clip on attack.
-        offset.y-=supportLength*(.012+.023*(1-rock*rock))*stanceShift
+        offset.y-=supportLength*(.012+.023*(1-rock*rock)*sway)*stanceShift
       }
       current.lerp(model.position.lerp(offset,weight),blend)
       model.position.copy(current)
@@ -2009,14 +2041,14 @@ export function bindMotion(model,bones,get,cc){
       const cover=ready||approach?T.MathUtils.lerp(f.alertness,1,guard)*(1-active):0
       // The chest rolls under the guard while the head counter-turns.
       // Offset the rhythms so two idle fighters don't bob in lockstep.
-      const lead=Math.sin(beat)
+      const lead=Math.sin(beat)*sway
       if(cover){
         waist.quaternion.premultiply(new Q().setFromAxisAngle(swivel,.108*cover*lead))
         waist.quaternion.premultiply(new Q().setFromAxisAngle(hinge,cover*(.042-.046*lead)))
         // Counter the lean of the jab stance so the eyes stay up.
         neck.head.quaternion.premultiply(new Q().setFromAxisAngle(neck.pitch,-.19*cover))
         neck.head.quaternion.premultiply(new Q().setFromAxisAngle(neck.turn,-.138*cover*lead))
-        neck.head.quaternion.premultiply(new Q().setFromAxisAngle(neck.roll,.054*cover*Math.cos(rhythm)))
+        neck.head.quaternion.premultiply(new Q().setFromAxisAngle(neck.roll,.054*cover*Math.cos(rhythm)*sway))
       }
       const sideCover=f.ribCover||0,front=f.frontCover||0
       const brace=cover*Math.max(sideCover,front)
