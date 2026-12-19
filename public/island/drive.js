@@ -11,13 +11,14 @@ const {sin,cos,hypot,abs,exp}=Math
 const {clamp,lerp}=T.MathUtils
 // Kenney Car Kit 3.1 (CC0). Keep the four independent wheel pivots.
 // The rear spare on the SUV belongs to the body, not the rear axle.
-export function garage(scene,free,normals,onLoad=()=>{}){
+export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
   const loader=new GLTFLoader(),cars=new Map(),pending=new Set()
   const chassis=new T.Group(),probe=new T.Vector3()
   scene.add(chassis)
   let car=null,speed=0,angle=0,steer=0,spin=0,boom=6,braking=false
   let orbit=0,elevation=0,hold=0,follow=0,grade=0,reveal=0,truss=0
   const reduced=matchMedia('(prefers-reduced-motion: reduce)')
+  let loadFactor=0
   // The cage, wheel assemblies and trim share finishes. Install the
   // light response once per finish, including instanced suspension.
   const lit=new WeakSet()
@@ -99,6 +100,8 @@ export function garage(scene,free,normals,onLoad=()=>{}){
     ready(sport){return sport==='buggy'||cars.has(sport?'sedan-sports':'suv')},
     get active(){return !!car},
     get speed(){return speed},
+    get loadFactor(){return loadFactor},
+    get engineType(){return car?.sport?'sport':car?.suspension?'buggy':'suv'},
     get angle(){return angle},
     enter(p,yaw,radius,sport){
       const name=sport==='buggy'?'buggy':sport?'sedan-sports':'suv'
@@ -110,7 +113,7 @@ export function garage(scene,free,normals,onLoad=()=>{}){
         if(!fits(p.x,p.y,p.z,yaw+turn,radius))continue
         car=cars.get(name)
         car.model.visible=true
-        angle=yaw+turn;speed=steer=spin=0;braking=false;boom=6
+        angle=yaw+turn;speed=steer=spin=loadFactor=0;braking=false;boom=6
         orbit=elevation=hold=grade=reveal=truss=0;follow=angle
         pose(p,0)
         return ''
@@ -124,6 +127,7 @@ export function garage(scene,free,normals,onLoad=()=>{}){
     step(p,dt,throttle,turn,brake,radius){
       const prior=speed
       braking=brake||speed*throttle<-.2
+      loadFactor=braking?0:abs(throttle)
       const drag=.013*speed*abs(speed)+.24*speed
       speed+=dt*((braking?0:throttle*(car.sport?16:car.suspension?14:12))-drag)
       const friction=(braking?23:throttle?0:3.7)*dt
@@ -140,6 +144,18 @@ export function garage(scene,free,normals,onLoad=()=>{}){
         speed=0
         pose(p,dt)
         return abs(prior)>3
+      }
+      // The steel joints lie 20 m apart on both decks. Trigger each
+      // axle separately, including when reversing across the same strip.
+      if(abs(x)<5.6&&abs(z)>243&&abs(z)<309&&abs(speed)>1.4){
+        for(const wheel of car.wheels){
+          if(wheel.position.x<=0)continue
+          const axle=wheel.position.z*car.model.scale.x
+          const from=abs(p.z-cos(angle)*axle),to=abs(z-cos(next)*axle)
+          const strip=Math.floor((Math.min(from,to)-246)/20)+1
+          if(strip>=0&&strip<4&&Math.max(from,to)>=246+20*strip)
+            onJoint(abs(speed),axle>0)
+        }
       }
       p.set(x,y,z);angle=next;spin=(spin+speed*dt/.429)%(Math.PI*2)
       pose(p,dt)

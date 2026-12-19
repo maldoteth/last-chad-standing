@@ -16,6 +16,17 @@ export function soundscape(ctx){
     effects.connect(line);line.connect(gain);gain.connect(side);side.connect(reflections)
   }
   reflections.connect(bus)
+  // Reflections from the gallery walls arrive first. The far side of
+  // the lava lake returns a darker, wider tail as the passage opens.
+  const chamber=ctx.createGain(),stone=ctx.createBiquadFilter()
+  chamber.gain.value=0
+  stone.type='lowpass';stone.frequency.value=1650;stone.Q.value=.43
+  effects.connect(stone);stone.connect(chamber)
+  for(const [path,gain,pan] of [[81,.23,.58],[116,.17,-.67],[187,.105,.32],[276,.066,-.46],[382,.038,.16]]){
+    const line=ctx.createDelay(1.2),amp=ctx.createGain(),side=ctx.createStereoPanner()
+    line.delayTime.value=path/343;amp.gain.value=gain;side.pan.value=pan
+    chamber.connect(line);line.connect(amp);amp.connect(side);side.connect(bus)
+  }
   const air=ctx.createBuffer(1,ctx.sampleRate*5,ctx.sampleRate)
   const samples=air.getChannelData(0)
   for(let i=0;i<samples.length;i++)samples[i]=random()*2-1
@@ -66,7 +77,7 @@ export function soundscape(ctx){
     }
   }
   let engine=null,lastRev=-1
-  function motor(speed){
+  function motor(speed,load=0,type='suv'){
     const t=ctx.currentTime
     if(speed==null){
       if(engine){
@@ -78,21 +89,31 @@ export function soundscape(ctx){
     if(!engine){
       const src=ctx.createOscillator(),level=ctx.createGain(),tone=ctx.createBiquadFilter()
       const {src:hiss,filter}=noise('lowpass',550,.5),road=ctx.createGain()
-      src.setPeriodicWave(ctx.createPeriodicWave(new Float32Array(9),
-        new Float32Array([0,.66,.23,.47,.12,.17,.22,.07,.095])))
+      const partials=type==='buggy'?[0,.49,.38,.28,.43,.09,.16,.13,.19]:
+        type==='sport'?[0,.29,.58,.21,.33,.14,.26,.08,.14]:[0,.66,.23,.47,.12,.17,.22,.07,.095]
+      src.setPeriodicWave(ctx.createPeriodicWave(new Float32Array(9),new Float32Array(partials)))
       level.gain.value=0;road.gain.value=0
       src.connect(tone);tone.connect(level);level.connect(effects)
       hiss.loop=true;filter.connect(road);road.connect(level)
       src.start();hiss.start()
-      engine={src,level,tone,hiss,road};lastRev=-1
+      engine={src,level,tone,hiss,road,gear:0,shiftEnd:0};lastRev=-1
     }
     if(t-lastRev<.04)return
     lastRev=t
-    const v=Math.abs(speed),gear=v<8?1:v<16?1.54:v<23?2.16:2.79
-    const rpm=36+v*12/gear+1.3*sin(13*t)
-    engine.src.frequency.setTargetAtTime(rpm,t,.072)
-    engine.tone.frequency.setTargetAtTime(245+rpm*3,t,.08)
-    engine.level.gain.setTargetAtTime(.052+.043*Math.min(1,v/9),t,.08)
+    const v=Math.abs(speed)
+    // Keep a lower downshift threshold so a held speed cannot chatter
+    // between ratios. Unload the engine briefly on each upshift.
+    if(speed<=0)engine.gear=0
+    else if(v>[8,16,23,Infinity][engine.gear]){
+      engine.gear++;engine.shiftEnd=t+.115
+    }else if(v<[0,6.4,13.8,20.6][engine.gear])engine.gear--
+    const gear=[1,1.54,2.16,2.79][engine.gear]
+    const push=t<engine.shiftEnd?0:load
+    const idle=type==='sport'?44:type==='buggy'?39:31
+    const pulse=idle+v*(type==='sport'?13.2:10.7)/gear+push*7+1.3*sin(13*t)
+    engine.src.frequency.setTargetAtTime(pulse,t,.072)
+    engine.tone.frequency.setTargetAtTime(135+pulse*(1.9+2.6*push),t,.056)
+    engine.level.gain.setTargetAtTime(.042+.024*Math.min(1,v/9)+.041*push,t,.046)
     engine.road.gain.setTargetAtTime(Math.min(1.7,v*.075),t,.14)
   }
   let quiet=false,under=false,lastMix=-1
@@ -124,6 +145,12 @@ export function soundscape(ctx){
   return {
     output:bus,
     motor,
+    joint(speed,front){
+      if(quiet)return
+      const force=Math.min(1,speed/18)*(front?1:.82)
+      body(front?112:91,53,.086*force,.098)
+      burst(840,.19*force,.055,0,0,.002,267)
+    },
     collision(){
       if(quiet)return
       sample('impactMetal_medium',.41)
@@ -137,11 +164,18 @@ export function soundscape(ctx){
       if(ctx.currentTime-lastMix<.055)return
       lastMix=ctx.currentTime
       const cone=hypot(p.x,p.z+2028),pit=hypot(p.x-130,p.z+221)
-      const vault=Math.abs(p.x)<39&&p.z> -1793&&p.z< -1430
-      under=pit<53||cone<280||vault||passage(p.x,p.z)||underTruss(p)
-      reflections.gain.setTargetAtTime(under?1:0,ctx.currentTime,.11)
+      const station=p.z+2028
+      const roof=fade(p.y,146,176)
+      const vault=roof*fade(Math.abs(p.x),39,67)*fade(station,573,640)*(1-fade(station,222,308))
+      const lake=roof*fade(cone,192,286)
+      const shelter=passage(p.x,p.z)||underTruss(p)
+      const early=Math.max(shelter?1:0,fade(pit,39,65),.74*vault,.24*lake)
+      under=early>.1
+      reflections.gain.setTargetAtTime(early,ctx.currentTime,.11)
       const mix=playing&&!quiet?1:0
-      const fire=mix*Math.max(fade(cone,210,580),fade(pit,32,71),vault?.74:0)
+      chamber.gain.setTargetAtTime(mix*Math.max(lake,.48*vault),ctx.currentTime,.17)
+      stone.frequency.setTargetAtTime(1910-960*lake,ctx.currentTime,.19)
+      const fire=mix*Math.max(roof*fade(cone,210,580),fade(pit,32,71),vault*.74)
       furnace(fire*(.42+.086*sin(time*1.17)+.038*sin(time*3.49)))
       crackle(fire*(.038+.024*sin(time*2.7+sin(time*6))),.42*sin(time*.45))
       const coast=under?0:mix*fade(p.y,.62,5.6)*(1-fade(hypot(p.x,p.z),219,292))
