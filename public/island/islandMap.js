@@ -19,9 +19,9 @@ function approachRail(reach){
     [-2,13,-374],[-11,33,-435],[-51,56,-525],[-112,79,-637],
     [-126,99,-772],[-49,127,-923],[16,158,-1080],[39,174,-1220],
     [13,118,-1330],[2,91,-1419],[-6,98,-1495],[-10,113,-1565],
-    [-6,128,-1631],[2,138,-1692],[6,137,-1742],[4,131,-1785],
-    [1,128,-1823],[-5,130,-1858],[-14,135,-1889],
-    [-24*reach,146,summitZ+105*reach],[-37*reach,154,summitZ+83*reach]
+    [-6,128,-1631],[2,138,-1692],[5,134,-1742],[2,126,-1785],
+    [0,124.4,-1823],[-3,128,-1858],[-14*reach,136,summitZ+146+27*(reach-1)],
+    [-24*reach,146,summitZ+112+45*(reach-1)],[-37*reach,154,summitZ+83*reach]
   ]
   const path=new CatmullRomCurve3(stations.map(p=>new V(...p)),false,'catmullrom',.42)
   return {path,duration:stations.length-1}
@@ -90,6 +90,16 @@ function lakeOrbit(time,flight,narrow,cam,scene,shadow){
   return t===1
 }
 const look=new V(),summitRay=new V(),probe=new V()
+// Sample both shoulders outside the cut for the south gate. The crown
+// sits several hundred metres closer to the road than the lake centre.
+function crownPitch(eye){
+  let pitch=-Math.PI/2
+  for(const x of [-260,-208,-156,156,208,260]){
+    const z=summitZ+Math.sqrt(366**2-x*x)
+    pitch=Math.max(pitch,Math.atan2(height(x,z)-eye.y,Math.hypot(x-eye.x,z-eye.z)))
+  }
+  return pitch
+}
 // Sample both sides of the camera along the flight path. Begin lifting
 // before a crest instead of following every triangle at ground level.
 function clearRidge(path,u,span,eye,margin){
@@ -108,10 +118,12 @@ function approach(seconds,narrow,cam,scene,shadow,flank){
   const path=flank?flank.paths[index]:rails[index].path
   // Accelerate from the still overlook into one station per second.
   const travel=flank?(seconds<1.6?seconds*seconds/3.2:seconds-.8):seconds
-  const t=MathUtils.clamp(travel,0,duration)
+  // Coast down to zero over the final two stations without first
+  // speeding up as the camera passes the exposed edge of the span.
+  const brake=MathUtils.clamp((travel-duration+2)/4,0,1)
+  const t=travel<duration-2?Math.max(0,travel):duration-2*(1-brake)**2
   const ease=MathUtils.smoothstep
-  const stop=ease(t,duration-2,duration)
-  const station=MathUtils.lerp(t,duration,stop)
+  const station=t
   path.getPoint(station/duration,cam.position)
   const p=cam.position
   // Follow the deck first. Let the road lead the eye until the ridge
@@ -135,8 +147,14 @@ function approach(seconds,narrow,cam,scene,shadow,flank){
     const run=Math.hypot(look.x-p.x,look.z-p.z)
     const roadPitch=Math.atan2(roadY-p.y,run)
     const halfView=Math.atan(Math.tan(cam.fov*Math.PI/360)/cam.zoom)
-    const top=roadPitch+halfView*(narrow?.49:.78)
-    const pitch=Math.min(top,Math.atan2(316-p.y,Math.hypot(p.x,p.z-summitZ)))
+    const skyline=crownPitch(p)
+    // Let the near road leave the bottom of the shot as the crest
+    // fills it. Return to the entrance line before the first arch.
+    const reveal=ease(t,5,8)*(1-ease(t,10.4,13.2))
+    const roadLimit=roadPitch+halfView*(narrow?.49:.78)
+    const rimLine=skyline-halfView*.69
+    const top=MathUtils.lerp(roadLimit,Math.max(roadLimit,rimLine),reveal)
+    const pitch=Math.min(top,Math.max(rimLine,Math.atan2(316-p.y,Math.hypot(p.x,p.z-summitZ))))
     summitRay.set(-p.x,0,summitZ-p.z).setLength(run)
     summitRay.y=run*Math.tan(pitch)
     look.lerp(summitRay.add(p),.83*rise)
@@ -389,7 +407,7 @@ export function islandMap(scene,cam,open,back,start){
     const path=new CatmullRomCurve3([from,...[
       [from.x*.47,488,1000],[19,218,813],[4,104,688],
       [-4,96,577],[-7,119,467],[1,137,360],[5,133,271],
-      [1,127,202],[-9,132,147],[-24*reach,148,104*reach],[-37*reach,154,83*reach]
+      [0,124.4,202],[-9,132,147+24*(reach-1)],[-24*reach,148,111+44*(reach-1)],[-37*reach,154,83*reach]
     ].map(([x,y,z])=>new V(x,y,summitZ+z))])
     flight={path,start:null}
     passage.textContent='Skip to bridge'
