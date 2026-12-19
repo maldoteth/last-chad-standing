@@ -5,7 +5,8 @@ import {Vector3,Vector4} from 'three'
 export function shutter(camera){
   const segments=[0,1].map(()=>({
     joint:new Vector3(),tip:new Vector3(),motion:new Vector4(),radius:0,
-    toe:new Vector3(),toeMotion:new Vector3()
+    toe:new Vector3(),toeMotion:new Vector3(),
+    jointUV:new Vector4(),tipUV:new Vector4(),toeUV:new Vector4()
   }))
   const history=new WeakMap()
   const start=new Vector3(),end=new Vector3()

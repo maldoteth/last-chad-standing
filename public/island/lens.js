@@ -30,23 +30,27 @@ export function lens(renderer,camera,low,branchMask,weather){
   const exposure=shutter(camera)
   const sweepBounds=exposure.segments.map(()=>new T.Vector4())
   const projected=new T.Vector3()
-  // Limit the extra depth samples to the swept glove or boot. Include
-  // the toe separately: the ankle can stop while the foot is turning.
+  // Project once per pose. Each endpoint carries UV, reciprocal depth
+  // and a conservative screen radius in fractions of the frame height.
   function boundSweep(count){
     for(let i=0;i<count;i++){
-      const {tip,toe,motion,toeMotion,radius}=exposure.segments[i]
+      const {joint,tip,toe,motion,toeMotion,radius,jointUV,tipUV,toeUV}=exposure.segments[i]
       const rect=sweepBounds[i].set(1,1,0,0)
       const extent=radius*1.48
-      for(const point of [tip,toe]){
+      for(const point of [joint,tip,toe]){
         projected.copy(point).applyMatrix4(camera.matrixWorldInverse)
         const depth=-projected.z
-        if(depth<extent+.04||depth>5.5)continue
+        const endpoint=point===joint?jointUV:point===tip?tipUV:toeUV
+        endpoint.set(0,0,0,0)
+        if(depth<extent+.04||depth>6.4)continue
         projected.applyMatrix4(camera.projectionMatrix)
         const x=projected.x*.5+.5,y=projected.y*.5+.5
-        const vx=point===tip?motion.z:toeMotion.x,vy=point===tip?motion.w:toeMotion.y
+        const vx=point===joint?motion.x:point===tip?motion.z:toeMotion.x
+        const vy=point===joint?motion.y:point===tip?motion.w:toeMotion.y
         const scale=.5*extent/(depth-extent)
         const w=scale*(camera.projectionMatrix.elements[0]+Math.abs(projected.x))
         const h=scale*(camera.projectionMatrix.elements[5]+Math.abs(projected.y))
+        endpoint.set(x,y,1/depth,Math.max(h,w*camera.aspect))
         rect.x=Math.min(rect.x,x-w,x-vx-w)
         rect.y=Math.min(rect.y,y-h,y-vy-h)
         rect.z=Math.max(rect.z,x+w,x-vx+w)
@@ -81,10 +85,27 @@ export function lens(renderer,camera,low,branchMask,weather){
       uniform float clock,woods;
       uniform vec4 ashBasin;
       uniform float ashStrength,heatMotion;
-      struct Limb {vec3 joint;vec3 tip;vec4 motion;float radius;vec3 toe;vec3 toeMotion;};
+      struct Limb {
+        vec3 joint;vec3 tip;vec4 motion;float radius;vec3 toe;vec3 toeMotion;
+        vec4 jointUV;vec4 tipUV;vec4 toeUV;
+      };
       uniform Limb limbs[2];
       uniform vec4 sweepBounds[2];
       uniform int moving;
+      // Fit the middle of the exposure in screen space, then recover
+      // the position along the bone in 3D. A hook aimed into the lens
+      // can put the wrist considerably closer than the elbow.
+      vec3 sweepLine(vec4 a,vec4 b,vec2 va,vec2 vb){
+        if(min(a.z,b.z)<=0.)return vec3(0.,0.,4.);
+        vec2 aspect=vec2(pixel.y/pixel.x,1.);
+        vec2 p=(vUv-a.xy+.5*va)*aspect;
+        vec2 axis=(b.xy-a.xy+.5*(va-vb))*aspect;
+        float u=clamp(dot(p,axis)/max(.000001,dot(axis,axis)),0.,1.);
+        float t=u*b.z/mix(a.z,b.z,u);
+        vec2 speed=mix(va,vb,t);
+        float edge=mix(a.w,b.w,u)+.5*length(speed*aspect);
+        return vec3(speed,length(p-u*axis)/max(.0001,edge));
+      }
       // Reconstruct previous coverage on the trailing side of the
       // silhouette. A depth match alone could pick up a nearby face.
       vec3 sweepTip(vec3 base,float z){
@@ -95,16 +116,12 @@ export function lens(renderer,camera,low,branchMask,weather){
           Limb limb=limbs[i];
           vec3 foot=limb.toe-limb.tip;
           float span2=dot(foot,foot);
-          vec2 speed=limb.motion.zw;
-          if(span2>.001){
-            vec4 ankle=seaProjection*vec4(limb.tip,1.);
-            vec4 toe=seaProjection*vec4(limb.toe,1.);
-            if(min(ankle.w,toe.w)<.18)continue;
-            vec2 start=ankle.xy/ankle.w;
-            vec2 line=toe.xy/toe.w-start;
-            float along=clamp(dot(vUv*2.-1.-start,line)/max(.00001,dot(line,line)),0.,1.);
-            speed=mix(speed,limb.toeMotion.xy,along);
-          }
+          vec3 shaft=sweepLine(limb.jointUV,limb.tipUV,limb.motion.xy,limb.motion.zw);
+          vec3 endPart=sweepLine(limb.tipUV,limb.toeUV,limb.motion.zw,limb.toeMotion.xy);
+          if(min(shaft.z,endPart.z)>1.)continue;
+          vec2 speed=mix(shaft.xy,endPart.xy,smoothstep(-.12,.12,shaft.z-endPart.z));
+          vec3 bone=limb.joint-limb.tip;
+          float bone2=max(.001,dot(bone,bone));
           float strength=smoothstep(.004,.018,length(speed));
           if(strength<=0.)continue;
           vec3 sum=vec3(0.);
@@ -119,8 +136,10 @@ export function lens(renderer,camera,low,branchMask,weather){
             vec4 hit=inverseViewProjection*vec4(uv*2.-1.,raw*2.-1.,1.);
             vec3 delta=hit.xyz/hit.w-limb.tip;
             float t=clamp(dot(delta,foot)/max(.001,span2),0.,1.24);
-            float gap=length(delta-t*foot);
-            float mask=1.-smoothstep(.72,1.17,gap/limb.radius);
+            float along=clamp(dot(delta,bone)/bone2,0.,1.);
+            float shaftGap=length(delta-along*bone)/limb.radius;
+            float endGap=length(delta-t*foot)/mix(.136,.09,min(t,1.));
+            float mask=1.-smoothstep(.66,1.1,min(shaftGap,endGap));
             float weight=mask*(1.-age)*smoothstep(.045,.23,z-depth);
             sum+=textureLod(color,uv,0.).rgb*weight;
             coverage+=weight;
