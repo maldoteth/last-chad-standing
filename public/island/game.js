@@ -278,7 +278,7 @@ function carStatus(sport,status){
   button.disabled=status==='loading'
   button.textContent=(status==='loading'?'LOADING ':status==='ready'?'DRIVE ':'RETRY ')+carName(sport)
 }
-const ride=garage(scene,free,normals,carStatus)
+const ride=garage(scene,free,normals,carStatus,(speed,front)=>mix?.joint?.(speed,front))
 $('go').parentElement.after(startCars)
 for(const sport of [false,true,'buggy']){
   const button=document.createElement('button')
@@ -1376,7 +1376,7 @@ function kickChamber(attack){
 function render(now){
   const dt=T.MathUtils.clamp((now-last)*.001,0,.08);last=now
   mix?.update(me.p,yaw,time,state==='fight')
-  mix?.motor?.(ride.active&&state==='fight'?ride.speed:null)
+  mix?.motor?.(ride.active&&state==='fight'?ride.speed:null,ride.loadFactor,ride.engineType)
   if(state==='paused')return
   if(state!=='fight')shotZoom(1)
   // Keep droplets in the same time domain as the fighters on impact.
