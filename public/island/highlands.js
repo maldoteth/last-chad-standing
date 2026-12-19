@@ -141,6 +141,25 @@ function soundRidge(x,z){
   spur(-1030,-82,-.38,215,146)
   spur(-1120,93,.21,192,87)
   spur(-966,314,-.53,281,119)
+  // The hard beds above the sound break into tilted slabs. Intersect
+  // three planes for each top so one side ends in a scarp while the
+  // opposite side descends into the saddle. The same relief feeds
+  // footing, road cuts and the distant terrain.
+  function slab(cx,cz,lean,span,height,tilt){
+    const u=z-cz,v=x-cx-lean*u-.52*fold
+    const back=-v/162,front=v/64
+    const ends=max(-u/span,(u+.28*v)/(.68*span))
+    const roof=.91+tilt*u/span-.002*v
+    return max(0,Math.min(roof,1.42-1.57*max(front,back),1.25-1.36*ends))*height
+  }
+  const caps=max(slab(-1134,-314,.28,134,48,-.41),
+    slab(-1047,-118,-.42,94,83,.49),
+    slab(-1035,-24,.24,69,46,-.32),
+    slab(-1124,118,.37,106,65,-.56),
+    slab(-988,284,-.57,165,54,.36))
+  const cleft=abs(z+63-.33*(x+1030)+.46*fold)
+  const notch=(1-smooth(cleft,4,36))*(1-smooth(abs(x+1010),38,142))
+  crest+=caps-32*notch*smooth(crest,24,86)
   // Carry fluted gullies down the water-facing scarps. Vary their
   // depth along the slope and keep a continuous shoulder at the top.
   const gully=abs(sin(.039*z+.012*x+.55*sin(.019*x-.031*z)))
@@ -450,6 +469,11 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
       float rockSplit=abs(fract(stratum)-.5);
       float fissureShade=(1.-smoothstep(.018,.064+rockPixel,rockSplit))*
         (1.-smoothstep(.09,.32,rockPixel));
+      // Some seams run into solid rock. Vary their length along
+      // the face instead of wrapping every bed around the summit.
+      float seamEnd=sin(.028*m.y-.022*m.x+1.79*stratum)+
+        .56*sin(.057*m.x+.044*m.y-.43*stratum);
+      fissureShade*=mix(.12,1.,smoothstep(-.85,.37,seamEnd));
       float cliffMask=smoothstep(29.,81.,hillside.y)*smoothstep(920.,1130.,d)*
         smoothstep(.23,.71,length(faceUp.xz)+.26*(rockValue-.18)+.14*bankShade);
       cliffMask*=1.-.84*understory;
