@@ -170,6 +170,18 @@ for(const o of foreground){
   }
 }
 const roster=models.map((model,id)=>fighter(scene,id,model))
+const poseBatch=[]
+function needsPose(f){
+  // Keep the simulation and root travel continuous. Only isolated distant
+  // runners can reuse a pose between staggered animation samples.
+  if(f===me||f.attack||f.heldBy||f.stun>0||f.evade>0||f.block||f.fall>0||
+    f.p.distanceToSquared(cam.position)<90**2)return true
+  if(alive.some(b=>b!==f&&(b.attack?.target===f||b.p.distanceToSquared(f.p)<12**2)))return true
+  const bucket=Math.floor(elapsed*15+f.id*.618)
+  if(f.poseBucket===bucket)return false
+  f.poseBucket=bucket
+  return true
+}
 performance.mark('island-rigs')
 let me=roster[0],selection=0,crowd=0,duel=0,manualUntil=0,kickView=0,kickRate=0,wideUntil=0,handView=0
 let punchPartner=null,punchUntil=0,kickAngle=0
@@ -467,6 +479,7 @@ function reset(){
     }
   }
   for(const f of roster){
+    f.poseBucket=-1
     f.root.visible=lineup.includes(f);f.preview=false;f.bar.visible=f!==me;f.clock=0;f.moving=0
     f.link=null
     if(!f.root.visible){f.down=null;f.attack=null;f.heldBy=null}
@@ -1702,13 +1715,16 @@ function render(now){
     shake*=Math.exp(-dt*12)
     if(shake<.02)$('hurt').style.boxShadow=''
     prepareBodyCover(alive)
+    poseBatch.length=0
     for(const f of alive){
       f.bar.visible=state==='fight'&&f!==me&&f.p.distanceTo(me.p)<8&&duel<.72
+      if(!needsPose(f))continue
+      poseBatch.push(f)
       f.pose(elapsed,f.moving||0,cam,true)
     }
-    for(const f of alive)f.align(cam)
+    for(const f of poseBatch)f.align(cam)
     // Sample both rigs after the last blocking wrist has been aligned.
-    for(const f of alive)f.lightGuard(alive)
+    for(const f of poseBatch)f.lightGuard(alive)
     // A recoil can come toward the lens on a slope. Reserve space over
     // the higher skull in camera coordinates, then ease back to the
     // standard composition so a jab chain doesn't bob the horizon.
