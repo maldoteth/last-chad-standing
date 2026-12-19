@@ -141,7 +141,8 @@ export function bindMotion(model,bones,get,cc){
   })
   const collars=[get('clavicle_l','L_Clavicle').o,get('clavicle_r','R_Clavicle').o]
   const headBind=get('head','Head')
-  const targets={head:headBind.o,headHeight:headBind.p.y,chest:get('spine_03','Spine02').o,arms}
+  const knuckles=[get('middle_01_l','L_Mid1').o,get('middle_01_r','R_Mid1').o]
+  const targets={head:headBind.o,headHeight:headBind.p.y,chest:get('spine_03','Spine02').o,arms,knuckles}
   const faceAxis=new V(0,0,1).applyQuaternion(headBind.q.clone().invert())
   const faceDirection=new V(),sightLine=new V(),headRotation=new Q()
   function watchRival(f,amount,tuck){
