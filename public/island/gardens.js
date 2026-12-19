@@ -43,6 +43,65 @@ export function gardens({box,part,post,wood,tiles,iron,cement,fabric,solid,sign,
     }
   }
 
+  // Flowering espaliers rise only from the two outside beds. Keep
+  // the centre rows low for a clear view down the aisle to the barn.
+  const trail=new T.CatmullRomCurve3([
+    new T.Vector3(0,0,0),new T.Vector3(.08,-.13,.34),
+    new T.Vector3(-.06,-.22,.81),new T.Vector3(.04,-.11,1.22),
+    new T.Vector3(0,0,1.76)
+  ])
+  const runner=new T.TubeGeometry(trail,15,.022,5,false)
+  // Offset each ring of petals around the stem. One shared mesh
+  // gives the pendant clusters scalloped edges from either side.
+  const raceme=new T.SphereGeometry(1,12,6)
+  const vertices=raceme.attributes.position
+  for(let i=0;i<vertices.count;i++){
+    const x=vertices.getX(i),y=vertices.getY(i),z=vertices.getZ(i)
+    const wave=Math.cos(5*Math.atan2(z,x)+3.6*y)
+    const radius=(.87-.22*y)*(1+.24*wave)
+    vertices.setXYZ(i,x*radius,y*.5+.075*wave*(1-y*y),z*radius)
+  }
+  raceme.computeVertexNormals()
+  function espalier(x,side){
+    const top=floor+(side<0?2.54:2.17)
+    const tint=side<0?[0x693b82,0xa768ae,0xe2acce]:[0xad3844,0xe16a65,0xffbc92]
+    const vineX=x+side*.09
+    for(let j=0;j<4;j++){
+      const z=-3.64+1.76*j
+      box(wood,green,x,(top+floor)/2,z,.113,top-floor,.113)
+      box(wood,paint,x,top+.085,z,.17,.086,.17)
+      box(wood,beam,x,top-.084,z,.79,.095,.102)
+      post(wood,0x534123,vineX,(top+floor)/2,z,.036,top-floor)
+      for(let k=0;k<6;k++){
+        const a=k*2.39+z
+        part(leaf,fabric,k%2?0x47672d:0x68843b,vineX+.09*Math.cos(a),
+          top-.26*k,z-.09*Math.sin(a),.15,.027,.093,a,.61)
+      }
+    }
+    for(const dx of [-.31,0,.31])box(wood,green,x+dx,top-.013,-1,.081,.11,5.63)
+    for(let bay=0;bay<3;bay++){
+      const z=-3.64+1.76*bay
+      part(runner,wood,0x59432b,vineX,top,z,1,1,1)
+      for(let j=0;j<13;j++){
+        const p=trail.getPoint((j+.5)/13)
+        const px=vineX+p.x,py=top+p.y,pz=z+p.z
+        const a=j*2.4+z+side
+        part(leaf,fabric,j%2?0x507039:0x87964e,px+.104*Math.cos(a),
+          py+.045,pz-.104*Math.sin(a),.217,.047,.127,a,.29*Math.cos(a))
+        if(Math.sin(a*3.1)<-.56)continue
+        const length=.33+.35*Math.sin(a)**2
+        // Overlapping tiers taper to the last unopened flowers.
+        for(let k=0;k<3;k++){
+          const r=(.109-.029*k)*(1+.17*Math.sin(a))
+          part(raceme,fabric,tint[k],px+.023*k*Math.cos(a),py-length*(.14+.29*k),
+            pz+.018*k*Math.sin(a),r,length*.56,r,a,Math.PI+.12*Math.cos(a))
+        }
+      }
+    }
+  }
+  espalier(beds[0],-1)
+  espalier(beds[beds.length-1],1)
+
   // Two banks of potting benches under an open ridge and tiled eaves.
   const clay=[0xb6653b,0x77604d,0x9a4725,0xb38359]
   for(const side of [-1,1]){
