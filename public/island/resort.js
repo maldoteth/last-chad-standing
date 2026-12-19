@@ -151,6 +151,45 @@ export function resort({clock,box,part,post,sign,solid,wood,cement,tiles,plaster
       face(wood,ink,u,13.84,4.47,.065,2.4,.08)
     }
   }
+  // The ninth row folds over the front rail. Keep the two rails fixed
+  // while the loose canvas between them and the scalloped edge catch wind.
+  const shade=new T.PlaneGeometry(1,1,64,10)
+  const {position,uv}=shade.attributes
+  for(let i=0;i<position.count;i++){
+    const u=uv.getX(i),row=Math.round(10*(1-uv.getY(i)))
+    const reach=Math.min(row/8,1),lip=Math.max(0,(row-8)/2)
+    const scallop=.25-.055*Math.cos(32*Math.PI*u)
+    position.setXYZ(i,3.8*(u-.5),1.69-.62*reach-.09*Math.sin(Math.PI*reach)-lip*scallop,
+      .08+1.91*reach+.055*Math.sin(lip*2.15))
+  }
+  shade.computeVertexNormals()
+  const canvas=new T.MeshStandardMaterial({side:T.DoubleSide,roughness:.96})
+  const shadow=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,side:T.DoubleSide})
+  canvas.userData.windDepth=shadow
+  for(const material of [canvas,shadow]){
+    material.onBeforeCompile=shader=>{
+      shader.uniforms.breezeTime=clock
+      shader.vertexShader='uniform float breezeTime; varying vec2 stripeUV;\n'+shader.vertexShader.replace(
+        '#include <begin_vertex>',`#include <begin_vertex>
+        stripeUV=uv;
+        float wave=sin(instanceMatrix[3].x*.57+uv.x*7.0-breezeTime*2.7);
+        float flap=max(0.0,1.0-uv.y*5.0);
+        transformed.z+=flap*flap*(.034*wave+.013*sin(uv.x*25.0-breezeTime*5.3));
+        transformed.y+=.022*wave*sin(3.141593*min(1.0,(1.0-uv.y)*1.25));`)
+      if(material===canvas){
+        shader.fragmentShader='varying vec2 stripeUV;\n'+shader.fragmentShader.replace(
+          '#include <color_fragment>',`#include <color_fragment>
+          float band=stripeUV.x*8.0;
+          float blur=max(.001,fwidth(band));
+          float dye=smoothstep(.25-blur,.25+blur,abs(fract(band+.25)-.5));
+          dye=mix(dye,.5,smoothstep(.22,.5,blur));
+          vec3 cloth=mix(vec3(.045,.245,.215),vec3(.97,.79,.51),dye);
+          float piping=1.0-smoothstep(.014,.015+fwidth(stripeUV.y),stripeUV.y);
+          diffuseColor.rgb*=mix(cloth,vec3(.033,.115,.112),piping)
+            *(.83+.17*stripeUV.y+.035*sin(band*12.56637)*(1.0-smoothstep(.05,.25,blur)));`)
+      }
+    }
+  }
   function opening(x,z,y,side,ruined){
     box(wood,ink,x,y,z,1.84,2.63,.18)
     box(iron,0x677773,x,y+.42,z+.107,1.58,1.51,.07)
@@ -160,6 +199,12 @@ export function resort({clock,box,part,post,sign,solid,wood,cement,tiles,plaster
     }
     box(cement,cream,x,y+1.4,z+.12,2.24,.22,.48)
     if(ruined)return
+    part(shade,canvas,0xffffff,x,y,z,1,1,1)
+    box(iron,ink,x,y+1.66,z+.08,3.88,.1,.16)
+    box(iron,ink,x,y+1.025,z+1.976,3.84,.077,.077)
+    for(const s of [-1,1]){
+      box(iron,ink,x+s*1.82,y+.63,z+1.03,.052,.052,2.045,0,0,-.394)
+    }
     box(wood,ink,x,y-.33,z+1.78,4.97,.11,.12)
     for(let j=-5;j<=5;j++)box(wood,ink,x+j*.44,y-.84,z+1.78,.06,1,.07)
     for(let i=0;i<10;i++){
