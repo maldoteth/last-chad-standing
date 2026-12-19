@@ -52,14 +52,17 @@ function extract({skeleton,clip},side){
       : null
     const ankle=toe&&foot?neutral-shin.angleTo(toe.clone().applyQuaternion(
       new Quaternion().fromArray(foot.values,i*4))):null
-    let reach=null,lift=null
+    let reach=null,lift=null,hand=null,bend=null
     if(span&&elbow&&chain.every(Boolean)){
       const rot=new Quaternion(),part=new Quaternion()
       for(const joint of chain)rot.multiply(part.fromArray(joint.values,i*4))
-      const wrist=arm.clone().applyQuaternion(rot)
+      const joint=arm.clone().applyQuaternion(rot)
+      const wrist=joint.clone()
       wrist.add(forearm.clone().applyQuaternion(rot.multiply(part.fromArray(elbow.values,i*4))))
       reach=wrist.length()/span
       lift=wrist.y/span
+      hand=wrist.normalize()
+      bend=joint.projectOnPlane(hand).divideScalar(span)
     }
     let torso=null
     if(hasSpine){
@@ -85,14 +88,14 @@ function extract({skeleton,clip},side){
       if(socket&&pivotSpan)offset=Math.hypot(base.x,base.z)/pivotSpan
       sole=supportToe.clone().normalize().applyQuaternion(rot)
     }
-    frames.push({a:a.normalize(),b:b.normalize(),end,flex,ankle,reach,lift,torso,sole,offset})
+    frames.push({a:a.normalize(),b:b.normalize(),end,flex,ankle,reach,lift,hand,bend,torso,sole,offset})
   }
   if(best<.68||peak<4||peak>frames.length-5)return null
   const forward=frames[peak].end
   const yaw=-Math.atan2(forward.x,forward.z)
   const up=new Vector3(0,1,0)
   for(const frame of frames){
-    for(const dir of [frame.a,frame.b,frame.torso,frame.sole]){
+    for(const dir of [frame.a,frame.b,frame.torso,frame.sole,frame.hand,frame.bend]){
       if(!dir)continue
       dir.applyAxisAngle(up,yaw)
       if(side==='Left')dir.x=-dir.x
@@ -126,6 +129,15 @@ function extract({skeleton,clip},side){
     capture[name]=t=>{
       const f=frameAt(t),i=Math.floor(f)
       return MathUtils.lerp(smooth[i],smooth[Math.min(i+1,finish)],f-i)
+    }
+  }
+  // Keep the elbow offset unnormalised. A straight arm has no
+  // reliable bend plane and should contribute almost no swivel.
+  if(frames.every(frame=>frame.hand&&frame.bend)){
+    capture.armPose=t=>{
+      const f=frameAt(t),i=Math.floor(f),next=Math.min(i+1,finish)
+      const sample=key=>frames[i][key].clone().lerp(frames[next][key],f-i)
+      return {hand:sample('hand').normalize(),bend:sample('bend')}
     }
   }
   return capture

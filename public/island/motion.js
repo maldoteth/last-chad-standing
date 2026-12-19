@@ -953,6 +953,7 @@ export function bindMotion(model,bones,get,cc){
   // the supporting sole to a world point, then roll off onto the toe.
   const landings=[null,null]
   const axisX=new V(1,0,0)
+  const axisY=new V(0,1,0)
   function runContact(f,phase,sprintWeight){
     const angle=phase*Math.PI*2
     const forward=new V(0,0,1).applyQuaternion(f.root.quaternion)
@@ -2214,13 +2215,27 @@ export function bindMotion(model,bones,get,cc){
           // Keep the glove on its outside path while the performer's
           // elbow opens and folds. Yield to the catch on a blocked kick.
           const source=f.attack.rib?bodyKick:high
+          const balance=source?.armPose?.(progress)
+          const free=swing*(1-.83*brake)
           if(source?.armReach&&source.wristLift){
-            const blend=.68*swing*(1-.83*brake)
+            const blend=.68*free
             const reach=T.MathUtils.lerp(arc.length(),T.MathUtils.clamp(source.armReach(progress),.5,.965),blend)
             const lift=T.MathUtils.lerp(arc.y,T.MathUtils.clamp(source.wristLift(progress),-.79,.18),blend)
             const y=T.MathUtils.clamp(lift,-.95*reach,.95*reach)
             const flat=Math.sqrt(reach*reach-y*y)/Math.hypot(arc.x,arc.z)
             arc.set(arc.x*flat,y,arc.z*flat)
+          }
+          // Carry the performer's horizontal sweep through the same
+          // turn as the kick. Fade out when the hand hangs vertically
+          // or the two arcs point in opposite directions.
+          if(balance&&free>0){
+            const flat=balance.hand.clone().setY(0)
+            const trust=T.MathUtils.smoothstep(flat.length(),.18,.56)
+            const outside=arc.clone().setY(0).normalize()
+            const turn=outside.cross(flat.normalize()).y
+            const heading=Math.atan2(arc.z,-arc.x)
+            const sweep=T.MathUtils.clamp(heading+.64*free*trust*turn,-1.47,1.47)
+            arc.applyAxisAngle(axisY,sweep-heading)
           }
           const far=arc.multiplyScalar(span).applyQuaternion(facing).add(shoulder)
           const rearWrist=new V(-.166,-.079,.184).multiplyScalar(height)
@@ -2228,6 +2243,20 @@ export function bindMotion(model,bones,get,cc){
           const rearPole=new V(-.129,-.332,-.094)
             .lerp(new V(-.11+.17*back,-.33+.08*pass,-.19-.13*pass),swing)
             .applyQuaternion(facing)
+          if(balance&&free>0){
+            // Transport the elbow to this fighter's shoulder-to-wrist
+            // line. Swivel around that line without pulling the hand
+            // off its path or flipping a nearly straight elbow.
+            const axis=rearWrist.clone().sub(shoulder).normalize()
+            const hand=balance.hand.applyQuaternion(facing)
+            const trust=T.MathUtils.smoothstep(hand.dot(axis),-.52,.46)*
+              T.MathUtils.smoothstep(balance.bend.length(),.033,.16)
+            const pole=balance.bend.applyQuaternion(facing)
+              .applyQuaternion(new Q().setFromUnitVectors(hand,axis)).projectOnPlane(axis).normalize()
+            const base=rearPole.clone().projectOnPlane(axis).normalize()
+            const twist=axis.dot(base.cross(pole))
+            rearPole.applyAxisAngle(axis,.94*trust*free*twist)
+          }
           solve(...arms[1],rearWrist,hold*(.91+.09*swing),rearPole,false,true)
         }
       }
