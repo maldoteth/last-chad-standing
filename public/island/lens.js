@@ -440,11 +440,18 @@ export function lens(renderer,camera,low,branchMask,weather){
             float sun=max(smoothstep(.543,.652,shade+(.047-.034*woodlandFocus)*opening),
               beam*opening*(1.-.38*woodlandFocus))*(1.-.91*rim);
             float directGap=0.;
+            // Distance above the clearing belongs to the surface.
+            // Orbiting over a shoulder must not move the light up a leg.
+            float groundY=world.x<0.?${clearings[0][2].toFixed(2)}:${clearings[1][2].toFixed(2)};
+            float aboveFloor=smoothstep(.04,.96,world.y-groundY);
+            float nearClearing=woodlandFocus*opening*(1.-smoothstep(2.8,5.4,z));
             // Stagger the forks at two heights. Wind moves the shadows
             // over the fighters and floor in the same sunlight plane.
             if(woodlandFocus>.001&&blur<1.){
               vec2 bough=mat2(.94,-.342,.342,.94)*twig;
-              float penumbra=smoothstep(2.7,6.,z);
+              // Blend a wider footprint across the close silhouette.
+              // Filter the projected leaf, never the fighter underneath.
+              float penumbra=smoothstep(2.7,6.,z)+.71*aboveFloor*nearClearing;
               float lower=leafShadow(bough*.416+vec2(.23,.41),2.82+penumbra);
               vec2 upper=mat2(-.61,.79,.79,.61)*uv;
               upper.x+=.057*sin(.91*clock+upper.y*.72);
@@ -466,7 +473,6 @@ export function lens(renderer,camera,low,branchMask,weather){
               float shaft=max(sunbreak,.46*spill)*(.81+.19*detail)*(1.-.84*lower)*(1.-.29*higher);
               // Low growth breaks up the direct beam below the waist.
               // Keep the fill and the existing flecks of sun on the floor.
-              float groundY=world.x<0.?${clearings[0][2].toFixed(2)}:${clearings[1][2].toFixed(2)};
               float understory=smoothstep(.71,1.39,world.y-groundY+.17*(leaves-.5));
               shaft*=mix(.24+.27*leaves,.97,understory);
               // A shorter fork opens toward the river. Its long axis
@@ -501,7 +507,6 @@ export function lens(renderer,camera,low,branchMask,weather){
             }
             // A broad patch of open sky still fills the shadows beneath
             // individual leaves. Keep the floor and distant trunks dark.
-            float aboveFloor=smoothstep(-1.16,-.28,world.y-eyePosition.y);
             float fill=woodlandFocus*aboveFloor*(1.-smoothstep(2.8,5.4,z))*(.36+.64*opening);
             // Separate broken light through leaves from the open sky.
             // Keep the darkest fabric readable and leave travel exposure
@@ -510,6 +515,9 @@ export function lens(renderer,camera,low,branchMask,weather){
             float openSun=smoothstep(.33,.86,sun);
             float keyLight=mix(sun,sun*(.48+.85*openSun),closeLight);
             vec3 skylit=vec3(.183,.217,.224)+vec3(.125,.145,.164)*fill;
+            // Diffuse sky reaches around the guard below the narrow
+            // sunbeam. Retain the contact shadow at the planted sole.
+            skylit+=vec3(.081,.098,.123)*nearClearing*smoothstep(.03,.44,world.y-groundY);
             float albedoLight=dot(c,vec3(.2126,.7152,.0722));
             skylit*=1.-.34*closeLight*smoothstep(.045,.31,albedoLight);
             vec3 shafts=skylit*(1.-sun)+vec3(2.66,2.61,2.31)*keyLight;
@@ -521,8 +529,9 @@ export function lens(renderer,camera,low,branchMask,weather){
             // Roll the three channels off together ahead of the film curve.
             float excess=max(energy-.36,0.);
             float brightGap=closeLight*openSun*smoothstep(.23,.89,energy);
-            lit=mix(lit,vec3(energy),.115+.11*sun+.17*brightGap);
-            float rolloff=inversesqrt(1.+(2.35+1.12*woodlandFocus-.68*brightGap)*excess);
+            float shoulder=nearClearing*aboveFloor*brightGap;
+            lit=mix(lit,vec3(energy),.115+.11*sun+.17*brightGap-.12*shoulder);
+            float rolloff=inversesqrt(1.+(2.35+1.12*woodlandFocus-.68*brightGap+1.65*shoulder)*excess);
             lit*=mix(1.,rolloff,mix(sun,1.,woodlandFocus));
             lit+=skylight(world)*vec3(1.,.96,.76);
             // Dilute the projected shadow on heavily defocused pixels.
