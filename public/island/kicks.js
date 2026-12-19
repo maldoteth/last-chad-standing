@@ -62,6 +62,9 @@ export function kickClip(guard,round,rib=false,miss=false,capture=null){
     }
     let pitch=.48+chamber*(rib?.995:1.18)+snap*(rib?.43:round?.62:.24)-.112*retract+.067*carry+.09*pass+.13*foldBack
     let knee=.96+.84*curl-(rib?1.48:1.62)*snap+.318*retract-.36*pass+.282*foldBack
+    const bankIn=ramp(.135,.354)
+    const bankOut=1-ramp(miss?.552:.51,miss?.755:.705)
+    let roll=round?bankIn*bankOut*(1.245-.413*snap):0
     if(capture){
       const sample=capture(t)
       // Keep target alignment authoritative through the contact window.
@@ -74,13 +77,19 @@ export function kickClip(guard,round,rib=false,miss=false,capture=null){
       const delta=sample.arc-arc
       arc+=strength*MathUtils.clamp(Math.atan2(Math.sin(delta),Math.cos(delta)),-.37,.37)*
         MathUtils.smoothstep(sample.pitch,.33,.92)
+      if(round&&sample.hinge){
+        // Compare the captured bend axis with local +X after aiming
+        // the thigh. The signed sine stays continuous across half turns.
+        // Keep the boot on its authored line during impact and planting.
+        const swing=turn(-pitch,arc,0).multiply(turn(0,roll,0))
+        const axis=sample.hinge.clone().applyQuaternion(swing.invert())
+        const free=ramp(.12,.27)*(1-ramp(.34,.43)+ramp(.57,.69))*(1-ramp(.77,.87))
+        roll-=axis.z*strength*free*.72
+      }
     }
     // Swing the entire bent leg from the hip. The yaw places the
     // knee on its arc and the local thigh roll turns the hinge plane.
     // Roll out of the chamber before the heel passes the planted leg.
-    const bankIn=ramp(.135,.354)
-    const bankOut=1-ramp(miss?.552:.51,miss?.755:.705)
-    const roll=round?bankIn*bankOut*(1.245-.413*snap):0
     pose.thigh_r=turn(-pitch,arc,0).multiply(turn(0,roll,0))
     // Flex only around the thigh's lateral axis. Interpolating a
     // separate world-space shin pose also twisted the knee under load.
