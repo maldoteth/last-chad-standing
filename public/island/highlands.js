@@ -241,7 +241,7 @@ export const mountainAir=`
   gl_FragColor.rgb=mix(gl_FragColor.rgb,mist,air);
 `
 export function highlands(scene,stone,grass,low,sand,runup,asphalt){
-  capeRocks(scene,stone,low)
+  const cape=capeRocks(scene,stone,low)
   heights=new Float32Array(stride*stride)
   const terrain=new T.PlaneGeometry(n*step,n*step,n,n).rotateX(-Math.PI/2)
   const clock={value:0},tiles=[]
@@ -993,5 +993,5 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
     }
   }
   const pineRange=low?920:1450
-  return {update,seabed,step,pineRange,registerPine,finishWoods(){shelterMap.needsUpdate=true}}
+  return {update,seabed,step,cape,pineRange,registerPine,finishWoods(){shelterMap.needsUpdate=true}}
 }
