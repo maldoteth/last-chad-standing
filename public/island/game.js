@@ -218,12 +218,17 @@ const labels=touchKeys.map(b=>b.textContent)
 function vehicleControls(){
   driveButton.textContent=ride.active?'Exit car':'Drive'
   touchKeys.forEach((b,i)=>{
-    b.hidden=ride.active&&i<3
-    b.textContent=ride.active?['','','','REVERSE','BRAKE','GAS'][i]:labels[i]
+    b.hidden=ride.active&&i<2
+    b.textContent=ride.active?['','','LOOK BACK','REVERSE','BRAKE','GAS'][i]:labels[i]
+    if(i===2)b.style.gridColumn=ride.active?'1 / -1':''
   })
 }
 function dismount(){
   ride.leave()
+  // The three touch pedals share buttons with grab, kick and punch.
+  // Require a fresh press after returning to the fighter.
+  for(const key of ['f','k','j',' ','v','b'])input.delete(key)
+  drag=null
   me.root.visible=true
   me.root.rotation.y=PI-yaw
   me.v.setScalar(0)
@@ -243,7 +248,7 @@ function drive(sport){
   portal.gate.visible=false
   duel=kickView=handView=0
   vehicleControls()
-  message(low?'Stick to steer • Gas to drive':'W/S drive • A/D steer • Space brake • E exit')
+  message(low?'Stick to steer • Drag to look':'W/S drive • A/D steer • Drag to look • Space brake • E exit')
 }
 function free(p,pad=.65,overRail=false,camera=false){
   if(!camera&&world.coastRocks.blocked(p.x,p.z,pad,terrainLevel))return false
@@ -552,9 +557,10 @@ $('world').onpointerdown=e=>{
   drag={x:e.clientX,y:e.clientY,total:0}
 }
 $('world').onpointermove=e=>{
-  if(!drag||state!=='fight'||ride.active)return
+  if(!drag||state!=='fight')return
   const dx=e.clientX-drag.x,dy=e.clientY-drag.y
   drag.total+=Math.abs(dx)+Math.abs(dy);drag.x=e.clientX;drag.y=e.clientY
+  if(ride.active){ride.look?.(dx,dy);return}
   if(drag.total>6)manualUntil=elapsed+2.5
   yaw+=dx*.006;pitch=clamp(pitch+dy*.004,.08,.85)
 }
@@ -1740,7 +1746,7 @@ function render(now){
     }
     if(ride.active){
       shotZoom(1)
-      ride.camera(cam,me.p,dt)
+      ride.camera(cam,me.p,dt,!!drag,input.has('b')||input.has('v'))
     }
     if(state==='fight')impactFrame()
     if(state==='fight')hud()
