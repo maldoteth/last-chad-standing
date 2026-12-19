@@ -1379,6 +1379,35 @@ export function bindMotion(model,bones,get,cc){
     }
     return pad
   }
+  // Guide the returning boot past the standing calf. Measure heel and
+  // toe against the actual shin segment so an extended foot in front
+  // of the leg keeps its original arc. Separate along the hip line
+  // even when the heel has already crossed to the inside.
+  function clearCalf(i,at,amount){
+    const [hip,knee,ankle]=legs[1-i]
+    const out=legs[i][0].getWorldPosition(new V()).sub(hip.getWorldPosition(new V()))
+    out.y=0
+    if(out.lengthSq()<.0025)return false
+    out.normalize()
+    const base=ankle.getWorldPosition(new V())
+    const shin=knee.getWorldPosition(new V()).sub(base)
+    const span=Math.max(.001,shin.lengthSq())
+    const heel=new V(),toe=new V()
+    const points=floorPoints[i].sample(heel,toe)?[at,heel,toe]:[at]
+    const radius=.163*supportLength
+    let move=0
+    for(const point of points){
+      const gap=point.clone().sub(base)
+      gap.addScaledVector(shin,-T.MathUtils.clamp(gap.dot(shin)/span,0,1))
+      const side=gap.dot(out)
+      const across=gap.addScaledVector(out,-side).length()
+      const proximity=1-T.MathUtils.smoothstep(across,.46*radius,radius)
+      move=Math.max(move,proximity*(radius-side))
+    }
+    if(move<=.0005)return false
+    at.addScaledVector(out,amount*Math.min(move,.088*supportLength))
+    return true
+  }
   function landKick(f,phase,support,landingLoad){
     // Leave extension to align(). Set the returning boot's pitch
     // before sampling the lowest skinned point for floor clearance.
@@ -1441,6 +1470,10 @@ export function bindMotion(model,bones,get,cc){
       const mark=touchdown[i]
       const roll=ramp(.811,.926)*(1-ramp(kickPlant,.999))
       const pad=striking&&(roll>0||landingPad)?rollSole(i,boot,roll,f.attack.round?.214:.134):null
+      if(striking&&!mark&&phase>.726&&phase<kickPlant){
+        const guide=ramp(.726,.793)*(1-ramp(.852,kickPlant))
+        if(clearCalf(i,at,guide))pinned=true
+      }
       if(mark&&Math.hypot(mark.x-at.x,mark.z-at.z)<.19){
         if(pad&&landingPad&&Math.hypot(landingPad.x-pad.x,landingPad.z-pad.z)<.19){
           at.x+=landingPad.x-pad.x
