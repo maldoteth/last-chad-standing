@@ -574,9 +574,10 @@ export function lens(renderer,camera,low,branchMask,weather){
             // forearm keeps its sky fill when the direct beam falls away.
             float wrap=smoothstep(-.32,.82,incidence);
             float shaping=nearClearing*aboveFloor*reliable*(1.-blur);
-            float exposure=mix(1.,.51+.61*wrap,shaping);
-            sun=clamp(sun*exposure,0.,1.);
-            directGap*=exposure;
+            // A turning shoulder changes incidence, not the size of
+            // the canopy opening. Shape the light after the nonlinear
+            // gap response so a half-lit cheek doesn't lose the key twice.
+            float exposure=mix(1.,.52+.58*wrap,shaping);
             float openSun=smoothstep(.33,.86,sun);
             float keyLight=mix(sun,sun*(.48+.85*openSun),closeLight);
             vec3 skylit=vec3(.183,.217,.224)+vec3(.125,.145,.164)*fill;
@@ -585,8 +586,15 @@ export function lens(renderer,camera,low,branchMask,weather){
             skylit+=vec3(.081,.098,.123)*nearClearing*smoothstep(.03,.44,world.y-groundY);
             float albedoLight=dot(c,vec3(.2126,.7152,.0722));
             skylit*=1.-.34*closeLight*smoothstep(.045,.31,albedoLight);
-            vec3 shafts=skylit*(1.-sun)+vec3(2.66,2.61,2.31)*keyLight;
-            shafts+=vec3(1.38,1.24,.96)*directGap*directGap;
+            vec3 directSun=vec3(2.66,2.61,2.31)*keyLight;
+            directSun+=vec3(1.38,1.24,.96)*directGap*directGap;
+            // Keep cool diffuse light on the side turned away from
+            // the gap. A raised arm also picks up warm ground bounce
+            // on its underside, strongest just below the direct beam.
+            float skyLoss=sun*min(1.,exposure);
+            float underside=1.-smoothstep(-.74,.19,plane.y*inversesqrt(max(1.e-20,area2)));
+            vec3 reflected=vec3(.132,.088,.054)*shaping*underside*(1.-skyLoss);
+            vec3 shafts=skylit*(1.-skyLoss)+directSun*exposure+reflected;
             vec3 forest=mix(shafts,vec3(.32,.397,.315),smoothstep(4.,13.,z));
             vec3 lit=c*forest;
             float energy=dot(lit,vec3(.2126,.7152,.0722));
