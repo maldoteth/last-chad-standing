@@ -1,5 +1,5 @@
 import {guardSurface,bootGuard,prepareBodyCover,intercept} from './guard.js'
-import {kickPlant} from './kicks.js'
+import {kickPlant,kickSettle} from './kicks.js'
 import {shelfShadows} from './causeway.js'
 import {regions,inLake,summitZ,crossingWalk} from './highlands.js'
 import {pineContact} from './pines.js'
@@ -243,6 +243,7 @@ function needsPose(f){
 }
 performance.mark('island-rigs')
 let me=roster[0],selection=0,crowd=0,duel=0,manualUntil=0,kickView=0,kickRate=0,wideUntil=0,handView=0
+let landingPartner=null,landingUntil=0
 let punchPartner=null,punchUntil=0,kickAngle=0
 const shot=new V(),bridgeAim=new V()
 let bridgeShoulder=0
@@ -646,6 +647,7 @@ function reset(){
   punchPartner=null;punchUntil=0
   const spawns=[[-76.96,127.3],[-212,83],[-136,-110],[-97,-202],[137,-20],[199,113],[104,250]]
   craterView=spanView=gateView=kickRate=kickAngle=0
+  landingPartner=null;landingUntil=0
   bridgeShoulder=0;bridgeAim.setScalar(0)
   scree.clear()
   const others=roster.filter(f=>f!==me)
@@ -1967,10 +1969,23 @@ function render(now){
     // can take over once both feet have settled, even in a fast chain.
     const leg=me.attack?.kind==='k'||rival?.attack?.kind==='k'
     if(kicking)wideUntil=elapsed+(leg?.24:.144)
+    // Let the planted foot take the load before a buffered punch
+    // tightens the shot. Use the same clock as the landing in motion.js.
+    if(!automatic||rival!==landingPartner||me.evade>0||rival.evade>0||falling){
+      landingPartner=null;landingUntil=0
+    }
+    if(automatic&&leg&&!falling&&me.evade<=0&&rival.evade<=0){
+      for(const a of [me.attack,rival.attack]){
+        if(a?.kind!=='k'||a.age<kickPlant*a.duration)continue
+        landingPartner=rival
+        landingUntil=Math.max(landingUntil,elapsed-(a.age-kickPlant*a.duration)+kickSettle)
+      }
+    }
+    const landing=close&&landingPartner===rival&&elapsed<landingUntil
     // The short step after a cross is a hand recovery. Forcing a
     // full-body shot here pulls back even during a player's counter.
     const settling=close&&rival.resetUntil>elapsed&&rival.lastMove==='k'
-    const wide=kicking||settling||elapsed<wideUntil&&me.attack?.kind!=='j'&&rival?.attack?.kind!=='j'
+    const wide=kicking||settling||landing||elapsed<wideUntil&&me.attack?.kind!=='j'&&rival?.attack?.kind!=='j'
     // A critically damped move starts gently, clears the knee before
     // extension and keeps the landing visible through the next jab.
     // Open the frame on the player's visible guard, before a strike
@@ -2011,7 +2026,10 @@ function render(now){
     // Keep the planted heel inside the frame when a block becomes a
     // kick. Close the same distance as before once punches take over.
     const goal=reducedCamera.matches||wide?1:covering ? .79-.64*handView*(1-handRelease) : .64*prepare
-    const rate=wide&&!reducedCamera.matches?18:winding?14:boxing?12:goal>kickView?10:8
+    // A kick can start while the lens is still moving in for a cross.
+    // Stop that inward travel and clear the frame during the chamber.
+    if(leg&&kickRate<0)kickRate=0
+    const rate=wide&&!reducedCamera.matches?(leg?22:18):winding?14:boxing?12:goal>kickView?10:8
     const delta=kickView-goal,decay=Math.exp(-rate*poseDt)
     const carry=kickRate+rate*delta
     kickView=reducedCamera.matches?1:clamp(goal+(delta+carry*poseDt)*decay)
@@ -2470,6 +2488,12 @@ function render(now){
           if(upper>0)reserve(actor.targets.chest.getWorldPosition(joint),.18,upper)
           // The rear glove can be the widest point in a counter-swing.
           for(const arm of actor.targets.arms)reserve(arm[2].getWorldPosition(joint),.155,blend)
+          // A folded shin can put the knee closer to the lens than
+          // either boot. Also cover the balancing elbow on a roundhouse.
+          if(full>0&&leg){
+            for(const chain of actor.targets.legs)reserve(chain[1].getWorldPosition(joint),.126,full)
+            for(const arm of actor.targets.arms)reserve(arm[1].getWorldPosition(joint),.103,full)
+          }
           if(hands>0)for(const knuckle of actor.targets.knuckles??[]){
             reserve(knuckle.getWorldPosition(joint),.104,blend*T.MathUtils.smoothstep(hands,0,.62))
           }
