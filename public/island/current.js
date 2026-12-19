@@ -5,6 +5,14 @@ import {scale} from './scale.js'
 // along its last seven columns. Match the mesh between those vertices.
 export const channelHeight=x=>.39-.43*T.MathUtils.smoothstep(x,36,43)
 export const falls=[[-18.54,-37.37,1.41,5.25],[-17.95,-37.49,.88,6.3],[-16.32,-37.59,1.84,6.82],[-14.46,-37.56,1.36,5.98],[-13.82,-37.32,.79,4.72]]
+// Seconds since release at the lip, shared by falling ribbons and
+// the rings moving out from their impact on the pool.
+export const chutePulse=`
+  float chuteSurge(float release,float phase){
+    float wave=sin(3.21*release+phase+.62*sin(1.43*release+phase*.47));
+    return smoothstep(-.46,.92,wave+.31*sin(6.91*release+phase));
+  }
+`
 // Intersect the falling sheet with the river surface, using the same
 // lateral spread and lip curvature as the visible ribbon.
 export function poolEntry(index,u){
@@ -40,10 +48,13 @@ export function current(floor,time){
     shader.uniforms.flow=time
     shader.uniforms.bedLevel={value:bed}
     shader.uniforms.fallSites={value:falls.map((_,i)=>poolEntry(i,.5))}
-    shader.fragmentShader=`
+    shader.uniforms.chuteTiming={value:falls.map(([x,,,h])=>
+      new T.Vector2(Math.sqrt(2*(4*h-channelHeight(x))/9.81),x*scale*5.71))}
+    shader.fragmentShader=chutePulse+`
     uniform float flow;
     uniform sampler2D bedLevel;
     uniform vec3 fallSites[5];
+    uniform vec2 chuteTiming[5];
     float foamSeed(vec2 p){
       vec3 v=fract(p.xyx*vec3(.1031,.11369,.13787));
       v+=dot(v,v.yzx+19.19);
@@ -81,7 +92,7 @@ export function current(floor,time){
       float riffle=eddy(metres*vec2(1.63,3.9)+vec2(swell,chop));
       float resolved=1.-smoothstep(.08,.36,length(fwidth(metres)));
       grain=mix(.5,grain,resolved);
-      float surge=0.,band=0.;
+      float surge=0.,band=0.,whitewater=0.;
       vec2 wash=vec2(0.);
       if(abs(p.x+16.)<7.&&abs(p.z+35.5)<4.){
         float weight=0.;
@@ -91,7 +102,12 @@ export function current(floor,time){
           offset.x-=clamp(offset.x,-inlet.z*.74,inlet.z*.74);
           float r=length(offset);
           float energy=1.-smoothstep(.22,2.38,r);
-          float crest=sin(r*12.-flow*5.6+1.7*swell+float(i));
+          // A crest travels at just over three metres per second.
+          // Trace it back through free fall to the water at the lip.
+          float release=flow-chuteTiming[i].x-r*(12./5.6);
+          float pulse=chuteSurge(release,chuteTiming[i].y);
+          float crest=sin(r*12.-flow*5.6+1.7*swell+float(i))*(.64+.65*pulse);
+          whitewater=max(whitewater,energy*pulse*(1.-smoothstep(.06,1.43,r)));
           band+=energy*crest;
           wash+=offset/max(.05,r)*energy*crest;
           weight+=energy;
@@ -121,6 +137,7 @@ export function current(floor,time){
       float streak=1.-smoothstep(.012,.086,abs(.48-riffle+.17*(swell-.5)));
       float bubbles=surge*(.17+.29*band+.29*grain+.24*lace)+edge*lace*(.21+.79*riffle)
         +drift*(.05+.27*streak)*(.26+.74*resolved);
+      bubbles+=whitewater*(.14+.26*riffle);
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.56,.7,.66),clamp(bubbles,0.,1.));
     `).replace('#include <opaque_fragment>',`
       // Compress the reflected sun on the shallow upstream bend.
