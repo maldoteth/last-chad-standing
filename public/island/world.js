@@ -1233,7 +1233,7 @@ export function build(scene,low){
   const islands=headlands(scene,low,sun,rock.map)
   viaducts(scene,blocks,asphalt,roadN,texture('damaged_plaster',1),land)
   const mooring=harbourTug(scene,blocks,groundLevel(16,38))
-  const washMap=rockWaterline(batches,[reef,crag,headwall],low)
+  const washMap=rockWaterline(batches,[reef,crag,headwall],low,outer.cape)
   const sea=ocean(scene,low,islands.shoal,outer,mooring,washMap)
   const onBeach=(x,z)=>
     paths.distance(x/scale,z/scale)>.95&&!nearPlanks(x/scale,z/scale)&&
@@ -1337,9 +1337,28 @@ export function build(scene,low){
 // Intersect the actual sloping faces with sea level once. Store a band
 // of squared distances to the cuts so the surf can wrap around notches
 // without a second scene render or a per-frame search through the rocks.
-function rockWaterline(batches,shapes,low){
-  const n=low?768:1536,scale=n/768,reach=2.5*scale
-  const bytes=new Uint8Array(n*n)
+function rockWaterline(batches,shapes,low,cape){
+  const n=low?768:1536
+  const beach=surfBand(n,n,768,0,0,2.5)
+  // The headland is a single indexed mesh in world coordinates. Clip
+  // each triangle at sea level so the arch opening stays clear, even
+  // where the roof projects over the channel.
+  const width=low?384:768
+  const offshore=surfBand(width,width/2,768,128,3408,22)
+  const positions=cape.attributes.position,indices=cape.index.array
+  const cut=new V(),other=new V(),corner=new V()
+  for(let i=0;i<indices.length;i+=3){
+    const a=indices[i],b=indices[i+1],c=indices[i+2]
+    const x=positions.getY(a)>0,y=positions.getY(b)>0,z=positions.getY(c)>0
+    if(x===y&&y===z)continue
+    const tip=x===y?2:x===z?1:0
+    corner.fromBufferAttribute(positions,indices[i+tip])
+    cut.fromBufferAttribute(positions,indices[i+(tip+1)%3])
+    other.fromBufferAttribute(positions,indices[i+(tip+2)%3])
+    cut.lerp(corner,cut.y/(cut.y-corner.y))
+    other.lerp(corner,other.y/(other.y-corner.y))
+    offshore.stamp(cut,other)
+  }
   const jets=[],occupied=new Set()
   function splash(p,q,matrix){
     const x=(p.x+q.x)*.5,z=(p.z+q.z)*.5
@@ -1358,20 +1377,28 @@ function rockWaterline(batches,shapes,low){
     jets.push({x,z,nx,nz})
   }
   const a=new V(),b=new V(),c=new V(),start=new V(),end=new V()
-  function stamp(p,q){
-    const x=p.x*scale+n/2-.5,z=p.z*scale+n/2-.5
-    const dx=(q.x-p.x)*scale,dz=(q.z-p.z)*scale
-    const inv=1/Math.max(.00001,dx*dx+dz*dz)
-    const x0=Math.max(0,Math.ceil(x+Math.min(0,dx)-reach))
-    const x1=Math.min(n-1,Math.floor(x+Math.max(0,dx)+reach))
-    const z0=Math.max(0,Math.ceil(z+Math.min(0,dz)-reach))
-    const z1=Math.min(n-1,Math.floor(z+Math.max(0,dz)+reach))
-    for(let j=z0;j<=z1;j++)for(let i=x0;i<=x1;i++){
-      const u=clamp(((i-x)*dx+(j-z)*dz)*inv)
-      const d2=(i-x-u*dx)**2+(j-z-u*dz)**2
-      const value=255*(1-d2/(reach*reach))
-      if(value>bytes[j*n+i])bytes[j*n+i]=Math.round(value)
+  function surfBand(w,h,metres,cx,cz,radius){
+    const scale=w/metres,reach=radius*scale
+    const bytes=new Uint8Array(w*h)
+    const map=new T.DataTexture(bytes,w,h,T.RedFormat)
+    map.magFilter=map.minFilter=T.LinearFilter
+    map.needsUpdate=true
+    function stamp(p,q){
+      const x=(p.x-cx)*scale+w/2-.5,z=(p.z-cz)*scale+h/2-.5
+      const dx=(q.x-p.x)*scale,dz=(q.z-p.z)*scale
+      const inv=1/Math.max(.00001,dx*dx+dz*dz)
+      const x0=Math.max(0,Math.ceil(x+Math.min(0,dx)-reach))
+      const x1=Math.min(w-1,Math.floor(x+Math.max(0,dx)+reach))
+      const z0=Math.max(0,Math.ceil(z+Math.min(0,dz)-reach))
+      const z1=Math.min(h-1,Math.floor(z+Math.max(0,dz)+reach))
+      for(let j=z0;j<=z1;j++)for(let i=x0;i<=x1;i++){
+        const u=clamp(((i-x)*dx+(j-z)*dz)*inv)
+        const d2=(i-x-u*dx)**2+(j-z-u*dz)**2
+        const value=255*(1-d2/(reach*reach))
+        if(value>bytes[j*w+i])bytes[j*w+i]=Math.round(value)
+      }
     }
+    return {map,stamp}
   }
   for(const shape of shapes){
     const v=shape.attributes.position
@@ -1389,15 +1416,12 @@ function rockWaterline(batches,shapes,low){
         c.fromBufferAttribute(v,i+(first+2)%3).applyMatrix4(matrix)
         start.lerpVectors(a,b,a.y/(a.y-b.y))
         end.lerpVectors(a,c,a.y/(a.y-c.y))
-        stamp(start,end)
+        beach.stamp(start,end)
         splash(start,end,matrix)
       }
     }
   }
-  const map=new T.DataTexture(bytes,n,n,T.RedFormat)
-  map.magFilter=map.minFilter=T.LinearFilter
-  map.needsUpdate=true
-  return {map,jets}
+  return {map:beach.map,cape:offshore.map,jets}
 }
 function ocean(scene,low,reefs,outer,mooring,washMap){
   const fluid=createFluid({bounds:{min:{x:-29,y:31},max:{x:-1,y:53}},bed:(x,z)=>earth(x*scale,z*scale),level:0,cell:low?.65:.45})
@@ -1435,11 +1459,12 @@ function ocean(scene,low,reefs,outer,mooring,washMap){
   field.magFilter=field.minFilter=T.LinearFilter
   const mat=new T.ShaderMaterial({
     uniforms:{t:{value:0},field:{value:field},shoals:{value:shoals},reefs:{value:reefs},seabed:{value:outer.seabed},
-      rockLine:{value:washMap.map},tugFromWorld:{value:mooring.inverse},tugPosition:{value:mooring.position}},
+      rockLine:{value:washMap.map},capeLine:{value:washMap.cape},
+      tugFromWorld:{value:mooring.inverse},tugPosition:{value:mooring.position}},
     vertexShader:`varying vec3 wp;void main(){wp=position;gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);}`,
     fragmentShader:runup+`varying vec3 wp;uniform float t;uniform sampler2D field,shoals,reefs;
     uniform highp sampler2D seabed;
-    uniform sampler2D rockLine;
+    uniform sampler2D rockLine,capeLine;
     ${mooring.wash||''}
     float shelfDepth(vec2 metres){
       ivec2 last=textureSize(seabed,0)-1;
@@ -1564,16 +1589,18 @@ function ocean(scene,low,reefs,outer,mooring,washMap){
       }
       // Refract the southern swell around both feet of the arch.
       // Keep the deeper channel between them open to the horizon.
-      if(abs(wp.z-3380.)<132.&&abs(wp.x-104.)<254.){
-        vec2 cape=wp.xz-vec2(104.,3380.);
-        float west=length((cape+vec2(118.,13.))*vec2(.78,1.));
-        float east=length((cape-vec2(108.,11.))*vec2(.76,1.));
-        float shore=min(west,east)+6.*(roll-.5)+9.*h;
-        float shoal=1.-smoothstep(41.,83.,shore);
-        float swell=sin(.49*shore+1.27*t+1.83*roll);
-        float spray=shoal*smoothstep(.31,.92,.44*swell+.68*chop+.39*froth);
-        col=mix(col,vec3(.044,.27,.25),.73*shoal);
-        col=mix(col,vec3(.81,.89,.83),spray);
+      vec2 capeUV=(wp.xz-vec2(128.,3408.))/vec2(768.,384.);
+      if(max(abs(capeUV.x),abs(capeUV.y))<.5){
+        float bank=texture2D(capeLine,capeUV+.5).r;
+        float gap=22.*sqrt(max(0.,1.-bank));
+        float shoal=smoothstep(.04,.84,bank);
+        float pulse=.5+.5*sin(.59*gap+1.27*t+1.83*roll);
+        float reach=3.6+9.*h+2.7*roll+1.8*pulse;
+        float film=1.-smoothstep(1.,max(2.,reach),gap);
+        float breaking=shoal*smoothstep(.55,.94,pulse+.34*h);
+        float spray=clamp(.89*film+.56*breaking,0.,1.)*smoothstep(.1,.77,.6*chop+.4*froth+.21*film);
+        col=mix(col,vec3(.044,.27,.25),.69*shoal);
+        col=mix(col,vec3(.81,.92,.89),spray);
         foam=max(foam,spray);
       }
       // The moored boat displaces the chop without a travelling wake.

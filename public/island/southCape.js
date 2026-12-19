@@ -64,4 +64,5 @@ export function capeRocks(scene,rock,low){
   const headland=new T.Mesh(g,material)
   headland.castShadow=headland.receiveShadow=true
   scene.add(headland)
+  return g
 }
