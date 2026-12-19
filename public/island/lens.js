@@ -56,7 +56,7 @@ export function lens(renderer,camera,low,branchMask,weather){
   }
   const uniforms={
     ...weather.uniforms,
-    ashBasin:{value:new T.Vector4()},ashStrength:{value:0},
+    ashBasin:{value:new T.Vector4()},ashStrength:{value:0},heatMotion:{value:0},
     limbs:{value:exposure.segments},moving:{value:0},sweepBounds:{value:sweepBounds},
     eyePosition:{value:camera.position},canopy:{value:noise},inverseViewProjection:{value:new T.Matrix4()},clock:{value:0},woods:{value:0},
     color:{value:target.texture},depthMap:{value:target.depthTexture},branchMask,
@@ -80,7 +80,7 @@ export function lens(renderer,camera,low,branchMask,weather){
       uniform float farClip;
       uniform float clock,woods;
       uniform vec4 ashBasin;
-      uniform float ashStrength;
+      uniform float ashStrength,heatMotion;
       struct Limb {vec3 joint;vec3 tip;vec4 motion;float radius;vec3 toe;vec3 toeMotion;};
       uniform Limb limbs[2];
       uniform vec4 sweepBounds[2];
@@ -232,23 +232,25 @@ export function lens(renderer,camera,low,branchMask,weather){
       // Intersect the view segment with the ash above the lake. Work
       // in chamber units so the tall vault and the small crater share
       // the same optical depth without fogging nearby fighters.
-      vec3 lakeAsh(vec3 source,vec3 world){
+      vec4 lakeAsh(vec3 world,float depthMetres,inout vec2 imageUV){
+        const vec4 clearAir=vec4(0.,0.,0.,1.);
         vec3 start=(eyePosition-ashBasin.xyz)/ashBasin.w;
         vec3 ray=(world-eyePosition)/ashBasin.w;
         float reach=length(ray);
-        if(reach<.001)return source;
+        if(reach<.001)return clearAir;
         vec3 dir=ray/reach;
         float b=dot(start,dir);
         float det=b*b+26.*26.-dot(start,start);
-        if(det<=0.)return source;
+        if(det<=0.)return clearAir;
         float chord=sqrt(det);
         float front=max(2.4/ashBasin.w,-b-chord);
         float back=min(reach,-b+chord);
-        if(back<=front)return source;
+        if(back<=front)return clearAir;
         const int steps=${low?3:6};
         float stride=(back-front)/float(steps);
         vec3 scatter=vec3(0.);
         float transmission=1.;
+        vec2 refraction=vec2(0.);
         float seconds=clock*inversesqrt(ashBasin.w);
         for(int i=0;i<steps;i++){
           vec3 q=start+dir*(front+(float(i)+.5)*stride);
@@ -263,16 +265,33 @@ export function lens(renderer,camera,low,branchMask,weather){
           float warm=exp(-.173*layer);
           float density=limit*warm*(.037+.041*drift+.029*soot);
           float opacity=1.-exp(-density*stride);
+          #ifdef LIGHT_SCATTER
+          // Only bend light above exposed magma. The central shelf and
+          // the approach deck shelter the air directly above the stone.
+          float island=ashBasin.w>2.?4.4:10.1;
+          float deck=ashBasin.w>2.?.82:3.1;
+          float openPool=smoothstep(island,island+2.,bank);
+          openPool*=1.-smoothstep(0.,2.,q.z)*(1.-smoothstep(deck,deck+1.,abs(q.x)));
+          refraction+=transmission*opacity*openPool*(vec2(soot,drift)-.5);
+          #endif
           float rim=smoothstep(8.,18.,bank);
           vec3 glow=mix(vec3(.084,.047,.049),vec3(.92,.125,.014),warm);
           glow*=.78+.38*drift+.19*rim;
           scatter+=transmission*opacity*glow;
           transmission*=1.-opacity;
         }
-        // Keep the incandescent cores visible through the cooler ash.
-        float peak=max(source.r,max(source.g,source.b));
-        float hold=.32*smoothstep(.86,3.8,peak);
-        return mix(source,source*transmission+scatter,ashStrength*(1.-hold));
+        #ifdef LIGHT_SCATTER
+        // Refract before depth of field so the blur taps share one
+        // offset. Reject samples across silhouettes and near the lens.
+        float weight=heatMotion*ashStrength*smoothstep(5.5,11.,depthMetres);
+        if(weight>.001){
+          vec2 ripple=clamp(refraction*5.,vec2(-.82),vec2(.82))*pixel*weight;
+          vec2 sampleSite=clamp(imageUV+ripple,vec2(0.),vec2(1.));
+          float jump=abs(distanceAt(sampleSite)-depthMetres)/max(depthMetres,1.);
+          imageUV=mix(imageUV,sampleSite,1.-smoothstep(.018,.089,jump));
+        }
+        #endif
+        return vec4(scatter,transmission);
       }
       // Project the same moving gaps in the crowns onto solids and air.
       vec2 projected(vec3 p){return p.xz+p.y*vec2(.598,.506);}
@@ -306,7 +325,13 @@ export function lens(renderer,camera,low,branchMask,weather){
         return scatter*(span/${low?'4.':'9.'})*(.004+.041*glow);
       }
       void main(){
-        float z=nearClip/max(.00001,1.-texture2D(depthMap,vUv).r);
+        float depth=texture2D(depthMap,vUv).r;
+        float z=nearClip/max(.00001,1.-depth);
+        vec4 point=inverseViewProjection*vec4(vUv*2.-1.,depth*2.-1.,1.);
+        vec3 world=point.xyz/point.w;
+        vec2 imageUV=vUv;
+        vec4 ashPath=vec4(0.,0.,0.,1.);
+        if(ashStrength>.001&&depth<1.)ashPath=lakeAsh(world,z,imageUV);
         // A resolved edge can contain sky colour and the depth of a
         // nearby leaf. Keep those pixels out of direct canopy light.
         float discontinuity=smoothstep(.24,1.45,fwidth(z));
@@ -320,7 +345,7 @@ export function lens(renderer,camera,low,branchMask,weather){
         // Let the lens open continuously as a duel closes the distance.
         blur*=1.-travel;
         float lod=${low?'0.':'1.52*blur'};
-        vec4 scenePixel=textureLod(color,vUv,lod);
+        vec4 scenePixel=textureLod(color,imageUV,lod);
         vec3 c=scenePixel.rgb;
         // Average the air path over the lens aperture. A single depth
         // sample would outline each blurred branch against the haze.
@@ -330,7 +355,7 @@ export function lens(renderer,camera,low,branchMask,weather){
           for(int i=0;i<${low?6:12};i++){
             angle+=2.39996;
             vec2 offset=vec2(cos(angle),sin(angle))*sqrt(float(i)+1.)*pixel*blur;
-            c+=textureLod(color,vUv+offset,lod).rgb;
+            c+=textureLod(color,imageUV+offset,lod).rgb;
             if(woodlandFocus>.01&&i<6){
               // Estimate optical depth before filtering to limit the
               // influence of isolated sky pixels between branches.
@@ -343,9 +368,6 @@ export function lens(renderer,camera,low,branchMask,weather){
         }
         if(z<62.&&blur<.99)c*=mix(cavity(z),1.,max(blur,smoothstep(30.,62.,z)));
         {
-          float depth=texture2D(depthMap,vUv).r;
-          vec4 point=inverseViewProjection*vec4(vUv*2.-1.,depth*2.-1.,1.);
-          vec3 world=point.xyz/point.w;
           if(scenePixel.a<.82&&abs(world.y)<.48&&eyePosition.y>.1&&blur<.36&&focus<60.){
             float seaDepth=nearClip/(1.-depth+depth*nearClip/farClip);
             // Reconstructed sea level loses precision at shallow angles.
@@ -368,7 +390,11 @@ export function lens(renderer,camera,low,branchMask,weather){
               c*=mix(vec3(1.),light,daylight);
             }
           }
-          if(ashStrength>.001&&depth<1.)c=lakeAsh(c,world);
+          if(ashStrength>.001&&depth<1.){
+            float peak=max(c.r,max(c.g,c.b));
+            float hold=.32*smoothstep(.86,3.8,peak);
+            c=mix(c,c*ashPath.a+ashPath.rgb,ashStrength*(1.-hold));
+          }
           if(woods>.001){
             vec2 uv=sunPlane(world);
             float crown=clearing(uv);
@@ -554,6 +580,7 @@ export function lens(renderer,camera,low,branchMask,weather){
     else basin.set(ridgeX,3.4,ridgeZ,1)
     const range=Math.hypot(x-basin.x,camera.position.y-basin.y,z-basin.z)/basin.w
     uniforms.ashStrength.value=1-T.MathUtils.smoothstep(range,32,68)
+    uniforms.heatMotion.value=low||reduce.matches?0:1
     const [[gx,gz],[jx,jz]]=clearings
     const grove=1-T.MathUtils.smoothstep(Math.hypot(x-gx,z-gz),6,17)
     const distance=Math.hypot(x-jx,z-jz)
