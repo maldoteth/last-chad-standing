@@ -1,7 +1,7 @@
 import {intercept,bootGuard} from './guard.js'
 import {footprints} from './soles.js'
 import {land as ground} from './field.js'
-import {kickClip} from './kicks.js'
+import {kickClip,kickPlant} from './kicks.js'
 import {kickSources} from './kickSources.js'
 import * as T from 'three'
 
@@ -1421,7 +1421,7 @@ export function bindMotion(model,bones,get,cc){
       // Keep the landing patch fixed while both knees take the load.
       // Release a stale contact if collision response displaces the rig.
       const mark=touchdown[i]
-      const roll=ramp(.811,.926)*(1-ramp(.936,.999))
+      const roll=ramp(.811,.926)*(1-ramp(kickPlant,.999))
       const pad=striking&&(roll>0||landingPad)?rollSole(i,boot,roll,f.attack.round?.214:.134):null
       if(mark&&Math.hypot(mark.x-at.x,mark.z-at.z)<.19){
         if(pad&&landingPad&&Math.hypot(landingPad.x-pad.x,landingPad.z-pad.z)<.19){
@@ -1444,7 +1444,7 @@ export function bindMotion(model,bones,get,cc){
       // Pick up the toe as the knee chambers. On recovery, let the
       // heel pass under the hip before transferring weight back to it.
       const rise=.15*ramp(.15,.269)
-      const sink=.155*(1-ramp(.774,.936))
+      const sink=.155*(1-ramp(.774,kickPlant))
       // Settle an airborne support boot into the pivot. A lifted
       // striking foot carries its clearance straight into the chamber.
       const strideLift=entryLift[i]
@@ -1455,7 +1455,7 @@ export function bindMotion(model,bones,get,cc){
       const dy=clearance-gap
       // The knee is free through the swing. Only pull the ankle down
       // once the heel is passing under the pelvis on the return.
-      const settle=ramp(.843,.936)
+      const settle=ramp(.843,kickPlant)
       const correction=striking&&dy<0?dy*(1-transfer+settle):dy
       foot.at=at
       foot.contactY=contactY
@@ -1467,7 +1467,7 @@ export function bindMotion(model,bones,get,cc){
     }
     // Both targets must be reachable at the same hip height. Settle
     // over the lower foot before solving either knee, in either stance.
-    drop=ramp(.843,.936)*Math.min(drop,.087*supportLength)
+    drop=ramp(.843,kickPlant)*Math.min(drop,.087*supportLength)
     // Measure reach after the sole has rolled onto its actual pressure
     // pad. Pinning the toe can move the ankle away from the hip again,
     // especially for a bare foot or a pivot across a slope.
@@ -1514,7 +1514,7 @@ export function bindMotion(model,bones,get,cc){
       }
       // Restore the stance anchors at touch-down, before the next
       // input can start a second kick from the opposite leg.
-      if(phase>=.936){
+      if(phase>=kickPlant){
         const landed=boot.getWorldPosition(new V())
         if(Math.abs(landed.y-contactY)<.012){
           touchdown[i]??=landed
@@ -1964,13 +1964,13 @@ export function bindMotion(model,bones,get,cc){
         waist.quaternion.premultiply(new Q().setFromAxisAngle(swivel,-.28*carry))
         waist.quaternion.premultiply(new Q().setFromAxisAngle(hinge,.15*carry))
       }
-      // The boot touches down at .936. Let the knees take the load
+      // When the boot touches down, let the knees take the load
       // after contact and carry the rebound across the clip boundary.
       // Follow attack time through hit stop, then use simulation time.
       if(dt<0||dt>.16||f.preview||f.down!=null||f.fall>0||f.heldBy||f.stun>0||f.evade>0){
         landingAge=Infinity
       }else if(kicking&&phase>=.862){
-        landingAge=(phase-.936)*f.attack.duration
+        landingAge=(phase-kickPlant)*f.attack.duration
         landingDepth=f.attack.round?.045:.032
         landingSide=f.attack.round?-1:1
       }else landingAge+=dt

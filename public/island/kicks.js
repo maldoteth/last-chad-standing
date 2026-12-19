@@ -1,5 +1,8 @@
 import {Quaternion,Vector3,MathUtils,Euler} from 'three'
 
+// First grounded pose shared by the animation and simulation clocks.
+export const kickPlant=.936
+
 // Character-space rotations share the jab's starting guard. Swing and
 // extension are separate so the knee leads both the strike and recovery.
 const turn=(x,y,z)=>new Quaternion().setFromEuler(new Euler(x,y,z,'YXZ'))
