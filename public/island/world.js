@@ -781,6 +781,28 @@ export function build(scene,low){
         float wet=max(wash,.82*(1.-smoothstep(.16,.83,site.y+.21*grain.g)));
       float moss=smoothstep(.23,.62,grain.g+.18*stone.g)*smoothstep(.21,.82,face.y);
       vec3 base=stone*(.91+1.31*grain.g)*vec3(1.19,1.28,1.36);
+      // Broken bedding planes cut across several metres of cliff.
+      // A second, steeper joint terminates where it meets a softer bed.
+      vec2 blockUV=vec2(dot(site.xz,vec2(.073,.051)),site.y*.091-site.z*.038);
+      vec3 mineral=texture2D(map,blockUV).rgb;
+      float bedding=bed*.43+mineral.r*.52+.107*sin(.72*site.z+.44*site.x);
+      float joint=dot(site,vec3(.236,-.092,.157))+.43*mineral.g+
+        .091*sin(2.4*bedding)+.047*grain.g;
+      vec2 planes=vec2(bedding,joint);
+      vec2 seams=fract(planes+.5)-.5;
+      vec2 resolution=max(fwidth(planes),vec2(.0001));
+      vec2 strength=1.-smoothstep(vec2(.018),vec2(.143),resolution);
+      vec2 cuts=(1.-smoothstep(vec2(.004),vec2(.033)+resolution*.5,abs(seams)))*strength;
+      float weather=smoothstep(.09,.38,mineral.g+.21*stone.g);
+      float ledges=cuts.x*(.51+.49*weather);
+      float fracture=cuts.y*smoothstep(.03,.19,abs(seams.x))*(1.-weather*.6);
+      float shale=smoothstep(-.46,.34,sin(3.9*bedding+mineral.r*2.7)+.4*weather);
+      float exposed=smoothstep(.24,1.2,site.y)*(1.-smoothstep(62.,145.,length(vViewPosition)));
+      base*=mix(vec3(1.),mix(vec3(.62,.79,.92),vec3(1.18,1.09,.92),shale),exposed);
+      base*=1.-exposed*(.52*ledges+.64*fracture);
+      // A chipped upper edge catches the light above each recess.
+      float rim=1.-smoothstep(.006,.034+resolution.x,abs(seams.x-.045));
+      base+=vec3(.089,.078,.061)*rim*weather*strength.x*exposed;
       base=mix(base,vec3(.117,.158,.053)*(.51+grain.g),moss*.78);
         base*=1.-.26*vein;
         float salt=smoothstep(.22,.31,site.y+.14*grain.r)*(1.-smoothstep(.36,.58,site.y+.21*grain.g));
@@ -809,6 +831,10 @@ export function build(scene,low){
       vec3 relief=vec3(0.,reliefX.yx)*weights.x+
                   vec3(reliefY.x,0.,reliefY.y)*weights.y+
                   vec3(reliefZ,0.)*weights.z;
+      // Each side of the recess faces into the cut. Project onto
+      // the local tangent so tilted shelves retain their silhouette.
+      relief-=exposed*(vec3(.17,1.,-.066)*ledges*sin(83.*seams.x)+
+        vec3(.79,-.31,.53)*fracture*sin(83.*seams.y));
       relief-=face*dot(relief,face);
       normal=normalize(mat3(viewMatrix)*(face+relief*mix(.89,.51,wet)*(1.-.62*dust)));
     `).replace('#include <roughnessmap_fragment>',`
