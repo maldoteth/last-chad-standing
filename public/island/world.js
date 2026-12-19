@@ -579,7 +579,7 @@ export function build(scene,low){
   }
   // A curved rib and paired, tapered leaflets form one palm frond.
   const frond=new T.BufferGeometry(),leafPoints=[],leafColors=[],leafUV=[],faces=[]
-  const leafCentres=[]
+  const leafCentres=[],leafExtents=[]
   function leaflet(x,y,z,light,u=0,v=0){
     leafPoints.push(x,y,z)
     leafUV.push(u,v)
@@ -592,6 +592,7 @@ export function build(scene,low){
     const stem=.036*(1-f)+.009
     const l=leaflet(x,y,-stem,.69+.39*f),r=leaflet(x,y,stem,.69+.39*f)
     leafCentres.push(x,y,0,x,y,0)
+    leafExtents.push(0,0,stem,0,0,stem)
     if(i===ribs)break
     for(const side of [-1,1]){
       const angle=7*i+side*2
@@ -620,8 +621,17 @@ export function build(scene,low){
       }
       // All corners of this blade share one proximity sample. Leave
       // the long central stalk continuous through neighbouring blades.
-      for(let j=a;j<leafPoints.length/3;j++)
-        leafCentres.push(x+sweep*.59+width*.33,y+.022-droop*.2,side*reach*.54)
+      const cx=x+sweep*.59+width*.33,cy=y+.022-droop*.2,cz=side*reach*.54
+      let ex=0,ey=0,ez=0
+      for(let j=a*3;j<leafPoints.length;j+=3){
+        ex=Math.max(ex,Math.abs(leafPoints[j]-cx))
+        ey=Math.max(ey,Math.abs(leafPoints[j+1]-cy))
+        ez=Math.max(ez,Math.abs(leafPoints[j+2]-cz))
+      }
+      for(let j=a;j<leafPoints.length/3;j++){
+        leafCentres.push(cx,cy,cz)
+        leafExtents.push(ex,ey+.09*reach,ez)
+      }
     }
     const next=leafPoints.length/3
     faces.push(l,r,next,r,next+1,next)
@@ -630,6 +640,7 @@ export function build(scene,low){
   frond.setAttribute('color',new T.Float32BufferAttribute(leafColors,3))
   frond.setAttribute('uv',new T.Float32BufferAttribute(leafUV,2))
   frond.setAttribute('bladeCentre',new T.Float32BufferAttribute(leafCentres,3))
+  frond.setAttribute('bladeExtent',new T.Float32BufferAttribute(leafExtents,3))
   frond.setIndex(faces)
   frond.computeVertexNormals()
   // Instance bounds are built from the resting frond. Include the
@@ -1064,20 +1075,25 @@ export function build(scene,low){
   duneDepth.onBeforeCompile=bendGrass
   function palmSurface(shader){
     palmWind(shader,true)
-    shader.vertexShader='attribute vec3 bladeCentre; varying float bladeDepth; varying vec2 bladeUV;\n'+shader.vertexShader.replace('#include <uv_vertex>',`
+    shader.vertexShader='attribute vec3 bladeCentre,bladeExtent; uniform float palmNear; varying float bladeDepth; varying vec2 bladeUV;\n'+shader.vertexShader.replace('#include <uv_vertex>',`
       #include <uv_vertex>
       bladeUV=uv;
     `).replace('#include <project_vertex>',`
       #include <project_vertex>
       // Use the blade's centreline gust for every corner. The separate
       // tip flutter must not split the fade across the fold.
-      bladeDepth=2.;
-      if(-mvPosition.z<4.){
+      // Test the whole fan before evaluating the gust. All corners of
+      // a blade must choose the same path as the camera passes it.
+      float fanDepth=-(modelViewMatrix*instanceMatrix[3]).z;
+      bladeDepth=palmNear+2.;
+      if(fanDepth<palmNear+2.+4.4*length(instanceMatrix[0].xyz)){
         float midTravel=phase-bladeCentre.x*1.14+.51*crosswind;
         float midGust=.55+.72*sin(midTravel)+.22*sin(midTravel*2.7+.61*phase);
         vec2 midForce=vec2(.115*lift*midGust+.064*sin(midTravel+.74),.154*crosswind*midGust);
         vec3 middle=bladeCentre+vec3(0.,midForce*(.1*bladeCentre.x*bladeCentre.x));
-        bladeDepth=-(modelViewMatrix*(instanceMatrix*vec4(middle,1.))).z;
+        vec3 eyeAxis=vec3(0.,0.,1.)*mat3(modelViewMatrix)*mat3(instanceMatrix);
+        bladeDepth=-(modelViewMatrix*(instanceMatrix*vec4(middle,1.))).z
+          -dot(abs(eyeAxis),bladeExtent);
       }
     `)
     shader.fragmentShader='varying float bladeDepth; varying vec2 bladeUV;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
