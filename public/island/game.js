@@ -442,13 +442,17 @@ function reset(){
     })
     // On the long approach, let the player see the bridge before the
     // first exchange. Use an existing entrant, even on a mid-flight drop.
-    if(drop?.route==='furnace'&&others.length){
-      const station=Math.min(153,me.p.z-summitZ-68)
+    const roadStart=drop?.route==='drive'
+    if((roadStart||drop?.route==='furnace')&&others.length){
+      // Drivers can cross the entire bridge before meeting the rival.
+      // Leave space to brake on the shelf without blocking the lane.
+      const station=roadStart?-9:Math.min(153,me.p.z-summitZ-68)
+      const x=roadStart?-10:0
       const z=summitZ+station
-      const start=new V(0,height(0,z),z)
-      if(station>=36&&free(start,.85)&&!inLake(0,z)){
+      const start=new V(x,height(x,z),z)
+      if((roadStart||station>=36)&&free(start,.85)&&!inLake(x,z)){
         const entrant=others.reduce((a,b)=>a.p.distanceToSquared(me.p)>b.p.distanceToSquared(me.p)?a:b)
-        place(entrant,0,z)
+        place(entrant,x,z)
         entrant.holdCrossing=true
       }
     }
@@ -841,7 +845,11 @@ function update(dt){
     }else{
       // Release once. Backing away during the encounter must never
       // freeze the rival, and the closing cage takes priority.
-      if(f.holdCrossing&&(dist<52||radius<Math.hypot(f.p.x,f.p.z)+160||me.hp<=0))f.holdCrossing=false
+      if(f.holdCrossing){
+        const driving=target===me&&ride.active
+        const remainingPair=alive.length===2&&(!driving||me.p.z> -350)
+        if(dist<(driving?22:52)||remainingPair||radius<Math.hypot(f.p.x,f.p.z)+160||me.hp<=0)f.holdCrossing=false
+      }
       if(Math.hypot(f.p.x,f.p.z)>radius-2)walk.copy(f.p).negate()
       else if(dist>(target.attack?.kind==='k'?1.24:1.04))walk.copy(target.p).sub(f.p)
       if(f.holdCrossing)walk.setScalar(0)
@@ -1201,7 +1209,9 @@ function hud(){
       if(ride.active&&radius<2133)hint='Cage closing on volcano • Head south'
       else if(along>617)hint='South gate • '+Math.ceil(along-617)+' m'
       else if(along>260)hint='Ember Crossing • '+Math.ceil(along-260)+' m'
-      else if(ride.active&&along>42)hint='Lava lake • '+Math.ceil(along-42)+' m'
+      else if(ride.active&&along<90&&alive.some(f=>f!==me&&f.p.distanceToSquared(me.p)<115**2)){
+        hint=low?'Brake on the shelf • Tap Exit car to fight':'Brake on the shelf • E to fight'
+      }else if(ride.active&&along>42)hint='Lava lake • '+Math.ceil(along-42)+' m'
     }
     $('notice').textContent=hint||(trail&&me.p.y>65.4?'Tidy Mountain • 66 m summit':trail&&elapsed<5?'Follow the lights uphill':Math.abs(me.p.x-130)<9&&me.p.z< -154&&me.p.z> -231&&radius<284?'Exit south through the arch':inTunnel&&radius<246?'Cage closing • Exit via Bay 01':'')
   }
@@ -1539,7 +1549,7 @@ function render(now){
     // before contact. Keep aim on the route rather than the lake.
     // Keep the wide reveal down once an opponent is close. Fading
     // the shoulder out at the end must not extend the boom again.
-    const furnace=drop?.route==='furnace'
+    const furnace=drop?.route==='furnace'||drop?.route==='drive'
     if(furnace)span*=T.MathUtils.smoothstep(range,28,52)
     const offSpan=Math.abs(me.p.x)>68||throat<0||throat>300
     spanView=offSpan?0:mixShot(spanView,span,dt)
