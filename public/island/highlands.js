@@ -138,10 +138,24 @@ function ridge(x,z,uncut=false){
   const r=hypot(x,z)
   if(r<260||r>3318)return -4
   const angle=Math.atan2(x,z)
-  const rise=sin(.003*x+sin(.007*z))*cos(.0043*z)+.27*sin(.016*x+.008*z)+.11*cos(.026*z-.018*x)
+  const sweep=sin(.003*x+sin(.007*z))*cos(.0043*z)
+  const spur=sin(.016*x+.008*z),seam=cos(.026*z-.018*x)
+  const rise=sweep+.27*spur+.11*seam
   const folds=sin(.034*x+.021*z)*cos(.023*z)+.51*sin(.057*z-.065*x)
-  const spine=1-abs(sin(.0028*x+.0017*z+rise*.87))
-  const plateau=18+63*(.96+rise)+154*spine**3+6*folds
+  // Carry the long watershed across several 13 m samples. A sharp
+  // absolute-value crest loses height whenever it falls between rows,
+  // leaving a string of triangular nicks against the sky.
+  const faultLine=.0028*x+.0017*z+.87*sweep+.15*spur+.036*seam
+  const offset=abs(sin(faultLine))
+  const along=.0076*z-.0046*x+.69*sweep
+  const saddle=cos(along)
+  const width=.19+.055*saddle
+  const shoulder=offset<width?(width+offset*offset/width)*.5:offset
+  const spine=1-shoulder
+  // Broad high points alternate with lower passes. Keep the smaller
+  // broken rock on the flanks, away from the crown of the watershed.
+  const mass=185+39*saddle+15*cos(.011*x+.005*z-1.6*sweep)
+  const plateau=18+63*(.96+rise)+mass*spine**3+(2+4*smooth(offset,.06,.29))*folds
   const shore=3155+51*cos(angle*8)+23*cos(angle*25)
   const inlet=inletRadius(angle)
   const ford=1-smooth(abs(sin(angle*5)),.055,.17)
