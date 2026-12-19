@@ -414,8 +414,8 @@ export function bindMotion(model,bones,get,cc){
       let pole=null
       if(attack.round&&weight){
         // Shorter targets can leave a tall fighter with a deeply bent
-        // knee. Guide the hinge outwards as the shin turns across the
-        // ribs, then restore the sampled bend during retraction.
+        // knee. Keep the knee ahead of the trailing instep in the
+        // direction of the hip turn, including on a short contact.
         const hip=upper.getWorldPosition(new V())
         const knee=lower.getWorldPosition(new V())
         const axis=destination.clone().sub(hip).normalize()
@@ -423,10 +423,15 @@ export function bindMotion(model,bones,get,cc){
         const hinge=knee.sub(hip)
         hinge.addScaledVector(source,-hinge.dot(source)).normalize()
         hinge.applyQuaternion(new Q().setFromUnitVectors(source,axis))
-        const side=new V(-forward.z,.18,forward.x)
+        const side=new V(forward.z,.18,-forward.x)
         side.addScaledVector(axis,-side.dot(axis)).normalize()
         const open=ramp(.283,.436)*(1-ramp(.53,.708))
-        if(attack.rib) pole=hinge.lerp(side,.86*weight*open)
+        if(attack.rib){
+          // Rotate within the transported hinge plane. A straight
+          // vector blend can shrink to zero and flip the knee.
+          const angle=Math.atan2(axis.dot(hinge.clone().cross(side)),hinge.dot(side))
+          pole=hinge.applyAxisAngle(axis,T.MathUtils.clamp(angle,-.54,.54)*weight*open)
+        }
         else{
           // On a short arc the thigh must open to the side before the
           // instep reaches a high guard. Roll the hinge around the leg
