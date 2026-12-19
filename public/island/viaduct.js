@@ -115,6 +115,48 @@ export function viaducts(scene,blocks,asphalt,normal,patina,ground){
       beam(point(0,i,-.28),point(0,i+1,-.28),half*2,.52,0x65594f,concrete)
       if(i%5===0)beam(point(-half,i,.012),point(half,i,.012),.018,.083,iron)
     }
+    // The north span carries a second arch chord above the hangers.
+    // Tie the chords together with alternating webs and carry the
+    // transverse frames down the outside of the driving envelope.
+    if(sign<0){
+      const crown=i=>rise(i)+.54+1.32*Math.sin(Math.PI*i/bays)
+      for(const side of [-1,1]){
+        const x=side*half
+        const upper=i=>point(x,i,crown(i))
+        const lower=i=>point(x,i,rise(i))
+        for(let i=0;i<bays;i++){
+          beam(upper(i),upper(i+1),.43,.31,rust)
+          beam(lower(i+i%2),upper(i+1-i%2),.18,.21,lip)
+          if(i===0)continue
+          beam(lower(i),upper(i),.22,.19,iron)
+          if(i<3||i>17)continue
+          // A forked socket spreads the hanger load into the deck.
+          const fork=point(x,i,2.38)
+          for(const direction of [-1,1]){
+            const shoe=point(x,i+direction*.19,.12)
+            beam(shoe,fork,.105,.114,rust)
+            beam(shoe,point(x,i+direction*.19,.39),.34,.31,lip)
+          }
+          beam(point(x,i,2.17),point(x,i,2.5),.23,.25,iron)
+        }
+      }
+      for(let i=4;i<=16;i+=4){
+        const h=rise(i)
+        beam(point(-half,i,crown(i)),point(half,i,crown(i)),.32,.32,lip)
+        for(let j=0;j<8;j++){
+          const x=half*(j/4-1),next=x+half/4
+          beam(point(x,i,j%2?h:crown(i)),point(next,i,j%2?crown(i):h),.135,.17,rust)
+        }
+        for(const side of [-1,1]){
+          const x=side*half
+          beam(point(x,i,0),point(x,i,h),.34,.36,rust)
+          beam(point(x,i,h-2.37),point(x*.55,i,h),.285,.31,lip)
+          for(const y of [1.32,h-2.37,h]){
+            beam(point(x,i,y-.14),point(x,i,y+.14),.54,.56,iron)
+          }
+        }
+      }
+    }
     // Clip a service line to the outer hangers. The cable sags in
     // world space between clamps, independently of the arched roadway.
     for(const side of [-1,1]){
