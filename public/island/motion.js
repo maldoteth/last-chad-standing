@@ -946,14 +946,15 @@ export function bindMotion(model,bones,get,cc){
       // on broken ground where the pads could sample a lower ledge.
       const planted=Math.abs(surface-f.p.y)>.19?0:swingFoot?1-T.MathUtils.smoothstep(lift,0,.68):1
       guardFoot(i,footprint,surface,swingFoot&&!turning?phase:0,1,landing,planted)
-      lower=Math.max(lower,legDrop(i,footprint,boot.getWorldPosition(new V())))
+      const brace=swingFoot?.28:.28+.14*lift
+      lower=Math.max(lower,legDrop(i,footprint,boot.getWorldPosition(new V()),brace))
     }
     // Let the hips rise gradually as the trailing foot catches up.
     shuffleDrop=Math.min(.098*supportLength,Math.max(lower,shuffleDrop-dt*.53))
     model.position.y-=shuffleDrop
     for(let i=0;i<2;i++){
       const [hip,knee,boot]=legs[i],footprint=steps[i]
-      const pole=loadedKnee(f,i,footprint,boot.getWorldPosition(new V()),i===stepping?.46:.74,true)
+      const pole=loadedKnee(f,i,footprint,boot.getWorldPosition(new V()),i===stepping?.46:.74)
       solve(hip,knee,boot,footprint.clone(),1,pole)
       if(!soles[i])soles[i]=new V()
       soles[i].copy(footprint)
@@ -1042,7 +1043,7 @@ export function bindMotion(model,bones,get,cc){
       }
       const posed=boot.getWorldPosition(new V())
       if(end.distanceToSquared(posed)>1e-6){
-        const pole=load>.01?loadedKnee(f,i,end,posed,.64*load,true):null
+        const pole=load>.01?loadedKnee(f,i,end,posed,.64*load):null
         solve(hip,knee,boot,end,1,pole)
       }
     }
@@ -1104,24 +1105,39 @@ export function bindMotion(model,bones,get,cc){
   }
   // Follow the toe through compression, even when the next punch starts
   // before the hips rise. Preserve the swing plane on a moving ankle.
-  function loadedKnee(f,i,anchor,p,load,carry){
+  function loadedKnee(f,i,anchor,p,load){
     if(!load)return null
     const [hip,knee,boot]=legs[i]
     const origin=hip.getWorldPosition(new V())
     const axis=anchor.clone().sub(origin).normalize()
-    const source=carry?p.clone().sub(origin).normalize():axis
+    const source=p.clone().sub(origin).normalize()
     const bend=knee.getWorldPosition(new V()).sub(origin).projectOnPlane(source)
-    if(carry)bend.applyQuaternion(new Q().setFromUnitVectors(source,axis))
+    bend.applyQuaternion(new Q().setFromUnitVectors(source,axis))
     const line=new V(i?-.29:.14,0,1).normalize().applyQuaternion(f.root.quaternion)
     const toe=boot.children.find(b=>b.isBone)
     if(toe){
       const direction=toe.getWorldPosition(new V()).sub(p)
       direction.y=0
-      if(direction.lengthSq()>.0016&&direction.normalize().dot(line)>0)
-        line.lerp(direction,.64)
+      const length=direction.length()
+      if(length>.001){
+        direction.divideScalar(length)
+        const toeWeight=T.MathUtils.smoothstep(length,.025,.065)*
+          T.MathUtils.smoothstep(direction.dot(line),-.32,.38)
+        line.lerp(direction,.64*toeWeight)
+      }
     }
     line.projectOnPlane(axis).normalize()
-    return bend.lerp(line.multiplyScalar(Math.max(.127,bend.length())),load)
+    // Measure the animated knee around the hip-to-ankle axis, relative
+    // to the foot. Blending opposite vectors through zero can flip a
+    // nearly straight knee as the sole takes the fighter's weight.
+    const radius=bend.length()
+    if(line.lengthSq()<.001)return bend
+    const angle=Math.atan2(axis.dot(line.clone().cross(bend)),line.dot(bend))
+    const confidence=T.MathUtils.smoothstep(radius,.017,.081)
+    const pressure=T.MathUtils.clamp(load,0,1)
+    const reliable=1-T.MathUtils.smoothstep(Math.abs(angle),1.48,Math.PI)
+    const retained=(1-pressure)*T.MathUtils.lerp(1,confidence*reliable,T.MathUtils.smoothstep(pressure,0,.24))
+    return line.applyAxisAngle(axis,angle*retained).multiplyScalar(Math.max(.127*pressure,radius))
   }
   function stance(f,dt,moving,release,guardLoad){
     if(f.preview||f.down!=null||f.fall>0||moving>.06||f.evade>0||release>=1||dt<=0){
@@ -1148,7 +1164,7 @@ export function bindMotion(model,bones,get,cc){
         guardFoot(i,anchor,surface,0,weight,null,1)
         const slope=T.MathUtils.smoothstep(Math.abs(surface-f.p.y),.008,.06)
         const reachWeight=Math.max(slope,stanceShift)
-        if(reachWeight)drop=Math.max(drop,reachWeight*legDrop(i,anchor,p))
+        if(reachWeight)drop=Math.max(drop,reachWeight*legDrop(i,anchor,p,.28+.16*guardLoad))
       }
     }
     model.position.y-=Math.min(drop,.1)*weight
@@ -1157,7 +1173,7 @@ export function bindMotion(model,bones,get,cc){
       const p=boot.getWorldPosition(new V())
       const steer=planted&&facingAtPlant[i]!=null
         ? .69*T.MathUtils.smoothstep(Math.abs(angleGap(f.root.rotation.y-facingAtPlant[i])),.025,.38):0
-      const pole=loadedKnee(f,i,anchor,p,Math.max(guardLoad,steer),steer>0)
+      const pole=loadedKnee(f,i,anchor,p,Math.max(guardLoad,steer,planted?.42*stanceShift:0))
       solve(hip,knee,boot,anchor.clone(),weight,pole)
     }
   }
@@ -1330,7 +1346,7 @@ export function bindMotion(model,bones,get,cc){
       if(!target)continue
       const [hip,knee,boot]=legs[i]
       const end=boot.getWorldPosition(new V())
-      const pole=loadedKnee(f,i,target,end,load,true)
+      const pole=loadedKnee(f,i,target,end,load)
       solve(hip,knee,boot,target,1,pole,true,false)
       const landed=soles[i]=boot.getWorldPosition(new V())
       const surface=f.p.y+T.MathUtils.clamp(ground(landed.x,landed.z)-f.p.y,-.22,.22)
@@ -1584,7 +1600,7 @@ export function bindMotion(model,bones,get,cc){
       if(!at)continue
       const [hip,knee,boot]=legs[i]
       if(adjust||drop>0){
-        const pole=load?loadedKnee(f,i,at,boot.getWorldPosition(new V()),load,true):null
+        const pole=load?loadedKnee(f,i,at,boot.getWorldPosition(new V()),load):null
         solve(hip,knee,boot,at,1,pole,true,false)
       }
       // Restore the stance anchors at touch-down, before the next
