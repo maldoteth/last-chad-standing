@@ -1932,16 +1932,30 @@ export function bindMotion(model,bones,get,cc){
                 .applyQuaternion(f.root.quaternion).add(targets.chest.getWorldPosition(new V()))
               offset.lerp(backHand,straight)
             }
+            const elbow=i?new V(-.083,-.33,.012):new V(.114,-.34,.065-.079*give)
             if(!i){
               // Preserve a bent elbow even on a short rig with a turned
               // shoulder. Leave room for the wrist to yield on impact.
               const shoulder=arms[i][0].getWorldPosition(new V())
               const hinge=arms[i][1].getWorldPosition(new V())
-              const span=shoulder.distanceTo(hinge)+hinge.distanceTo(arms[i][2].getWorldPosition(new V()))
+              const upper=shoulder.distanceTo(hinge)
+              const lower=hinge.distanceTo(arms[i][2].getWorldPosition(new V()))
+              const span=upper+lower
+              if(straight<1){
+                // Fold against the ribs from the shoulder first. The
+                // forearm rises from that elbow toward the cheek, even
+                // when the torso turns away from an incoming shin.
+                const tuck=new V(.14,-.94,.39-.19*give).setLength(upper)
+                const rise=new V(-.26,.91,.32-.14*give).setLength(lower)
+                const wrist=tuck.clone().add(rise).applyQuaternion(f.root.quaternion).add(shoulder)
+                // Preserve some chest-relative reach as the support
+                // shoulder yields, then let the glove follow the roll.
+                offset.lerp(wrist,(1-straight)*.76)
+                elbow.lerp(tuck,1-straight)
+              }
               offset.sub(shoulder).clampLength(0,span*(.78+.07*straight)).add(shoulder)
             }
             target.lerp(offset,brace)
-            const elbow=i?new V(-.083,-.33,.012):new V(.114,-.34,.065-.079*give)
             if(i&&straight)elbow.lerp(new V(-.084,-.32,.062-.107*give),straight)
             if(!i&&straight)elbow.lerp(new V(.145,-.27,-.096-.034*give),straight)
             pole.lerp(elbow.applyQuaternion(f.root.quaternion),brace)
