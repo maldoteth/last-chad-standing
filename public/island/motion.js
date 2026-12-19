@@ -183,7 +183,7 @@ export function bindMotion(model,bones,get,cc){
     const angle=2*Math.acos(Math.min(1,sampled.w))
     head.quaternion.premultiply(headRotation.identity().slerp(sampled,amount*Math.min(1,.49/Math.max(.001,angle))))
   }
-  function solve(thigh,calf,foot,goal,amount,pole,carry=false,rotateTip=carry){
+  function solve(thigh,calf,foot,goal,amount,pole,carry=false,rotateTip=carry,pivot=null){
     const hip=thigh.getWorldPosition(new V()),knee=calf.getWorldPosition(new V())
     const end=foot.getWorldPosition(new V()),rotation=foot.getWorldQuaternion(new Q())
     goal.lerp(end,1-amount)
@@ -225,6 +225,20 @@ export function bindMotion(model,bones,get,cc){
         const steer=pole?T.MathUtils.lerp(confidence,1,amount):confidence
         const trust=T.MathUtils.smoothstep(agreement,-.96,-.24)
         bend.copy(front).applyAxisAngle(axis,angle*steer*trust)
+      }
+      if(pivot){
+        // Steer only after carrying the hinge onto the new ankle axis.
+        // Projecting the old knee onto that axis can reverse the bend
+        // as a nearly straight leg rolls over the ball of the foot.
+        const toe=pivot.direction.clone().projectOnPlane(axis)
+        if(toe.lengthSq()>.0004){
+          toe.normalize()
+          bend.normalize()
+          const sweep=Math.atan2(axis.dot(new V().crossVectors(bend,toe)),bend.dot(toe))
+          const trust=1-T.MathUtils.smoothstep(Math.abs(sweep),2.18,2.95)
+          const steer=pivot.weight*trust*T.MathUtils.lerp(.46,.88,confidence)
+          bend.applyAxisAngle(axis,T.MathUtils.clamp(sweep,-1.34,1.34)*steer)
+        }
       }
     }else if(pole)bend.lerp(pole,amount)
     bend.addScaledVector(axis,-bend.dot(axis)).normalize()
@@ -1095,25 +1109,12 @@ export function bindMotion(model,bones,get,cc){
     const target=ankle.clone().addScaledVector(shift.clampLength(0,.134),amount)
     const y=f.p.y+T.MathUtils.clamp(ground(target.x,target.z)-f.p.y,-.26,.26)
     target.y=T.MathUtils.lerp(ankle.y,y+sole+(lever.length()+.081)*Math.sin(lift),amount)
-    if(target.distanceToSquared(ankle)>.04)return
-    // Axial bone roll alone turns the boot but leaves the knee pointing
-    // straight ahead. Steer the bend around the hip-to-ankle axis using
-    // the actual toe direction, including mirrored lead-leg kicks.
-    const root=hip.getWorldPosition(new V())
-    const legAxis=target.clone().sub(root).normalize()
-    const bend=knee.getWorldPosition(new V()).sub(root).projectOnPlane(legAxis)
-    const toeLine=lever.clone().projectOnPlane(legAxis)
-    let pole=null
-    if(bend.lengthSq()>.0001&&toeLine.lengthSq()>.0004){
-      const length=bend.length()
-      bend.normalize()
-      toeLine.normalize()
-      const sweep=Math.atan2(legAxis.dot(new V().crossVectors(bend,toeLine)),bend.dot(toeLine))
-      const steer=amount*T.MathUtils.smoothstep(length,.01,.055)*
-        (1-T.MathUtils.smoothstep(Math.abs(sweep),2.18,2.95))
-      pole=bend.applyAxisAngle(legAxis,T.MathUtils.clamp(sweep,-1.34,1.34)*steer*.88)
-    }
-    solve(hip,knee,boot,target,1,pole,true,false)
+    // Release the ankle, knee and heel together at a ledge instead of
+    // dropping all three corrections on the first frame past 20 cm.
+    const hold=1-T.MathUtils.smoothstep(target.distanceTo(ankle),.15,.2)
+    if(!hold)return
+    if(hold<1)turn.slerp(boot.getWorldQuaternion(new Q()),1-hold)
+    solve(hip,knee,boot,target,hold,null,true,false,{direction:lever,weight:amount*hold})
     boot.quaternion.copy(boot.parent.getWorldQuaternion(new Q()).invert().multiply(turn))
   }
   const floorPoints=footprints(model,legs)
