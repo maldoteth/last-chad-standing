@@ -56,9 +56,13 @@ const pads=[[-117,-201.5,7.8,6.3,.95],[0,0,38,36,1.1],[-156,173.5,9,5,1.96],[-21
 export function landscape(scene,sand){
   const g=new T.PlaneGeometry(width,width,N,N).rotateX(-Math.PI/2)
   samples=g.attributes.position
+  // Only the lowest five metres matter for sand caught on shoreline
+  // rocks. Keep the same vertex grid as the ground and collision mesh.
+  const beach=new Uint8Array(samples.count)
   for(let i=0;i<samples.count;i++){
     const x=samples.getX(i),z=samples.getZ(i)
     samples.setY(i,relief(x,z))
+    beach[i]=Math.round(T.MathUtils.clamp(samples.getY(i)+1,0,5)*51)
   }
   // Bake the exposed ridges and sheltered hollows into the existing
   // vertex colours. Sample the actual height field after grading roads.
@@ -113,6 +117,10 @@ export function landscape(scene,sand){
     field.receiveShadow=true;field.castShadow=true
     scene.add(field)
   }
+  const bed=new T.DataTexture(beach,stride,stride,T.RedFormat)
+  bed.magFilter=bed.minFilter=T.LinearFilter
+  bed.needsUpdate=true
+  return bed
 }
 export function earth(x,z){
   if(!samples)return groundLevel(x/scale,z/scale)

@@ -462,7 +462,7 @@ export function build(scene,low){
   for(let i=0;i<pos.count;i++)pos.setY(i,groundLevel(pos.getX(i),pos.getZ(i)))
   terrain=pos
   ground.computeVertexNormals()
-  landscape(scene,sand)
+  const beachBed=landscape(scene,sand)
   const outer=highlands(scene,rock,grass,low,sand.map,runup,asphalt)
   const mountain=caldera(scene,rock,low)
   const reef=new T.IcosahedronGeometry(1,low?2:4)
@@ -760,7 +760,9 @@ export function build(scene,low){
     // Keep strata and tidal staining at the same scale on everything
     // from loose stones to the large outcrops at the western shore.
     shader.uniforms.reefTime=wind
-    shader.fragmentShader=runup+'uniform float reefTime;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+    shader.uniforms.beachBed={value:beachBed}
+    shader.uniforms.duneSand={value:sand.map}
+    shader.fragmentShader=runup+'uniform float reefTime; uniform sampler2D beachBed,duneSand;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
       vec3 site=(vec4(-vViewPosition,0.)*viewMatrix).xyz+cameraPosition;
       vec3 face=normalize((vec4(normalize(vNormal),0.)*viewMatrix).xyz);
       vec3 weights=pow(abs(face),vec3(4.));
@@ -783,6 +785,19 @@ export function build(scene,low){
         base+=vec3(.09,.086,.073)*salt*smoothstep(.12,.48,grain.r)*(1.-wash);
       base*=mix(vec3(1.),vec3(.39,.58,.61),wet);
       diffuseColor.rgb*=base;
+      // Sand catches on upward ledges and washes off the exposed wall.
+      // Project the same grains as the adjacent ground across the seam.
+      vec2 beachUV=site.xz/715.+.5;
+      float bedY=texture2D(beachBed,(beachUV*512.+.5)/513.).r*5.-1.;
+      float exposureY=site.y-bedY;
+      float ledge=smoothstep(-.16,.83,face.y);
+      float drift=.075+.23*ledge+.16*(grain.g-.32)+.08*(stone.r-.28);
+      float dust=(1.-smoothstep(.0,drift+.08,exposureY))*smoothstep(.02,.35,bedY);
+      dust*=smoothstep(250.,270.,length(site.xz))*(1.-wash)*(.49+.46*ledge);
+      vec3 sandCoat=texture2D(duneSand,vec2(beachUV.x,1.-beachUV.y)*110.5).rgb;
+      sandCoat*=mix(vec3(1.),vec3(.43,.51,.54),1.-smoothstep(.15,.65,site.y));
+      diffuseColor.rgb=mix(diffuseColor.rgb,sandCoat,dust);
+      diffuseColor.rgb*=1.-.24*dust*(1.-smoothstep(.0,.11,exposureY));
     `).replace('#include <normal_fragment_maps>',`
       // Match the colour projections. Object UVs stretch across the
       // largest shelves and put a seam through the exposed cliff face.
@@ -793,7 +808,7 @@ export function build(scene,low){
                   vec3(reliefY.x,0.,reliefY.y)*weights.y+
                   vec3(reliefZ,0.)*weights.z;
       relief-=face*dot(relief,face);
-      normal=normalize(mat3(viewMatrix)*(face+relief*mix(.89,.51,wet)));
+      normal=normalize(mat3(viewMatrix)*(face+relief*mix(.89,.51,wet)*(1.-.62*dust)));
     `).replace('#include <roughnessmap_fragment>',`
       #include <roughnessmap_fragment>
         roughnessFactor=mix(.91,.36,wet)-.11*wash;
@@ -882,10 +897,12 @@ export function build(scene,low){
     const points=shelf.attributes.position
     for(const [matrix] of batches.get(shelf)??[]){
       const e=matrix.elements
-      if(e[14]>222||hypot(e[0],e[1],e[2])<3.6)continue
-      const count=low?42:81
+      const radius=hypot(e[0],e[1],e[2])
+      if(e[14]>222||radius<1.46)continue
+      const shelfEdge=radius<3.6
+      const count=shelfEdge?(low?14:28):(low?42:81)
       let fans=0
-      for(let j=0;j<count&&fans<(low?3:6);j++){
+      for(let j=0;j<count&&fans<(shelfEdge?2:low?3:6);j++){
         const index=3*Math.floor(points.count/3*((j*.618033989+.5)%1))
         edgeA.fromBufferAttribute(points,index).applyMatrix4(matrix)
         edgeB.fromBufferAttribute(points,index+1).applyMatrix4(matrix)
@@ -899,7 +916,7 @@ export function build(scene,low){
         depositsByCell.add(id)
         fans++
         const bearing=Math.atan2(x-e[12],z-e[14])
-        const size=.21+.29*sin(x*2.7+z*1.12)**2
+        const size=(.21+.29*sin(x*2.7+z*1.12)**2)*Math.min(1,radius/3.6)
         for(let k=0;k<(low?5:10);k++){
           const angle=bearing+.97*sin(j+2.4*k)
           const distance=.08+(.11+.19*cos(j*3.1+k)**2)*k
