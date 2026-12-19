@@ -9,6 +9,10 @@ function extract({skeleton,clip},side){
   const length=thigh.length()+shin.length()
   const track=name=>clip.tracks.find(t=>t.name===name+'.quaternion')
   const hips=track('Hips'),upper=track(side+'UpLeg'),lower=track(side+'Leg')
+  const toe=bone('ToeBase')?.position,foot=track(side+'Foot')
+  // Measure flexion from the capture's own ankle-to-toe offset. The
+  // barefoot rig already points down toward the ball in the bind pose.
+  const neutral=toe&&shin.angleTo(toe)
   // Measure the opposite knee in its parent's frame. Hip rotation
   // and the room heading cancel out of the angle between segments.
   const support=side==='Left'?'Right':'Left'
@@ -30,7 +34,9 @@ function extract({skeleton,clip},side){
     const flex=femur&&tibia&&hinge
       ? femur.angleTo(tibia.clone().applyQuaternion(new Quaternion().fromArray(hinge.values,i*4)))
       : null
-    frames.push({a:a.normalize(),b:b.normalize(),end,flex})
+    const ankle=toe&&foot?neutral-shin.angleTo(toe.clone().applyQuaternion(
+      new Quaternion().fromArray(foot.values,i*4))):null
+    frames.push({a:a.normalize(),b:b.normalize(),end,flex,ankle})
   }
   if(best<.68||peak<4||peak>frames.length-5)return null
   const forward=frames[peak].end
@@ -61,10 +67,11 @@ function extract({skeleton,clip},side){
     return {pitch:Math.acos(MathUtils.clamp(-a.y,-1,1)),arc:Math.atan2(a.x,a.z),
       knee:a.angleTo(b),hinge:a.clone().cross(b)}
   }
-  if(frames.every(frame=>Number.isFinite(frame.flex))){
-    const smooth=frames.map(({flex},i)=>
-      .5*flex+.25*(frames[Math.max(0,i-1)].flex+frames[Math.min(frames.length-1,i+1)].flex))
-    capture.supportBend=t=>{
+  for(const [key,name] of [['flex','supportBend'],['ankle','anklePitch']]){
+    if(!frames.every(frame=>Number.isFinite(frame[key])))continue
+    const smooth=frames.map((frame,i)=>
+      .5*frame[key]+.25*(frames[Math.max(0,i-1)][key]+frames[Math.min(frames.length-1,i+1)][key]))
+    capture[name]=t=>{
       const f=frameAt(t),i=Math.floor(f)
       return MathUtils.lerp(smooth[i],smooth[Math.min(i+1,finish)],f-i)
     }

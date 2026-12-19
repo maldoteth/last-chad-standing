@@ -103,9 +103,21 @@ export function kickClip(guard,round,rib=false,miss=false,capture=null){
     pose.calf_r=shin
     // Take up the extra bend at the ankle so the toe doesn't spear
     // downward while the heel passes behind the supporting foot.
-    pose.foot_r=round
-      ?shin.clone().multiply(turn(1.22*curl*(1-.35*ramp(.54,.74))-.36*retract,0,0))
-      :turn(.38-1.41*snap-.45*pass+.18*foldBack,arc,0)
+    // Work in the shin frame for both kicks. A push kick has no thigh
+    // roll, so undo its net pitch to recover the authored ankle angle.
+    let ankle=round?1.22*curl*(1-.35*ramp(.54,.74))-.36*retract
+      :.38-1.41*snap-.45*pass+.18*foldBack+pitch-knee
+    if(capture?.anklePitch){
+      // Let the foot unfold with the captured shin, then yield to the
+      // contact pose before the pad reaches the guard. On a miss keep
+      // the longer follow-through and blend back before touchdown.
+      const airborne=ramp(.15,.295)*(1-ramp(.737,.855))
+      const contact=ramp(.32,.425)*(1-ramp(.565,.685))
+      const free=airborne*(1-contact)*(miss?1-.56*ramp(.575,.661):1)
+      const measured=MathUtils.clamp(capture.anklePitch(t),-.42,.92)
+      ankle+=free*.84*MathUtils.clamp(measured-ankle,-.84,.84)
+    }
+    pose.foot_r=shin.clone().multiply(turn(ankle,0,0))
     const counter=round?turn(.32,-1.12*snap,1.08*snap):turn(.1,-.23,.1)
     // Reflect the front kick into the lead leg before blending with
     // the original guard. Mirroring quaternions preserves bone lengths.
