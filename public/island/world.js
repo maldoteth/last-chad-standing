@@ -650,6 +650,7 @@ export function build(scene,low){
   frond.computeBoundingSphere()
   frond.boundingSphere.radius+=.42
   function crownLeaves(x,y,z,size,angle,count,tints){
+    const fans=[]
     // Young spears stand above the spreading fans. Older leaves
     // droop below them, keeping the trunk junction in shade.
     for(let i=0;i<count;i++){
@@ -659,7 +660,16 @@ export function build(scene,low){
         -.31*T.MathUtils.smoothstep(age,.79,1)+.052*cos(i*13+z)
       const tint=i<2?0x93aa49:i===count-1?0x96783d:tints[i%3]
       add(frond,tint,x,y,z,scale,scale,scale,i*2.4+angle,elevation)
+      // Sample the low fans with their actual planting transform.
+      // Leave the wind to the blade shader so gusts cannot shake the view.
+      if(age>.49)for(let k=0;k<=5;k++){
+        const f=.4+.12*k
+        const point=new V(3.15*f,2.46*f-3.06*f*f,0).applyMatrix4(dummy.matrix)
+        const radius=scale*(.24+.32*sin(PI*f))
+        fans.push({point,radius})
+      }
     }
+    return fans
   }
   function absRoad(x,z){
     return Math.min(Math.abs(hypot(x,z)-20-1.2*sin(Math.atan2(z,x)*4)+4*(1-T.MathUtils.smoothstep(hypot(x+12,z-20),0,11))),Math.max(Math.abs(x-16),26-z),Math.max(Math.abs(z+16),23-x))
@@ -682,9 +692,10 @@ export function build(scene,low){
     const sink=.49+Math.max(0,y-Math.min(height(x-.33,z),height(x+.33,z),height(x,z-.33),height(x,z+.33)))
     const mid=(h-sink)*.5
     add(log,0xc1a98e,x+dx*mid,y+mid,z+dz*mid,.21,(h+sink)/cos(.11),.21,r,.11)
+    const rings=stemRings()
+    const fans=crownLeaves(x+dx*h,y+h,z+dz*h,size,r,11,[0x416829,0x538029,0x799936])
     blocks.push({x,z,w:.16,d:.16,natural:true,palm:true,
-      stem:{dx,dz,base:y+palmShift.y,height:h,radius:.21,rings:stemRings()}})
-    crownLeaves(x+dx*h,y+h,z+dz*h,size,r,11,[0x416829,0x538029,0x799936])
+      stem:{dx,dz,base:y+palmShift.y,height:h,radius:.21,rings,fans}})
     palmShift=null
   }
   for(let i=0;i<98;i++){
@@ -1043,9 +1054,10 @@ export function build(scene,low){
     const rx=-Math.tan(.11)*cos(angle),rz=Math.tan(.11)*sin(angle)
     palmShift=new V(x,y,z)
     add(log,0xb89468,rx*(h-1)/2,(h-1)/2,rz*(h-1)/2,.186*size,(h+1)/cos(.11),.186*size,angle,.11)
+    const rings=stemRings()
+    const fans=crownLeaves(rx*h,h,rz*h,size,angle,15,[0x3b5528,0x688736,0x8e9e3b])
     blocks.push({x,z,w:.19*size,d:.19*size,metric:true,palm:true,
-      stem:{dx:rx,dz:rz,base:y,height:h,radius:.186*size,rings:stemRings()}})
-    crownLeaves(rx*h,h,rz*h,size,angle,15,[0x3b5528,0x688736,0x8e9e3b])
+      stem:{dx:rx,dz:rz,base:y,height:h,radius:.186*size,rings,fans}})
     palmShift=null
   }
   for(const side of [-1,1]){
