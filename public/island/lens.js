@@ -344,7 +344,8 @@ export function lens(renderer,camera,low,branchMask,weather){
         // Keep tree lines and rock edges resolved in traversal and flight.
         // Let the lens open continuously as a duel closes the distance.
         blur*=1.-travel;
-        float lod=${low?'0.':'1.52*blur'};
+        float aperture=woodlandFocus*smoothstep(.22,.96,blur);
+        float lod=${low?'0.':'(1.52+.32*aperture)*blur'};
         vec4 scenePixel=textureLod(color,imageUV,lod);
         vec3 c=scenePixel.rgb;
         // Average the air path over the lens aperture. A single depth
@@ -352,19 +353,29 @@ export function lens(renderer,camera,low,branchMask,weather){
         float path=0.;
         if(blur>.03){
           float angle=0.;
+          float throughput=1.;
+          vec2 stride=pixel*blur*(1.+.39*aperture);
           for(int i=0;i<${low?6:12};i++){
             angle+=2.39996;
-            vec2 offset=vec2(cos(angle),sin(angle))*sqrt(float(i)+1.)*pixel*blur;
-            c+=textureLod(color,imageUV+offset,lod).rgb;
-            if(woodlandFocus>.01&&i<6){
-              // Estimate optical depth before filtering to limit the
-              // influence of isolated sky pixels between branches.
-              float metres=distanceAt(vUv+offset*.76);
+            vec2 offset=vec2(cos(angle),sin(angle))*sqrt(float(i)+1.)*stride;
+            vec3 tap=textureLod(color,imageUV+offset,lod).rgb;
+            float transmission=1.;
+            if(woodlandFocus>.01){
+              // Keep a bright shoulder out of the defocused trees just
+              // behind it. Retain the light in small distant sky gaps.
+              float metres=distanceAt(imageUV+offset);
+              float behind=smoothstep(focus+.14,focus+.98,metres);
+              float farLight=smoothstep(4.,17.,metres);
+              float energyAtTap=dot(tap,vec3(.24,.61,.15));
+              float glint=smoothstep(.21,1.12,energyAtTap)*farLight;
+              transmission=mix(1.,behind*(1.+.86*glint),aperture);
               path+=smoothstep(3.,26.,metres);
             }
+            c+=tap*transmission;
+            throughput+=transmission;
           }
-          c/=${low?'7.':'13.'};
-          path/=6.;
+          c/=throughput;
+          path/=${low?'6.':'12.'};
         }
         if(z<62.&&blur<.99)c*=mix(cavity(z),1.,max(blur,smoothstep(30.,62.,z)));
         {
