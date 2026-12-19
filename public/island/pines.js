@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {outerHeight,mountainAir} from './highlands.js'
+import {outerHeight,mountainAir,inletRadius} from './highlands.js'
 import {reefHeight} from './headlands.js'
 import {onRoad} from './roads.js'
 import {lookoutX,lookoutZ} from './eastwatch.js'
@@ -9,7 +9,7 @@ const stems=new Map()
 const key=(x,z)=>x*1024+z
 
 export function pineContact(p,pad,resolve=false){
-  if(p.x*p.x+p.z*p.z<400*400)return false
+  if(p.x*p.x+p.z*p.z<376*376)return false
   const i=floor(p.x/12),j=floor(p.z/12)
   let hit=false
   for(let a=i-1;a<=i+1;a++)for(let b=j-1;b<=j+1;b++){
@@ -148,13 +148,20 @@ export function pineWoods(scene,bark,map,wind,low,terrain){
   stems.clear()
   let seed=13973
   const random=()=> (seed=seed*16807%2147483647)/2147483647
-  function stand(cx,cz,rx,rz,count,ledge=false){
+  function stand(cx,cz,rx,rz,count,ledge=false,coastal=false){
     for(let k=0;k<count;k++){
       const a=random()*6.283185,d=Math.sqrt(random())
       const x=cx+rx*d*cos(a),z=cz+rz*d*sin(a)
       const r=hypot(x,z),base=outerHeight(x,z)
       const y=ledge?reefHeight(x,z):base
-      if(r<414||y<1.6||r>3120)continue
+      if(r<(coastal?388:414)||y<1.6||r>3120)continue
+      if(coastal){
+        // Bare gravel on the tidal flats and across the fords. Keep
+        // roots back from the crumbling downhill edge of each bank.
+        if(y<2.8||y>16||Math.abs(x)<72||Math.abs(sin(5*Math.atan2(x,z)))<.17)continue
+        if(Math.min(outerHeight(x-1,z),outerHeight(x+1,z),
+          outerHeight(x,z-1),outerHeight(x,z+1))<y-.53)continue
+      }
       if(ledge){
         // Only root trees on exposed benches. Sample the same mesh
         // triangles used by the fighters, including the downhill side.
@@ -165,9 +172,15 @@ export function pineWoods(scene,bark,map,wind,low,terrain){
       if(hypot(x+2250,z+312)<11||hypot(x-2821,z+156)<11||hypot(x-104,z-2938)<11)continue
       if(x>-2250&&x<-1980&&Math.abs(z+312-(x+2250)*.139-4*sin(.048*x))<5)continue
       if(!ledge&&(Math.abs(outerHeight(x+2,z)-y)>1.65||Math.abs(outerHeight(x,z+2)-y)>1.65))continue
-      if(onRoad(x,z)||pineContact({x,z},4.6))continue
+      if(onRoad(x,z)||pineContact({x,z},coastal?3.2:4.6))continue
       const tree={x,y,z,scale:.72+random()*.81,angle:random()*6.28,tint:.71+random()*.4}
       if(ledge)tree.scale*=.73
+      if(coastal){
+        const shelter=T.MathUtils.smoothstep(r-inletRadius(Math.atan2(x,z)),-16,48)
+        tree.scale*=.39+.34*shelter
+        tree.tint*=1.14-.19*shelter
+        tree.coastal=true
+      }
       const cell=key(floor(x/12),floor(z/12)),tile=key(floor(x/144),floor(z/144))
       for(const [grid,id] of [[stems,cell],[tiles,tile]]){
         if(!grid.has(id))grid.set(id,[])
@@ -193,6 +206,18 @@ export function pineWoods(scene,bark,map,wind,low,terrain){
     [592,-202,67,44],[578,299,103,71],[-306,598,121,58]]){
     stand(x,z,rx,rz,138,true)
   }
+  // Follow the scalloped inlet in broken groups. The shorter, wider
+  // seaward trees give way to the established stands above the beach.
+  for(let i=0;i<48;i++){
+    const a=(i+.64*random())*Math.PI/24
+    const shore=inletRadius(a)
+    if(shore<360||Math.abs(sin(a))<.2)continue
+    const size=12+random()*15
+    for(let j=0;j<3;j++){
+      const bearing=a+.054*j,r=Math.max(397,inletRadius(bearing)+j*13+random()*14-8)
+      stand(r*sin(bearing),r*cos(bearing),size,size*.78,14,false,true)
+    }
+  }
   // Cut the lookout clearing after seeding the woods so the rest of
   // the island keeps its tree positions. Clear both collision and art.
   for(const [grid,size] of [[stems,12],[tiles,144]]){
@@ -213,12 +238,12 @@ export function pineWoods(scene,bark,map,wind,low,terrain){
     const needles=new T.InstancedMesh(detail,leaves,trees.length)
     const far=new T.InstancedMesh(silhouette,distant,trees.length)
     needles.customDepthMaterial=depth
-    trees.forEach(({x,y,z,angle,scale,tint},i)=>{
+    trees.forEach(({x,y,z,angle,scale,tint,coastal},i)=>{
       // Young trees fill gaps below the older crowns. Keep trunk
       // diameter and the existing collision radius unchanged.
       const maturity=.5+.5*sin(x*1.71+z*2.35)
-      const height=scale*(.52+.55*Math.sqrt(maturity))
-      const spread=scale*(1.36-.32*maturity+.09*cos(z))
+      const height=scale*(.52+.55*Math.sqrt(maturity))*(coastal?.79:1)
+      const spread=scale*(1.36-.32*maturity+.09*cos(z))*(coastal?1.19:1)
       terrain.registerPine(x,z,spread*.51)
       dummy.position.set(x,y,z);dummy.rotation.y=angle;dummy.scale.set(spread,height,spread)
       dummy.updateMatrix()
