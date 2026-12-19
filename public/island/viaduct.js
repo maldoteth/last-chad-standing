@@ -157,6 +157,51 @@ export function viaducts(scene,blocks,asphalt,normal,patina,ground){
         }
       }
     }
+    // A pump house on its own piles marks the outbound bank. Keep the
+    // landing clear of the arch, the service line and the traffic rail.
+    if(sign<0){
+      const base=point(9.7,16,.47)
+      const local=(x,y,z)=>new T.Vector3(base.x+x,base.y+y,base.z+z)
+      const panel=(x,y,z,w,h,d,c,batch)=>beam(local(x,y-h/2,z),local(x,y+h/2,z),w,d,c,batch)
+      const enamel=0x9a613d,glass=0x25424b
+      panel(0,-.17,0,6.6,.34,8.2,0x776b5e,concrete)
+      for(const side of [-1,1]){
+        const x=side*2.52
+        for(const z of [-3,3]){
+          panel(x,-4.6,z,.74,8.6,.84,0x61594c,concrete)
+          panel(x,-.61,z,1.1,.55,1.25,iron)
+          beam(local(x,-3.7,z),local(x,-.41,-z),.19,.2,rust)
+          beam(local(x,-3.1,z),local(-x,-.4,z),.16,.19,iron)
+        }
+        for(const h of [.52,1.03]){
+          panel(side*3.2,h,0,.068,.071,8,lip)
+          panel(0,h,side*4,6.4,.071,.068,rust)
+        }
+        for(let i=-2;i<=2;i++){
+          panel(side*3.2,.54,i*2,.082,1.08,.082,iron)
+          if(Math.abs(i)<2)panel(i*1.6,.54,side*4,.082,1.08,.082,iron)
+        }
+      }
+      // Recess the strip windows behind the mullions and sun hood.
+      panel(0,.69,0,4.35,1.38,5.62,enamel)
+      panel(0,1.98,0,4.18,1.2,5.45,glass)
+      panel(0,2.77,0,4.4,.38,5.68,rust)
+      for(const side of [-1,1]){
+        for(let i=-2;i<=2;i++){
+          panel(side*2.15,1.49,i*1.38,.14,2.98,.126,iron)
+          panel(i*1.07,1.49,side*2.79,.124,2.98,.14,iron)
+        }
+        panel(side*2.28,1.38,0,.36,.078,5.74,lip)
+        panel(0,1.38,side*2.92,4.6,.078,.36,lip)
+      }
+      panel(0,3.04,0,5.54,.18,6.91,iron)
+      for(let j=-9;j<=9;j++)panel(j*.29,3.15,0,.056,.073,6.86,rust)
+      panel(.68,3.53,-1.05,1.75,.88,1.55,iron)
+      for(let j=0;j<5;j++)panel(.68,3.32+j*.123,-.24,1.63,.045,.15,0x89847a)
+      panel(.68,4,-1.05,1.94,.11,1.74,0x686457)
+      panel(-1.6,5.21,1.86,.105,4.2,.105,iron)
+      for(let j=0;j<3;j++)panel(-1.6,6.4+j*.38,1.86,1.43-j*.23,.048,.05,lip)
+    }
     // Clip a service line to the outer hangers. The cable sags in
     // world space between clamps, independently of the arched roadway.
     for(const side of [-1,1]){
