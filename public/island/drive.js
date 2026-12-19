@@ -5,8 +5,8 @@ import {duneBuggy} from './buggy.js'
 import {catchFirelight} from './ventLight.js'
 import {land} from './field.js'
 import {coast,molten,bay} from './scale.js'
-import {inLake,summitZ} from './highlands.js'
-import {furnaceGuide} from './roads.js'
+import {inLake,summitZ,crownPitch} from './highlands.js'
+import {furnaceGuide,northAxis} from './roads.js'
 import {bridgeCeiling} from './viaduct.js'
 import {wheelDust} from './wheelDust.js'
 
@@ -20,6 +20,7 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
   scene.add(chassis)
   let car=null,speed=0,angle=0,steer=0,boom=6,braking=false
   let orbit=0,elevation=0,hold=0,follow=0,grade=0,reveal=0,truss=0,bend=0
+  let approach=0
   const reduced=matchMedia('(prefers-reduced-motion: reduce)')
   let dust=null
   let loadFactor=0,guide=false
@@ -174,7 +175,7 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
         car=parked;parked=null
         if(car.driver)car.driver.visible=true
         speed=steer=loadFactor=0;braking=false;boom=6
-        orbit=elevation=hold=grade=reveal=truss=bend=0;follow=angle
+        orbit=elevation=hold=grade=reveal=truss=bend=approach=0;follow=angle
         pose(p,0)
         return ''
       }
@@ -190,7 +191,7 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
         if(car.driver)car.driver.visible=true
         car.model.visible=true
         angle=yaw+turn;speed=steer=loadFactor=0;braking=false;boom=6
-        orbit=elevation=hold=grade=reveal=truss=bend=0;follow=angle
+        orbit=elevation=hold=grade=reveal=truss=bend=approach=0;follow=angle
         pose(p,0)
         return ''
       }
@@ -312,8 +313,30 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
         (1-smooth(abs(p.x),4.8,6))*smooth(abs(cos(view)),.8,.98)*
         smooth(cam.aspect,1.1,1.6)
       truss=reduced.matches?0:lerp(truss,crossing,1-exp(-dt*(manual||rear?10:4)))
+      // From the last saddle the southern rim rises out of the
+      // windshield. Open the shot on the straight, yielding to bends,
+      // the first gate, rear view and manual orbit.
+      const envelope=smooth(station,605,805)*(1-smooth(station,1060,1340))
+      const straight=envelope===0?0:envelope*
+        (1-smooth(abs(p.x-northAxis(p.z)),4.5,10))*smooth(-aheadZ,.83,.988)*
+        (1-smooth(abs(bend),.07,.26))
+      const frame=manual||rear||speed<0?0:straight*(1-smooth(abs(orbit),.045,.35))
+      approach=rear||reduced.matches?0:lerp(approach,frame,1-exp(-dt*(manual?10:3.1)))
+      const far=(cam.aspect<1?7.4:5.7)+abs(speed)*.061+reveal*3.1+approach*1.52
       let slope=.31+elevation-grade*.68+reveal*.52-truss*.115
-      const far=(cam.aspect<1?7.4:5.7)+abs(speed)*.061+reveal*3.1
+      // A low eye behind the SUV can hide the road completely. Keep
+      // sight of the lane ahead over the front edge of the roof.
+      const horizonRun=14+abs(speed)*.32
+      let horizonY=p.y
+      if(approach>.001){
+        const roadZ=p.z+aheadZ*horizonRun
+        horizonY=land(northAxis(roadZ),roadZ)
+        const roofHeight=car.sport?1.38:car.suspension?1.63:1.87
+        const roofY=p.y+roofHeight+.27+grade*1.6
+        const minimum=roofY+(roofY-horizonY)*(far+1.6)/(horizonRun-1.6)
+        const floorSlope=(minimum-p.y-1.85)/far
+        slope-=approach*clamp(slope-floorSlope,0,.165)
+      }
       // Protect the entire line back to the car, even when a manual
       // orbit puts the lens beyond a beam. Keep the requested zoom.
       if(abs(p.x)<18&&abs(abs(p.z)-302)<72){
@@ -335,8 +358,23 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
       cam.position.set(p.x-dx*boom,p.y+1.85+boom*slope+lift,p.z-dz*boom)
       const lead=Math.min(3,boom*.55)*(rear?1:Math.max(0,cos(orbit)))
       const preview=smooth(boom,2.4,5.6)*clamp(cam.aspect,.52,1)
-      cam.lookAt(p.x+lerp(dx,aheadX,preview)*lead,p.y+.88+grade*lead+.34*truss*smooth(boom,3.8,5.6),
-        p.z+lerp(dz,aheadZ,preview)*lead)
+      const aimX=p.x+lerp(dx,aheadX,preview)*lead
+      const aimZ=p.z+lerp(dz,aheadZ,preview)*lead
+      let aimY=p.y+.88+grade*lead+.34*truss*smooth(boom,3.8,5.6)
+      if(approach>.001&&boom>4){
+        const eye=cam.position
+        const distance=hypot(aimX-eye.x,aimZ-eye.z)
+        const chase=Math.atan2(aimY-eye.y,distance)
+        const lens=Math.tan(cam.fov*Math.PI/360)/cam.zoom
+        const summit=crownPitch(eye)-Math.atan(.81*lens)
+        const road=Math.atan2(horizonY-eye.y,horizonRun+boom)+Math.atan(.43*lens)
+        const rearEdge=car.suspension?1.54:1.94
+        const tyres=Math.atan2(p.y-grade*rearEdge-eye.y,boom-rearEdge)+Math.atan(.86*lens)
+        const lift=clamp(Math.min(summit,road,tyres)-chase,0,.31)
+        const pitch=chase+lift*approach*smooth(boom,4,6)
+        aimY=eye.y+distance*Math.tan(pitch)
+      }
+      cam.lookAt(aimX,aimY,aimZ)
     }
   }
 }

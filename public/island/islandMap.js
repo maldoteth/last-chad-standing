@@ -1,7 +1,7 @@
 import {ridgePoint} from './rimTrail.js'
 import {bridgeCeiling} from './viaduct.js'
 import {CatmullRomCurve3,MathUtils} from 'three'
-import {regions,summitZ} from './highlands.js'
+import {regions,summitZ,crownPitch} from './highlands.js'
 import {saltX,saltZ} from './saltSteps.js'
 import {zones as source,V,fallsBridgeZ} from './world.js'
 import {land as height,terrainLevel} from './field.js'
@@ -104,16 +104,6 @@ function lakeOrbit(time,flight,narrow,cam,scene,shadow){
   return t===1
 }
 const look=new V(),summitRay=new V(),probe=new V()
-// Sample both shoulders outside the cut for the south gate. The crown
-// sits several hundred metres closer to the road than the lake centre.
-function crownPitch(eye){
-  let pitch=-Math.PI/2
-  for(const x of [-260,-208,-156,156,208,260]){
-    const z=summitZ+Math.sqrt(366**2-x*x)
-    pitch=Math.max(pitch,Math.atan2(height(x,z)-eye.y,Math.hypot(x-eye.x,z-eye.z)))
-  }
-  return pitch
-}
 // Sample both sides of the camera along the flight path. Begin lifting
 // before a crest instead of following every triangle at ground level.
 function clearRidge(path,u,span,eye,margin){
