@@ -22,6 +22,11 @@ function extract({skeleton,clip},side){
   // Follow the striking side from the pelvis to the wrist. Height
   // and reach relative to the shoulder survive changes of heading.
   const chain=['Hips','ToSpine','Spine','Spine1',side+'Shoulder',side+'Arm'].map(track)
+  // The spine channels use different local axes. Accumulate their
+  // offsets in capture space to obtain the pelvis-to-neck direction.
+  const spine=['ToSpine','Spine','Spine1','Neck'].map(name=>
+    skeleton.bones.find(b=>b.name===name)?.position)
+  const hasSpine=spine.every(Boolean)&&chain.slice(0,4).every(Boolean)
   const arm=bone('ForeArm')?.position,forearm=bone('Hand')?.position
   const elbow=track(side+'ForeArm')
   const span=arm&&forearm&&arm.length()+forearm.length()
@@ -51,14 +56,25 @@ function extract({skeleton,clip},side){
       reach=wrist.length()/span
       lift=wrist.y/span
     }
-    frames.push({a:a.normalize(),b:b.normalize(),end,flex,ankle,reach,lift})
+    let torso=null
+    if(hasSpine){
+      const rot=new Quaternion(),part=new Quaternion()
+      torso=new Vector3()
+      for(let j=0;j<spine.length;j++){
+        rot.multiply(part.fromArray(chain[j].values,i*4))
+        torso.add(spine[j].clone().applyQuaternion(rot))
+      }
+      torso.normalize()
+    }
+    frames.push({a:a.normalize(),b:b.normalize(),end,flex,ankle,reach,lift,torso})
   }
   if(best<.68||peak<4||peak>frames.length-5)return null
   const forward=frames[peak].end
   const yaw=-Math.atan2(forward.x,forward.z)
   const up=new Vector3(0,1,0)
   for(const frame of frames){
-    for(const dir of [frame.a,frame.b]){
+    for(const dir of [frame.a,frame.b,frame.torso]){
+      if(!dir)continue
       dir.applyAxisAngle(up,yaw)
       if(side==='Left')dir.x=-dir.x
     }
@@ -80,7 +96,7 @@ function extract({skeleton,clip},side){
     // Keep the cross product unnormalised. Near extension the bend
     // plane loses definition and should contribute less to thigh roll.
     return {pitch:Math.acos(MathUtils.clamp(-a.y,-1,1)),arc:Math.atan2(a.x,a.z),
-      knee:a.angleTo(b),hinge:a.clone().cross(b)}
+      knee:a.angleTo(b),hinge:a.clone().cross(b),torso:hasSpine?sample('torso'):null}
   }
   for(const [key,name] of [['flex','supportBend'],['ankle','anklePitch'],
     ['reach','armReach'],['lift','wristLift']]){
