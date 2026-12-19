@@ -30,7 +30,10 @@ export function headlands(scene,low,sun,stone){
     [57.2,17.4,3.82,1.42,3.56,-.44,'bench'],[54.2,18.19,1.44,.81,1.96,-.64]
   )
   const maskSize=low?256:512
-  const mask=new Uint8Array(maskSize*maskSize)
+  // Red stores shoal height. Reserve green for the distance from the
+  // actual triangulated waterline, including the small inlet stacks.
+  const mask=new Uint8Array(maskSize*maskSize*2)
+  const shores=[]
   const clamp=x=>T.MathUtils.clamp(x,0,1)
   const smooth=T.MathUtils.smoothstep
   const colour=new T.Color()
@@ -186,6 +189,7 @@ export function headlands(scene,low,sun,stone){
     g.boundingBox.max.multiply(metres)
     g.boundingSphere=g.boundingBox.getBoundingSphere(new T.Sphere())
     const ridge=new T.Mesh(g,material)
+    shores.push(g)
     ridge.name=(inner?'Inlet reef ':'Outer reef ')+i;scene.add(ridge)
     const extent=Math.ceil(Math.max(rx,rz)*1.49)
     const scale=maskSize/288
@@ -193,12 +197,12 @@ export function headlands(scene,low,sun,stone){
       for(let col=Math.max(0,Math.floor((x+144-extent)*scale));col<Math.min(maskSize,(x+144+extent)*scale);col++){
         const dx=(col+.5)/scale-144-x,dz=(row+.5)/scale-144-z
         const y=level((dx*ca+dz*sa)/rx,(dz*ca-dx*sa)/rz)
-        const at=row*maskSize+col
+        const at=2*(row*maskSize+col)
         mask[at]=Math.max(mask[at],Math.round(255*clamp((y+1.52)/4)))
       }
     }
   })
-  const shoal=new T.DataTexture(mask,maskSize,maskSize,T.RedFormat)
+  const shoal=new T.DataTexture(mask,maskSize,maskSize,T.RGFormat)
   shoal.magFilter=shoal.minFilter=T.LinearFilter;shoal.needsUpdate=true
   const pieces=[]
   function cast(g,c,x,y,z){
@@ -227,7 +231,7 @@ export function headlands(scene,low,sun,stone){
   const lamp=new T.Mesh(new T.SphereGeometry(.46,10,8),new T.MeshBasicMaterial({color:0xffd793,fog:false}))
   lamp.position.set(-506.15,23.98,240.5);scene.add(lamp)
   const still=matchMedia('(prefers-reduced-motion: reduce)')
-  return {shoal,benches,update(t){
+  return {shoal,shores,benches,update(t){
     lamp.material.color.setHex(0xffd793).multiplyScalar(still.matches?1.3:1+6*Math.pow(.5+.5*cos(t*1.46),12))
   }}
 }
