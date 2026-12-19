@@ -193,23 +193,54 @@ function districtCamera(shot,cam,scene,shadow){
   shadow.branchClearance=shot.clearance
   cam.near=1
 }
+// Finish each pass on a feature that reads from the air. Offsets are
+// metres from the district centre, followed by the aim height, camera
+// radius and camera height above the original ground reference.
+const closePass=[
+  [0,3,3,37,23],       // Resort court
+  [7,-8,4,27,15],      // Lifeguard stand
+  [1,10,4,29,18],      // Beach stairs
+  [6,-4,9,47,26],      // Steelworks
+  [18,9,6,32,18],      // Wind pump and header tank
+  [0,10,5,34,19],      // Travelling crane
+  [4,5,6,53,29],       // Plunge pool
+  [0,5,13,98,68],      // Crater approach
+  [0,0,2,29,32],       // Canopy bridge
+  [0,1,4,31,20],       // Ring walk
+  [-4,2,3,32,19],      // Bunker entrance
+  [4,23,3,28,14]       // Ferry pier and tug
+]
+const passTime=4.8,travelTime=4.6,stationTime=passTime+travelTime
 function circuitShot(index,seconds,time,scale){
   const here=circuit[index],next=circuit[index+1]
   const ease=MathUtils.smoothstep
   // Keep the camera on the shore side of the bunker and avoid a
   // half-turn crossing the running track. Rise above the jungle.
   const heading=i=>i===10?.93:i===8?1.04:i===4?.04:bearing[i]
-  const arc=seconds<2.8?ease(seconds,0,2.8):1
+  const arc=ease(seconds,0,passTime)
   const shot=districtShot(here,heading(here)-.19+.38*arc,scale)
+  // Pull up to the normal map orbit at the end of the last pass.
+  const reveal=next==null?arc*(1-ease(seconds,passTime,passTime+3)):arc
+  const [dx,dz,aim,radius,lift]=closePass[here]
+  shot.x+=dx*reveal
+  shot.z+=dz*reveal
+  shot.focus=MathUtils.lerp(shot.focus,shot.y+aim,reveal)
+  shot.range=MathUtils.lerp(shot.range,radius*scale,reveal)
+  shot.lift=MathUtils.lerp(shot.lift,lift*scale,reveal)
+  shot.lightX=MathUtils.lerp(shot.lightX,shot.x,reveal)
+  shot.lightZ=MathUtils.lerp(shot.lightZ,shot.z,reveal)
+  shot.span*=1-.24*reveal
+  shot.clearance*=1-.26*reveal
   if(next==null){
-    shot.angle=MathUtils.lerp(shot.angle,bearing[here]+Math.sin(time*.18)*.14,ease(seconds,1.5,4))
+    shot.angle=MathUtils.lerp(shot.angle,bearing[here]+Math.sin(time*.18)*.14,ease(seconds,passTime,passTime+3))
     return shot
   }
-  if(seconds<=2.8)return shot
+  if(seconds<=passTime)return shot
   const to=districtShot(next,heading(next)-.19,scale)
-  const u=ease(seconds,2.8,7.2)
+  const u=ease(seconds,passTime,stationTime)
   const span=Math.hypot(to.x-shot.x,to.z-shot.z)
-  const crest=Math.sin(Math.PI*u)**2
+  // Gain height before crossing the first row of roofs or trees.
+  const crest=Math.sin(Math.PI*u)
   for(const key of Object.keys(shot))shot[key]=MathUtils.lerp(shot[key],to[key],u)
   // Pull up between districts so the player can see the intervening
   // roads, river and ridgeline. Keep the two end poses unchanged.
@@ -646,12 +677,22 @@ export function islandMap(scene,cam,open,back,start){
         if(!tour.paused&&tour.last!=null)tour.age+=Math.max(0,time-tour.last)
         if(!tour.paused||tour.poseTime==null)tour.poseTime=time
         tour.last=time
-        const index=Math.min(circuit.length-1,Math.floor(tour.age/7.2))
-        const seconds=tour.age-index*7.2
-        const zone=circuit[index+(seconds>=5&&index<circuit.length-1?1:0)]
+        const index=Math.min(circuit.length-1,Math.floor(tour.age/stationTime))
+        const seconds=tour.age-index*stationTime
+        const zone=circuit[index+(seconds>=passTime+travelTime/2&&index<circuit.length-1?1:0)]
         if(zone!==current)pick(zone,true)
-        districtCamera(circuitShot(index,seconds,tour.poseTime,reach),cam,scene,shadow)
-        if(index===circuit.length-1&&seconds>=4)pick(current)
+        const shot=circuitShot(index,seconds,tour.poseTime,reach)
+        // Check the near half of the sightline. A ridge between the
+        // camera and the clearing can obscure a low pass even if the
+        // camera itself is well above the terrain.
+        const dx=Math.sin(shot.angle)*shot.range,dz=Math.cos(shot.angle)*shot.range
+        for(let i=0;i<=6;i++){
+          const u=1-i/12
+          const ridge=height(shot.x+dx*u,shot.z+dz*u)
+          shot.lift=Math.max(shot.lift,shot.focus-shot.y+(ridge-shot.focus)/u+8)
+        }
+        districtCamera(shot,cam,scene,shadow)
+        if(index===circuit.length-1&&seconds>=passTime+3)pick(current)
       }else{
         const angle=bearing[current]+(reduced.matches?0:Math.sin(time*.18)*.14)
         districtCamera(districtShot(current,angle,reach),cam,scene,shadow)
