@@ -1160,6 +1160,7 @@ export function bindMotion(model,bones,get,cc){
     boot.quaternion.copy(boot.parent.getWorldQuaternion(new Q()).invert().multiply(turn))
   }
   const floorPoints=footprints(model,legs)
+  const punchFeet=[{},{}]
   function punchStep(f,phase,moving,landingLoad){
     const attack=f.attack
     const {start,feet}=attack
@@ -1172,9 +1173,11 @@ export function bindMotion(model,bones,get,cc){
     const shift=T.MathUtils.smoothstep(distance,0,.17)
     const pivot=ramp(.11,.41)*(1-ramp(.57,.9))
     model.updateMatrixWorld(true)
-    let supportGap=Infinity
+    let drop=0
     for(let i=0;i<2;i++){
-      const [hip,knee,boot]=legs[i]
+      const boot=legs[i][2]
+      const foot=punchFeet[i]
+      foot.target=null
       const mark=feet[i]
       const step=i?(feet[0].press?ramp(.468,.738):ramp(.49,.92)):ramp(0,.31)
       const end=boot.getWorldPosition(new V())
@@ -1190,6 +1193,20 @@ export function bindMotion(model,bones,get,cc){
       const trail=travel.clone().multiplyScalar(1-step)
       if(trail.length()>.245)target.addScaledVector(trail,1-.245/trail.length())
       if(moving>.05)target.lerp(end,.38)
+      // The trailing ankle rotates around the loaded ball. Use the
+      // actual sole vertex captured on entry rather than the toe bone,
+      // which can sit several centimetres inside a wrestling boot.
+      let pressure=0
+      if(mark.pivot&&step<1){
+        const ballSite=new V()
+        if(floorPoints[i].sample(new V(),ballSite)){
+          const correction=mark.pivot.clone().sub(ballSite).add(end).sub(target)
+          correction.y=0
+          const drift=correction.length()/supportLength
+          pressure=(1-step)*(1-T.MathUtils.smoothstep(drift,.105,.254))
+          target.addScaledVector(correction,pressure)
+        }
+      }
       // On a moving punch the front foot has already landed when the
       // shoulder drives through. Turn around the ball of the foot until
       // the rear leg catches up. Keep the anchor through hit slowdown.
@@ -1227,7 +1244,22 @@ export function bindMotion(model,bones,get,cc){
       target.y=end.y+floor-bottom+shift*(i?.054:.073)*Math.sin(Math.PI*step)+gatherLift
       const blend=mark.airborne?1-ramp(0,.27):0
       target.lerp(end,blend)
-      const pole=loadedKnee(f,i,target,end,landingLoad,true)
+      foot.target=target
+      foot.load=Math.max(landingLoad,.54*pressure*pivot)
+      // Measure both legs before moving the pelvis. The lower foot
+      // can run out of reach while the other is already on the ground.
+      const minimum=legDrop(i,target,end)
+      const bent=foot.load>0?legDrop(i,target,end,.52*foot.load):minimum
+      drop=Math.max(drop,(1-blend)*Math.max(minimum,bent))
+    }
+    model.position.y-=Math.min(drop,.087*supportLength)
+    let supportGap=Infinity
+    for(let i=0;i<2;i++){
+      const {target,load}=punchFeet[i]
+      if(!target)continue
+      const [hip,knee,boot]=legs[i]
+      const end=boot.getWorldPosition(new V())
+      const pole=loadedKnee(f,i,target,end,load,true)
       solve(hip,knee,boot,target,1,pole,true,false)
       const landed=soles[i]=boot.getWorldPosition(new V())
       const surface=f.p.y+T.MathUtils.clamp(ground(landed.x,landed.z)-f.p.y,-.22,.22)
