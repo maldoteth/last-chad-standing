@@ -1340,6 +1340,23 @@ export function build(scene,low){
 function rockWaterline(batches,shapes,low){
   const n=low?768:1536,scale=n/768,reach=2.5*scale
   const bytes=new Uint8Array(n*n)
+  const jets=[],occupied=new Set()
+  function splash(p,q,matrix){
+    const x=(p.x+q.x)*.5,z=(p.z+q.z)*.5
+    const cell=low?2.4:1.55
+    const key=Math.floor(x/cell)*2048+Math.floor(z/cell)
+    if(occupied.has(key)||x*x+z*z<254*254)return
+    const dx=q.x-p.x,dz=q.z-p.z,len=hypot(dx,dz)
+    if(len<.08)return
+    // Choose the seaward normal of the cut. Reject buried faces and
+    // crevices too shallow to feed a splash.
+    const e=matrix.elements
+    const side=(x-e[12])*dz-(z-e[14])*dx<0?-1:1
+    const nx=side*dz/len,nz=-side*dx/len
+    if(earth(x,z)>.025||earth(x+nx*.83,z+nz*.83)>-.055)return
+    occupied.add(key)
+    jets.push({x,z,nx,nz})
+  }
   const a=new V(),b=new V(),c=new V(),start=new V(),end=new V()
   function stamp(p,q){
     const x=p.x*scale+n/2-.5,z=p.z*scale+n/2-.5
@@ -1373,13 +1390,14 @@ function rockWaterline(batches,shapes,low){
         start.lerpVectors(a,b,a.y/(a.y-b.y))
         end.lerpVectors(a,c,a.y/(a.y-c.y))
         stamp(start,end)
+        splash(start,end,matrix)
       }
     }
   }
   const map=new T.DataTexture(bytes,n,n,T.RedFormat)
   map.magFilter=map.minFilter=T.LinearFilter
   map.needsUpdate=true
-  return map
+  return {map,jets}
 }
 function ocean(scene,low,reefs,outer,mooring,washMap){
   const fluid=createFluid({bounds:{min:{x:-29,y:31},max:{x:-1,y:53}},bed:(x,z)=>earth(x*scale,z*scale),level:0,cell:low?.65:.45})
@@ -1417,7 +1435,7 @@ function ocean(scene,low,reefs,outer,mooring,washMap){
   field.magFilter=field.minFilter=T.LinearFilter
   const mat=new T.ShaderMaterial({
     uniforms:{t:{value:0},field:{value:field},shoals:{value:shoals},reefs:{value:reefs},seabed:{value:outer.seabed},
-      rockLine:{value:washMap},tugFromWorld:{value:mooring.inverse},tugPosition:{value:mooring.position}},
+      rockLine:{value:washMap.map},tugFromWorld:{value:mooring.inverse},tugPosition:{value:mooring.position}},
     vertexShader:`varying vec3 wp;void main(){wp=position;gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);}`,
     fragmentShader:runup+`varying vec3 wp;uniform float t;uniform sampler2D field,shoals,reefs;
     uniform highp sampler2D seabed;
@@ -1606,20 +1624,61 @@ function ocean(scene,low,reefs,outer,mooring,washMap){
     const r=hi+Math.random()**2*2.4
     points.push(sin(a)*r,Math.random()*.09,cos(a)*r)
   }
+  const impulses=new Array(points.length/3*4).fill(0)
+  // Keep the salt spray in the shore foam draw. A deterministic fan
+  // spreads from each cut, with the highest drops leaving first.
+  for(const {x,z,nx,nz} of washMap.jets){
+    const count=low?5:12
+    for(let i=0;i<count;i++){
+      const u=(i+.5)/count-.5
+      const seed=.5+.5*sin(x*17.2+z*2.7+i*19.7)
+      points.push(x+nx*.13-nz*u,.014,z+nz*.13+nx*u)
+      impulses.push(nx,nz,u,seed)
+    }
+  }
   foam.setAttribute('position',new T.Float32BufferAttribute(points,3))
+  foam.setAttribute('impulse',new T.Float32BufferAttribute(impulses,4))
   scene.add(new T.Points(foam,new T.ShaderMaterial({
     transparent:true,depthWrite:false,uniforms:mat.uniforms,
-    vertexShader:`uniform float t;varying float foam;
+    vertexShader:runup+`uniform float t;varying float foam;
+      attribute vec4 impulse;
       void main(){
         vec3 p=position;
-        foam=.5+.5*sin(dot(p.xz,vec2(1.7,2.1))+t*2.1);
-        p.xz+=normalize(p.xz)*(.4*foam-.12);
-        p.y+=foam*foam*.09;
+        float range=distance(cameraPosition,p);
+        float size=48.;
+        foam=0.;
+        if(range>146.){
+          gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=1.;return;
+        }
+        if(dot(impulse.xy,impulse.xy)>.5){
+          float seed=impulse.w;
+          vec2 coast=impulse.xy;
+          vec2 along=vec2(-coast.y,coast.x);
+          vec2 origin=p.xz-along*impulse.z;
+          float phase=.47*sin(dot(origin,vec2(.73,.61)));
+          float age=mod(t+phase+.18*seed+.06*impulse.z,1.08);
+          float surge=smoothstep(.068,.228,swashHeight(origin,t-age));
+          float speed=(2.18+2.17*seed)*sqrt(surge);
+          float life=2.*speed/9.81;
+          foam=surge*smoothstep(0.,.052,age)*(1.-smoothstep(.72,1.,age/max(.01,life)));
+          p.xz+=age*(coast*(.45+.73*seed)+along*impulse.z*1.84);
+          p.y+=age*(speed-4.905*age);
+          size=27.+21.*(1.-seed);
+        }else{
+          float crest=swashHeight(p.xz,t-.16*position.y);
+          foam=smoothstep(.016,.22,crest);
+          p.xz+=normalize(p.xz)*(.25-.73*foam);
+          p.y=p.y*(.25+.75*foam)+.49*crest;
+        }
+        foam*=1.-smoothstep(75.,146.,range);
+        if(foam<.002){
+          gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=1.;return;
+        }
         vec4 eye=modelViewMatrix*vec4(p,1.);
-        gl_Position=projectionMatrix*eye;gl_PointSize=clamp(48./-eye.z,1.,21.);
+        gl_Position=projectionMatrix*eye;gl_PointSize=clamp(size/max(.1,-eye.z),1.,21.);
       }`,
     fragmentShader:`varying float foam;
-      void main(){vec2 d=gl_PointCoord-.5;gl_FragColor=vec4(.93,1.,1.,(.13+.35*foam)*exp(-10.*dot(d,d)));}`
+      void main(){vec2 d=gl_PointCoord-.5;gl_FragColor=vec4(.93,1.,1.,.62*foam*exp(-10.*dot(d,d)));}`
   })))
   let next=0
   return {fluid,update(t,dt){
