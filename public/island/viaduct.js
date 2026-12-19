@@ -229,6 +229,66 @@ export function viaducts(scene,blocks,asphalt,normal,patina,ground){
     // Continue the bridge alignment onto the bank. Leave a six metre
     // opening between runs so players can turn off into the hills.
     if(ground){
+      if(sign<0){
+        // The transfer gallery crosses above the chase camera. Both
+        // towers sit behind the crash rails, short of the turn at 351.
+        const datum=Math.max(ground(-10,-340),ground(10,-340),ground(0,-340))
+        const bay=(x,y,z)=>new T.Vector3(x,datum+y,z-340)
+        const panel=(x,y,z,w,h,d,c,batch)=>beam(bay(x,y-h/2,z),bay(x,y+h/2,z),w,d,c,batch)
+        const zinc=0x788282,sand=0xc39963,coal=0x242425
+        for(const s of [-1,1]){
+          const x=s*10,roof=s<0?16.8:12.9
+          const foot=ground(x,-340)-datum
+          blocks.push({x,z:-340,w:2.52,d:3.12,metric:true})
+          panel(x,foot-.65,0,5.04,1.9,6.24,0x776b59,concrete)
+          panel(x,(foot+6)/2,0,4.7,6-foot,5.96,0x827867,concrete)
+          panel(x,(roof+6)/2,0,4.7,roof-6,5.96,s<0?rust:zinc)
+          for(const j of [-1,1]){
+            // Ribbed cladding and a recessed band of louvres.
+            for(let k=-4;k<=4;k++){
+              panel(x+k*.54,(roof+6)/2,j*3,.068,roof-6,.1,iron)
+            }
+            panel(x,roof-1.6,j*3.06,3.78,1.54,.18,coal)
+            for(let i=0;i<6;i++)panel(x,roof-2.22+i*.24,j*3.19,3.84,.081,.21,zinc)
+            for(const k of [-1,1]){
+              const edge=x+k*2.35
+              panel(edge,(roof+foot)/2,j*2.98,.21,roof-foot,.21,iron)
+              panel(edge,foot+.92,j*2.98,.32,1.84,.32,sand)
+            }
+          }
+          panel(x,roof,0,5.44,.24,6.72,iron)
+          panel(x,roof+.17,0,5.21,.13,6.52,zinc)
+          panel(x,6,0,5.15,.33,6.32,iron)
+          // Roll-up door, guide rails and a sloping rain hood.
+          const face=x-s*2.4
+          panel(face,2.38,0,.15,4.16,4.32,coal)
+          for(let k=0;k<15;k++)panel(face-s*.08,.49+k*.263,0,.072,.237,4.05,zinc)
+          for(const j of [-1,1]){
+            panel(face-s*.14,2.46,j*2.14,.19,4.42,.19,iron)
+            beam(bay(face,3.98,j*2),bay(face-s*1.14,4.67,j*2),.11,.12,rust)
+          }
+          beam(bay(face,5.06,0),bay(face-s*1.48,4.67,0),.14,5.13,lip)
+        }
+        // Open lattice around a narrow belt leaves slits of sunlight
+        // between the walkway and the return rollers.
+        panel(0,9.21,0,15.46,.38,1.58,coal)
+        panel(0,9.04,1.33,15.46,.12,.84,zinc)
+        panel(0,11.72,0,15.46,.16,3.98,rust)
+        for(const s of [-1,1]){
+          const z=s*1.73
+          for(const y of [8.78,11.51]){
+            panel(0,y,z,15.46,.32,.14,iron)
+            for(const h of [-.16,.16])panel(0,y+h,z,15.46,.06,.36,lip)
+          }
+          for(let k=0;k<8;k++){
+            const x=(k-4)*1.92
+            panel(x,10.15,z,.14,2.76,.18,rust)
+            beam(bay(x,k%2?8.86:11.42,z),bay(x+1.92,k%2?11.42:8.86,z),.14,.15,sand)
+            if(s>0)panel(x+.96,8.85,0,.21,.23,3.52,iron)
+          }
+          panel(0,10.07,z,15.46,.068,.071,zinc)
+        }
+      }
       const rails=[],normals=[]
       for(const side of [-1,1]){
         const x=side*5.31
