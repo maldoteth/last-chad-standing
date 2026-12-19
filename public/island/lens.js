@@ -311,6 +311,31 @@ export function lens(renderer,camera,low,branchMask,weather){
         float cover=textureLod(branchMask,p,level).a;
         return weight*smoothstep(.12,.72,cover);
       }
+      // Distance lit along a view segment crossing the break in the
+      // canopy. Integrate the soft edges so a narrow shaft doesn't
+      // pulse as the camera moves between the regular mist samples.
+      float gapIntegral(float x){
+        float u=clamp((abs(x)-.19)/.5,0.,1.);
+        return sign(x)*(min(abs(x),.19)+.5*u*(1.-u*u*(1.-.5*u)));
+      }
+      float canopyBand(vec2 p){
+        return dot(p,vec2(.54,.842))-1.96;
+      }
+      float shaftLength(vec3 ray,float distanceLimit,float floorY){
+        vec2 centre=eyePosition.x<0.?groveSite:jungleSite;
+        float start=canopyBand(projected(eyePosition)-centre);
+        float slope=dot(projected(ray),vec2(.54,.842));
+        float span=min(10.,distanceLimit);
+        float delta=span*slope;
+        float mid=clamp((.02-start*delta)/(.04+delta*delta),0.,1.);
+        vec3 samplePoint=eyePosition+ray*(span*mid);
+        float altitude=samplePoint.y-floorY;
+        float density=smoothstep(.03,1.4,altitude)*(1.-smoothstep(4.,8.,altitude));
+        density*=1.-smoothstep(1.6,5.4,length(projected(samplePoint)-centre-vec2(1.35,.67)));
+        float fraction=abs(delta)<.002?1.-smoothstep(.19,.69,abs(start+.5*delta)):
+          (gapIntegral(start+delta)-gapIntegral(start))/delta;
+        return density*span*clamp(fraction,0.,1.);
+      }
       float skylight(vec3 point){
         vec3 ray=point-eyePosition;
         float span=min(length(ray),12.);
@@ -355,6 +380,7 @@ export function lens(renderer,camera,low,branchMask,weather){
         // sample would outline each blurred branch against the haze.
         float path=0.;
         float sunlitAir=0.;
+        float mistPath=0.;
         if(blur>.03){
           float angle=0.;
           float throughput=1.;
@@ -377,6 +403,7 @@ export function lens(renderer,camera,low,branchMask,weather){
               // branches are averaged into them. Exclude both fighters.
               sunlitAir+=transmission*farLight*smoothstep(.096,.62,energyAtTap);
               path+=transmission*smoothstep(3.,26.,metres);
+              mistPath+=transmission*min(10.,metres);
             }
             c+=tap*transmission;
             throughput+=transmission;
@@ -384,6 +411,7 @@ export function lens(renderer,camera,low,branchMask,weather){
           c/=throughput;
           float airWeight=max(${low?'2.':'4.'},throughput-1.);
           path/=airWeight;
+          mistPath/=airWeight;
           sunlitAir=aperture*sunlitAir/airWeight;
         }
         if(z<62.&&blur<.99)c*=mix(cavity(z),1.,max(blur,smoothstep(30.,62.,z)));
@@ -461,9 +489,8 @@ export function lens(renderer,camera,low,branchMask,weather){
               // at shoulder height. Project the same strip down onto
               // the ground so the light stays put during an orbit.
               vec2 groveOffset=projected(world)-(world.x<0.?groveSite:jungleSite);
-              vec2 acrossGap=vec2(.54,.842);
               float branchEdge=.19*(leaves-.5)+.37*(crown-.5)+.047*sin(clock*.81+twig.y);
-              float bandDistance=abs(dot(groveOffset,acrossGap)-1.96+branchEdge);
+              float bandDistance=abs(canopyBand(groveOffset)+branchEdge);
               float sunbreak=(1.-smoothstep(.12+.14*crown,.42+.41*leaves,bandDistance))*opening;
               // Leave the lower spray in silhouette against the gap.
               // Fine gaps in the upper leaves soften the outer edge.
@@ -563,6 +590,17 @@ export function lens(renderer,camera,low,branchMask,weather){
             // Hold the opening behind the dark understory in daylight,
             // tapering the lift where the sky is already near white.
             soft+=vec3(.39,.405,.306)*sunlitAir*(1.-.73*gap);
+            // Stop the beam at the visible surface. In defocus, average
+            // the air column with the same taps that resolved the bark.
+            if(woodlandFocus>.001){
+              float travelMetres=length(world-eyePosition);
+              float airDepth=mix(travelMetres,mistPath*travelMetres/max(z,.01),aperture);
+              float column=shaftLength(viewRay,airDepth,groundY);
+              vec3 lightDust=vec3(1.,.927,.735)*woodlandFocus*
+                (.006+.021*backlit)*(1.-exp(-.51*column));
+              lit+=lightDust*smoothstep(.5,2.7,z);
+              soft+=lightDust*(1.-.87*gap);
+            }
             float shadeFloor=1.-smoothstep(.012,.19,energy);
             lit*=1.-.26*shadeFloor*woodlandFocus*(1.-sun);
             c=mix(c,mix(lit,soft,smoothstep(.28,.91,blur)*.84+.16*distant),woods);
