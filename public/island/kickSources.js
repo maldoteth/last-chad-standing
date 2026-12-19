@@ -19,6 +19,9 @@ function extract({skeleton,clip},side){
   const femur=skeleton.bones.find(b=>b.name===support+'Leg')?.position
   const tibia=skeleton.bones.find(b=>b.name===support+'Foot')?.position
   const hinge=track(support+'Leg')
+  const supportToe=skeleton.bones.find(b=>b.name===support+'ToeBase')?.position
+  const stance=[hips,track(support+'UpLeg'),hinge,track(support+'Foot')]
+  const hasStance=supportToe&&stance.every(Boolean)
   // Follow the striking side from the pelvis to the wrist. Height
   // and reach relative to the shoulder survive changes of heading.
   const chain=['Hips','ToSpine','Spine','Spine1',side+'Shoulder',side+'Arm'].map(track)
@@ -66,14 +69,20 @@ function extract({skeleton,clip},side){
       }
       torso.normalize()
     }
-    frames.push({a:a.normalize(),b:b.normalize(),end,flex,ankle,reach,lift,torso})
+    let sole=null
+    if(hasStance){
+      const rot=new Quaternion(),part=new Quaternion()
+      for(const joint of stance)rot.multiply(part.fromArray(joint.values,i*4))
+      sole=supportToe.clone().normalize().applyQuaternion(rot)
+    }
+    frames.push({a:a.normalize(),b:b.normalize(),end,flex,ankle,reach,lift,torso,sole})
   }
   if(best<.68||peak<4||peak>frames.length-5)return null
   const forward=frames[peak].end
   const yaw=-Math.atan2(forward.x,forward.z)
   const up=new Vector3(0,1,0)
   for(const frame of frames){
-    for(const dir of [frame.a,frame.b,frame.torso]){
+    for(const dir of [frame.a,frame.b,frame.torso,frame.sole]){
       if(!dir)continue
       dir.applyAxisAngle(up,yaw)
       if(side==='Left')dir.x=-dir.x
@@ -96,7 +105,8 @@ function extract({skeleton,clip},side){
     // Keep the cross product unnormalised. Near extension the bend
     // plane loses definition and should contribute less to thigh roll.
     return {pitch:Math.acos(MathUtils.clamp(-a.y,-1,1)),arc:Math.atan2(a.x,a.z),
-      knee:a.angleTo(b),hinge:a.clone().cross(b),torso:hasSpine?sample('torso'):null}
+      knee:a.angleTo(b),hinge:a.clone().cross(b),torso:hasSpine?sample('torso'):null,
+      sole:hasStance?sample('sole'):null}
   }
   for(const [key,name] of [['flex','supportBend'],['ankle','anklePitch'],
     ['reach','armReach'],['lift','wristLift']]){
