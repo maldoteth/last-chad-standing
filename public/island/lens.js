@@ -345,16 +345,20 @@ export function lens(renderer,camera,low,branchMask,weather){
         // Let the lens open continuously as a duel closes the distance.
         blur*=1.-travel;
         float aperture=woodlandFocus*smoothstep(.22,.96,blur);
-        float lod=${low?'0.':'(1.52+.32*aperture)*blur'};
+        // Keep the first row of trunks distinct from the distant canopy.
+        // Vary the aperture across the whole shot, never from a single
+        // leaf's depth at the edge of a bright clearing.
+        float lod=${low?'0.':'(1.52-.21*aperture)*blur'};
         vec4 scenePixel=textureLod(color,imageUV,lod);
         vec3 c=scenePixel.rgb;
         // Average the air path over the lens aperture. A single depth
         // sample would outline each blurred branch against the haze.
         float path=0.;
+        float sunlitAir=0.;
         if(blur>.03){
           float angle=0.;
           float throughput=1.;
-          vec2 stride=pixel*blur*(1.+.39*aperture);
+          vec2 stride=pixel*blur*(1.+.055*aperture);
           for(int i=0;i<${low?6:12};i++){
             angle+=2.39996;
             vec2 offset=vec2(cos(angle),sin(angle))*sqrt(float(i)+1.)*stride;
@@ -369,13 +373,18 @@ export function lens(renderer,camera,low,branchMask,weather){
               float energyAtTap=dot(tap,vec3(.24,.61,.15));
               float glint=smoothstep(.21,1.12,energyAtTap)*farLight;
               transmission=mix(1.,behind*(1.+.86*glint),aperture);
-              path+=smoothstep(3.,26.,metres);
+              // Integrate light through distant gaps before the dark
+              // branches are averaged into them. Exclude both fighters.
+              sunlitAir+=transmission*farLight*smoothstep(.096,.62,energyAtTap);
+              path+=transmission*smoothstep(3.,26.,metres);
             }
             c+=tap*transmission;
             throughput+=transmission;
           }
           c/=throughput;
-          path/=${low?'6.':'12.'};
+          float airWeight=max(${low?'2.':'4.'},throughput-1.);
+          path/=airWeight;
+          sunlitAir=aperture*sunlitAir/airWeight;
         }
         if(z<62.&&blur<.99)c*=mix(cavity(z),1.,max(blur,smoothstep(30.,62.,z)));
         {
@@ -542,6 +551,9 @@ export function lens(renderer,camera,low,branchMask,weather){
             // a depth edge so an orbit cannot outline the branches.
             soft=mix(soft,air,haze*.52*(1.-.94*gap));
             soft*=mix(1.,.72+.49*smoothstep(.16,.76,gap),woodlandFocus);
+            // Hold the opening behind the dark understory in daylight,
+            // tapering the lift where the sky is already near white.
+            soft+=vec3(.39,.405,.306)*sunlitAir*(1.-.73*gap);
             float shadeFloor=1.-smoothstep(.012,.19,energy);
             lit*=1.-.26*shadeFloor*woodlandFocus*(1.-sun);
             c=mix(c,mix(lit,soft,smoothstep(.28,.91,blur)*.84+.16*distant),woods);
