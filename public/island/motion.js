@@ -1370,13 +1370,17 @@ export function bindMotion(model,bones,get,cc){
   const touchdown=[null,null]
   const returningFeet=[{},{}]
   let landingPad=null
-  function rollSole(i,boot,amount,angle,liftOnly=false){
+  function rollSole(i,boot,amount,angle,liftOnly=false,site=null){
     const heel=new V(),pad=new V()
     if(!floorPoints[i].sample(heel,pad))return null
     const line=pad.clone().sub(heel)
     const span=Math.hypot(line.x,line.z)
     if(span<.064||span>.39)return null
-    const grade=(ground(pad.x,pad.z)-ground(heel.x,heel.z))/span
+    // Sample the landing patch before IK moves the ankle there.
+    // Leave the pad itself in world space for the toe lock below.
+    const offset=site?site.clone().sub(boot.getWorldPosition(new V())):null
+    const dx=offset?.x??0,dz=offset?.z??0
+    const grade=(ground(pad.x+dx,pad.z+dz)-ground(heel.x+dx,heel.z+dz))/span
     // Let the existing sole solver handle kerbs and sharp ledges.
     const blend=amount*(1-T.MathUtils.smoothstep(Math.abs(grade),.38,.68))
     if(blend>0){
@@ -1479,12 +1483,22 @@ export function bindMotion(model,bones,get,cc){
       // Release a stale contact if collision response displaces the rig.
       const mark=touchdown[i]
       const roll=ramp(.811,.926)*(1-ramp(kickPlant,.999))
-      const pad=striking&&(roll>0||landingPad)?rollSole(i,boot,roll,f.attack.round?.214:.134):null
+      // Bring the returning boot onto the same slope as the next
+      // stance before the ball touches down. The toe roll below aims
+      // at an absolute pitch, leaving the cross-slope bank intact.
+      const validMark=mark&&Math.hypot(mark.x-at.x,mark.z-at.z)<.19
+      const site=validMark?mark:at
+      if(striking&&phase>.811){
+        const surface=ground(site.x,site.z)
+        const weight=ramp(.811,kickPlant)*(1-T.MathUtils.smoothstep(Math.abs(surface-f.p.y),.16,.23))
+        if(weight>0)followGround(i,site,surface,0,weight,null,1)
+      }
+      const pad=striking&&(roll>0||landingPad)?rollSole(i,boot,roll,f.attack.round?.214:.134,false,site):null
       if(striking&&!mark&&phase>.726&&phase<kickPlant){
         const guide=ramp(.726,.793)*(1-ramp(.852,kickPlant))
         if(clearCalf(i,at,guide))pinned=true
       }
-      if(mark&&Math.hypot(mark.x-at.x,mark.z-at.z)<.19){
+      if(validMark){
         if(pad&&landingPad&&Math.hypot(landingPad.x-pad.x,landingPad.z-pad.z)<.19){
           at.x+=landingPad.x-pad.x
           at.z+=landingPad.z-pad.z
