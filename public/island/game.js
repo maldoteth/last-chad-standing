@@ -190,6 +190,13 @@ let finish=null
 let state='menu',time=0,elapsed=0,radius=initialWall,yaw=0,pitch=.27,ttl=0,cool=0,notice=0,ko=0
 let sound,mix,muted=false,impactTime=0,shake=0,alive=[]
 const footfalls=new Map(),listenerRight=new V()
+const soundRay=new V(),soundView=new T.Quaternion()
+function soundPan(point){
+  soundRay.subVectors(point,cam.position).applyQuaternion(soundView.copy(cam.quaternion).invert())
+  // Follow the visible contact across the screen. Keep a little
+  // sound in the far ear for strikes just outside the picture.
+  return T.MathUtils.clamp(.82*soundRay.x*cam.projectionMatrix.elements[0]/Math.max(1.3,-soundRay.z),-.88,.88)
+}
 function hearFeet(dt){
   if(!mix||muted||ride.active||dt<=0){
     footfalls.clear()
@@ -704,12 +711,16 @@ function resolve(f,a,tip,contact){
     if(a.kind==='f')b.v.setScalar(0)
     b.v.addScaledVector(direction,a.kind==='f'?10:a.kind==='k'?7:4.4)
   }
-  if(f===me||b===me){
+  const personal=f===me||b===me
+  if(mix&&!muted){
+    const source=contact??tip??b.p
+    const gain=personal?1:.48*(1-T.MathUtils.smoothstep(source.distanceTo(me.p),1.8,11))
+    if(gain>.025)mix.hit(a.kind,guard,a.kind!=='j'||a.hook,soundPan(source),gain)
+  }
+  if(personal){
     if(a.kind!=='f'&&(!guard||contact))spray.hit(b,direction,a,tip,guard?contact:null)
     impactTime=guard?.031:a.kind==='j'&&!a.hook?.05:.083
     shake=guard?.013:a.kind==='k'?.048:.033
-    const pan=T.MathUtils.clamp((b.p.x-f.p.x)*cos(yaw)+(b.p.z-f.p.z)*sin(yaw),-1,1)
-    mix?.hit(a.kind,guard,a.kind!=='j'||a.hook,pan*.34)
     if(b===me)$('hurt').style.boxShadow='inset 0 0 90px #fa3125ad'
     if(b.hp<=0&&f===me){ko++;message('Knockout  +1')}
   }
@@ -876,7 +887,13 @@ function update(dt){
       const u=a.age/a.duration
       if(!a.swung&&a.kind!=='f'&&u>=(a.kind==='k'?.33:.24)){
         a.swung=true
-        if(f===me||f.p.distanceTo(me.p)<2.4)mix?.swing(a.kind==='k',f===me?-.18:.18)
+        if(mix&&!muted&&f.p.distanceToSquared(me.p)<36){
+          const kick=a.kind==='k'
+          const joint=kick?f.targets.legs[a.round?1:0][2]:f.targets.arms[a.cross?1:0][2]
+          const source=joint.getWorldPosition(new V())
+          const gain=f===me?1:1-T.MathUtils.smoothstep(source.distanceTo(me.p),1.6,5)
+          if(gain>.025)mix.swing(kick,soundPan(source),gain)
+        }
       }
       if(u<.28&&a.target.hp>0){
         const spacing=a.target.p.clone().sub(f.p)
