@@ -463,6 +463,18 @@ export function lens(renderer,camera,low,branchMask,weather){
             c=mix(c,c*ashPath.a+ashPath.rgb,ashStrength*(1.-hold));
           }
           if(woods>.001){
+            // The projected canopy describes where light can reach,
+            // independent of which way a surface faces. Reconstruct the
+            // visible plane before the close-up branches diverge.
+            vec3 alongX=dFdx(world),alongY=dFdy(world);
+            vec3 plane=cross(alongX,alongY);
+            float area2=dot(plane,plane);
+            vec3 facingSun=normalize(vec3(-.52,.87,-.44));
+            float incidence=dot(plane,facingSun)*inversesqrt(max(1.e-20,area2));
+            // Ignore derivatives spanning a silhouette or a gap between
+            // glove and cheek. Those pixels belong to different surfaces.
+            float span2=max(dot(alongX,alongX),dot(alongY,alongY));
+            float reliable=(1.-smoothstep(.0004,.0049,span2))*smoothstep(1.e-18,1.e-15,area2);
             vec2 uv=sunPlane(world);
             float crown=clearing(uv);
             // Smaller gaps interrupt even a broad patch of shade. Shear
@@ -558,6 +570,13 @@ export function lens(renderer,camera,low,branchMask,weather){
             // Keep the darkest fabric readable and leave travel exposure
             // alone. The light stays attached to the projected canopy.
             float closeLight=woodlandFocus*opening*(1.-blur);
+            // Wrap the key over shoulders and raised knees. A turned
+            // forearm keeps its sky fill when the direct beam falls away.
+            float wrap=smoothstep(-.32,.82,incidence);
+            float shaping=nearClearing*aboveFloor*reliable*(1.-blur);
+            float exposure=mix(1.,.51+.61*wrap,shaping);
+            sun=clamp(sun*exposure,0.,1.);
+            directGap*=exposure;
             float openSun=smoothstep(.33,.86,sun);
             float keyLight=mix(sun,sun*(.48+.85*openSun),closeLight);
             vec3 skylit=vec3(.183,.217,.224)+vec3(.125,.145,.164)*fill;
