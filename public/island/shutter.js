@@ -27,11 +27,15 @@ export function shutter(camera){
       const chain=kick?fighter.targets.legs[action.round?1:0]:fighter.targets.arms[action.cross?1:0]
       chain[1].getWorldPosition(start)
       chain[2].getWorldPosition(end)
-      // Sample the same bone throughout the kick. The sole shadow
-      // switches between a pressure pad and the toe as the foot rises.
-      const joint=kick&&chain[2].children.find(b=>b.isBone)
-      if(joint)joint.getWorldPosition(toe)
-      else toe.copy(end)
+      // Reuse the aligned forefoot. The toe joint stops short of the
+      // striking surface, especially with a pointed ankle.
+      const pad=kick&&fighter.targets.feet?.[action.round?1:0]
+      if(pad?.skinned)toe.copy(pad.front)
+      else{
+        const joint=kick&&chain[2].children.find(b=>b.isBone)
+        if(joint)joint.getWorldPosition(toe)
+        else toe.copy(end)
+      }
       const reach=toe.distanceTo(end)
       const boot=reach>.044&&reach<.32
       if(!boot)toe.copy(end)
