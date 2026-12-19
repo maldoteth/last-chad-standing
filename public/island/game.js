@@ -369,7 +369,7 @@ function dismount(park=false){
   }
   // The three touch pedals share buttons with grab, kick and punch.
   // Require a fresh press after returning to the fighter.
-  for(const key of ['f','k','j',' ','v','b','w','a','s','d'])input.delete(key)
+  for(const key of ['f','k','j',' ','v','b','w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'])input.delete(key)
   stick.setScalar(0);$('stick').firstChild.style.transform=''
   drag=null
   me.root.visible=true
@@ -404,7 +404,7 @@ function drive(sport){
   portal.gate.visible=false
   duel=kickView=handView=0
   vehicleControls()
-  message(low?'Stick to steer • Assist follows the amber road':'W/S drive • A/D steer • Q road assist • Space brake • E exit')
+  message(low?'Stick to steer • Assist follows the amber road':'WASD or arrows • Q road assist • Space brake • E exit')
 }
 function free(p,pad=.65,overRail=false,camera=false){
   if(ride.obstruction?.(p,pad))return false
@@ -702,7 +702,7 @@ function press(k){
   else requestMove(k)
 }
 window.onkeydown=e=>{
-  if(ride.active&&state==='fight'&&e.key===' ')e.preventDefault()
+  if(ride.active&&state==='fight'&&(e.key===' '||e.key.startsWith('Arrow')))e.preventDefault()
   if(!e.repeat)press(e.key.toLowerCase())
 }
 window.onkeyup=e=>input.delete(e.key.toLowerCase())
@@ -883,8 +883,9 @@ function update(dt){
   cool-=dt;ttl-=dt;notice-=dt
   if(ttl<=0||radius<9||normals.some(n=>Math.max(portal.gate.position.dot(n),portal.destination.dot(n))>radius-.6))portal.gate.visible=false
   if(ride.active){
-    const turn=Number(input.has('d'))-Number(input.has('a'))+stick.x
-    const gas=Number(input.has('w')||input.has('j'))-Number(input.has('s')||input.has('f'))-stick.z
+    const turn=Number(input.has('d')||input.has('arrowright'))-Number(input.has('a')||input.has('arrowleft'))+stick.x
+    const gas=Number(input.has('w')||input.has('arrowup')||input.has('j'))-
+      Number(input.has('s')||input.has('arrowdown')||input.has('f'))-stick.z
     const brake=parking||input.has(' ')||input.has('k')
     const guided=ride.guided
     if(ride.step(me.p,dt,parking?0:clamp(gas,-1,1),clamp(turn,-1,1),brake,radius))mix?.collision?.()
