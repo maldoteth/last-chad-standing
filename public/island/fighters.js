@@ -412,6 +412,78 @@ const contact=new T.ShaderMaterial({
     void main(){gl_FragColor=vec4(.006,.004,.002,opacity*exp(-dot(point,point)*16.));}`
 })
 const shadowPlane=new T.PlaneGeometry(1.35,1.65).rotateX(-PI/2)
+// Anchor a small receiver grid to the ground. Moving the soft centre
+// independently keeps the shadow continuous across grid boundaries.
+function bodyShadow(root,model){
+  const shadow=new T.Mesh(shadowPlane,contact)
+  root.add(shadow)
+  const grid=new T.PlaneGeometry(2,2,8,8).rotateX(-PI/2)
+  const pos=grid.attributes.position,index=grid.index
+  const faces=index.array.slice()
+  const patch=contact.clone()
+  const centre=new V(),offset=new V(),right=new V()
+  patch.uniforms.centre={value:centre}
+  patch.uniforms.across={value:right}
+  patch.vertexShader=`varying vec2 point;
+    varying float clearance;
+    uniform vec3 centre,across;
+    void main(){
+      vec4 site=modelMatrix*vec4(position,1.);
+      vec2 delta=site.xz-centre.xz;
+      point=vec2(dot(delta,across.xz),dot(delta,vec2(-across.z,across.x)))/vec2(1.35,1.65);
+      clearance=abs(site.y-centre.y);
+      gl_Position=projectionMatrix*viewMatrix*site;
+    }`
+  patch.fragmentShader=`varying vec2 point;
+    varying float clearance;
+    uniform float opacity;
+    void main(){
+      float density=opacity*exp(-dot(point,point)*16.)*(1.-smoothstep(.2,.52,clearance));
+      gl_FragColor=vec4(.006,.004,.002,density);
+    }`
+  // Only sample newly exposed rows as the fighter advances. A fixed
+  // quarter-metre lattice also reuses the coastal rock contact cache.
+  const levels=new Float32Array(81)
+  let col=Infinity,row=Infinity,base=0
+  function move(x,z){
+    for(let i=0;i<pos.count;i++){
+      const u=x+i%9-4,v=z+Math.floor(i/9)-4
+      const slot=((u%9+9)%9)+9*((v%9+9)%9)
+      if(Math.abs(u-col)>4||Math.abs(v-row)>4)levels[slot]=height(u*.25,v*.25)
+      pos.setY(i,levels[slot])
+    }
+    col=x;row=z;base=pos.getY(40)
+    for(let i=0;i<pos.count;i++)pos.setY(i,pos.getY(i)-base)
+    let count=0
+    for(let i=0;i<faces.length;i+=3){
+      const a=pos.getY(faces[i]),b=pos.getY(faces[i+1]),c=pos.getY(faces[i+2])
+      // Do not stretch a dark triangle from the lip down to the lake.
+      if(Math.max(a,b,c)-Math.min(a,b,c)>.23)continue
+      index.array[count++]=faces[i]
+      index.array[count++]=faces[i+1]
+      index.array[count++]=faces[i+2]
+    }
+    grid.setDrawRange(0,count)
+    pos.needsUpdate=index.needsUpdate=true
+    grid.computeBoundingSphere()
+  }
+  return camera=>{
+    if(root.position.distanceToSquared(camera.position)>24*24){
+      shadow.geometry=shadowPlane;shadow.material=contact
+      shadow.position.set(model.position.x,.028,model.position.z)
+      shadow.quaternion.identity()
+      return
+    }
+    centre.set(model.position.x,0,model.position.z).applyQuaternion(root.quaternion).add(root.position)
+    right.set(1,0,0).applyQuaternion(root.quaternion)
+    const x=Math.round(centre.x*4),z=Math.round(centre.z*4)
+    if(x!==col||z!==row)move(x,z)
+    shadow.geometry=grid;shadow.material=patch
+    shadow.quaternion.copy(root.quaternion).invert()
+    offset.set(x*.25,base+.018,z*.25).sub(root.position)
+    shadow.position.copy(offset).applyQuaternion(shadow.quaternion)
+  }
+}
 // Project two skinned contact points onto one patch. A grounded toe
 // still casts a tight shadow as the heel lifts during the pivot.
 const footprint=new T.ShaderMaterial({
@@ -618,8 +690,7 @@ function guardLighting(model,targets){
 export function fighter(scene,id,model){
   const pose=rig(model),root=new T.Group()
   scene.add(root);root.add(model)
-  const shadow=new T.Mesh(shadowPlane,contact)
-  shadow.position.y=.028;root.add(shadow)
+  const groundBody=bodyShadow(root,model)
   const bar=new T.Group();root.add(bar);bar.position.y=2.08;bar.visible=!!id
   const line=new T.Mesh(new T.PlaneGeometry(.76,.038),new T.MeshBasicMaterial({color:0xff5148}))
   bar.add(line)
@@ -637,8 +708,7 @@ export function fighter(scene,id,model){
     bar.quaternion.copy(root.quaternion).invert().multiply(cam.quaternion)
     line.scale.x=clamp(f.hp/100)
     pose(f,t,moving)
-    shadow.position.x=model.position.x
-    shadow.position.z=model.position.z
+    groundBody(cam)
     if(!willAlign){
       if(f.down==null&&f.fall<=0)model.userData.contactRig.settleKnees?.()
       lightGuard();groundFeet(f,cam)
