@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {magma,lips,rampFlows,fallMotion,channelPulse} from './magma.js'
-import {gradeRoads} from './roads.js'
+import {gradeRoads,laneFinish} from './roads.js'
 import {gradeSalt,saltMaterial,saltX,saltZ} from './saltSteps.js'
 import {valeX,valeZ,scour as valleyFloor,fallout,ashFlakes} from './ashVale.js'
 import {updateVentLight,vaultShade} from './ventLight.js'
@@ -239,7 +239,7 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
       hillside=position;faceUp=normal;carriageway=roadCoord;
     `)
     s.fragmentShader='varying float forest;\n'+s.fragmentShader
-    s.fragmentShader=vaultShade+'varying vec4 carriageway;uniform sampler2D roadSurface;\n'+s.fragmentShader
+    s.fragmentShader=laneFinish+vaultShade+'varying vec4 carriageway;uniform sampler2D roadSurface;\n'+s.fragmentShader
     s.fragmentShader='varying vec3 hillside,faceUp;uniform sampler2D sward;uniform float furnaceTime;\n'+s.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
       vec2 m=hillside.xz;
@@ -320,16 +320,7 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
         float ragged=lateral+.62*(bed.g-.18)+.21*grit;
         float shoulder=1.-smoothstep(5.2,8.4,ragged+1.6*coarse.r);
         float paved=1.-smoothstep(4.23-.45*footprint,4.52+.45*footprint,ragged);
-        float tracks=min(abs(lateral-1.11),abs(lateral-2.85));
-        float tyre=1.-smoothstep(.06,.43,tracks);
-        vec3 lane=tar*(.47+.27*grit+.18*coarse.r-.09*tyre);
-        float margin=1.-smoothstep(.05,.12+footprint*.43,abs(lateral-3.98));
-        float dash=1.-smoothstep(1.52,1.71+footprint,abs(mod(travel,9.)-4.5));
-        float centre=(1.-smoothstep(.06,.12+footprint*.44,lateral))*dash;
-        float paint=smoothstep(.04,.31,grit+.38*bed.g)*smoothstep(4.6,6.7,max(loopWidth,feeder));
-        paint*=1.-smoothstep(.13,.96,footprint);
-        lane=mix(lane,vec3(.69,.66,.54),.77*margin*paint);
-        lane=mix(lane,vec3(.82,.51,.17),.83*centre*paint);
+        vec3 lane=finishAsphalt(tar,grit,lateral,travel,footprint,smoothstep(4.6,6.7,max(loopWidth,feeder)));
         base=mix(base,bed*vec3(.74,.61,.49),shoulder);
         base=mix(base,lane,paved);
       }

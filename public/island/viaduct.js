@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {laneFinish} from './roads.js'
 
 const start=246,end=326,half=5.6,bays=20
 const level=t=>1.12-.26*t+16*t*(1-t)
@@ -55,7 +56,18 @@ export function bridgeSteel(patina){
 export function viaducts(scene,blocks,asphalt,normal,patina,ground){
   const steel=bridgeSteel(patina)
   const masonry=new T.MeshStandardMaterial({roughness:.92})
-  const pavement=new T.MeshStandardMaterial({map:asphalt,normalMap:normal,color:0xbab4aa,roughness:.94})
+  const pavement=new T.MeshStandardMaterial({map:asphalt,normalMap:normal,roughness:.94})
+  pavement.onBeforeCompile=s=>{
+    s.fragmentShader=laneFinish+s.fragmentShader.replace('#include <map_fragment>',`
+      vec2 deckSite=vMapUv*8.;
+      float deckSide=abs(deckSite.x);
+      float deckPixel=clamp(length(abs(dFdx(deckSite))+abs(dFdy(deckSite))),.015,4.);
+      vec3 deckTar=texture2D(map,vMapUv).rgb;
+      float deckGrit=texture2D(map,deckSite*.89).r;
+      diffuseColor.rgb=finishAsphalt(deckTar,deckGrit,deckSide,abs(deckSite.y)-300.,deckPixel,1.);
+      diffuseColor.rgb*=1.-.53*smoothstep(4.41,5.32,deckSide);
+    `)
+  }
   const box=new T.BoxGeometry(),up=new T.Vector3(0,1,0),pose=new T.Object3D()
   for(const sign of [-1,1]){
     const pieces=[],concrete=[],xyz=[],uv=[],indices=[]
@@ -74,7 +86,7 @@ export function viaducts(scene,blocks,asphalt,normal,patina,ground){
       for(const side of [-1,1]){
         const x=side*half,p=point(x,i)
         xyz.push(p.x,p.y,p.z)
-        uv.push(x/4,-p.z/4)
+        uv.push(x/8,p.z/8)
         const edge=(j,h)=>point(x,j,h)
         const post=(j,h)=>point(side*5.31,j,h)
         const rib=(j,h)=>edge(j,rise(j)+h)
@@ -94,7 +106,6 @@ export function viaducts(scene,blocks,asphalt,normal,patina,ground){
         beam(rib(i,0),rib(i+1,0),.21,.74,rust)
         for(const h of [-.37,.37])beam(rib(i,h),rib(i+1,h),.56,.092,lip)
         if(i>=4&&i<16)beam(rib(i,0),point(-x,i+1,rise(i+1)),.16,.19,iron)
-        beam(point(side*4.68,i,.014),point(side*4.68,i+1,.014),.11,.012,0xeee1c4,concrete)
       }
       if(i>=4&&i<=16)beam(point(-half,i,rise(i)),point(half,i,rise(i)),.36,.27,rust)
       if(i===bays)continue
@@ -102,7 +113,6 @@ export function viaducts(scene,blocks,asphalt,normal,patina,ground){
       if(sign>0)indices.push(k,k+2,k+1,k+1,k+2,k+3)
       else indices.push(k,k+1,k+2,k+1,k+3,k+2)
       beam(point(0,i,-.28),point(0,i+1,-.28),half*2,.52,0x65594f,concrete)
-      beam(point(0,i+.16,.018),point(0,i+.74,.018),.14,.014,0xdbaa54,concrete)
       if(i%5===0)beam(point(-half,i,.012),point(half,i,.012),.018,.083,iron)
     }
     // Clip a service line to the outer hangers. The cable sags in
