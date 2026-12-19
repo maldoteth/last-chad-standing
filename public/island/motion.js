@@ -173,25 +173,35 @@ export function bindMotion(model,bones,get,cc){
     if(leg)goal.copy(hip).addScaledVector(axis,d)
     const projection=(a*a-b*b+d*d)/(2*d)
     const bend=knee.clone().sub(hip)
+    let transport
     if(carry||leg){
       // Transfer the animated hinge plane to the new leg axis. Using
       // the old knee position as the pole can flip the bend when the
       // target crosses in front of an almost straight leg.
       const source=end.clone().sub(hip).normalize()
       bend.addScaledVector(source,-bend.dot(source))
-      bend.applyQuaternion(new Q().setFromUnitVectors(source,axis))
+      transport=new Q().setFromUnitVectors(source,axis)
+      bend.applyQuaternion(transport)
     }
     if(leg){
-      // When the leg straightens the knee position alone loses its
-      // direction. Transport the bind-pose kneecap with the thigh.
+      // Carry the kneecap and the measured bend through the same turn.
+      // Near extension an inverted bend can cancel the kneecap vector
+      // during a linear blend. Steer around the leg instead, giving
+      // less weight to samples that point behind the kneecap.
       const front=hinges.get(thigh).front.clone().applyQuaternion(thigh.getWorldQuaternion(new Q()))
-      front.projectOnPlane(axis)
-      if(front.lengthSq()>.001){
-        const confidence=T.MathUtils.smoothstep(bend.length(),.018,.088)
-        bend.lerp(front.setLength(.086),1-confidence)
+      front.applyQuaternion(transport).projectOnPlane(axis)
+      const confidence=T.MathUtils.smoothstep(bend.length(),.018,.088)
+      if(pole)bend.lerp(pole,amount).projectOnPlane(axis)
+      if(front.lengthSq()>.001&&(confidence<1||front.dot(bend)<=0)){
+        front.normalize()
+        bend.normalize()
+        const agreement=front.dot(bend)
+        const angle=Math.atan2(axis.dot(front.clone().cross(bend)),agreement)
+        const steer=pole?T.MathUtils.lerp(confidence,1,amount):confidence
+        const trust=T.MathUtils.smoothstep(agreement,-.96,-.24)
+        bend.copy(front).applyAxisAngle(axis,angle*steer*trust)
       }
-    }
-    if(pole)bend.lerp(pole,amount)
+    }else if(pole)bend.lerp(pole,amount)
     bend.addScaledVector(axis,-bend.dot(axis)).normalize()
     const joint=axis.multiplyScalar(projection).addScaledVector(bend,Math.sqrt(Math.max(0,a*a-projection*projection)))
     aim(thigh,knee.clone().sub(hip),joint)
