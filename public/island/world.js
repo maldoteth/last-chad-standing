@@ -1330,7 +1330,7 @@ export function build(scene,low){
     }
     contacts(t,dt,eye,fighters)
     tracks(t,dt,eye,fighters)
-    sea.update(t,dt)
+    sea.update(t,dt,fighters.includes(player)?player:null)
   }}
 }
 
@@ -1468,11 +1468,14 @@ function ocean(scene,low,reefs,outer,mooring,washMap){
   const mat=new T.ShaderMaterial({
     uniforms:{t:{value:0},field:{value:field},shoals:{value:shoals},reefs:{value:reefs},seabed:{value:outer.seabed},
       rockLine:{value:washMap.map},capeLine:{value:washMap.cape},
+      swimmer:{value:new T.Vector4(0,0,0,0)},swimPower:{value:0},
       tugFromWorld:{value:mooring.inverse},tugPosition:{value:mooring.position}},
     vertexShader:`varying vec3 wp;void main(){wp=position;gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);}`,
     fragmentShader:runup+`varying vec3 wp;uniform float t;uniform sampler2D field,shoals,reefs;
     uniform highp sampler2D seabed;
     uniform sampler2D rockLine,capeLine;
+    uniform vec4 swimmer;
+    uniform float swimPower;
     ${mooring.wash||''}
     float shelfDepth(vec2 metres){
       ivec2 last=textureSize(seabed,0)-1;
@@ -1539,6 +1542,24 @@ function ocean(scene,low,reefs,outer,mooring,washMap){
       float roll=noiseSea(p*.86+vec2(t*.31,t*.16));
       float chop=noiseSea(p*13.7+N.xz*1.36+vec2(-t*.4,t*.66));
       float froth=noiseSea(p*39.7+N.xz*2.6+vec2(t*.93,t*.77));
+      // Short ripples break up the reflection close to the surface.
+      // Filter the fine band as it recedes instead of sparkling at distance.
+      float capillary=1.-smoothstep(.007,.036,footprint);
+      N=normalize(N+vec3(chop-.5,0.,froth-.5)*.136*capillary);
+      float bowFoam=0.;
+      if(swimPower>0.){
+        vec2 delta=wp.xz-swimmer.xy;
+        float aft=-dot(delta,swimmer.zw);
+        vec2 right=vec2(swimmer.w,-swimmer.z);
+        float crossWake=dot(delta,right);
+        float ridge=abs(crossWake)-.27-.32*aft;
+        float weight=swimPower*smoothstep(-.47,.11,aft)*(1.-smoothstep(.18,3.8,aft));
+        float waveFront=ridge+.092*(chop-.5)+.055*sin(7.*aft-4.*t);
+        float crest=weight*exp(-16.*waveFront*waveFront);
+        N.xz+=right*sign(crossWake)*crest*.26*sin(17.*waveFront);
+        N=normalize(N);
+        bowFoam=crest*smoothstep(.22,.71,.64*froth+.36*chop);
+      }
       float edge=depth+.46*h+.026*(roll-.5)+.054*(chop-.5);
       // Shoaling waves travel towards decreasing depth. Vary their
       // arrival along the coast and let old foam fragment behind them.
@@ -1553,6 +1574,9 @@ function ocean(scene,low,reefs,outer,mooring,washMap){
       N=normalize(N+vec3(.11,0.,.08)*surf*sin(phase)*laceMask);
       vec3 sky=vec3(.55,.74,.86);
       vec3 col=mix(vec3(.034,.265,.209),vec3(.006,.046,.087),smoothstep(.08,1.82,depth+.24*roll));
+      float shallows=smoothstep(.05,.4,depth)*(1.-smoothstep(.56,2.1,depth));
+      float caustic=1.-smoothstep(.01,.115,abs(.63*roll+.37*chop-.51));
+      col+=vec3(.014,.116,.108)*shallows*(.38+caustic*capillary);
       col=mix(col,sky,.82*pow(1.-clamp(dot(N,eye),.035,1.),4.));
       // Broaden unresolved highlights and conserve their energy as the
       // camera rises from the beach to the district overview.
@@ -1561,6 +1585,8 @@ function ocean(scene,low,reefs,outer,mooring,washMap){
       float spec=pow(clamp(dot(reflect(-eye,N),sun),0.,1.),power)*power/134.;
       spec*=.46+.54*smoothstep(.16,.75,chop);
       float foam=smoothstep(.093,.172,h)*smoothstep(.5,.86,chop);
+      col=mix(col,vec3(.76,.95,.94),.82*bowFoam);
+      foam=max(foam,bowFoam);
       col+=vec3(.22,.32,.34)*foam*(1.-smoothstep(.08,.32,footprint));
       col+=vec3(2.63,2.31,1.89)*spec;
       col=mix(col,vec3(.83,.96,.97),clamp(.58*wash+breaker*(.21+.61*froth),0.,.89));
@@ -1733,8 +1759,13 @@ function ocean(scene,low,reefs,outer,mooring,washMap){
       void main(){vec2 d=gl_PointCoord-.5;gl_FragColor=vec4(.93,1.,1.,.62*foam*exp(-10.*dot(d,d)));}`
   })))
   let next=0
-  return {fluid,update(t,dt){
+  return {fluid,update(t,dt,player){
     mat.uniforms.t.value=t
+    mat.uniforms.swimPower.value=player?.swim?player.swim*player.paddle:0
+    if(player?.swim){
+      const a=player.root.rotation.y
+      mat.uniforms.swimmer.value.set(player.p.x,player.p.z,sin(a),cos(a))
+    }
     if(t<next||!dt)return
     next=t+.05
     fluid.step(.05,null,{swell:{x:.12,z:-.7,length:4}})

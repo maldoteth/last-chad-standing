@@ -93,9 +93,11 @@ export function wakes(scene,low,bed,passage,fluid,onBeach){
     for(const f of fighters){
       if(f.p.y>.62||f.p.distanceToSquared(eye)>196||passage(f.p.x,f.p.z))continue
       for(let i=0;i<f.targets.legs.length;i++){
-        const [, ,boot,sole]=f.targets.legs[i]
+        const swimming=f.swim>.4
+        const [, ,boot,sole]=swimming?f.targets.arms[i]:f.targets.legs[i]
         const pad=f.targets.feet[i]
-        if(pad.valid){
+        if(swimming)boot.getWorldPosition(point)
+        else if(pad.valid){
           // Let the lower end of the rolling boot break the surface
           // first. Blend across the sole to avoid a speed spike at pivot.
           const roll=T.MathUtils.smoothstep(pad.rear.y-pad.front.y,-.067,.067)
@@ -120,7 +122,7 @@ export function wakes(scene,low,bed,passage,fluid,onBeach){
         const level=wash?ground:water
         const wet=depth>(wash?0:-.018)&&point.y<level+.045
         if(wet&&!wash){
-          const yaw=pad.valid?Math.atan2(pad.front.x-pad.rear.x,pad.front.z-pad.rear.z):f.root.rotation.y
+          const yaw=!swimming&&pad.valid?Math.atan2(pad.front.x-pad.rear.x,pad.front.z-pad.rear.z):f.root.rotation.y
           stamp({x,y:level,z},.24,.39,yaw,0,.72,1)
         }
         if(prev.frame===frame-1&&wet&&!reduced.matches&&time>=prev.rest){
