@@ -22,11 +22,12 @@ export function headlands(scene,low,sun,stone){
   // The channels between the two inner banks stay open. Each broken
   // ridge has a low apron toward the beach and a higher seaward tooth.
   const outerCount=stacks.length
+  const benches=[]
   stacks.push(
-    [-59.1,-5.7,3.8,2.1,5.9,.61],[-56.4,-3.45,1.36,.98,2.31,.84],
-    [-59.7,6.8,2.76,1.54,3.94,-.7],[-58.16,4.87,1.12,.72,1.53,-.89],
-    [58.3,-13.7,3.31,1.87,5.03,.82],[56.53,-16.3,1.51,.91,2.62,.65],
-    [57.2,17.4,3.82,1.42,3.56,-.44],[54.2,18.19,1.44,.81,1.96,-.64]
+    [-59.1,-5.7,3.8,2.1,5.9,.61,'bench'],[-56.4,-3.45,1.36,.98,2.31,.84],
+    [-59.7,6.8,2.76,1.54,3.94,-.7,'spire'],[-58.16,4.87,1.12,.72,1.53,-.89],
+    [58.3,-13.7,3.31,1.87,5.03,.82,'spire'],[56.53,-16.3,1.51,.91,2.62,.65],
+    [57.2,17.4,3.82,1.42,3.56,-.44,'bench'],[54.2,18.19,1.44,.81,1.96,-.64]
   )
   const maskSize=low?256:512
   const mask=new Uint8Array(maskSize*maskSize)
@@ -81,10 +82,14 @@ export function headlands(scene,low,sun,stone){
         ${mountainAir}
       }`
   })
-  stacks.forEach(([x,z,rx,rz,h,angle],i)=>{
+  stacks.forEach(([x,z,rx,rz,h,angle,form],i)=>{
     const ca=cos(angle),sa=sin(angle)
     const inner=i>=outerCount
-    const res=inner?(low?20:36):(low?32:56)
+    const res=form?(low?36:64):inner?(low?20:36):(low?32:56)
+    if(form==='bench'){
+      const offset=.36*rx*Math.sign(x)
+      benches.push([(x+offset*ca)*6.5,(z+offset*sa)*6.5])
+    }
     function level(u,v){
       const rough=.078*sin(7*u+i)*cos(8*v+2*u)+.048*sin(16*v+5*u+i)+.037*cos(21*u-13*v)
       if(inner){
@@ -101,7 +106,27 @@ export function headlands(scene,low,sun,stone){
         const layer=bed*5+.43*run-.18*across
         const phase=layer-Math.floor(layer)
         const step=.084*crest*(smooth(phase,.32,.61)-phase)
-        return -1.23+foot*1.52+h*(bed+step+.046*foot*sin(19*run+4*across))
+        const base=-1.23+foot*1.52+h*(bed+step+.046*foot*sin(19*run+4*across))
+        if(!form||edge>.93)return base
+        // Keep the tidal apron and channel width. The high seaward
+        // slab survives on one bank, leaving a broken fin opposite.
+        const inland=(1-smooth(edge,.69,.93))*smooth(base,.08,.51)
+        if(form==='bench'){
+          const rim=hypot((run-.36)*1.84,v)+.31*rough
+          const bench=h*(.89+.047*run-.064*v+.053*rough)
+          return T.MathUtils.lerp(base,bench,inland*(1-smooth(rim,.36,.67)))
+        }
+        // Intersect two tilted faults to make a short broad shoulder
+        // and a higher, narrower tooth. Offset the ledges on each side.
+        const fault=run+.26*v+.024*sin(v*13+i)
+        const face=v-.28*run+rough*.52
+        const blade=1-smooth(Math.max(abs(fault-.29)*1.38,abs(face+.16)),.123,.43)
+        const spur=1-smooth(Math.max(abs(fault+.19)*1.11,abs(face-.19)),.076,.37)
+        const top=Math.max(blade*(1.94+.34*face+.22*rough),spur*(1.22-.39*face))
+        const splitFace=top*4.2+.63*face
+        const lip=splitFace-Math.floor(splitFace)
+        const broken=top+.117*(smooth(lip,.37,.59)-lip)*smooth(top,0,.54)
+        return base+inland*Math.max(0,h*broken-base)*smooth(top,0,.24)
       }
       const r=hypot(u+.14*sin(v*4+i),v+.09*sin(u*6))+rough
       const spine=.79+.19*sin(u*4+i)+.12*cos(5*v+i*.74)+rough
@@ -202,7 +227,7 @@ export function headlands(scene,low,sun,stone){
   const lamp=new T.Mesh(new T.SphereGeometry(.46,10,8),new T.MeshBasicMaterial({color:0xffd793,fog:false}))
   lamp.position.set(-506.15,23.98,240.5);scene.add(lamp)
   const still=matchMedia('(prefers-reduced-motion: reduce)')
-  return {shoal,update(t){
+  return {shoal,benches,update(t){
     lamp.material.color.setHex(0xffd793).multiplyScalar(still.matches?1.3:1+6*Math.pow(.5+.5*cos(t*1.46),12))
   }}
 }

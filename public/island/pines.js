@@ -87,7 +87,7 @@ function crown(close){
   return g
 }
 
-export function pineWoods(scene,bark,map,wind,low,terrain){
+export function pineWoods(scene,bark,map,wind,low,terrain,benches=[]){
   const leaves=new T.MeshStandardMaterial({map,vertexColors:true,side:T.DoubleSide,alphaTest:.315})
   const distant=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
   const depth=new T.MeshDepthMaterial({map,alphaTest:.315,side:T.DoubleSide,depthPacking:T.RGBADepthPacking})
@@ -155,7 +155,7 @@ export function pineWoods(scene,bark,map,wind,low,terrain){
       const r=hypot(x,z),base=outerHeight(x,z)
       const y=ledge?reefHeight(x,z):base
       if(r<(coastal?388:414)||y<1.6||r>3120)continue
-      if(coastal){
+      if(coastal&&!ledge){
         // Bare gravel on the tidal flats and across the fords. Keep
         // roots back from the crumbling downhill edge of each bank.
         if(y<2.8||y>16||Math.abs(x)<72||Math.abs(sin(5*Math.atan2(x,z)))<.17)continue
@@ -177,7 +177,7 @@ export function pineWoods(scene,bark,map,wind,low,terrain){
       if(ledge)tree.scale*=.73
       if(coastal){
         const shelter=T.MathUtils.smoothstep(r-inletRadius(Math.atan2(x,z)),-16,48)
-        tree.scale*=.39+.34*shelter
+        tree.scale*=ledge?.72:.39+.34*shelter
         tree.tint*=1.14-.19*shelter
         tree.coastal=true
       }
@@ -218,6 +218,9 @@ export function pineWoods(scene,bark,map,wind,low,terrain){
       stand(r*sin(bearing),r*cos(bearing),size,size*.78,14,false,true)
     }
   }
+  // Use the exposed shelf test on the rock itself. The mainland
+  // surface at these roots can be several metres under water.
+  for(const [x,z] of benches)stand(x,z,5.8,4.5,32,true,true)
   // Cut the lookout clearing after seeding the woods so the rest of
   // the island keeps its tree positions. Clear both collision and art.
   for(const [grid,size] of [[stems,12],[tiles,144]]){
