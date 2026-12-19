@@ -32,6 +32,56 @@ export function waterLevel(x,z){
   return Math.max(0,T.MathUtils.lerp(channelHeight(column),channelHeight(column+1),u-column))
 }
 
+export function sprayRock(material,time){
+  const lips=falls.map(([x,z,w,h])=>new T.Vector4(x*scale,z*scale,w*scale*.5,h*4))
+  material.onBeforeCompile=shader=>{
+    shader.uniforms.lips={value:lips}
+    shader.uniforms.sprayTime=time
+    shader.fragmentShader=chutePulse+`
+      uniform vec4 lips[5];
+      uniform float sprayTime;
+    `+shader.fragmentShader.replace('#include <map_fragment>',`
+      // Sample in metres so grit stays the same size from the small
+      // ledges to the largest buttresses. Blend across tilted faces.
+      vec3 cliffPoint=cameraPosition-(vec4(vViewPosition,0.)*viewMatrix).xyz;
+      vec3 cliffAxis=normalize(cross(dFdx(cliffPoint),dFdy(cliffPoint)));
+      vec3 weights=cliffAxis*cliffAxis;
+      weights*=weights;
+      weights/=max(.001,dot(weights,vec3(1.)));
+      vec3 pRock=cliffPoint*.213;
+      vec3 grit=texture2D(map,pRock.zy).rgb*weights.x
+               +texture2D(map,pRock.xz).rgb*weights.y
+               +texture2D(map,pRock.xy).rgb*weights.z;
+      diffuseColor.rgb*=grit;
+    `).replace('#include <roughnessmap_fragment>',`
+      #include <roughnessmap_fragment>
+      // Follow each ribbon out from its lip. Spray spreads toward
+      // the foot of the wall and lingers between surges.
+      float film=0.;
+      for(int i=0;i<5;i++){
+        vec4 lip=lips[i];
+        float dropHeight=max(0.,lip.w-cliffPoint.y);
+        float age=sqrt(2.*dropHeight/9.81);
+        float t=min(1.,sqrt(dropHeight/lip.w));
+        float pulse=chuteSurge(sprayTime-age,lip.x*5.71);
+        vec2 delta=cliffPoint.xz-lip.xy;
+        delta.x=max(0.,abs(delta.x)-lip.z-2.405*t*t);
+        delta.y-=12.61*t;
+        float dist=length(delta*vec2(1.,.58));
+        float mist=1.-smoothstep(.7,3.8+6.2*t*t+1.15*pulse,dist);
+        film=max(film,mist*(.76+.24*pulse)*(1.-smoothstep(lip.w,lip.w+1.6,cliffPoint.y)));
+      }
+      float grain=dot(grit,vec3(.27,.56,.17));
+      float stain=sin(cliffPoint.x*1.35+.37*sin(cliffPoint.y)+cliffPoint.z*.75);
+      float moss=smoothstep(.32,.91,cliffAxis.y+.28*stain+.52*(grain-.28))*(1.-film*.76);
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.18,.29,.085)*grain,.71*moss);
+      diffuseColor.rgb*=mix(vec3(1.),vec3(.41,.54,.56),film);
+      roughnessFactor=mix(roughnessFactor,.24+.19*grain,film);
+    `)
+  }
+  return material
+}
+
 // Store the height of the rendered riverbed in a narrow strip from the
 // pool to the estuary. Decks and walkways never enter the depth field.
 export function current(floor,time){

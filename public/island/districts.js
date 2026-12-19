@@ -11,7 +11,7 @@ import {quayCrane} from './quayCrane.js'
 import {airPlant} from './airPlant.js'
 import {launch} from './launch.js'
 import {freight} from './freight.js'
-import {current,channelHeight,falls as chutes,poolEntry,chutePulse} from './current.js'
+import {current,channelHeight,falls as chutes,poolEntry,chutePulse,sprayRock} from './current.js'
 import {gardens} from './gardens.js'
 import {pumpHouse} from './pumpHouse.js'
 import {footbridge} from './trails.js'
@@ -598,10 +598,11 @@ export function districts(stage,blocks,surface,low,riverbed){
   const cinders=new T.BufferGeometry(),ember=[]
   for(let i=0;i<(low?72:180);i++)ember.push(20+sin(i*2.4)*1.84*Math.sqrt((i*.618)%1),i*.217,-34+cos(i*2.4)*1.84*Math.sqrt((i*.618)%1))
   cinders.setAttribute('position',new T.Float32BufferAttribute(ember,3))
+  const cliff=sprayRock(surface('rock_face_03',6),clock)
   for(let j=-6;j<=6;j++){
     const x=-16+j*1.49,z=-39+.08*j*j,h=6.8-.61*Math.abs(j)
-    part(rock,stone,0x75807b,x,h*.35,z,2,h*.65,1.95,j*.43,.15)
-    part(rock,stone,0x70705c,x,h*.91,z,1.84,.73+.3*sin(j*3.7),1.38,j,.16)
+    part(rock,cliff,0x75807b,x,h*.35,z,2,h*.65,1.95,j*.43,.15)
+    part(rock,cliff,0x70705c,x,h*.91,z,1.84,.73+.3*sin(j*3.7),1.38,j,.16)
     solid(x,z,2.5,2.4)
   }
   // Fractured shelves break the flow into separate channels. Keep the
@@ -610,11 +611,11 @@ export function districts(stage,blocks,surface,low,riverbed){
     const u=i*.618034%1,x=-16+12*(u-.5),y=.73+5.39*(i*.3717%1)*(1-.061*Math.abs(x+16))
     const ridge=Math.abs(x+16)
     const z=-37.91+.038*ridge*ridge+.22*sin(i*17.)
-    part(rock,stone,y<1.65?0x384645:0x625e4d,x,y,z,.57+.66*u,.38+.41*cos(i)**2,.68+.29*sin(i),i,.12*sin(i))
-    if(i%3===0)part(rock,stone,0x5e793e,x,y+.41,z+.15,.64,.29,.61,i,.24)
+    part(rock,cliff,y<1.65?0x384645:0x625e4d,x,y,z,.57+.66*u,.38+.41*cos(i)**2,.68+.29*sin(i),i,.12*sin(i))
+    if(i%3===0)part(rock,cliff,0x5e793e,x,y+.41,z+.15,.64,.29,.61,i,.24)
   }
   for(const [x,y,z,w] of [[-19.3,5.43,-37.37,.72],[-17.17,6.84,-37.59,.53],[-15.39,5.94,-37.58,.48],[-13.28,5.32,-37.29,.82]]){
-    part(rock,stone,0x687451,x,y,z,w,1.47,.83,x,.12)
+    part(rock,cliff,0x687451,x,y,z,w,1.47,.83,x,.12)
   }
   const stream=new T.ShaderMaterial({
     transparent:true,side:T.DoubleSide,depthWrite:false,uniforms:{time:clock},
@@ -691,7 +692,7 @@ export function districts(stage,blocks,surface,low,riverbed){
     // Equal time steps along the arc, with vertical acceleration.
     const {position,uv}=geometry.attributes
     for(let j=0;j<position.count;j++)position.setY(j,h*(.5-(1-uv.getY(j))**2))
-    part(rock,stone,0x536052,x,h-.36,z-.39,w*.82,.49,.66,x,.045)
+    part(rock,cliff,0x536052,x,h-.36,z-.39,w*.82,.49,.66,x,.045)
     const falls=new T.Mesh(geometry,stream)
     geometry.computeBoundingSphere()
     geometry.boundingSphere.radius+=2.42
