@@ -9,6 +9,12 @@ function extract({skeleton,clip},side){
   const length=thigh.length()+shin.length()
   const track=name=>clip.tracks.find(t=>t.name===name+'.quaternion')
   const hips=track('Hips'),upper=track(side+'UpLeg'),lower=track(side+'Leg')
+  // Measure the opposite knee in its parent's frame. Hip rotation
+  // and the room heading cancel out of the angle between segments.
+  const support=side==='Left'?'Right':'Left'
+  const femur=skeleton.bones.find(b=>b.name===support+'Leg')?.position
+  const tibia=skeleton.bones.find(b=>b.name===support+'Foot')?.position
+  const hinge=track(support+'Leg')
   const frames=[]
   let peak=0,best=-Infinity
   for(let i=0;i<hips.times.length;i++){
@@ -21,7 +27,10 @@ function extract({skeleton,clip},side){
     // perfectly straight leg in the initial standing calibration.
     const score=Math.hypot(end.x,end.z)+.48*end.y
     if(score>best){best=score;peak=i}
-    frames.push({a:a.normalize(),b:b.normalize(),end})
+    const flex=femur&&tibia&&hinge
+      ? femur.angleTo(tibia.clone().applyQuaternion(new Quaternion().fromArray(hinge.values,i*4)))
+      : null
+    frames.push({a:a.normalize(),b:b.normalize(),end,flex})
   }
   if(best<.68||peak<4||peak>frames.length-5)return null
   const forward=frames[peak].end
@@ -38,8 +47,12 @@ function extract({skeleton,clip},side){
   let start=peak-3,finish=peak+3
   while(start>0&&frames[start].end.y>-.86&&peak-start<19)start--
   while(finish<frames.length-1&&frames[finish].end.y>-.86&&finish-peak<19)finish++
-  return t=>{
+  const frameAt=t=>{
     const f=t<.48?MathUtils.lerp(start,peak,t/.48):MathUtils.lerp(peak,finish,(t-.48)/.52)
+    return MathUtils.clamp(f,start,finish)
+  }
+  const capture=t=>{
+    const f=frameAt(t)
     const i=Math.floor(f),next=Math.min(i+1,finish)
     const sample=key=>frames[i][key].clone().lerp(frames[next][key],f-i).normalize()
     const a=sample('a'),b=sample('b')
@@ -48,6 +61,15 @@ function extract({skeleton,clip},side){
     return {pitch:Math.acos(MathUtils.clamp(-a.y,-1,1)),arc:Math.atan2(a.x,a.z),
       knee:a.angleTo(b),hinge:a.clone().cross(b)}
   }
+  if(frames.every(frame=>Number.isFinite(frame.flex))){
+    const smooth=frames.map(({flex},i)=>
+      .5*flex+.25*(frames[Math.max(0,i-1)].flex+frames[Math.min(frames.length-1,i+1)].flex))
+    capture.supportBend=t=>{
+      const f=frameAt(t),i=Math.floor(f)
+      return MathUtils.lerp(smooth[i],smooth[Math.min(i+1,finish)],f-i)
+    }
+  }
+  return capture
 }
 
 export async function kickSources(){
