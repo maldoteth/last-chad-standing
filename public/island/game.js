@@ -273,6 +273,39 @@ function soundPan(point){
 function bagSound(action,tip,speed){
   if(state==='fight'&&mix&&!muted)mix.bag(action,soundPan(tip),speed)
 }
+const pendingFalls=new Map(),fallSite=new V()
+function surfaceSound(pad,y){
+  const beach=beachHeight(pad.x,pad.z,earth,height,world.onBeach)
+  const wash=beach===null?null:swashHeight(pad.x,pad.z,time)-beach
+  const wet=wash===null
+    ? y<Math.max(.14,waterLevel(pad.x,pad.z)+.035)&&!passage(pad.x,pad.z)
+    : wash>=0
+  return {wet,wash}
+}
+function soundLandings(){
+  if(muted||!mix||state!=='fight'&&state!=='finish'){
+    pendingFalls.clear()
+    return
+  }
+  for(const [f,event] of pendingFalls){
+    const age=f.down??(1.88-f.fall)
+    if(!f.root.visible||age>(f.down==null?.76:1.55)){
+      pendingFalls.delete(f)
+      continue
+    }
+    // Measure the posed rib cage after the camera and the fall have
+    // advanced. Slow motion and hit stop can stretch the release.
+    f.targets.chest.getWorldPosition(fallSite)
+    const floor=height(fallSite.x,fallSite.z)
+    const gap=fallSite.y-(Math.abs(floor-f.p.y)<.42?floor:f.p.y)
+    if(age<.14||gap>.32&&age<(f.down==null?.71:1.44))continue
+    pendingFalls.delete(f)
+    const gain=event.personal?1:.48*(1-T.MathUtils.smoothstep(fallSite.distanceTo(me.p),1.8,11))
+    if(gain<=.025)continue
+    const {wet,wash}=surfaceSound(fallSite,floor)
+    mix.landing(fallSite,soundPan(fallSite),gain,event.thrown,wet,wash)
+  }
+}
 function hearFeet(dt){
   if(!mix||muted||ride.active||dt<=0){
     footfalls.clear()
@@ -315,11 +348,7 @@ function hearFeet(dt){
           const gain=f===me?1:.73*(1-T.MathUtils.smoothstep(distance,1.8,9))
           const offset=(pad.x-me.p.x)*listenerRight.x+(pad.z-me.p.z)*listenerRight.z
           const pan=clamp(offset/Math.max(1.35,distance),-.86,.86)
-          const beach=beachHeight(pad.x,pad.z,earth,height,world.onBeach)
-          const wash=beach===null?null:swashHeight(pad.x,pad.z,time)-beach
-          const wet=wash===null
-            ? pad.y<Math.max(.14,waterLevel(pad.x,pad.z)+.035)&&!passage(pad.x,pad.z)
-            : wash>=0
+          const {wet,wash}=surfaceSound(pad,pad.y)
           if(gain>.025)mix.step(pad,wet,force*gain,i?1:-1,pan,wash)
           state.last=elapsed
         }
@@ -565,6 +594,7 @@ function reset(){
   elapsed=0;radius=initialWall;ko=0;yaw=.36;pitch=.24;cool=ttl=impactTime=0;impactAt=-1
   landingCarry=0
   footfalls.clear()
+  pendingFalls.clear()
   let launch=null
   if(drop?.route==='steel'){
     const [x,z]=drop.spawn
@@ -954,6 +984,7 @@ function resolve(f,a,tip,contact){
   }
   const personal=f===me||b===me
   if(mix&&!muted){
+    if(a.kind==='f'||b.hp<=0)pendingFalls.set(b,{personal,thrown:a.kind==='f'})
     const source=contact??tip??b.p
     const gain=personal?1:.48*(1-T.MathUtils.smoothstep(source.distanceTo(me.p),1.8,11))
     if(gain>.025){
@@ -2435,6 +2466,7 @@ function render(now){
     else f.pose(elapsed+f.down,0,cam)
   }
   if(state==='finish'&&finish.age>0)finishShot(dt)
+  if(pendingFalls.size)soundLandings()
   world.animate(time,dt,cam.position,state==='menu',me,state==='fight'?radius:initialWall,state==='fight'?alive:[],state==='map'?atlas.shadow:null,strideTime,bagSound)
   if(state==='fight'||state==='finish'){
     trackPalmPose(me,0)
