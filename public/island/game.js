@@ -5,7 +5,7 @@ import {regions,inLake,summitZ,crossingWalk} from './highlands.js'
 import {pineContact} from './pines.js'
 import {waterLevel} from './current.js'
 import {islandRadar} from './islandRadar.js'
-import {gateDistance,circuitStart} from './roads.js'
+import {gateDistance,circuitStart,foundryStop} from './roads.js'
 import {followRim} from './rimTrail.js'
 import {boundary} from './boundary.js'
 import {garden as inGarden,plant as underTruss,bay as passage,bayLevel as section,coast,initialWall,warning,closing,pier,molten} from './scale.js'
@@ -677,8 +677,7 @@ $('go').onclick=()=>{
   $('choose').hidden=true
   state='fight';$('hud').hidden=false;$('cover').hidden=true
   if(restart&&drop?.route==='drive')drive(drop.sport)
-  if(restart&&drop?.route==='steel')drive('buggy')
-  if(restart&&drop?.route==='circuit'){
+  if(restart&&(drop?.route==='steel'||drop?.route==='circuit')){
     drive('buggy')
     if(ride.active&&ride.toggleGuide(me.p)){
       vehicleControls()
@@ -814,7 +813,7 @@ function press(k){
   if(ride.active&&k==='q'){
     const active=ride.guided
     if(ride.toggleGuide?.(me.p))message(low?'Hold Gas • Steer to take over':'Hold W • Steer to take over')
-    else message(active?'Manual steering':'Face along the coastal road or north to the volcano')
+    else message(active?'Manual steering':'Face the foundry, coastal road or volcano approach')
     vehicleControls()
     return
   }
@@ -1119,7 +1118,8 @@ function update(dt){
       if(f.holdCrossing){
         const driving=target===me&&ride.active
         const remainingPair=alive.length===2&&(!driving||me.p.z> -350)
-        if(dist<(driving?22:52)||remainingPair||radius<Math.hypot(f.p.x,f.p.z)+160||me.hp<=0)f.holdCrossing=false
+        const approaching=driving&&ride.toFoundry&&me.p.x>foundryStop+.5
+        if(dist<(approaching?5:driving?22:52)||remainingPair||radius<Math.hypot(f.p.x,f.p.z)+160||me.hp<=0)f.holdCrossing=false
       }
       if(Math.hypot(f.p.x,f.p.z)>radius-2)walk.copy(f.p).negate()
       else if(dist>(target.attack?.kind==='k'?1.24:1.04))walk.copy(target.p).sub(f.p)
@@ -1564,6 +1564,10 @@ function hud(){
       hint=along<235?'Cage closing • Take the bridge south':'Cage closing • Follow the road south'
     }else if(ride.active&&normals.some(n=>me.p.dot(n)>radius-105)){
       hint='Cage closing • Turn inland'
+    }else if(ride.active&&ride.toFoundry){
+      const run=me.p.x-foundryStop
+      if(run>.5)hint='Foundry • '+Math.ceil(run)+' m • '+(low?'Hold Gas':'Hold W or ↑')
+      else hint=low?'Tap Exit car to fight':'E to exit and fight'
     }else if(ride.active&&ride.circling){
       hint=low?'Coastal road • Hold Gas':'Coastal road • Hold W or ↑'
     }else if(ride.active&&me.p.z< -245&&me.p.z>=-1330&&cos(yaw)>.48){
