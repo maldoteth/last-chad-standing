@@ -6,7 +6,7 @@ import {roadside} from './roads.js'
 import {bluffWind} from './bluffWind.js'
 import {eastwatch} from './eastwatch.js'
 import {west,corridor} from './west.js'
-import {landscape,earth,land,setShoreFooting} from './field.js'
+import {landscape,earth,land,setShoreFooting,groundBelowSpan} from './field.js'
 import {caldera} from './caldera.js'
 import {scale,shift,bay,initialWall} from './scale.js'
 import {headlands} from './headlands.js'
@@ -1273,7 +1273,7 @@ export function build(scene,low){
   })
   const lightRight=new V().crossVectors(new V(0,1,0),sun).normalize()
   const lightUp=new V().crossVectors(sun,lightRight).normalize()
-  return {blocks,sea,ready,branchMask,weather,onBeach,rockRoom:coastCamera.room,coastRocks:coastCamera,animate(t,dt,eye,menu,player,radius=initialWall,fighters=[],tour=null,strideTime=dt,bagSound=null){
+  return {blocks,sea,ready,branchMask,weather,onBeach,rockRoom:coastCamera.room,coastRocks:coastCamera,animate(t,dt,eye,menu,player,radius=initialWall,fighters=[],tour=null,strideTime=dt,bagSound=null,strokeSound=null){
     weather.update(t);islands.update(t);mountain(t,eye);outer.update(t,eye,tour)
     mooring(t,eye,tour)
     // Inside Furnace Crown the lake replaces the daylight bouncing off
@@ -1328,7 +1328,7 @@ export function build(scene,low){
       const {center,radius}=patch.boundingSphere
       patch.visible=eye.distanceToSquared(center)<((patch.geometry===marram?63:57)+radius)**2
     }
-    contacts(t,dt,eye,fighters)
+    contacts(t,dt,eye,fighters,strokeSound,groundBelowSpan,player)
     tracks(t,dt,eye,fighters)
     sea.update(t,dt,fighters.includes(player)?player:null)
   }}
@@ -1553,7 +1553,7 @@ function ocean(scene,low,reefs,outer,mooring,washMap){
         vec2 right=vec2(swimmer.w,-swimmer.z);
         float crossWake=dot(delta,right);
         float ridge=abs(crossWake)-.27-.32*aft;
-        float weight=swimPower*smoothstep(-.47,.11,aft)*(1.-smoothstep(.18,3.8,aft));
+        float weight=swimPower*smoothstep(-.47,.11,aft)*(1.-smoothstep(.18,1.22,aft));
         float waveFront=ridge+.092*(chop-.5)+.055*sin(7.*aft-4.*t);
         float crest=weight*exp(-16.*waveFront*waveFront);
         N.xz+=right*sign(crossWake)*crest*.26*sin(17.*waveFront);

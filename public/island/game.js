@@ -274,6 +274,11 @@ function soundPan(point){
 function bagSound(action,tip,speed){
   if(state==='fight'&&mix&&!muted)mix.bag(action,soundPan(tip),speed)
 }
+function strokeSound(point,speed,entering){
+  if(state!=='fight'||!mix||muted)return
+  const gain=1-T.MathUtils.smoothstep(point.distanceTo(me.p),1.9,10)
+  if(gain>.025)mix.stroke?.(soundPan(point),gain*Math.min(1,speed/4.2),entering)
+}
 const pendingFalls=new Map(),fallSite=new V()
 function surfaceSound(pad,y){
   const beach=beachHeight(pad.x,pad.z,earth,height,world.onBeach)
@@ -2542,7 +2547,7 @@ function render(now){
   }
   if(state==='finish'&&finish.age>0)finishShot(dt)
   if(pendingFalls.size)soundLandings()
-  world.animate(time,dt,cam.position,state==='menu',me,state==='fight'?radius:initialWall,state==='fight'?alive:[],state==='map'?atlas.shadow:null,strideTime,bagSound)
+  world.animate(time,dt,cam.position,state==='menu',me,state==='fight'?radius:initialWall,state==='fight'?alive:[],state==='map'?atlas.shadow:null,strideTime,bagSound,strokeSound)
   if(state==='fight'||state==='finish'){
     trackPalmPose(me,0)
     if(sightRival?.root.visible)trackPalmPose(sightRival,12)

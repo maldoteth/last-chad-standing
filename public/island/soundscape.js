@@ -342,6 +342,18 @@ export function soundscape(ctx){
       const cover=Math.max(fade(hypot(p.x-221,p.z+78),16,36),fade(hypot(p.x+78,p.z-130),4,15))
       grove(mix*cover*(.019+.012*sin(time*.87)))
     },
+    stroke(pan,level,entering){
+      if(quiet||level<.016)return
+      const pitch=.87+random()*.25
+      if(entering){
+        burst(2150*pitch,.14*level,.116,0,pan,.004,830)
+        burst(630*pitch,.18*level,.32,.018,pan,.045,275)
+        body(148*pitch,65,.036*level,.109,.009,pan)
+      }else{
+        burst(840*pitch,.1*level,.19,0,pan,.022,2470)
+        burst(3220*pitch,.057*level,.15,.068,pan,.017,1810)
+      }
+    },
     step(p,wet,pace,foot,pan=foot*.13,wash=null){
       if(quiet)return
       const x=p.x,z=p.z
