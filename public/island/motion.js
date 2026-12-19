@@ -1174,6 +1174,35 @@ export function bindMotion(model,bones,get,cc){
     boot.quaternion.copy(boot.parent.getWorldQuaternion(new Q()).invert().multiply(turn))
   }
   const floorPoints=footprints(model,legs)
+  // The straight clips add a forward weight shift after the entry
+  // step. Spend only the part that still fits behind a raised guard.
+  // Measure before planting either leg so both knees share the change.
+  function checkDrive(f,u){
+    const a=f.attack,b=a.target
+    if(a.hook||u<=.12||u>=.81)return
+    // Keep the last measurement if the guard drops mid-swing. The
+    // recoil below releases it without a one-frame lurch forward.
+    if(u<=.45&&!a.done&&b?.block&&b.en>7&&b.evade<=0&&!b.fall&&b.hp>0){
+      const axis=new V(0,0,1).applyQuaternion(f.root.quaternion)
+      const goal=b.targets.head.getWorldPosition(new V()).addScaledVector(axis,-.205)
+      goal.y+=.025
+      intercept(b.targets.arms,goal,axis)
+      const [shoulder,elbow,wrist]=arms[a.cross?1:0].map(bone=>bone.getWorldPosition(new V()))
+      const span=shoulder.distanceTo(elbow)+elbow.distanceTo(wrist)
+      const line=goal.sub(shoulder)
+      const along=line.dot(axis)
+      const offAxis=line.addScaledVector(axis,-along).lengthSq()
+      const reach=Math.sqrt(Math.max(0,(.94*span)**2-offAxis))
+      // Do not chase an opponent who moves out of range or pull the
+      // torso back farther than the extra forward drive in this clip.
+      a.shortening=T.MathUtils.clamp(reach-along,0,.135)*
+        T.MathUtils.smoothstep(along,.03,.19)
+    }
+    if(!a.shortening)return
+    const load=T.MathUtils.smoothstep(u,.12,.438)
+    const release=T.MathUtils.smoothstep(u,.49,.81)
+    model.position.z-=Math.min(.15*Math.sin(Math.PI*u),a.shortening*load*(1-release))
+  }
   const punchFeet=[{},{}]
   function punchStep(f,attack,phase,moving,landingLoad){
     const {start,feet}=attack
@@ -1925,7 +1954,10 @@ export function bindMotion(model,bones,get,cc){
         waist.quaternion.premultiply(new Q().setFromAxisAngle(hinge,.063*Math.abs(wind)))
         neck.head.quaternion.premultiply(new Q().setFromAxisAngle(neck.turn,-.115*wind))
       }
-      if(f.attack?.kind==='j'&&f.down==null&&!f.heldBy&&f.stun<=0)punchSlip(f,progress)
+      if(f.attack?.kind==='j'&&f.down==null&&!f.heldBy&&f.stun<=0){
+        punchSlip(f,progress)
+        checkDrive(f,progress)
+      }
       if(heave>0){
         model.position.y+=.178*heave
         model.rotation.z+=.092*carry
