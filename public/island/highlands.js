@@ -86,6 +86,26 @@ export function outerHeight(x,z){
   if(a+b<=1)return heights[k]*(1-a-b)+heights[k+1]*a+heights[k+stride]*b
   return heights[k+stride+1]*(a+b-1)+heights[k+1]*(1-b)+heights[k+stride]*(1-a)
 }
+// Wind cuts gaps through the inner banks. The shallows, walking
+// surface and tree roots all sample these same ridges and coves.
+function inletBank(x,z,r,inlet,ford){
+  if(r<338||r>612||ford>=1)return 0
+  const open=(1-ford)*smooth(r,338,383)*(1-smooth(r,534,612))
+  // Keep the bridge approaches clear even where the feeder bends.
+  const road=smooth(abs(x),43,91)*smooth(abs(x),.61*max(0,r-380),.61*max(0,r-380)+45)
+  const fault=sin(x*.037+z*.051+1.24*sin(z*.024-x*.016))
+  const reef=.55*sin(x*.016-z*.031)+.31*cos(x*.052+z*.013)+.14*fault
+  const spur=smooth(reef,-.23,.69)
+  const cut=r-inlet+17*reef+7*fault
+  // Short, steep faces on the water side and a longer backslope.
+  // A second, offset ridge emerges through gaps in the first.
+  const brow=smooth(cut,-46,-6)*(1-smooth(cut,-3,63))
+  const ridge=smooth(cut,-8,37)*(1-smooth(cut,40,120))
+  const gravel=sin(x*.107+z*.068)*cos(z*.083-x*.046)
+  const windward=brow*(1.9+10.7*spur+1.18*gravel)
+  const leeward=ridge*(2.3+4.4*(1-spur)+1.55*fault)
+  return open*road*(windward+leeward)
+}
 function ridge(x,z,uncut=false){
   const r=hypot(x,z)
   if(r<260||r>3318)return -4
@@ -98,7 +118,7 @@ function ridge(x,z,uncut=false){
   const inlet=408+37*sin(angle*7)+17*sin(angle*21)
   const ford=1-smooth(abs(sin(angle*5)),.055,.17)
   const land=2+max(0,plateau)*smooth(r,inlet,1280)*(1-smooth(r,2510,shore))
-  const shelf=T.MathUtils.lerp(-.28+1.12*ford,land,smooth(r,inlet-54,inlet))
+  const shelf=T.MathUtils.lerp(-.28+1.12*ford,land,smooth(r,inlet-54,inlet))+inletBank(x,z,r,inlet,ford)
   const outer=valleyFloor(x,z,T.MathUtils.lerp(-3,shelf,smooth(r,260,295))-7*smooth(r,shore,shore+82))
   const v=z-summitZ,d=hypot(x,v)
   if(d>=936)return outer
@@ -258,6 +278,21 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
       // canopy and let the road, shoreline and snow cover this layer.
       float understory=smoothstep(.04,1.34,forest*(.78+.68*coarse.r+.39*fine.g));
       base*=mix(vec3(1.),vec3(.39,.49,.43),understory);
+      // Expose the bedding on scoured faces between the beach and
+      // the treeline. Keep the low shore available for tidal foam.
+      float inletRange=length(m);
+      float bedding=hillside.y*.63+dot(m,vec2(.043,-.021))+.41*coarse.g+.13*bed.g;
+      float bedPixel=clamp(fwidth(bedding),.016,.46);
+      if(inletRange>330.&&inletRange<615.&&hillside.y<23.){
+        float bank=smoothstep(330.,385.,inletRange)*(1.-smoothstep(530.,615.,inletRange));
+        float shelfTilt=length(faceUp.xz)+.21*coarse.r+.09*bed.g;
+        float face=bank*smoothstep(.15,.38,shelfTilt)*smoothstep(.64,2.4,hillside.y);
+        float seam=abs(fract(bedding)-.5);
+        float seamShade=(1.-smoothstep(.027,.073+bedPixel,seam))*(1.-smoothstep(.12,.46,bedPixel));
+        vec3 ledge=bed*mix(vec3(.71,.64,.53),vec3(1.34,1.15,.88),coarse.r);
+        ledge*=1.-.44*seamShade;
+        base=mix(base,ledge,face);
+      }
       base=mix(base,vec3(.63,.69,.74)*(.64+bed),frost);
       base=mix(base,bed*vec3(.38,.31,.32)*(.64+coarse*1.6),ash);
       ${fallout}
