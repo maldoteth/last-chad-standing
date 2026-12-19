@@ -331,6 +331,7 @@ function place(f,x,z){
   f.holdCrossing=false
   f.lastMove=null
   f.resetUntil=0
+  f.shortStep=false
   Object.assign(f,{hp:100,en:100,cd:0,evade:0,stun:0,fall:0,flinch:0,down:null,heldBy:null,round:false,lastRoundLow:false,previousRound:false,alertness:0,lookYaw:0,lookLift:0,combo:0,attack:null,block:false})
   f.root.visible=true;f.v.setScalar(0)
 }
@@ -818,6 +819,7 @@ function update(dt){
     f.lookYaw=T.MathUtils.lerp(f.lookYaw,close*T.MathUtils.clamp(Math.atan2(across,ahead),-.44,.44),follow)
     f.lookLift=T.MathUtils.lerp(f.lookLift,close*T.MathUtils.clamp(Math.atan2(rise,Math.max(.5,ahead)),-.25,.25),follow)
     f.block=false
+    f.shortStep=false
     if(f===me){
       const x=Number(input.has('d'))-Number(input.has('a'))+stick.x
       const z=Number(input.has('w'))-Number(input.has('s'))-stick.z
@@ -866,6 +868,15 @@ function update(dt){
         if(free(probe,.47)&&Math.abs(height(probe.x,probe.z)-f.p.y)<.25){
           walk.multiplyScalar(.42).addScaledVector(tangent,side*.61)
         }
+      }
+      // Lowering the gloves after a diagonal reset should not restart
+      // a running stride. Brake into range without awarding a block.
+      if(!f.block&&!f.attack&&!f.heldBy&&!f.fall&&f.stun<=0&&f.evade<=0&&
+        f.p.length()<radius-2&&dist<1.92&&squared>.65){
+        f.shortStep=true
+        const remaining=Math.max(0,dist-(target.attack?.kind==='k'?1.24:1.04))
+        const pace=T.MathUtils.lerp(.58,2.1,T.MathUtils.smoothstep(remaining,0,.81))
+        walk.clampLength(0,Math.min(pace,remaining/Math.max(.001,dt))/5)
       }
     }
     if(f.cd<=0&&!f.block&&walk.length()<=1)f.en=Math.min(100,f.en+dt*19)
@@ -1034,7 +1045,7 @@ function update(dt){
     const moved=Math.min(inputSpeed,travel/(speed*Math.max(dt,.00001)))
     f.moving=moved<.045?0:Math.abs(moved-1)<.001?1:moved
     const previousClock=f.clock
-    f.clock+=dt*f.moving*(f.block?speed*PI/.265:10)
+    f.clock+=dt*f.moving*(f.block||f.shortStep?speed*PI/.265:10)
     const stride=Math.max(0,Math.floor((f.clock-.67)/PI)+1)
     const along=f.p.z-summitZ
     if(along>36&&along<185&&Math.abs(f.p.x)>5.27&&Math.abs(f.p.x)<=6&&

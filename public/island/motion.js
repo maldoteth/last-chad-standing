@@ -689,7 +689,7 @@ export function bindMotion(model,bones,get,cc){
     lastBase.copy(f.p)
     const distance=velocity.length()
     velocity.clampLength(0,Math.max(0,dt*2.25))
-    if(!f.block||f.preview||f.attack||f.fall>0||f.stun>0||f.down!=null||f.evade>0||dt<=0||dt>.16||distance>.48){
+    if(!(f.block||f.shortStep)||f.preview||f.attack||f.fall>0||f.stun>0||f.down!=null||f.evade>0||dt<=0||dt>.16||distance>.48){
       stepping=-1
       facingAtPlant.fill(null)
       return false
@@ -1270,7 +1270,7 @@ export function bindMotion(model,bones,get,cc){
         drive=f.attack.hook?.165*T.MathUtils.smoothstep(u,.14,.42)*(1-T.MathUtils.smoothstep(u,.49,.79)):.15*Math.sin(Math.PI*u)
       }else if(f.attack||f.evade>0){
         weight=0
-      }else if(moving>.05&&!f.block){
+      }else if(moving>.05&&!f.block&&!f.shortStep){
         name='Jog_Fwd_Loop'
         phase=f.clock/(2*Math.PI)%1
       }
@@ -1336,7 +1336,7 @@ export function bindMotion(model,bones,get,cc){
       }
       // The guarded shuffle uses the same upper-body pose as a planted
       // guard. Removing the hinge on the first step rocks the chest back.
-      const stancePose=(moving<.05||defending)&&!f.fall&&!f.heldBy&&f.down==null&&
+      const stancePose=(moving<.05||defending||f.shortStep)&&!f.fall&&!f.heldBy&&f.down==null&&
         f.stun<=0&&(!f.attack||strike)&&!f.preview
       if(stancePose){
         // Bring the ribs forward as the striking knee folds. Counter
