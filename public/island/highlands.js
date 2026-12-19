@@ -400,6 +400,30 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
         ledge*=1.-.44*seamShade;
         base=mix(base,ledge,face);
       }
+      // The ground-scale rock resolves to its average across the
+      // sound. Project the cliff face again in vertical sections so
+      // that ledges keep their height on almost vertical slopes.
+      float rockLift=hillside.y+dot(m,vec2(.085,-.037))
+        +8.5*sin(.009*m.x+.012*m.y)+3.6*sin(.026*m.y-.017*m.x);
+      vec2 sideWeights=abs(faceUp.xz);
+      sideWeights*=sideWeights;
+      float sideMix=sideWeights.x/max(.0001,sideWeights.x+sideWeights.y);
+      vec3 cliffX=texture2D(map,vec2(m.y*.0037,rockLift*.0078)).rgb;
+      vec3 cliffZ=texture2D(map,vec2(m.x*.0043,rockLift*.0078)+vec2(.36,.14)).rgb;
+      vec3 outcrop=mix(cliffZ,cliffX,sideMix);
+      float rockValue=dot(outcrop,vec3(.25,.62,.13));
+      float stratum=rockLift*.041+.62*rockValue+.26*coarse.r;
+      float rockPixel=fwidth(stratum);
+      float rockSplit=abs(fract(stratum)-.5);
+      float fissureShade=(1.-smoothstep(.018,.064+rockPixel,rockSplit))*
+        (1.-smoothstep(.09,.32,rockPixel));
+      float cliffMask=smoothstep(29.,81.,hillside.y)*smoothstep(920.,1130.,d)*
+        smoothstep(.23,.71,length(faceUp.xz)+.26*(rockValue-.18)+.14*bankShade);
+      cliffMask*=1.-.84*understory;
+      vec3 mineral=mix(vec3(.69,.75,.81),vec3(1.35,1.12,.84),
+        smoothstep(.08,.38,rockValue+.23*coarse.g));
+      vec3 bluff=mix(bed,outcrop,.68)*mineral*(.86+.92*coarse.r);
+      base=mix(base,bluff*(1.-.54*fissureShade),cliffMask);
       base=mix(base,vec3(.63,.69,.74)*(.64+bed),frost);
       base=mix(base,bed*vec3(.38,.31,.32)*(.64+coarse*1.6),ash);
       ${fallout}
@@ -454,6 +478,7 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
       float loopWidth=carriageway.y<0.?128.:abs(carriageway.x);
       float feeder=carriageway.w<0.?128.:abs(carriageway.z);
       float lateral=min(loopWidth,feeder);
+      cliffMask*=smoothstep(8.,16.,lateral)*(1.-frost)*(1.-brineFilm);
       float footprint=clamp(pavingPixel,.015,4.);
       if(lateral<13.){
         float travel=loopWidth<feeder?carriageway.y:carriageway.w;
@@ -475,6 +500,18 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
       roughnessFactor=mix(roughnessFactor,.156,brineFilm);
     `).replace('#include <normal_fragment_maps>',`
       #include <normal_fragment_maps>
+      // Vary the lighting across the same beds as the colour pass.
+      // Use a surface gradient in metres so the two projections meet
+      // without flipping the relief as the camera circles the ridge.
+      float ledgeHeight=3.4*rockValue-.53*fissureShade;
+      vec3 cliffDx=dFdx(hillside),cliffDy=dFdy(hillside);
+      vec3 cliffUp=faceUp*inversesqrt(max(.000001,dot(faceUp,faceUp)));
+      vec3 acrossX=cross(cliffDy,cliffUp),acrossY=cross(cliffUp,cliffDx);
+      float projectedArea=dot(cliffDx,acrossX);
+      vec3 relief=(acrossX*dFdx(ledgeHeight)+acrossY*dFdy(ledgeHeight))*
+        sign(projectedArea)/max(.000001,abs(projectedArea));
+      float cliffStrength=cliffMask*(1.-smoothstep(6.,21.,pavingPixel));
+      normal=normalize(normal-mat3(viewMatrix)*relief*(cliffStrength/(1.+1.65*length(relief))));
       if(brineFilm>.001){
         float rippleFade=1.-smoothstep(.08,.51,pavingPixel);
         float washA=sin(dot(m,vec2(4.3,1.9))-tide*2.7+.6*sin(m.y*.53));
