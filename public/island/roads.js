@@ -41,6 +41,35 @@ const clamp=T.MathUtils.clamp,smooth=T.MathUtils.smoothstep
 const lanes=new Map()
 const cell=(i,j)=>i*1024+j
 const northLength=paths[1].reduce((length,p,i)=>i?length+p.distanceTo(paths[1][i-1]):0,0)
+// The amber feeder runs monotonically north. Interpolate the same
+// chords used by the pavement and radar, including the straight decks
+// before the first bend and beyond the last asphalt marker.
+function northAxis(z){
+  const path=paths[1]
+  let a=0,b=path.length-1
+  if(z>=path[a].z||z<=path[b].z)return 0
+  while(b-a>1){
+    const mid=(a+b)>>1
+    if(path[mid].z>z)a=mid
+    else b=mid
+  }
+  return T.MathUtils.lerp(path[a].x,path[b].x,(z-path[a].z)/(path[b].z-path[a].z))
+}
+export function furnaceGuide(p,angle,speed){
+  if(p.z> -246||p.z< -2028||speed<-.1||Math.abs(p.x-northAxis(p.z))>5.5)return null
+  const lead=5.8+.54*Math.max(0,speed)
+  const dx=northAxis(p.z-lead)-p.x
+  const forward=lead*Math.cos(angle)+dx*Math.sin(angle)
+  if(forward<.57*Math.hypot(dx,lead))return null
+  // Fit a turning circle through the look-ahead point. Return curvature
+  // in inverse metres so steering still respects the car's speed limit.
+  const side=dx*Math.cos(angle)-lead*Math.sin(angle)
+  const curvature=2*side/(lead*lead+dx*dx)
+  const ahead=northAxis(p.z-2*lead)-northAxis(p.z-lead)
+  const bend=Math.abs(ahead-dx)/(lead*lead)
+  const limit=Math.sqrt(8/Math.max(.001,bend,Math.abs(curvature)))
+  return {curvature,limit}
+}
 export function gateDistance(x,z){
   if(z>=-300&&z<=-246&&Math.abs(x)<6)return northLength+300+z+81
   const nearby=lanes.get(cell(Math.floor(x/32),Math.floor(z/32)))

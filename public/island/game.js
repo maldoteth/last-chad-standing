@@ -300,9 +300,9 @@ const labels=touchKeys.map(b=>b.textContent)
 function vehicleControls(){
   driveButton.textContent=ride.active?'Exit car':'Drive'
   touchKeys.forEach((b,i)=>{
-    b.hidden=ride.active&&i<2
-    b.textContent=ride.active?['','','LOOK BACK','REVERSE','BRAKE','GAS'][i]:labels[i]
-    if(i===2)b.style.gridColumn=ride.active?'1 / -1':''
+    b.hidden=ride.active&&i===1
+    b.textContent=ride.active?[ride.guided?'MANUAL':'ASSIST','','LOOK BACK','REVERSE','BRAKE','GAS'][i]:labels[i]
+    if(i===2)b.style.gridColumn=ride.active?'2 / -1':''
   })
 }
 function dismount(){
@@ -330,7 +330,7 @@ function drive(sport){
   portal.gate.visible=false
   duel=kickView=handView=0
   vehicleControls()
-  message(low?'Stick to steer • Drag to look':'W/S drive • A/D steer • Drag to look • Space brake • E exit')
+  message(low?'Stick to steer • Assist follows the amber road':'W/S drive • A/D steer • Q road assist • Space brake • E exit')
 }
 function free(p,pad=.65,overRail=false,camera=false){
   if(!camera&&world.coastRocks.blocked(p.x,p.z,pad,terrainLevel))return false
@@ -612,6 +612,13 @@ function press(k){
   if(state!=='fight')return
   takeControl()
   if(k==='e'||k==='r'||k==='g'){drive(k==='g'?'buggy':k==='r');return}
+  if(ride.active&&k==='q'){
+    const active=ride.guided
+    if(ride.toggleGuide?.(me.p))message(low?'Hold Gas • Steer to take over':'Hold W • Steer to take over')
+    else message(active?'Manual steering':'Face north on the amber road')
+    vehicleControls()
+    return
+  }
   input.add(k)
   if(ride.active)return
   if(k==='q')openGate()
@@ -802,7 +809,9 @@ function update(dt){
     const turn=Number(input.has('d'))-Number(input.has('a'))+stick.x
     const gas=Number(input.has('w')||input.has('j'))-Number(input.has('s')||input.has('f'))-stick.z
     const brake=input.has(' ')||input.has('k')
+    const guided=ride.guided
     if(ride.step(me.p,dt,clamp(gas,-1,1),clamp(turn,-1,1),brake,radius))mix?.collision?.()
+    if(guided&&!ride.guided)vehicleControls()
     yaw=ride.angle
     // Let close encounters resolve on foot. The car cannot trap a
     // fighter against the cage or bypass the shrinking boundary.
@@ -1223,6 +1232,7 @@ function hud(){
       if(ride.active&&radius<2133)hint='Cage closing on volcano • Head south'
       else if(along>617)hint='South gate • '+Math.ceil(along-617)+' m'
       else if(along>260)hint='Ember Crossing • '+Math.ceil(along-260)+' m'
+      else if(ride.guided&&along<18)hint=low?'Tap Exit car to fight':'E to exit and fight'
       else if(ride.active&&along<90&&alive.some(f=>f!==me&&f.p.distanceToSquared(me.p)<115**2)){
         hint=low?'Brake on the shelf • Tap Exit car to fight':'Brake on the shelf • E to fight'
       }else if(ride.active&&along>42)hint='Lava lake • '+Math.ceil(along-42)+' m'
@@ -1233,7 +1243,7 @@ function hud(){
   $('power').textContent=radius<9?'Portals sealed':portal.gate.visible?'Portal open · '+Math.ceil(ttl)+'s':cool>0?'Portal · '+Math.ceil(cool)+'s':'Q  /  Portal ready'
   const mapScale=124/Math.max(300,Math.min(radius,coast))
   if(ride.active){
-    $('power').textContent=(ride.speed<0?'R  ':'')+Math.round(Math.abs(ride.speed)*3.6)+' km/h'
+    $('power').textContent=(ride.speed<0?'R  ':'')+Math.round(Math.abs(ride.speed)*3.6)+' km/h'+(ride.guided?' · ASSIST':'')
     drawIsland(ctx,mapScale,{p:me.p,yaw:ride.angle,speed:ride.speed,radius,alive,me})
     return
   }
