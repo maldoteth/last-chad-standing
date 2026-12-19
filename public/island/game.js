@@ -1981,7 +1981,7 @@ function render(now){
       // At the base field of view a near brow can look comfortably
       // inside the frame yet force a pullback as soon as the jab lands.
       const tangent=Math.tan(cam.fov*PI/360)
-      const portraitZoom=1+.24*hands
+      let portraitZoom=1+.24*hands
       const sideEdge=Math.atan(.87*cam.aspect*tangent/portraitZoom)
       let left=Infinity,right=-Infinity
       for(const head of heads){
@@ -2040,6 +2040,26 @@ function render(now){
         visibleFaces++
         highest=Math.max(highest,rim)
       }
+      // Compose the exchange down to the upper thighs. Near and
+      // far hips project differently as the camera rounds a shoulder.
+      // Use both poses so a taller opponent cannot crop the weight
+      // transfer of the shorter fighter out of the punch.
+      let belt=Infinity
+      if(hands>0&&visibleFaces===2){
+        const hip=new V(),other=new V()
+        for(const actor of [me,rival]){
+          const [leftLeg,rightLeg]=actor.targets.legs
+          leftLeg[0].getWorldPosition(hip).lerp(rightLeg[0].getWorldPosition(other),.5)
+          hip.y-=.088
+          hip.sub(cam.position).applyQuaternion(inverse)
+          if(hip.z<-.28)belt=Math.min(belt,Math.atan2(hip.y,-hip.z))
+        }
+        if(belt<highest){
+          const span=Math.min(1.38,(highest-belt)*.5)
+          const fit=T.MathUtils.clamp(.88*tangent/Math.tan(span),.89,1.35)
+          portraitZoom=T.MathUtils.lerp(1,fit,hands)
+        }
+      }
       const browEdge=Math.atan(.835*tangent/portraitZoom)
       const wanted=T.MathUtils.clamp(highest-browEdge,0,.146)*blend
       headroom=Math.min(.146*blend,Math.max(wanted,headroom*Math.exp(-poseDt*2.75)))
@@ -2053,7 +2073,8 @@ function render(now){
         const mean=.5*faceElevation
         const shift=mean-T.MathUtils.clamp(mean,low,high)
         const room=T.MathUtils.clamp(highest-browEdge,-.069,.146)
-        const target=Math.max(room,T.MathUtils.clamp(shift,-.069,.095))
+        const centre=belt<highest?(highest+belt)*.5:shift
+        const target=Math.max(room,T.MathUtils.clamp(T.MathUtils.lerp(shift,centre,.72),-.069,.095))
         faceTilt=T.MathUtils.lerp(faceTilt,target,1-Math.exp(-poseDt*5))
         tilt=T.MathUtils.lerp(headroom,Math.max(room,faceTilt),hands)
       }else faceTilt=0
@@ -2136,7 +2157,10 @@ function render(now){
             }
           }
         }
-        if(!wide&&zoom>=1)zoom=Math.max(zoom,Math.min(portraitZoom,Math.max(1,.94*ceiling)))
+        if(!wide&&zoom>=1){
+          const closeFit=Math.min(portraitZoom,Math.max(1,.94*ceiling))
+          zoom=closeFit<1?T.MathUtils.lerp(closeFit,zoom,full):Math.max(zoom,closeFit)
+        }
       }
       // Ease out of the punch close-up as the knee rises. Only a
       // framing constraint should force an immediate change of lens.
