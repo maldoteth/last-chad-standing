@@ -55,8 +55,9 @@ export function northAxis(z){
   }
   return T.MathUtils.lerp(path[a].x,path[b].x,(z-path[a].z)/(path[b].z-path[a].z))
 }
-// Leave space for both doors between the last truss and the canopy.
-export const foundryStop=-216
+// Pull beneath the transfer galleries. Leave both doors clear and
+// room for the first exchange in front of the loading shutter.
+export const foundryStop=-241
 export function foundryGuide(p,angle,speed){
   if(p.x> -106||p.x<foundryStop-1||Math.abs(p.z-92)>4||speed<-.1)return null
   const lead=5.8+.54*Math.max(0,speed)
