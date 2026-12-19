@@ -10,7 +10,7 @@ import {furnaceGalleries} from './furnaceGalleries.js'
 import {shelfChains} from './shelfChains.js'
 import {windingHouse} from './windingHouse.js'
 import {capeRocks} from './southCape.js'
-import {shelfRadius,furnaceFloor} from './scale.js'
+import {shelfRadius,furnaceFloor,ridgeX,ridgeZ} from './scale.js'
 
 const {sin,cos,hypot,abs,max}=Math
 const smooth=T.MathUtils.smoothstep
@@ -106,6 +106,22 @@ function inletBank(x,z,r,inlet,ford){
   return open*road*(windward+leeward)
 }
 export const inletRadius=angle=>408+37*sin(angle*7)+17*sin(angle*21)
+// At radius 39 the Tidy Mountain shell rises above 32 m even at the
+// lowest gully. Allow for both vertices of a terrain cell on either
+// side of the road cut. Keep the entire southern opening in view.
+export function behindRim(eye,box){
+  const u=eye.x-ridgeX,v=eye.z-ridgeZ
+  if(eye.y>=32||eye.y<3||u*u+v*v>31*31)return false
+  const dx=max(0,box.min.x-eye.x,eye.x-box.max.x)
+  const dz=max(0,box.min.z-eye.z,eye.z-box.max.z)
+  const south=box.max.z-eye.z
+  if(south>0&&dx*(34-v)<=south*(16+abs(u)))return false
+  // The longest possible ray to the rim is 39 + 31 metres. Compare
+  // the top of the box at its nearest distance, keeping nearby tiles
+  // for sunlight and shadow even if they are below the sightline.
+  const distance=hypot(dx,dz)
+  return distance>210&&(box.max.y-eye.y)*70<(32-eye.y)*distance
+}
 function ridge(x,z,uncut=false){
   const r=hypot(x,z)
   if(r<260||r>3318)return -4
@@ -519,6 +535,7 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
     }
     if(box.max.y<0)continue
     tile.setIndex(new T.BufferAttribute(indices,1))
+    tile.boundingBox=box
     tile.boundingSphere=box.getBoundingSphere(new T.Sphere())
     const section=new T.Mesh(tile,ground)
     section.receiveShadow=section.castShadow=true
@@ -949,6 +966,8 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
     }
     for(const {section,fine,coarse,key} of tiles){
       const g=section.geometry,sphere=g.boundingSphere
+      section.visible=!!tour||!behindRim(eye,g.boundingBox)
+      if(!section.visible)continue
       const range=g.index===fine?1260:1030
       const close=sphere.center.distanceToSquared(eye)<(range+sphere.radius)**2
       // Match the exact triangles used by outerHeight until even the

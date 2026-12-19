@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {outerHeight,mountainAir,inletRadius} from './highlands.js'
+import {outerHeight,mountainAir,inletRadius,behindRim} from './highlands.js'
 import {reefHeight} from './headlands.js'
 import {onRoad} from './roads.js'
 import {lookoutX,lookoutZ} from './eastwatch.js'
@@ -238,6 +238,7 @@ export function pineWoods(scene,bark,map,wind,low,terrain){
     const needles=new T.InstancedMesh(detail,leaves,trees.length)
     const far=new T.InstancedMesh(silhouette,distant,trees.length)
     needles.customDepthMaterial=depth
+    const bounds=new T.Box3()
     trees.forEach(({x,y,z,angle,scale,tint,coastal},i)=>{
       // Young trees fill gaps below the older crowns. Keep trunk
       // diameter and the existing collision radius unchanged.
@@ -246,6 +247,7 @@ export function pineWoods(scene,bark,map,wind,low,terrain){
       const spread=scale*(1.36-.32*maturity+.09*cos(z))*(coastal?1.19:1)
       terrain.registerPine(x,z,spread*.51)
       dummy.position.set(x,y,z);dummy.rotation.y=angle;dummy.scale.set(spread,height,spread)
+      bounds.expandByPoint(dummy.position)
       dummy.updateMatrix()
       const sun=.5+.5*cos(.081*x-.032*z)
       for(const mesh of [needles,far]){
@@ -266,13 +268,19 @@ export function pineWoods(scene,bark,map,wind,low,terrain){
     far.boundingSphere.radius+=5
     needles.boundingSphere=far.boundingSphere.clone()
     wood.boundingSphere=far.boundingSphere.clone()
-    batches.push({wood,needles,far})
+    // Include both crown representations and the wind displacement.
+    bounds.expandByVector(new T.Vector3(14,32,14))
+    batches.push({wood,needles,far,bounds})
   }
   terrain.finishWoods()
   return (eye,tour)=>{
     ranges.value.z=tour?40000:horizon*.78
     ranges.value.w=tour?41000:horizon
-    for(const {wood,needles,far} of batches){
+    for(const {wood,needles,far,bounds} of batches){
+      if(!tour&&behindRim(eye,bounds)){
+        wood.visible=needles.visible=far.visible=false
+        continue
+      }
       const sphere=far.boundingSphere
       const distance=sphere.center.distanceTo(eye)
       const d=distance-sphere.radius
