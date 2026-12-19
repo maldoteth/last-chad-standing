@@ -3,6 +3,7 @@ import {regions,inLake,summitZ,crossingWalk} from './highlands.js'
 import {pineContact} from './pines.js'
 import {waterLevel} from './current.js'
 import {islandRadar} from './islandRadar.js'
+import {gateDistance} from './roads.js'
 import {followRim} from './rimTrail.js'
 import {boundary} from './boundary.js'
 import {garden as inGarden,plant as underTruss,bay as passage,bayLevel as section,coast,initialWall,warning,closing,pier,molten} from './scale.js'
@@ -1177,16 +1178,28 @@ function hud(){
     let hint=''
     if(onRoute&&radius+me.p.z<105){
       hint=along<235?'Cage closing • Take the bridge south':'Cage closing • Follow the road south'
-    }else if(onRoute&&drop?.route==='furnace'&&cos(yaw)>.76&&duel<.1){
-      if(along>617)hint='South gate • '+Math.ceil(along-617)+' m'
+    }else if(ride.active&&normals.some(n=>me.p.dot(n)>radius-105)){
+      hint='Cage closing • Turn inland'
+    }else if(ride.active&&me.p.z< -245&&me.p.z>=-1330&&cos(yaw)>.48){
+      const distance=gateDistance(me.p.x,me.p.z)
+      if(distance!=null)hint=radius<1516?'Cage closing near gate • Head south':
+        'South gate • '+Math.ceil(distance)+' m via amber road'
+    }else if(onRoute&&(ride.active||drop?.route==='furnace')&&cos(yaw)>.76&&duel<.1){
+      if(ride.active&&radius<2133)hint='Cage closing on volcano • Head south'
+      else if(along>617)hint='South gate • '+Math.ceil(along-617)+' m'
       else if(along>260)hint='Ember Crossing • '+Math.ceil(along-260)+' m'
+      else if(ride.active&&along>42)hint='Lava lake • '+Math.ceil(along-42)+' m'
     }
     $('notice').textContent=hint||(trail&&me.p.y>65.4?'Tidy Mountain • 66 m summit':trail&&elapsed<5?'Follow the lights uphill':Math.abs(me.p.x-130)<9&&me.p.z< -154&&me.p.z> -231&&radius<284?'Exit south through the arch':inTunnel&&radius<246?'Cage closing • Exit via Bay 01':'')
   }
   $('health').value=me.hp;$('energy').value=me.en
   $('power').textContent=radius<9?'Portals sealed':portal.gate.visible?'Portal open · '+Math.ceil(ttl)+'s':cool>0?'Portal · '+Math.ceil(cool)+'s':'Q  /  Portal ready'
   const mapScale=124/Math.max(300,Math.min(radius,coast))
-  if(ride.active)$('power').textContent=(ride.speed<0?'R  ':'')+Math.round(Math.abs(ride.speed)*3.6)+' km/h'
+  if(ride.active){
+    $('power').textContent=(ride.speed<0?'R  ':'')+Math.round(Math.abs(ride.speed)*3.6)+' km/h'
+    drawIsland(ctx,mapScale,{p:me.p,yaw:ride.angle,speed:ride.speed,radius,alive,me})
+    return
+  }
   drawIsland(ctx,mapScale)
   ctx.strokeStyle='#ff9059';ctx.lineWidth=4;ctx.beginPath()
   for(let i=0;i<=8;i++){
