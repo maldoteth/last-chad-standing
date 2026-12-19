@@ -463,7 +463,8 @@ function drive(sport){
   portal.gate.visible=false
   duel=kickView=handView=0
   vehicleControls()
-  message(low?'Stick to steer • Assist follows the road':'WASD or arrows • Q road assist • Space brake • E exit')
+  if(drop?.route==='steel')message(low?'Hold Gas • Brake at the foundry':'W to drive • Space to brake at the foundry • E to exit')
+  else message(low?'Stick to steer • Assist follows the road':'WASD or arrows • Q road assist • Space brake • E exit')
 }
 function free(p,pad=.65,overRail=false,camera=false){
   if(ride.obstruction?.(p,pad))return false
@@ -558,7 +559,13 @@ function reset(){
   elapsed=0;radius=initialWall;ko=0;yaw=.36;pitch=.24;cool=ttl=impactTime=0;impactAt=-1
   footfalls.clear()
   let launch=null
-  if(drop?.route==='circuit'){
+  if(drop?.route==='steel'){
+    const [x,z]=drop.spawn
+    for(const offset of [0,4,8]){
+      const spawn=[x-offset,z]
+      if(ride.canStart(spawn,drop.aim,radius)){launch={spawn,aim:drop.aim};break}
+    }
+  }else if(drop?.route==='circuit'){
     const [,x,z]=drop.zone
     launch=circuitStart(x,z,(p,aim)=>ride.canStart(p,aim,radius))
   }else if(drop?.route==='drive'){
@@ -569,7 +576,7 @@ function reset(){
   }
   // A pedestrian search at sea level can move a validated bridge
   // launch off the lane. Keep the tested position and heading paired.
-  if(launch)Object.assign(drop,launch)
+  if(launch&&drop.route!=='steel')Object.assign(drop,launch)
   place(me,...(launch?launch.spawn:drop?safePoint(...drop.spawn):[-78,130]))
   if(drop){
     const [tx,tz]=drop.aim||drop.zone.slice(1)
@@ -601,6 +608,7 @@ function reset(){
     spawns.forEach(([x,z],i)=>{
       if(drop&&Math.hypot(x-me.p.x,z-me.p.z)<5){x=-x;z=-z}
       place(others[i],...safePoint(x,z))
+      if(drop?.route==='steel'&&x===-212)others[i].holdCrossing=true
     })
     // On the long approach, let the player see the bridge before the
     // first exchange. Use an existing entrant, even on a mid-flight drop.
@@ -666,6 +674,7 @@ $('go').onclick=()=>{
   $('choose').hidden=true
   state='fight';$('hud').hidden=false;$('cover').hidden=true
   if(restart&&drop?.route==='drive')drive(drop.sport)
+  if(restart&&drop?.route==='steel')drive('buggy')
   if(restart&&drop?.route==='circuit'){
     drive('buggy')
     if(ride.active&&ride.toggleGuide(me.p)){

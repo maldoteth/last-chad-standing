@@ -351,10 +351,14 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
       reveal=reduced.matches?0:lerp(reveal,open,1-exp(-dt*(manual||rear?9:4)))
       // Lower the chase view under the steelwork so the next portal
       // clears the roof of the car. Blend back before the road bends.
-      const crossing=manual||rear||speed<0?0:
+      const northSpan=
         smooth(-p.z,212,246)*(1-smooth(-p.z,326,362))*
-        (1-smooth(abs(p.x),4.8,6))*smooth(abs(cos(view)),.8,.98)*
-        smooth(cam.aspect,1.1,1.6)
+        (1-smooth(abs(p.x),4.8,6))*smooth(abs(cos(view)),.8,.98)
+      const steelSpan=
+        smooth(-p.x,103,124)*(1-smooth(-p.x,194,214))*
+        (1-smooth(abs(p.z-92),3.6,5))*smooth(abs(dx),.8,.98)
+      const crossing=manual||rear||speed<0?0:
+        Math.max(northSpan,steelSpan)*smooth(cam.aspect,1.1,1.6)
       truss=reduced.matches?0:lerp(truss,crossing,1-exp(-dt*(manual||rear?10:4)))
       // From the last saddle the southern rim rises out of the
       // windshield. Open the shot on the straight, yielding to bends,

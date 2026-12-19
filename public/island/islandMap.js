@@ -685,9 +685,14 @@ export function islandMap(scene,cam,open,back,start){
   }
   extent.onclick=()=>atlas(!wide)
   const buggy=document.createElement('button')
-  buggy.textContent='Drive coastal road ↗'
   buggy.hidden=true
   buggy.onclick=()=>{
+    if(current===3){
+      const [,x,z,tx,tz]=routes[current]
+      exit()
+      start([x,z],zones[current],[tx,tz],false,'steel')
+      return
+    }
     const [,x,z]=zones[current]
     const road=circuitStart(x,z)
     if(!road)return
@@ -709,7 +714,8 @@ export function islandMap(scene,cam,open,back,start){
     passage.hidden=i!==inner&&i!==inner+1
     passage.textContent=i===inner?'Enter volcano':'South gate'
     current=i;overview=false
-    buggy.hidden=i<inner+2||!circuitStart(zones[i][1],zones[i][2])
+    buggy.hidden=i!==3&&(i<inner+2||!circuitStart(zones[i][1],zones[i][2]))
+    buggy.textContent=i===3?'Drive steel bridge ↗':'Drive coastal road ↗'
     el('landing').textContent=zones[i][0]
     el('terrain').textContent=i<inner?descriptions[i]:regions[i-inner][3]
     extent.hidden=true
