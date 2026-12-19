@@ -831,14 +831,14 @@ export function bindMotion(model,bones,get,cc){
     return socket.y-at.y-Math.sqrt(Math.max(0,spanSq-lateral))
   }
   let shuffleDrop=0
-  function shuffle(f,dt,moving){
+  function shuffle(f,dt,moving,bridging){
     velocity.subVectors(f.p,lastBase)
     velocity.y=0
     lastBase.copy(f.p)
     const distance=velocity.length()
     velocity.clampLength(0,Math.max(0,dt*2.25))
     const stationary=moving<=.05&&distance<.012
-    if(!(f.block||f.shortStep||stationary)||f.preview||f.attack||f.heldBy||f.fall>0||f.stun>0||f.down!=null||f.evade>0||dt<=0||dt>.16||distance>.48){
+    if(!(f.block||f.shortStep||stationary)||f.preview||f.attack||bridging||f.heldBy||f.fall>0||f.stun>0||f.down!=null||f.evade>0||dt<=0||dt>.16||distance>.48){
       stepping=-1
       facingAtPlant.fill(null)
       shuffleDrop=0
@@ -1175,8 +1175,7 @@ export function bindMotion(model,bones,get,cc){
   }
   const floorPoints=footprints(model,legs)
   const punchFeet=[{},{}]
-  function punchStep(f,phase,moving,landingLoad){
-    const attack=f.attack
+  function punchStep(f,attack,phase,moving,landingLoad){
     const {start,feet}=attack
     const ramp=(a,b)=>T.MathUtils.smoothstep(phase,a,b)
     const travel=f.p.clone().sub(start)
@@ -1498,6 +1497,7 @@ export function bindMotion(model,bones,get,cc){
   const sprintPose=new Q(),sprintRoot=new V(),nextRoot=new V()
   let strideBlend=0
   let coil=0,landingAge=Infinity,landingDepth=0,landingSide=0
+  let woundFor=null
   return {
     align,targets,legs,floorPoints,settleKnees,
     reset(){
@@ -1505,6 +1505,11 @@ export function bindMotion(model,bones,get,cc){
     },
     play(f,t,moving){
       const dt=t-last
+      // The clip can end one simulation step before the next punch
+      // starts. Retain its foot anchors through that step, even when
+      // the player holds a direction throughout the combination.
+      const bridging=!f.attack&&f.link?.key==='j'&&f.link.from?.feet&&
+        !f.heldBy&&f.stun<=0&&f.fall<=0&&f.evade<=0&&f.down==null&&!f.preview
       const windup=f.attack&&f.attack.age<.085
       const rate=windup?20:f.attack||f.stun>0?44:f.fall>0?23:18
       const blend=last<0||dt<=0||dt>.16?1:1-Math.exp(-dt*rate)
@@ -1593,7 +1598,7 @@ export function bindMotion(model,bones,get,cc){
         drive=f.attack.hook?.165*T.MathUtils.smoothstep(u,.14,.42)*(1-T.MathUtils.smoothstep(u,.49,.79)):.15*Math.sin(Math.PI*u)
       }else if(f.attack||f.evade>0){
         weight=0
-      }else if(moving>.05&&!f.block&&!f.shortStep){
+      }else if(moving>.05&&!f.block&&!f.shortStep&&!bridging){
         name='Jog_Fwd_Loop'
         phase=f.clock/(2*Math.PI)%1
       }
@@ -1698,7 +1703,7 @@ export function bindMotion(model,bones,get,cc){
       // stance, even when the feet straddle a slope or a change of yaw.
       const rhythm=t*(4.18+.19*(f.id%4))+f.id*2.19
       const beat=rhythm+.54*Math.sin(t*1.87+f.id)
-      const balanced=stancePose&&!f.attack&&moving<.05&&f.evade<=0&&soles[0]&&soles[1]
+      const balanced=stancePose&&!f.attack&&!bridging&&moving<.05&&f.evade<=0&&soles[0]&&soles[1]
       stanceShift=balanced?T.MathUtils.lerp(f.alertness,1,guard)*plantWeight:0
       if(stanceShift>0){
         const line=new V().subVectors(soles[0],soles[1])
@@ -1885,13 +1890,26 @@ export function bindMotion(model,bones,get,cc){
       // Wind the next shoulder while the previous glove retracts.
       // A rear cross loads over the rear hip, a hook over the lead.
       // Release before extension so the contact solver keeps its aim.
-      if(dt<=0||dt>.16||f.down!=null||f.heldBy||f.stun>0||f.fall>0||f.preview)coil=0
-      else{
+      if(dt<=0||dt>.16||f.down!=null||f.heldBy||f.stun>0||f.fall>0||f.preview){
+        coil=0
+        woundFor=null
+      }else{
         const link=f.link
         const rear=link&&(link.key==='k'?!f.round:f.combo===1)
         const amount=link?(rear?-1:1):0
-        const rate=link?19:strike?32:16
-        coil=T.MathUtils.lerp(coil,amount,1-Math.exp(-dt*rate))
+        // Release a linked punch by clip phase alone. Decaying the
+        // same turn by frame time as well loses most of the shoulder
+        // load on the first frame after a slow render.
+        if(link){
+          woundFor=link.key==='j'?link.from:null
+          coil=T.MathUtils.lerp(coil,amount,1-Math.exp(-dt*19))
+        }else if(woundFor&&f.attack?.kind==='j'&&woundFor!==f.attack&&
+                 woundFor.target===f.attack.target){
+          if(progress>=.305){coil=0;woundFor=null}
+        }else{
+          woundFor=null
+          coil*=Math.exp(-dt*(strike?32:16))
+        }
       }
       const wind=coil*(strike&&!f.link?1-ramp(.08,.305):1)
       if(Math.abs(wind)>.001){
@@ -1939,8 +1957,9 @@ export function bindMotion(model,bones,get,cc){
       // The landing pass owns both feet through the final kick frame.
       // Let stance inherit its anchors instead of locking a raised toe.
       const release=kicking?ramp(.01,.155):0
-      if(!shuffle(f,dt,moving)&&!catchStep(f)){
-        if(f.attack?.feet&&f.down==null)punchStep(f,progress,moving,landingLoad)
+      if(!shuffle(f,dt,moving,bridging)&&!catchStep(f)){
+        if(bridging)punchStep(f,f.link.from,1,moving,landingLoad)
+        else if(f.attack?.feet&&f.down==null)punchStep(f,f.attack,progress,moving,landingLoad)
         else if(!kicking||phase<.87)stance(f,dt,moving,Math.max(release,carry),Math.max(guardLoad,kicking?0:landingLoad))
       }
       if(running)runContact(f,phase,sprint)
