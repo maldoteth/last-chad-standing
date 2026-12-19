@@ -664,12 +664,15 @@ function act(f,k){
     f.lastMove=k
     if(k==='j'){
       f.attack.start=f.p.clone()
-      f.attack.feet=f.targets.legs.map(([, ,boot,sole])=>{
+      f.attack.feet=f.targets.legs.map(([, ,boot,sole],i)=>{
         const at=boot.getWorldPosition(new V())
         const toe=boot.children.find(o=>o.isBone)
         const lever=toe?.getWorldPosition(new V()).sub(at)
         const airborne=at.y-height(at.x,at.z)-sole>.085
-        return {at,toe,lever,airborne}
+        const pad=f.targets.feet?.[i]
+        const pivot=i===1&&!airborne&&pad?.valid&&pad.skinned&&
+          Math.abs(pad.front.y-height(pad.front.x,pad.front.z))<.055?pad.front.clone():null
+        return {at,toe,lever,airborne,pivot}
       })
     }
   }
