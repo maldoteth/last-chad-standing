@@ -821,7 +821,13 @@ function resolve(f,a,tip,contact){
   if(mix&&!muted){
     const source=contact??tip??b.p
     const gain=personal?1:.48*(1-T.MathUtils.smoothstep(source.distanceTo(me.p),1.8,11))
-    if(gain>.025)mix.hit(a,guard,soundPan(source),gain)
+    if(gain>.025){
+      // Use the last approach sample, before hit stop slows the rig.
+      const interval=a.age-a.approachAge
+      const speed=tip&&a.approachTip&&interval>.002&&interval<.14
+        ? tip.distanceTo(a.approachTip)/interval:null
+      mix.hit(a,guard,soundPan(source),gain,speed)
+    }
   }
   if(personal){
     if(a.kind!=='f'&&(!guard||contact))spray.hit(b,direction,a,tip,guard?contact:null)
