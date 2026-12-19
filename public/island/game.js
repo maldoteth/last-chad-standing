@@ -457,7 +457,10 @@ function drive(sport){
     ride.preload(sport)
     return
   }
-  const reason=ride.enter(me.p,yaw,radius,sport)
+  // Avoid choosing a lane that would immediately force a dismount.
+  const traffic=(x,y,z)=>alive.some(f=>f!==me&&
+    (f.p.x-x)**2+(f.p.y-y)**2+(f.p.z-z)**2<7.29)
+  const reason=ride.enter(me.p,yaw,radius,sport,traffic)
   if(reason){message(reason);return}
   yaw=ride.angle
   arrival=null
@@ -465,7 +468,8 @@ function drive(sport){
   portal.gate.visible=false
   duel=kickView=handView=0
   vehicleControls()
-  if(drop?.route==='steel')message(low?'Hold Gas • Brake at the foundry':'W to drive • Space to brake at the foundry • E to exit')
+  if(ride.reverseExit)message(low?'Hold Reverse to back out':'Hold S or ↓ to back out')
+  else if(drop?.route==='steel')message(low?'Hold Gas • Brake at the foundry':'W to drive • Space to brake at the foundry • E to exit')
   else message(low?'Stick to steer • Assist follows the road':'WASD or arrows • Q road assist • Space brake • E exit')
 }
 function free(p,pad=.65,overRail=false,camera=false){
