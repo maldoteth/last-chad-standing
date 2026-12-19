@@ -127,7 +127,7 @@ export function bindMotion(model,bones,get,cc){
   // forearm on the same timing when the kick lands below the shoulder.
   function wristGive(f){
     const u=1-f.flinch/.18
-    return T.MathUtils.smoothstep(u,0,.24)*(1-T.MathUtils.smoothstep(u,.29,.88))
+    return (f.guardImpact?.response??1)*T.MathUtils.smoothstep(u,0,.24)*(1-T.MathUtils.smoothstep(u,.29,.88))
   }
   // The supporting knee starts yielding before the shoulders reverse.
   // Apply the return in fighter space even when the pelvis is side-on.
@@ -1611,12 +1611,13 @@ export function bindMotion(model,bones,get,cc){
       }
       if(f.stun>0&&f.down==null&&!f.heldBy){
         const progress=1-f.stun/.25
-        const swing=(f.reactionSide||0)*Math.sin(Math.PI*Math.sqrt(progress))
+        const response=f.footing?.response??1
+        const swing=response*(f.reactionSide||0)*Math.sin(Math.PI*Math.sqrt(progress))
         const recoil=swing*(f.bodyHit?.23:1)
         const push=f.footing?.impulse?.clone().applyQuaternion(f.root.quaternion.clone().invert())
         if(f.bodyHit){
-          const drive=T.MathUtils.smoothstep(progress,0,.24)*(1-T.MathUtils.smoothstep(progress,.4,1))
-          const fold=T.MathUtils.smoothstep(progress,.06,.39)*(1-T.MathUtils.smoothstep(progress,.54,1))
+          const drive=response*T.MathUtils.smoothstep(progress,0,.24)*(1-T.MathUtils.smoothstep(progress,.4,1))
+          const fold=response*T.MathUtils.smoothstep(progress,.06,.39)*(1-T.MathUtils.smoothstep(progress,.54,1))
           const kick=f.footing?.heavy
           const rib=kick&&(f.footing?.rib??Math.abs(f.reactionSide)>.5)
           // A turning kick loads one side before the torso folds.
@@ -1639,7 +1640,9 @@ export function bindMotion(model,bones,get,cc){
           const carry=T.MathUtils.smoothstep(progress,.06,.36)*(1-T.MathUtils.smoothstep(progress,.43,.92))
           const sink=T.MathUtils.smoothstep(progress,.22,.59)*(1-T.MathUtils.smoothstep(progress,.62,1))
           const side=f.reactionSide||0
-          const scale=.54+.46*Math.abs(side)
+          const scale=response*(.54+.46*Math.abs(side))
+          const pitch=-.22*(f.footing?.lift??0)*carry*response
+          neck.head.quaternion.premultiply(new Q().setFromAxisAngle(neck.pitch,pitch))
           model.position.y-=.115*scale*sink
           model.position.z-=.077*scale*carry
           model.position.x+=(push?.x??0)*.064*carry
@@ -1658,17 +1661,17 @@ export function bindMotion(model,bones,get,cc){
         const age=t-f.guardImpact.at
         const end=f.guardKick?.325:.231
         if(age>=0&&age<end){
-          const force=f.guardKick?1:.64
+          const force=(f.guardKick?1:.64)*f.guardImpact.response
           const drive=T.MathUtils.smoothstep(age,.011,.078)*(1-T.MathUtils.smoothstep(age,.091,end*.88))
           const load=T.MathUtils.smoothstep(age,.034,.106)*(1-T.MathUtils.smoothstep(age,.114,end))
           const yieldWeight=force*(f.attack?1-T.MathUtils.smoothstep(f.attack.age,0,.082):1)
-          guardLoad=.89*Math.max(drive,load)*yieldWeight
+          guardLoad=Math.min(1,.89*Math.max(drive,load)*yieldWeight)
           const inverse=f.root.quaternion.clone().invert()
           const local=f.guardImpact.impulse.clone().applyQuaternion(inverse)
           model.position.addScaledVector(local,.084*drive*yieldWeight)
           model.position.y-=(f.guardLow?.078:.052)*load*yieldWeight
           waist.quaternion.premultiply(new Q().setFromAxisAngle(neck.torso,-.097*local.x*load*yieldWeight))
-          if(f.guardKick&&f.guardImpact.shift){
+          if(f.guardImpact.shift){
             const weightShift=f.guardImpact.shift.clone().applyQuaternion(inverse)
             const settle=T.MathUtils.smoothstep(age,.046,.138)*(1-T.MathUtils.smoothstep(age,.148,end))
             const absorb=settle*yieldWeight*(1-T.MathUtils.smoothstep(moving,.05,.38))
@@ -1678,7 +1681,7 @@ export function bindMotion(model,bones,get,cc){
             // unwind before the knees straighten, keeping both ankles
             // on their anchors through the change of direction.
             const twist=f.guardImpact.turn*yieldWeight
-            const roll=T.MathUtils.smoothstep(age,.009,.071)*(1-T.MathUtils.smoothstep(age,.087,.236))
+            const roll=T.MathUtils.smoothstep(age,.009,.071)*(1-T.MathUtils.smoothstep(age,.087,Math.min(end,.236)))
             const chest=targets.chest
             const axis=new V(0,1,0).applyQuaternion(chest.parent.getWorldQuaternion(new Q()).invert())
             chest.quaternion.premultiply(new Q().setFromAxisAngle(axis,.174*twist*roll))
@@ -1692,11 +1695,12 @@ export function bindMotion(model,bones,get,cc){
         // A body block closes the ribs instead of throwing the chin up.
         const u=1-f.flinch/.18
         const side=f.guardArm===1?-1:1
-        const force=f.guardKick?1:.64
+        const force=(f.guardKick?1:.64)*(f.guardImpact?.response??1)
         const recoil=force*T.MathUtils.smoothstep(u,.045,.36)*(1-T.MathUtils.smoothstep(u,.41,.97))
         const load=force*T.MathUtils.smoothstep(u,.19,.59)*(1-T.MathUtils.smoothstep(u,.61,1))
         waist.quaternion.premultiply(new Q().setFromAxisAngle(hinge,(f.guardLow?.155:-.146)*recoil))
-        const give=f.guardKick&&f.guardImpact?.shift ? .078*side : .164*side
+        const torque=T.MathUtils.smoothstep(Math.abs(f.guardImpact?.turn??0),0,.45)
+        const give=side*T.MathUtils.lerp(.164,.078,torque)
         waist.quaternion.premultiply(new Q().setFromAxisAngle(swivel,give*recoil))
         neck.head.quaternion.premultiply(new Q().setFromAxisAngle(neck.turn,-side*.097*recoil))
         neck.head.quaternion.premultiply(new Q().setFromAxisAngle(neck.pitch,.081*load))
@@ -1975,8 +1979,8 @@ export function bindMotion(model,bones,get,cc){
           const collar=collars[f.guardArm]
           const reach=arms[f.guardArm][0].getWorldPosition(new V()).sub(collar.getWorldPosition(new V()))
           const push=f.guardImpact.impulse.clone()
-          push.y=f.guardLow?-.36:.58
-          const load=cover*give*(f.guardKick?.245:.164)
+          push.y=(f.guardLow?-.36:.58)+.45*f.guardImpact.lift
+          const load=cover*give*(f.guardKick?.245:.164)*f.guardImpact.response
           if(reach.lengthSq()>.0001)aim(collar,reach,reach.clone().addScaledVector(push,reach.length()*load))
         }
         const chin=targets.head.getWorldPosition(new V())
@@ -2002,6 +2006,10 @@ export function bindMotion(model,bones,get,cc){
           if(f.flinch>0&&f.guardArm===i){
             const give=wristGive(f)*(f.guardKick?1:.76)
             const shift=new V(-side*.035,f.guardLow?-.056:.044,-.061).applyQuaternion(f.root.quaternion)
+            if(f.guardImpact){
+              shift.lerp(f.guardImpact.impulse.clone().multiplyScalar(.082),.42)
+              shift.y+=(f.guardLow?-.018:.017)+.043*f.guardImpact.lift
+            }
             target.addScaledVector(shift,give)
           }
           const pole=new V(side*(.13-.038*meet+(i?0:.092*temple)),-.32,

@@ -766,6 +766,13 @@ function resolve(f,a,tip,contact){
   const impulse=direction.clone()
   impulse.y=0
   impulse.normalize()
+  // Keep the last part of the incoming swing even when the wrist
+  // stops against the guard on the exact contact frame. Sample in
+  // attack time so hit stop and audio settings cannot change the pose.
+  const speed=a.contactVelocity?.length()??null
+  const kick=a.kind==='k'
+  const response=speed==null?1:.72+.41*T.MathUtils.smoothstep(speed,1.3,kick?10:7.5)
+  const lift=speed?clamp(a.contactVelocity.y/Math.max(2,speed),-.65,.65):0
   if(tip&&a.approachTip){
     const arc=tip.clone().sub(a.approachTip)
     arc.y=0
@@ -797,13 +804,13 @@ function resolve(f,a,tip,contact){
     // Project the force onto the stance line so a square stance
     // shares the load and a staggered one settles onto the back leg.
     const shift=base.clone().multiplyScalar(base.dot(impulse)/Math.max(.09,base.lengthSq()))
-    b.guardImpact={impulse,at:elapsed,turn,shift}
+    b.guardImpact={impulse,at:elapsed,turn,shift,response,lift}
   }
   else{
     b.guardImpact=null
     // Sample the defender before cancelling an interrupted stride.
     b.footing=a.kind==='f'?null:{
-      origin:b.p.clone(),heavy:a.kind==='k',rib:!!a.rib,impulse,
+      origin:b.p.clone(),heavy:kick,rib:!!a.rib,impulse,response,lift,
       ankles:b.targets.legs.map(chain=>chain[2].getWorldPosition(new V()))
     }
     b.stun=.25;b.attack=null;b.combo=0
@@ -830,10 +837,6 @@ function resolve(f,a,tip,contact){
     const source=contact??tip??b.p
     const gain=personal?1:.48*(1-T.MathUtils.smoothstep(source.distanceTo(me.p),1.8,11))
     if(gain>.025){
-      // Use the last approach sample, before hit stop slows the rig.
-      const interval=a.age-a.approachAge
-      const speed=tip&&a.approachTip&&interval>.002&&interval<.14
-        ? tip.distanceTo(a.approachTip)/interval:null
       mix.hit(a,guard,soundPan(source),gain,speed)
     }
   }
@@ -844,8 +847,8 @@ function resolve(f,a,tip,contact){
     // so the response stays small even with the camera against a wall.
     impactAt=time
     impactAxis.copy(impulse)
-    impactAxis.y=a.kind==='f'?-.65:body?-.23:.32
-    impactAxis.normalize().multiplyScalar(guard?.005:a.kind==='k'?.016:a.hook||a.cross?.012:.009)
+    impactAxis.y=a.kind==='f'?-.65:(body?-.23:.32)+.28*lift
+    impactAxis.normalize().multiplyScalar(response*(guard?.005:kick?.016:a.hook||a.cross?.012:.009))
     if(b===me)$('hurt').style.boxShadow='inset 0 0 90px #fa3125ad'
     if(b.hp<=0&&f===me){ko++;message('Knockout  +1')}
   }
@@ -1192,13 +1195,22 @@ function impactFrame(){
     const b=a.target
     const joint=kick?f.targets.legs[a.round?1:0][2]:f.targets.arms[a.cross?1:0][2]
     const tip=joint.getWorldPosition(new V())
+    const sampleDt=a.age-a.sampleAge
+    if(sampleDt>.001&&sampleDt<.14){
+      const velocity=tip.clone().sub(a.sampleTip).multiplyScalar(1/sampleDt).clampLength(0,kick?18:13)
+      if(a.contactVelocity)a.contactVelocity.lerp(velocity,1-Math.exp(-sampleDt/.046))
+      else a.contactVelocity=velocity
+    }else if(sampleDt>=.14)a.contactVelocity=null
+    if(!a.sampleTip||sampleDt>.001){
+      a.sampleTip=tip
+      a.sampleAge=a.age
+    }
     // Sample the aligned motion before contact. Keep enough history
     // for a direction even when a frame ends exactly at extension.
     if(u+1e-7<contactStart(a)){
       if(mix&&!muted&&f.p.distanceToSquared(me.p)<36){
         const gain=f===me?1:1-T.MathUtils.smoothstep(tip.distanceTo(me.p),1.6,5)
-        const dt=a.age-a.approachAge
-        const speed=dt>.002&&dt<.14?tip.distanceTo(a.approachTip)/dt:null
+        const speed=a.contactVelocity?.length()??null
         const remaining=(contactStart(a)-u)*a.duration
         if(gain>.025)mix.swing(a,soundPan(tip),gain,speed,remaining)
       }
