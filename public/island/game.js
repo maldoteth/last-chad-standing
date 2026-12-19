@@ -923,7 +923,8 @@ function resolve(f,a,tip,contact){
     // Project the force onto the stance line so a square stance
     // shares the load and a staggered one settles onto the back leg.
     const shift=base.clone().multiplyScalar(base.dot(impulse)/Math.max(.09,base.lengthSq()))
-    b.guardImpact={impulse,at:elapsed,turn,shift,response,lift}
+    const straight=a.kind==='j'&&!a.hook
+    b.guardImpact={impulse,at:elapsed,turn,shift,response,lift,straight,cross:straight&&a.cross}
   }
   else{
     b.guardImpact=null
