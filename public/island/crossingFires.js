@@ -8,18 +8,32 @@ const pulse=`
   }
 `
 
-// Neighbouring pools never overlap. Resolve the closest station before
-// evaluating the two frequencies shared with the flames.
-export const reflectedFire=`
+// The two baskets at a pier overlap across the centre of the road.
+// Adjacent piers are far enough apart to evaluate one pair at a time.
+export const basketLight=`
   ${pulse}
-  vec3 bridgeFire(vec3 site,float time){
-    if(abs(site.y-121.)>5.||site.z<${stations[0]-14}.||site.z>${stations.at(-1)+14}.)return vec3(0.);
+  float fireStation(vec3 site){
+    if(abs(site.y-122.6)>12.||abs(site.x)>${offset+12}||site.z<${stations[0]-12}.||site.z>${stations.at(-1)+12}.)return -1.;
     float station=${stations[0]}.;
     ${stations.slice(1).map((z,i)=>`if(site.z>${(z+stations[i]).toFixed(1)})station=${z}.;`).join('\n')}
-    vec3 delta=vec3(abs(site.x)-${offset},site.y-122.6,site.z-station);
+    return abs(station-site.z)<12.?station:-1.;
+  }
+  vec3 basketRay(vec3 site,float station,float side){
+    return vec3(side*${offset},122.6,station)-site;
+  }
+  vec3 basketGlow(vec3 delta,float time,float seed){
     float d2=dot(delta,delta);
     float light=(1.-smoothstep(20.,144.,d2))/(1.+.22*d2);
-    return vec3(1.48,.33,.041)*light*basketPulse(time,station+sign(site.x));
+    return vec3(1.48,.33,.041)*light*basketPulse(time,seed);
+  }
+`
+export const reflectedFire=`
+  ${basketLight}
+  vec3 bridgeFire(vec3 site,float time){
+    float z=fireStation(site);
+    if(z<0.)return vec3(0.);
+    return basketGlow(basketRay(site,z,-1.),time,z-1.)+
+           basketGlow(basketRay(site,z,1.),time,z+1.);
   }
 `
 

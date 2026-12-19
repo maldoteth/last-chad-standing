@@ -1,6 +1,7 @@
 import {Vector4} from 'three'
 import {lips,vents,sprayCentre,sprayPower,fallMotion,channelPulse} from './magma.js'
 import {ridgeX,ridgeZ} from './scale.js'
+import {basketLight} from './crossingFires.js'
 
 // Two moving vents and the tall spill behind the fighting shelf.
 // The same world positions serve every rig and both faces of the deck.
@@ -48,6 +49,9 @@ export function catchFirelight(material){
     shader.uniforms.lavaSheets={value:sheets}
     shader.uniforms.sheetScale=sheetScale
     shader.fragmentShader=vaultShade+fallMotion+channelPulse+`
+      #if defined(LCS_VEHICLE) || (defined(LCS_ROSTER_PASS) && LCS_ROSTER_PASS != 3)
+      ${basketLight}
+      #endif
       uniform vec4 ventLights[3],calderaSite;
       uniform float lakeZ;
       uniform vec4 lavaSheets[${sheets.length}],sheetScale;
@@ -59,6 +63,26 @@ export function catchFirelight(material){
       {
       vec3 fireSite=cameraPosition-vViewPosition*mat3(viewMatrix);
       vec3 tunnel=fireSite-vec3(0.,0.,lakeZ);
+      #if defined(LCS_VEHICLE) || (defined(LCS_ROSTER_PASS) && LCS_ROSTER_PASS != 3)
+      // Match the pair of flames at each crossing pier. The front and
+      // back of a turning fighter see different sources at mid-span.
+      float pier=fireStation(tunnel);
+      if(pier>0.){
+        vec3 eyeRay=normalize(vViewPosition);
+        float glossiness=1.-clamp(roughnessFactor,0.,1.);
+        for(int bankIndex=0;bankIndex<2;bankIndex++){
+          float flank=bankIndex==0?-1.:1.;
+          vec3 ray=basketRay(tunnel,pier,flank);
+          vec3 lightDir=mat3(viewMatrix)*ray*inversesqrt(max(.001,dot(ray,ray)));
+          vec3 radiance=basketGlow(ray,sheetScale.w*.61,pier+flank);
+          float facingFlame=dot(normal,lightDir);
+          float specularDot=clamp(dot(reflect(-eyeRay,normal),lightDir),0.,1.);
+          float reflection=pow(specularDot,5.+24.*glossiness)*smoothstep(0.,.26,facingFlame);
+          reflectedLight.directDiffuse+=radiance*diffuseColor.rgb*max(0.,facingFlame);
+          reflectedLight.directSpecular+=radiance*reflection*(.12+.63*glossiness);
+        }
+      }
+      #endif
       float vaultOcclusion=underArch(tunnel);
       if(vaultOcclusion>0.){
         reflectedLight.directDiffuse*=1.-.81*vaultOcclusion;
