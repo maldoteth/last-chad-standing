@@ -766,8 +766,8 @@ export function bindMotion(model,bones,get,cc){
   const takeoff=new V(),landing=new V(),correction=new V()
   const heelPad=new V(),toePad=new V(),bootAxis=new V(),rollAxis=new V()
   const stepTurn=new Q(),parentTurn=new Q(),bankTurn=new Q()
-  function guardFoot(i,at,surface,phase,weight,goal,planted=false){
-    if(i===0)model.updateMatrixWorld(true)
+  const groundTurn=new Q(),padRise={rear:0,front:0,even:0,ankle:bootAxis}
+  function followGround(i,at,surface,phase,weight,goal,planted){
     if(!floorPoints[i].sample(heelPad,toePad))return
     const boot=legs[i][2],ankle=boot.getWorldPosition(bootAxis)
     heelPad.sub(ankle)
@@ -780,7 +780,9 @@ export function bindMotion(model,bones,get,cc){
     const rear=ground(at.x+heelPad.x,at.z+heelPad.z)-surface
     const front=ground(at.x+toePad.x,at.z+toePad.z)-surface
     const grade=(front-rear)/span
-    const error=Math.abs(rear-grade*(heelPad.x*x+heelPad.z*z)/(span*span))
+    // Project the ankle-to-heel offset onto a unit heading. Grade
+    // is already rise per metre, so the offset must stay in metres.
+    const error=Math.abs(rear-grade*(heelPad.x*x+heelPad.z*z)/span)
     const even=(1-T.MathUtils.smoothstep(error,.012,.044))*
       (1-T.MathUtils.smoothstep(Math.abs(grade),.46,.78))
     let pitch=-Math.atan(grade)*even
@@ -806,14 +808,23 @@ export function bindMotion(model,bones,get,cc){
     if(Math.abs(pitch)+Math.abs(bank)<.0005)return
     stepTurn.setFromAxisAngle(rollAxis,pitch*weight)
     if(bank)stepTurn.multiply(bankTurn.setFromAxisAngle(rollAxis.set(x/span,0,z/span),bank*weight))
+    boot.parent.getWorldQuaternion(parentTurn)
+    boot.quaternion.premultiply(groundTurn.copy(parentTurn).invert().multiply(stepTurn).multiply(parentTurn))
+    padRise.rear=rear
+    padRise.front=front
+    padRise.even=even
+    return padRise
+  }
+  function guardFoot(i,at,surface,phase,weight,goal,planted=false){
+    if(i===0)model.updateMatrixWorld(true)
+    const grade=followGround(i,at,surface,phase,weight,goal,planted)
+    if(!grade)return
+    const {rear,front,even,ankle}=grade
     // Preserve the lowest pad's clearance through the roll.
     const low=Math.min(heelPad.y,toePad.y)
     heelPad.applyQuaternion(stepTurn)
     toePad.applyQuaternion(stepTurn)
     at.y+=T.MathUtils.clamp(low-Math.min(heelPad.y-rear*even*weight,toePad.y-front*even*weight),-.06,.06)
-    boot.parent.getWorldQuaternion(parentTurn)
-    stepTurn.multiply(parentTurn).premultiply(parentTurn.invert())
-    boot.quaternion.premultiply(stepTurn)
     if(planted){
       const bottom=floorPoints[i](at,ground)
       const neutral=surface+legs[i][3]
@@ -1382,6 +1393,13 @@ export function bindMotion(model,bones,get,cc){
       const boot=legs[i][2]
       const at=boot.getWorldPosition(new V())
       const start=stridePads[i]&&phase<.28?at.clone():null
+      // Tilt the pivot with the terrain before measuring the pressure
+      // pad. Keep the heel lift from pivotFoot and let the skinned
+      // sole below determine height once, after the turn.
+      if(!striking){
+        const weight=1-T.MathUtils.smoothstep(entryLift[i],.025,.14)*(1-ramp(0,.155))
+        if(weight>0)followGround(i,at,ground(at.x,at.z),0,weight,null,true)
+      }
       // The toe joint sets the pivot arc, but the actual pressure pad
       // moves with the skinned boot as the heel rolls up. Keep that
       // patch in place until the knee starts coming back down.
