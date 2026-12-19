@@ -105,6 +105,7 @@ function inletBank(x,z,r,inlet,ford){
   const leeward=ridge*(2.3+4.4*(1-spur)+1.55*fault)
   return open*road*(windward+leeward)
 }
+export const inletRadius=angle=>408+37*sin(angle*7)+17*sin(angle*21)
 function ridge(x,z,uncut=false){
   const r=hypot(x,z)
   if(r<260||r>3318)return -4
@@ -114,7 +115,7 @@ function ridge(x,z,uncut=false){
   const spine=1-abs(sin(.0028*x+.0017*z+rise*.87))
   const plateau=18+63*(.96+rise)+154*spine**3+6*folds
   const shore=3155+51*cos(angle*8)+23*cos(angle*25)
-  const inlet=408+37*sin(angle*7)+17*sin(angle*21)
+  const inlet=inletRadius(angle)
   const ford=1-smooth(abs(sin(angle*5)),.055,.17)
   const land=2+max(0,plateau)*smooth(r,inlet,1280)*(1-smooth(r,2510,shore))
   const shelf=T.MathUtils.lerp(-.28+1.12*ford,land,smooth(r,inlet-54,inlet))+inletBank(x,z,r,inlet,ford)
