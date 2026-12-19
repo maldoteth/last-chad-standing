@@ -501,29 +501,46 @@ function soleShadows(model,root){
     }
   }
 }
-// Blending rotations as matrices shortens the radius of a flexed
-// joint. Measure the loss around the nearer bind-pose knee, and
-// restore part of it on the skin only. A single bone needs no lift.
+// Linear skinning compresses the bend plane but leaves the hinge axis
+// intact. Recover the compressed components without widening the knee.
 function kneeVolume(targets){
   const centres=targets.legs.map(([,joint])=>joint.getWorldPosition(new V()))
+  const upper=targets.legs.map(([hip],i)=>hip.getWorldPosition(new V()).sub(centres[i]))
+  const lower=targets.legs.map(([,,foot],i)=>foot.getWorldPosition(new V()).sub(centres[i]))
   const prepare=shader=>{
     shader.uniforms.kneeCentres={value:centres}
-    shader.vertexShader='uniform vec3 kneeCentres[2];\n'+shader.vertexShader.replace(
+    shader.uniforms.kneeUpper={value:upper}
+    shader.uniforms.kneeLower={value:lower}
+    shader.vertexShader='uniform vec3 kneeCentres[2],kneeUpper[2],kneeLower[2];\n'+shader.vertexShader.replace(
       '#include <skinning_vertex>',`
         #include <skinning_vertex>
         #ifdef USE_SKINNING
           vec3 fromLeft=skinVertex.xyz-kneeCentres[0];
           vec3 fromRight=skinVertex.xyz-kneeCentres[1];
-          vec3 radial=dot(fromLeft,fromLeft)<dot(fromRight,fromRight)?fromLeft:fromRight;
+          int limb=dot(fromLeft,fromLeft)<dot(fromRight,fromRight)?0:1;
+          vec3 radial=limb==0?fromLeft:fromRight;
           float restRadius=length(radial);
-          if(restRadius<.195 && dot(skinWeight,skinWeight)<.9999){
+          if(restRadius<.41 && dot(skinWeight,skinWeight)<.9999){
+            // Move the pivot onto the shaft of the thigh or shin away
+            // from the joint. Fade before the hip and ankle take over.
+            vec3 shaft=dot(radial,kneeUpper[limb])>0.?kneeUpper[limb]:kneeLower[limb];
+            float along=clamp(dot(radial,shaft)/max(.001,dot(shaft,shaft)),0.,1.);
+            vec3 spoke=radial-shaft*along*smoothstep(.096,.19,restRadius);
+            float shaftMask=(1.-smoothstep(.52,.81,along))*(1.-smoothstep(.32,.41,restRadius));
+            float front=smoothstep(-.073,.037,spoke.z);
+            float recover=mix(.31,.91,front)*shaftMask*(1.-smoothstep(.14,.20,length(spoke)));
             mat3 blendRotation=mat3(boneMatX)*skinWeight.x+mat3(boneMatY)*skinWeight.y+
               mat3(boneMatZ)*skinWeight.z+mat3(boneMatW)*skinWeight.w;
-            vec3 bent=blendRotation*radial;
-            float radiusNow=length(bent);
-            float loss=clamp(restRadius-radiusNow,0.,.031);
-            float recover=.78*(1.-smoothstep(.096,.195,restRadius));
-            transformed+=mat3(bindMatrixInverse)*bent*(loss*recover/max(.018,radiusNow));
+            // Polar rotation by bounded iteration. No matrix inversion
+            // at deep flexion and no displacement for a rigid rotation.
+            mat3 rotation=blendRotation;
+            for(int j=0;j<3;j++){
+              rotation=rotation*(mat3(1.5)-.5*transpose(rotation)*rotation);
+            }
+            vec3 correction=(rotation-blendRotation)*spoke;
+            float limit=mix(.034,.016,smoothstep(.11,.23,restRadius));
+            correction*=min(1.,limit/max(.0001,length(correction)));
+            transformed+=mat3(bindMatrixInverse)*correction*recover;
           }
         #endif
       `)
