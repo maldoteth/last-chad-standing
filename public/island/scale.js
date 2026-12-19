@@ -57,7 +57,10 @@ function basaltFloor(radius,top,rings,rise){
     const bed=Math.cos(1.13*v-.75*u)+.38*Math.sin(2.74*v+1.57*u)
     const split=Math.abs(Math.sin(2.2*u-.94*v+bed*.57))
     const edge=Math.min(1,(1-t)*7,Math.max(0,7.88-v))
-    const lift=rise*edge*(.5+.19*fold+.13*bed+.23*(split-.5))
+      // Keep the bridge approach worn low. Ease back into the full
+      // relief toward the centre and the shoulders of the shelf.
+      const wear=Math.min(1,Math.max(0,(v-1.6)/2.8))*Math.min(1,Math.max(0,(2.75-Math.abs(u))/1.85))
+      const lift=rise*edge*(1-.76*wear*wear*(3-2*wear))*(.5+.19*fold+.13*bed+.23*(split-.5))
     positions.push(x,top+lift,z)
     const a=at(k-1,i),b=at(k-1,i+1),c=at(k,i),d=at(k,i+1)
     if(k>1)indices.push(a,c,b)

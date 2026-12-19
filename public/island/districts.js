@@ -11,7 +11,7 @@ import {quayCrane} from './quayCrane.js'
 import {airPlant} from './airPlant.js'
 import {launch} from './launch.js'
 import {freight} from './freight.js'
-import {current,channelHeight,falls as chutes,poolEntry} from './current.js'
+import {current,channelHeight,falls as chutes,poolEntry,chutePulse} from './current.js'
 import {gardens} from './gardens.js'
 import {pumpHouse} from './pumpHouse.js'
 import {footbridge} from './trails.js'
@@ -618,7 +618,8 @@ export function districts(stage,blocks,surface,low,riverbed){
   }
   const stream=new T.ShaderMaterial({
     transparent:true,side:T.DoubleSide,depthWrite:false,uniforms:{time:clock},
-    vertexShader:`varying vec2 v;varying float phase,fallTime;uniform float time;
+    vertexShader:`attribute float lipWidth;
+      varying vec2 v;varying vec3 waterSite,waterFace;varying float phase,fallTime;uniform float time;
       void main(){
         v=uv;vec3 p=position;
         phase=modelMatrix[3].x*5.71;
@@ -629,24 +630,47 @@ export function districts(stage,blocks,surface,low,riverbed){
         p.z+=1.94*t+.155*sin(lane)+.093*cos(lane*3.+t)+.054*sin(lane*5.+time-5.*t)*t;
         p.x+=(uv.x-.5)*drop*.74+.18*cos(phase)*t;
         p.y+=(.12*sin(lane)+.076*cos(lane*3.))*(1.-drop);
+        waterSite=(modelMatrix*vec4(p,1.)).xyz;
+        // Differentiate the lip and ballistic arc before interpolation
+        // so adjoining triangles share the same moving highlight.
+        float ripple=lane*5.+time-5.*t;
+        vec3 across=vec3(lipWidth+.74*drop,9.*(.12*cos(lane)-.228*sin(3.*lane))*(1.-drop),
+          9.*(.155*cos(lane)-.279*sin(lane*3.+t)+.27*cos(ripple)*t));
+        vec3 down=vec3((uv.x-.5)*t*1.48+.18*cos(phase),
+          -t*(modelMatrix[3].y+.24*sin(lane)+.152*cos(3.*lane)),
+          1.94-.093*sin(3.*lane+t)+.054*sin(ripple)-.27*t*cos(ripple));
+        waterFace=normalize(cross(mat3(modelMatrix)*down,mat3(modelMatrix)*across));
         gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
       }`,
-    fragmentShader:`varying vec2 v;varying float phase,fallTime;uniform float time;${turbulence}
+    fragmentShader:`varying vec2 v;varying vec3 waterSite,waterFace;varying float phase,fallTime;uniform float time;${turbulence}${chutePulse}
       void main(){
         float t=1.-v.y;
         float d=t*t;
         float advect=t-time/fallTime;
+        float pulse=chuteSurge(time-t*fallTime,phase);
         float ridge=billow(vec2(v.x*5.+phase,t*.87));
         float roll=billow(vec2(13.*v.x+phase+ridge,advect*8.));
         float spray=billow(vec2(46.*v.x+ridge*2.+phase,advect*18.));
         float edge=min(v.x,1.-v.x)+.13*(roll-.57)+.1*(ridge-.45);
         float mask=smoothstep(.015,.16,edge)*smoothstep(.0,.12,t);
-        float froth=smoothstep(.27,.85,.43*spray+.32*roll+.27*ridge+.22*d);
+        float froth=smoothstep(.27,.85,.43*spray+.32*roll+.27*ridge+.22*d+.13*(pulse-.5));
         float aeration=smoothstep(.22,.64,ridge+.25*roll-.15*spray);
         vec3 c=mix(vec3(.028,.112,.106),vec3(.56,.74,.72),froth*froth);
         c*=.63+.37*ridge+.19*spray;
         c+=vec3(.11,.13,.125)*smoothstep(.65,.94,d);
-        gl_FragColor=vec4(c,mask*(.12+.55*aeration+.19*froth));
+        // Light the folds of the displaced water sheet. Clear lanes
+        // reflect the sky at grazing angles, spray scatters sunlight.
+        vec3 eye=normalize(cameraPosition-waterSite);
+        vec3 face=normalize(waterFace);
+        vec3 sun=normalize(vec3(-.52,.87,-.44));
+        float rim=pow(1.-clamp(abs(dot(face,eye)),0.,1.),4.);
+        float lit=abs(dot(face,sun));
+        float sky=smoothstep(-.23,.57,reflect(-eye,face).y);
+        float light=pow(max(0.,dot(reflect(-eye,face),sun)),18.);
+        c*=.74+.37*lit+.13*pulse;
+        c+=vec3(.29,.43,.54)*rim*(.28+.72*sky)*(1.-.69*froth);
+        c+=vec3(.95,.83,.62)*light*(.28+.46*spray);
+        gl_FragColor=vec4(c,mask*(.12+.55*aeration+.19*froth+.09*pulse));
       }`
   })
   scene.add(river)
@@ -663,6 +687,7 @@ export function districts(stage,blocks,surface,low,riverbed){
   sparks.scale.set(scale,1,scale);sparks.frustumCulled=false;scene.add(sparks)
   for(const [x,z,w,h] of chutes){
     const geometry=new T.PlaneGeometry(w,h,low?22:42,28)
+    geometry.setAttribute('lipWidth',new T.BufferAttribute(new Float32Array(geometry.attributes.position.count).fill(w),1))
     // Equal time steps along the arc, with vertical acceleration.
     const {position,uv}=geometry.attributes
     for(let j=0;j<position.count;j++)position.setY(j,h*(.5-(1-uv.getY(j))**2))
