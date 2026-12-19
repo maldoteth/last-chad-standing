@@ -1859,15 +1859,31 @@ export function bindMotion(model,bones,get,cc){
         // Keep the feet pinned while the hips receive the blow. The
         // shoulder returns first, with the knees uncoiling underneath.
         const age=t-f.guardImpact.at
-        const end=f.guardKick?.325:.231
+        const {straight,cross}=f.guardImpact
+        const end=f.guardKick?.325:straight?(cross?.35:.298):.231
         if(age>=0&&age<end){
-          const force=(f.guardKick?1:.64)*f.guardImpact.response
+          const force=(f.guardKick?1:cross?.86:straight?.73:.64)*f.guardImpact.response
           const drive=T.MathUtils.smoothstep(age,.011,.078)*(1-T.MathUtils.smoothstep(age,.091,end*.88))
           const load=T.MathUtils.smoothstep(age,.034,.106)*(1-T.MathUtils.smoothstep(age,.114,end))
           const yieldWeight=force*(f.attack?1-T.MathUtils.smoothstep(f.attack.age,0,.082):1)
           guardLoad=Math.min(1,.89*Math.max(drive,load)*yieldWeight)
           const inverse=f.root.quaternion.clone().invert()
           const local=f.guardImpact.impulse.clone().applyQuaternion(inverse)
+          if(straight){
+            // After the glove gives, slip behind the catching shoulder.
+            // The hips follow a shorter arc, leaving the feet planted
+            // and the eyes on the opponent as the guard comes back up.
+            const side=f.guardArm===1?-1:1
+            const slip=T.MathUtils.smoothstep(age,.038,.137)*(1-T.MathUtils.smoothstep(age,.153,end))
+            const bend=slip*yieldWeight
+            const sink=bend*(1-T.MathUtils.smoothstep(moving,.05,.38))
+            model.position.x+=side*.034*supportLength*sink
+            model.position.y-=.049*supportLength*sink
+            waist.quaternion.premultiply(new Q().setFromAxisAngle(neck.torso,-side*.146*bend))
+            waist.quaternion.premultiply(new Q().setFromAxisAngle(hinge,.118*bend))
+            neck.head.quaternion.premultiply(new Q().setFromAxisAngle(neck.roll,side*.091*bend))
+            neck.head.quaternion.premultiply(new Q().setFromAxisAngle(neck.pitch,-.086*bend))
+          }
           model.position.addScaledVector(local,.084*drive*yieldWeight)
           model.position.y-=(f.guardLow?.078:.052)*load*yieldWeight
           waist.quaternion.premultiply(new Q().setFromAxisAngle(neck.torso,-.097*local.x*load*yieldWeight))
