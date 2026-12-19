@@ -7,6 +7,7 @@ import {land} from './field.js'
 import {coast,molten,bay} from './scale.js'
 import {inLake,summitZ} from './highlands.js'
 import {furnaceGuide} from './roads.js'
+import {wheelDust} from './wheelDust.js'
 
 const {sin,cos,hypot,abs,exp}=Math
 const {clamp,lerp}=T.MathUtils
@@ -19,6 +20,7 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
   let car=null,speed=0,angle=0,steer=0,spin=0,boom=6,braking=false
   let orbit=0,elevation=0,hold=0,follow=0,grade=0,reveal=0,truss=0
   const reduced=matchMedia('(prefers-reduced-motion: reduce)')
+  let dust=null
   let loadFactor=0,guide=false
   let parked=null
   function clearParked(){
@@ -133,6 +135,7 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
         car.suspension?1.54:1.94)
     },
     obstruction,clearParked,
+    updateDust(dt,playing){dust?.update(dt,playing&&!reduced.matches)},
     nearby(p,sport=false){
       if(!parked||p.distanceToSquared(chassis.position)>=3.2**2)return false
       return !sport||parked===cars.get(sport==='buggy'?'buggy':'sedan-sports')
@@ -231,6 +234,10 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
       }
       p.set(x,y,z);angle=next;spin=(spin+speed*dt/.429)%(Math.PI*2)
       pose(p,dt)
+      if(!reduced.matches&&abs(speed)>2.4){
+        dust??=wheelDust(scene)
+        dust.emit(car,speed,angle,braking,steer,dt)
+      }
       return false
     },
     look(dx,dy){
