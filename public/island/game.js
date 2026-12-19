@@ -974,20 +974,22 @@ function pressure(f,target,dist,dt,walk){
   if(!ready||dist>=2||f.p.length()>=radius-2)return false
   const reset=elapsed<f.resetUntil
   const tight=dist<=1.19
-  const read=f.guardTime>.18+.035*(f.id%4)&&f.guardTime<1.1&&f.en>=moves.k[1]&&
-    (tight||f.lastMove!=='k')
+  // Close behind the gloves against an early cover or after a kick.
+  // A late cover still leaves room for the roundhouse on entry.
+  const inside=f.lastMove==='k'||(!f.lastMove&&f.guardTime>=.34)
+  const read=f.guardTime>.18+.035*(f.id%4)&&f.guardTime<1.1&&f.en>=moves.k[1]
   if(!reset&&!read)return false
   const line=target.p.clone().sub(f.p)
   line.y=0
   line.normalize()
   const facing=sin(f.root.rotation.y)*line.x+cos(f.root.rotation.y)*line.z
-  if(!reset&&dist>=.84&&dist<=1.28&&facing>.86&&f.cd<=0){
+  if(!reset&&dist>=.84&&(tight||!inside&&dist<=1.28)&&facing>.86&&f.cd<=0){
     act(f,tight?'j':'k')
     if(f.attack)return true
   }
   // Use the guarded shuffle for a short diagonal gather. Stay in
   // stance if the step would carry the rear foot over a drop.
-  const gap=reset?1.39:1.18
+  const gap=reset?1.39:inside?1.04:1.18
   const angle=(f.id%2?1:-1)*(reset?.42:.19)
   const step=line.clone().multiplyScalar(T.MathUtils.clamp((dist-gap)*3.6,-.52,.68))
   step.x+=line.z*angle
