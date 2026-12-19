@@ -1,10 +1,11 @@
 import * as T from 'three'
 import {waterLevel} from './current.js'
 import {scale} from './scale.js'
+import {swashHeight} from './sandTracks.js'
 
 // Follow the final pose so a high kick, a missed swing or an idle boot
 // above the water cannot leave a disturbance.
-export function wakes(scene,low,bed,passage,fluid){
+export function wakes(scene,low,bed,passage,fluid,onBeach){
   const limit=low?8:16,count=low?18:38
   const reduced=matchMedia('(prefers-reduced-motion: reduce)')
   const tracks=new WeakMap(),point=new T.Vector3(),velocity=new T.Vector3()
@@ -109,9 +110,19 @@ export function wakes(scene,low,bed,passage,fluid){
           tracks.set(boot,prev)
         }
         const {x,z}=point
-        const level=waterLevel(x,z)
-        const wet=bed(x,z)<level+.018&&point.y<level+.045
-        if(wet)stamp({x,y:level,z},.24,.39,f.root.rotation.y,0,.72,1)
+        const water=waterLevel(x,z),ground=bed(x,z),radius2=x*x+z*z
+        // The run-up is a thin film painted onto the sloping beach.
+        // Use the crest to decide which steps are wet, then emit from
+        // the sand itself rather than a horizontal plane above it.
+        const wash=water===0&&ground>=.018&&ground<.26&&
+          radius2>=260*260&&radius2<=318*318&&onBeach?.(x,z)
+        const depth=wash?swashHeight(x,z,time)-ground:water-ground
+        const level=wash?ground:water
+        const wet=depth>(wash?0:-.018)&&point.y<level+.045
+        if(wet&&!wash){
+          const yaw=pad.valid?Math.atan2(pad.front.x-pad.rear.x,pad.front.z-pad.rear.z):f.root.rotation.y
+          stamp({x,y:level,z},.24,.39,yaw,0,.72,1)
+        }
         if(prev.frame===frame-1&&wet&&!reduced.matches&&time>=prev.rest){
           velocity.subVectors(point,prev.p).multiplyScalar(1/dt)
           const speed=velocity.length()
@@ -119,9 +130,11 @@ export function wakes(scene,low,bed,passage,fluid){
             const index=cursor++%limit,item=pool[index]
             item.age=0;item.p.set(x,level,z)
             item.power=Math.min(1.19,.49+.064*speed+.047*Math.abs(velocity.y))
+            item.wash=wash
+            if(wash)item.power*=.28+.58*T.MathUtils.smoothstep(depth,0,.15)
             item.v.copy(velocity).multiplyScalar(.105).clampLength(0,1.07)
             prev.rest=time+.235
-            if(level===0)fluid.displace(point.x/scale,point.z/scale,.61,.036*item.power)
+            if(!wash&&level===0)fluid.displace(point.x/scale,point.z/scale,.61,.036*item.power)
             for(let j=index*count;j<(index+1)*count;j++){
               g.attributes.source.setXYZW(j,point.x,point.z,time,item.power)
               g.attributes.drift.setXYZ(j,item.v.x,item.v.z,level)
@@ -136,11 +149,14 @@ export function wakes(scene,low,bed,passage,fluid){
     for(const item of pool){
       if(reduced.matches)item.age=2
       if(item.age>=.92)continue
+      if(item.age<.63)spray.visible=true
+      // On sand the droplets fall back into the moving sheet. Keep
+      // expanding rings and current drift on open water only.
+      if(item.wash){item.age+=dt;continue}
       const r=.15+item.age*(1.13-.37*item.age)
       const drift=Math.min(1,Math.hypot(item.v.x,item.v.z))
       const stretch=drift*(1-T.MathUtils.smoothstep(item.age,.14,.73))
       stamp(item.p,r,r*(1.09+.49*stretch),Math.atan2(item.v.x,item.v.z),item.age,item.power,0)
-      if(item.age<.63)spray.visible=true
       const carry=Math.exp(-item.age*6)*dt
       item.p.x+=carry*item.v.x
       item.p.z+=carry*item.v.z

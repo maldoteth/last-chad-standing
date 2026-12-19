@@ -1,5 +1,12 @@
 import * as T from 'three'
 
+// World metres and the same clock as swashHeight in the shore material.
+export function swashHeight(x,z,time){
+  const cycle=Math.sin(.107*x-.163*z+.68*time)
+  const crest=.5+.5*Math.sin(time*1.43+.64*cycle+.31*Math.sin(.61*x+.45*z))
+  return .012+(.193+.052*cycle)*crest*crest
+}
+
 // Short-lived sand depressions share the contact points used by the
 // moving sole shadows. Each patch stays in world space after lift-off.
 export function sandTracks(scene,low,earth,land,onBeach){
@@ -91,9 +98,7 @@ export function sandTracks(scene,low,earth,land,onBeach){
       const {x,y,z}=print
       // Match the swash phase in the shore material. A retreating
       // wave must not reveal a footprint it has already washed away.
-      const cycle=Math.sin(.107*x-.163*z+.68*time)
-      const crest=.5+.5*Math.sin(time*1.43+.64*cycle+.31*Math.sin(.61*x+.45*z))
-      const wet=.012+(.193+.052*cycle)*crest*crest
+      const wet=swashHeight(x,z,time)
       print.life-=dt*(wet>=y?3.7:.071)
       if(print.life<=0||(x-eye.x)**2+(z-eye.z)**2>400)continue
       const fade=T.MathUtils.smoothstep(print.life,0,.53)

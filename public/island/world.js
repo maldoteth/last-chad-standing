@@ -1153,11 +1153,12 @@ export function build(scene,low){
   viaducts(scene,blocks,asphalt,roadN,texture('damaged_plaster',1),land)
   const mooring=harbourTug(scene,blocks,groundLevel(16,38))
   const sea=ocean(scene,low,islands.shoal,outer,mooring)
-  const contacts=wakes(scene,low,land,bay,sea.fluid)
-  const tracks=sandTracks(scene,low,earth,land,(x,z)=>
+  const onBeach=(x,z)=>
     paths.distance(x/scale,z/scale)>.95&&!nearPlanks(x/scale,z/scale)&&
     hypot(x-130,z+221)>95&&!(Math.abs(x-104)<34&&z<258&&z>209)&&
-    !(z>213&&z<255&&x< -82&&x> -185))
+    !(z>213&&z<255&&x< -82&&x> -185)
+  const contacts=wakes(scene,low,land,bay,sea.fluid,onBeach)
+  const tracks=sandTracks(scene,low,earth,land,onBeach)
   const drift=leafFloor(scene,low,land,(x,z)=>paths.distance(x/scale,z/scale))
   let updateGrove,updatePines
   const branchMask={value:null}
