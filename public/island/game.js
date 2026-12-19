@@ -1574,7 +1574,7 @@ function kickChamber(attack){
 function render(now){
   const dt=T.MathUtils.clamp((now-last)*.001,0,.08);last=now
   if(mix)mix.update(me.p,listenerRight.set(1,0,0).applyQuaternion(cam.quaternion),time,state==='fight')
-  mix?.motor?.(ride.active&&state==='fight'?ride.speed:null,ride.loadFactor,ride.engineType)
+  mix?.motor?.(ride.active&&state==='fight'?ride.speed:null,ride.loadFactor,ride.engineType,ride.tyreContacts,cam)
   if(state==='paused')return
   if(state!=='fight'&&state!=='finish')shotZoom(1)
   // Keep droplets in the same time domain as the fighters on impact.

@@ -111,27 +111,45 @@ export function soundscape(ctx){
       }
     }
   }
+  // Rolling cutoff, level and tread texture for each contact surface.
+  const rubber={asphalt:[410,.043,.48],deck:[690,.052,.84],stone:[840,.061,.63],
+    ash:[1170,.048,.52],sand:[335,.083,.46],earth:[930,.059,.61]}
+  function tyreVoice(){
+    const {src,filter}=noise('lowpass',400,.5)
+    const tread=ctx.createGain(),scrub=ctx.createGain(),resonance=ctx.createBiquadFilter()
+    const pan=ctx.createStereoPanner()
+    tread.gain.value=scrub.gain.value=0
+    resonance.type='bandpass';resonance.Q.value=5
+    filter.connect(tread);tread.connect(pan)
+    src.connect(resonance);resonance.connect(scrub);scrub.connect(pan)
+    pan.connect(effects)
+    src.loop=true;src.start(0,random()*4)
+    return {src,filter,tread,scrub,resonance,pan}
+  }
   let engine=null,lastRev=-1
-  function motor(speed,load=0,type='suv'){
+  function motor(speed,load=0,type='suv',tyreContacts,camera){
     const t=ctx.currentTime
     if(speed==null){
       if(engine){
         engine.level.gain.setTargetAtTime(0,t,.025)
-        engine.src.stop(t+.16);engine.hiss.stop(t+.16);engine=null
+        for(const voice of engine.tyres){
+          voice.tread.gain.setTargetAtTime(0,t,.025)
+          voice.scrub.gain.setTargetAtTime(0,t,.025)
+          voice.src.stop(t+.16)
+        }
+        engine.src.stop(t+.16);engine=null
       }
       return
     }
     if(!engine){
       const src=ctx.createOscillator(),level=ctx.createGain(),tone=ctx.createBiquadFilter()
-      const {src:hiss,filter}=noise('lowpass',550,.5),road=ctx.createGain()
       const partials=type==='buggy'?[0,.49,.38,.28,.43,.09,.16,.13,.19]:
         type==='sport'?[0,.29,.58,.21,.33,.14,.26,.08,.14]:[0,.66,.23,.47,.12,.17,.22,.07,.095]
       src.setPeriodicWave(ctx.createPeriodicWave(new Float32Array(9),new Float32Array(partials)))
-      level.gain.value=0;road.gain.value=0
+      level.gain.value=0
       src.connect(tone);tone.connect(level);level.connect(effects)
-      hiss.loop=true;filter.connect(road);road.connect(level)
-      src.start();hiss.start()
-      engine={src,level,tone,hiss,road,gear:0,shiftEnd:0};lastRev=-1
+      src.start()
+      engine={src,level,tone,tyres:Array.from({length:4},tyreVoice),gear:0,shiftEnd:0};lastRev=-1
     }
     if(t-lastRev<.04)return
     lastRev=t
@@ -149,7 +167,21 @@ export function soundscape(ctx){
     engine.src.frequency.setTargetAtTime(pulse,t,.072)
     engine.tone.frequency.setTargetAtTime(135+pulse*(1.9+2.6*push),t,.056)
     engine.level.gain.setTargetAtTime(.042+.024*Math.min(1,v/9)+.041*push,t,.046)
-    engine.road.gain.setTargetAtTime(Math.min(1.7,v*.075),t,.14)
+    // Let the tyres coast through shifts and throttle lift. Each side
+    // crosses a verge at its own time and follows the camera on look-back.
+    const contacts=v>.1?tyreContacts?.(camera):null
+    const pace=Math.min(1,v/22)
+    for(const [i,voice] of engine.tyres.entries()){
+      const patch=contacts?.[i]
+      const [hz,level,q]=rubber[patch?.kind]??rubber.asphalt
+      const pressure=patch?.load??0
+      voice.pan.pan.setTargetAtTime(patch?.pan??0,t,.055)
+      voice.filter.frequency.setTargetAtTime(hz*(.66+.73*pace),t,.065)
+      voice.filter.Q.setTargetAtTime(q,t,.065)
+      voice.tread.gain.setTargetAtTime(level*pressure*pace,t,.058)
+      voice.resonance.frequency.setTargetAtTime(530+410*pace+110*pressure+16*i,t,.042)
+      voice.scrub.gain.setTargetAtTime(.052*pressure*(patch?.scrub??0)*Math.min(1,v/9),t,.039)
+    }
   }
   const sweeps=new WeakMap()
   const bagHits=new WeakSet()

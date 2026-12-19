@@ -3,6 +3,15 @@ import {onRoad} from './roads.js'
 import {summitZ,causewayHeight} from './highlands.js'
 import {land} from './field.js'
 
+export function tyreSurface(x,y,z){
+  if(causewayHeight(x,z)!=null)return 'stone'
+  if(Math.abs(x)<6&&Math.abs(z)>246&&Math.abs(z)<326)return 'deck'
+  if(onRoad(x,z))return 'asphalt'
+  if(Math.hypot(x,z-summitZ)<820)return 'ash'
+  return y<4?'sand':'earth'
+}
+export const hardSurface=kind=>kind==='stone'||kind==='deck'||kind==='asphalt'
+
 // Keep a short strip behind each trailing wheel. The shared edge
 // between samples follows the grade even while the suspension rolls.
 function tyreTracks(scene,clock){
@@ -160,16 +169,14 @@ export function wheelDust(scene){
       wheel.getWorldPosition(point)
       const {x,z}=point,y=land(x,z)
       if(y<.3||point.y-y>.64){tracks.split();continue}
-      const stone=causewayHeight(x,z)!=null
-      const paved=stone||onRoad(x,z)||Math.abs(x)<6&&Math.abs(z)>246&&Math.abs(z)<326
+      const surface=tyreSurface(x,y,z),paved=hardSurface(surface)
       // Free-rolling rubber leaves a print on loose ground. On hard
       // surfaces it only marks under braking or a loaded turn.
       const scrub=T.MathUtils.smoothstep(slip,.29,.88)
       const ink=(paved?.51*scrub:.25+.21*scrub)*T.MathUtils.smoothstep(pace,2.4,6)
       tracks.stamp(wheel,x,y,z,angle,car.suspension?.167:.143,ink)
       if(paved&&slip<.23)continue
-      const ash=Math.hypot(x,z-summitZ)<820
-      const sand=!ash&&y<4
+      const ash=surface==='ash',sand=surface==='sand'
       const color=paved?[.24,.23,.22]:ash?[.29,.17,.12]:sand?[.66,.48,.29]:[.32,.22,.14]
       const strength=Math.min(1,pace/13)*(paved?.32*slip:.38+.31*slip)
       const side=-Math.sign(wheel.position.x)*(.19+.45*Math.random()+.38*slip)
