@@ -7,7 +7,7 @@ import {updateVentLight,vaultShade} from './ventLight.js'
 import {causeway,brokenLip} from './causeway.js'
 import {gateArches} from './gateArches.js'
 import {furnaceGalleries} from './furnaceGalleries.js'
-import {shelfChains} from './shelfChains.js'
+import {shelfChains,chainStations,socketHeight} from './shelfChains.js'
 import {crossingFires,piers} from './crossingFires.js'
 import {windingHouse} from './windingHouse.js'
 import {capeRocks} from './southCape.js'
@@ -794,11 +794,27 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
     dummy.updateMatrix()
     spires.push(dummy.matrix.clone())
   }
-  // The colonnade bridges a deep chamber. Stagger the supports, never
-  // the top of the walkable slabs, and expose the falls on both sides.
-  for(let j=0;j<82;j++){
-    const a=j*2.4,r=ledge(a)+2+5*sin(j*7.13)
-    pipe(r*sin(a),95+23*cos(a*8),r*cos(a),5,114,6,a,.08*sin(j))
+  // Carry each chain socket on a buttress. Leave the rock between
+  // stations exposed, especially on the approach from the south.
+  for(const [angle] of chainStations){
+    const dx=sin(angle),dz=cos(angle),rim=ledge(angle)
+    function spur(across,out,top,width,depth,lean){
+      const r=rim+out
+      pipe(dx*r+dz*across,top,dz*r-dx*across,width,top-23,depth,angle,lean)
+    }
+    // The centre meets the underside of the iron, leaving the
+    // outgoing chain clear. The flanks split into narrower shafts.
+    spur(0,.8,socketHeight-4,5.1,6.3,0)
+    for(const side of [-1,1]){
+      const fault=sin(13*angle+side)
+      spur(side*5.7,-1.7,111+4*fault,3.8,5.6,-side*.026)
+      spur(side*8.6,-.6,84-9*fault,2.9,4.2,side*.042)
+      spur(side*4.2,5.3,79+8*fault,3.5,4.5,side*.05)
+      for(let j=0;j<4;j++){
+        const chip=sin(angle*23+side*7+j*4.1)
+        spur(side*(1.6+j*2.9),10-j+2*chip,55+7*chip,2.1+.44*chip,3.4,.11*chip)
+      }
+    }
   }
   // Open the gaps between the surviving piers. Each span has a
   // different fracture line where the basalt broke away underneath.
