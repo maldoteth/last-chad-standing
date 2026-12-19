@@ -2,7 +2,8 @@ import {ridgePoint} from './rimTrail.js'
 import {bridgeCeiling} from './viaduct.js'
 import {wheelStation} from './windingHouse.js'
 import {CatmullRomCurve3,MathUtils} from 'three'
-import {regions,summitZ,crownPitch} from './highlands.js'
+import {regions,summitZ,crownPitch,outerHeight} from './highlands.js'
+import {brokenCorner,rockCycles,impactStation} from './gateArches.js'
 import {saltX,saltZ} from './saltSteps.js'
 import {seaArch} from './southCape.js'
 import {circuitStart} from './roads.js'
@@ -211,6 +212,35 @@ function lakeOrbit(time,flight,narrow,cam,scene,shadow){
   return t===1
 }
 const look=new V(),summitRay=new V(),probe=new V()
+const gateFloor=z=>outerHeight(0,summitZ+z)
+// Use the same clock as the molten channels. Follow the main stone
+// through the arch opening, then let the deck lead back into the lake.
+function gateView(cam,time,target){
+  const p=cam.position,v=p.z-summitZ
+  const ease=MathUtils.smoothstep
+  const visibility=ease(v,427,496)*(1-ease(v,527,624))
+  if(visibility<=0){cam.lookAt(target);return}
+  const floor=gateFloor(impactStation)-.905
+  const direction=probe.copy(target).sub(p).normalize()
+  let total=0
+  summitRay.set(0,0,0)
+  for(const {side,offset,period} of rockCycles){
+    const age=(time+offset)%period-4
+    const stone=brokenCorner(side,gateFloor)
+    const duration=Math.sqrt((stone.y-floor)/4.905)
+    const elapsed=MathUtils.clamp(duration+age,0,duration)
+    const weight=ease(duration+age,-.45,.62)*(1-ease(age,-.12,1.08))
+    if(!weight)continue
+    stone.x=MathUtils.lerp(stone.x,26*side,elapsed/duration)
+    stone.z=summitZ+MathUtils.lerp(stone.z,impactStation,elapsed/duration)
+    stone.y-=4.905*elapsed*elapsed
+    // Keep the road in frame even when both sides shed debris.
+    summitRay.addScaledVector(stone.sub(p).normalize(),weight)
+    total+=weight
+  }
+  if(total>0)direction.lerp(summitRay.normalize(),.58*visibility*Math.min(1,total))
+  cam.lookAt(direction.add(p))
+}
 // Sample both sides of the camera along the flight path. Begin lifting
 // before a crest instead of following every triangle at ground level.
 function clearRidge(path,u,span,eye,margin){
@@ -223,7 +253,7 @@ function clearRidge(path,u,span,eye,margin){
   const gap=eye.y-minimum
   eye.y=minimum+.5*(gap+Math.sqrt(gap*gap+4))
 }
-function approach(seconds,narrow,cam,scene,shadow,flank,resort){
+function approach(seconds,narrow,cam,scene,shadow,flank,resort,time){
   const index=narrow?1:0
   const {duration}=rails[index]
   const path=resort?.paths[index]??flank?.paths[index]??rails[index].path
@@ -290,7 +320,7 @@ function approach(seconds,narrow,cam,scene,shadow,flank,resort){
   const overlook=ease(t,duration-2,duration)
   look.y=MathUtils.lerp(look.y,MathUtils.lerp(121,lakeAim(p),overlook),lake)
   look.z=MathUtils.lerp(look.z,summitZ,lake)
-  cam.lookAt(look)
+  gateView(cam,time,look)
   cam.near=.32+rise*2.7+.68*lake
   scene.fog.density=.00045+.00115*lake
   shadow.centre.set(p.x*(1-lake),MathUtils.lerp(floor,122,lake),
@@ -877,7 +907,7 @@ export function islandMap(scene,cam,open,back,start){
       flight.start??=time
       if(flight.approach||flight.orbit){
         const done=flight.orbit?lakeOrbit(time,flight,narrow,cam,scene,shadow):
-          approach(time-flight.start,narrow,cam,scene,shadow,flight.flank,flight.resort)
+          approach(time-flight.start,narrow,cam,scene,shadow,flight.flank,flight.resort,time)
         if(done){
           flight=null
           arrival=time
@@ -895,7 +925,8 @@ export function islandMap(scene,cam,open,back,start){
       const rise=MathUtils.smoothstep(u,.29,.62)
       const y=MathUtils.lerp(281,106+23*rise-8*bridge,gate)
       const overlook=MathUtils.smoothstep(u,1-2/(flight.path.points.length-1),1)
-      cam.lookAt(0,MathUtils.lerp(y,lakeAim(cam.position),overlook),summitZ+gate*(1-bridge)*Math.max(0,v-161))
+      look.set(0,MathUtils.lerp(y,lakeAim(cam.position),overlook),summitZ+gate*(1-bridge)*Math.max(0,v-161))
+      gateView(cam,time,look)
       scene.fog.density=.00036+.00124*bridge
       cam.near=26-25*gate
       shadow.centre.set(0,200-78*bridge,summitZ+282-225*bridge)
