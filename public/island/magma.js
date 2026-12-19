@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {brokenCorner,fallenArch} from './gateArches.js'
+import {brokenCorner,fallenArch,rockCycles,impactStation} from './gateArches.js'
 
 // The same lips feed the cataracts, the hot upwellings and the ejecta.
 export const lips=[[-2.48,5.8,29],[-2.32,2.1,24],[2.04,4.2,27],[2.93,3.7,36],[-1.3,3,22]]
@@ -79,7 +79,8 @@ const field=`
 export const channelPulse=`
   // Signed seconds from impact, with enough lead time for the fall.
   float rockAge(float side,float seconds){
-    return mod(seconds+(side<0.?4.1:10.7),side<0.?13.7:16.3)-4.;
+    return mod(seconds+(side<0.?${rockCycles[0].offset}:${rockCycles[1].offset}),
+      side<0.?${rockCycles[0].period}:${rockCycles[1].period})-4.;
   }
   float fractureAge(float z,float seconds){
     return mod(seconds+mod(z*.273,7.3),7.6+1.4*sin(z*.13));
@@ -90,7 +91,7 @@ export const channelPulse=`
     float gap=abs(site.y-z);
     float impact=rockAge(site.x,seconds);
     float splash=smoothstep(-.04,.12,impact)*(1.-smoothstep(.17,1.63,impact))*
-      (1.-smoothstep(.5,8.,abs(site.y-416.)));
+      (1.-smoothstep(.5,8.,abs(site.y-${impactStation.toFixed(1)})));
     if(gap>25.)return splash;
     float age=fractureAge(z,seconds);
     return max(splash,smoothstep(0.,.42,age)*(1.-smoothstep(.72,3.2,age))*(1.-smoothstep(1.,25.,gap)));
@@ -173,7 +174,7 @@ export function rampFlows(root,stone,clock,spacing,floor,low){
   clasts.setAttribute('position',new T.IcosahedronGeometry(1,0).attributes.position)
   const mouths=[],launch=[],count=low?18:48
   for(const side of [-1,1])for(let i=0;i<=5;i++){
-    const z=i===5?416:(side<0?299:325)+65*i
+    const z=i===5?impactStation:(side<0?299:325)+65*i
     for(let j=0;j<count;j++){
       const a=j*2.4+z,d=j/count
       const spread=.24+1.34*d
@@ -192,7 +193,7 @@ export function rampFlows(root,stone,clock,spacing,floor,low){
       attribute vec4 mouth,launch;
       varying float warmth;
       void main(){
-        float age=mouth.z==416.?rockAge(mouth.x,clock/.61)-mouth.w*.26:
+        float age=mouth.z==${impactStation.toFixed(1)}?rockAge(mouth.x,clock/.61)-mouth.w*.26:
           fractureAge(mouth.z,clock/.61)-.33-mouth.w*.56;
         float t=max(0.,age);
         vec3 p=mouth.xyz+launch.xyz*t;
@@ -224,15 +225,15 @@ export function rampFlows(root,stone,clock,spacing,floor,low){
     const corner=brokenCorner(side,floor)
     for(let i=0;i<pieces;i++){
       const a=i*2.4,d=i/pieces
-      starts.push(corner.x,corner.y,corner.z,floor(416)-.905)
-      seeds.push(26*side+1.85*d*Math.cos(a),416+1.7*d*Math.sin(a),d,
+      starts.push(corner.x,corner.y,corner.z,floor(impactStation)-.905)
+      seeds.push(26*side+1.85*d*Math.cos(a),impactStation+1.7*d*Math.sin(a),d,
         i===0?1.05:.11+.41*(1-d)**3)
     }
   }
   debris.instanceCount=starts.length/4
   debris.setAttribute('startPoint',new T.InstancedBufferAttribute(new Float32Array(starts),4))
   debris.setAttribute('landing',new T.InstancedBufferAttribute(new Float32Array(seeds),4))
-  debris.boundingSphere=new T.Sphere(new T.Vector3(0,floor(416)+26,413),48)
+  debris.boundingSphere=new T.Sphere(new T.Vector3(0,floor(impactStation)+26,impactStation-3),48)
   root.add(new T.Mesh(debris,new T.ShaderMaterial({
     uniforms:{clock},
     vertexShader:channelPulse+`

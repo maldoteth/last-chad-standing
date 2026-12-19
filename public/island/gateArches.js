@@ -3,6 +3,11 @@ import * as T from 'three'
 const {sin,cos,abs}=Math
 const brokenZ=406,archRadius=37,archStep=Math.PI/31
 const lastRight=4,firstLeft=24
+export const rockCycles=[
+  {side:-1,offset:4.1,period:13.7},
+  {side:1,offset:10.7,period:16.3}
+]
+export const impactStation=416
 
 // Fallen portions of the third arch. Each vec4 records the centre
 // on the channel, half the surviving depth and exposed radial height.
