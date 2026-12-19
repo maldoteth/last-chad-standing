@@ -1350,9 +1350,30 @@ export function bindMotion(model,bones,get,cc){
     // pad. Pinning the toe can move the ankle away from the hip again,
     // especially for a bare foot or a pivot across a slope.
     const planted=returningFeet[support].at
+    const source=f.attack.round?(f.attack.rib?bodyKick:high):push
+    // Load the standing leg while the other toe still carries pressure.
+    // Keep both ankle targets fixed and fade out before strike alignment.
+    const gather=ramp(0,.14)*(1-ramp(.16,.308))
+    if(gather>0&&source?.supportOffset&&planted){
+      const centre=legs[0][0].getWorldPosition(new V()).lerp(legs[1][0].getWorldPosition(new V()),.5)
+      const toward=planted.clone().sub(centre)
+      toward.y=0
+      const gap=toward.length()-supportLength*source.supportOffset(phase)
+      const grounded=1-T.MathUtils.smoothstep(entryLift[support],.025,.14)
+      const travel=gather*grounded*T.MathUtils.clamp(gap,0,.085*supportLength)
+      if(travel>0){
+        toward.normalize().applyQuaternion(f.root.quaternion.clone().invert())
+        model.position.addScaledVector(toward,travel)
+        for(const [i,foot] of returningFeet.entries()){
+          if(!foot.at)continue
+          const end=legs[i][2].getWorldPosition(new V())
+          drop=Math.max(drop,Math.min(travel,legDrop(i,foot.at,end)))
+          foot.adjust=true
+        }
+      }
+    }
     const pivot=ramp(.19,.32)*(1-ramp(.69,.874))
     if(planted&&pivot>0){
-      const source=f.attack.round?(f.attack.rib?bodyKick:high):push
       const load=ramp(.24,.4)*(1-ramp(.56,.74))
       const minimum=.24+load*(f.attack.round?.16:.09)
       const flex=T.MathUtils.clamp(source?.supportBend?.(phase)??minimum,minimum,.79)

@@ -21,6 +21,8 @@ function extract({skeleton,clip},side){
   const hinge=track(support+'Leg')
   const supportToe=skeleton.bones.find(b=>b.name===support+'ToeBase')?.position
   const stance=[hips,track(support+'UpLeg'),hinge,track(support+'Foot')]
+  const socket=skeleton.bones.find(b=>b.name===support+'UpLeg')?.position
+  const pivotSpan=femur&&tibia&&femur.length()+tibia.length()
   const hasStance=supportToe&&stance.every(Boolean)
   // Follow the striking side from the pelvis to the wrist. Height
   // and reach relative to the shoulder survive changes of heading.
@@ -69,13 +71,21 @@ function extract({skeleton,clip},side){
       }
       torso.normalize()
     }
-    let sole=null
+    let sole=null,offset=null
     if(hasStance){
       const rot=new Quaternion(),part=new Quaternion()
-      for(const joint of stance)rot.multiply(part.fromArray(joint.values,i*4))
+      // Reconstruct the supporting ankle relative to the pelvis. Its
+      // horizontal distance survives mirroring and the performer's turn.
+      const base=new Vector3()
+      const segments=[socket,femur,tibia]
+      for(const [j,joint] of stance.entries()){
+        rot.multiply(part.fromArray(joint.values,i*4))
+        if(segments[j])base.add(segments[j].clone().applyQuaternion(rot))
+      }
+      if(socket&&pivotSpan)offset=Math.hypot(base.x,base.z)/pivotSpan
       sole=supportToe.clone().normalize().applyQuaternion(rot)
     }
-    frames.push({a:a.normalize(),b:b.normalize(),end,flex,ankle,reach,lift,torso,sole})
+    frames.push({a:a.normalize(),b:b.normalize(),end,flex,ankle,reach,lift,torso,sole,offset})
   }
   if(best<.68||peak<4||peak>frames.length-5)return null
   const forward=frames[peak].end
@@ -109,7 +119,7 @@ function extract({skeleton,clip},side){
       sole:hasStance?sample('sole'):null}
   }
   for(const [key,name] of [['flex','supportBend'],['ankle','anklePitch'],
-    ['reach','armReach'],['lift','wristLift']]){
+    ['reach','armReach'],['lift','wristLift'],['offset','supportOffset']]){
     if(!frames.every(frame=>Number.isFinite(frame[key])))continue
     const smooth=frames.map((frame,i)=>
       .5*frame[key]+.25*(frames[Math.max(0,i-1)][key]+frames[Math.min(frames.length-1,i+1)][key]))
