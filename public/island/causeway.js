@@ -1,7 +1,7 @@
 import * as T from 'three'
 import {catchFirelight} from './ventLight.js'
 import {lips} from './magma.js'
-import {shelfRadius,shelfSegments} from './scale.js'
+import {shelfRadius,shelfSegments,craterFloor,furnaceFloor} from './scale.js'
 
 // Project the final posed joints away from the broad western fall.
 // The foot pads stay sharp while raised knees and gloves cast softer
@@ -21,7 +21,7 @@ export function shelfShadows(pose,player,rival){
         (1-T.MathUtils.smoothstep(z,span*1.6,span*3.4))
       if(weight<=0)continue
       function project(out,joint){
-        const h=Math.max(0,joint.y-deck)
+        const h=Math.max(0,joint.y-actor.p.y)
         const a=joint.x-origin.x,b=joint.z-origin.z
         const ratio=h/Math.max(1,source.y-h)
         out.set(a+(a-source.x)*ratio,b+(b-source.z)*ratio,h,weight)
@@ -328,12 +328,19 @@ export function causeway(root,stone,clock,vault=false){
     o.castShadow=o.receiveShadow=true
     root.add(o)
   }
+  const {vertices,indices}=vault?furnaceFloor:craterFloor
+  const tread=new T.BufferGeometry()
+  tread.setAttribute('position',new T.BufferAttribute(vertices,3))
+  tread.setAttribute('uv',new T.BufferAttribute(new Float32Array(vertices.length/3*2),2))
+  tread.setIndex(indices)
+  tread.computeVertexNormals()
+  shelf(tread,0)
   if(vault){
-    shelf(new T.CylinderGeometry(radius,23,105,shelfSegments,10).translate(0,68.54,0),0,true)
+    shelf(new T.CylinderGeometry(radius,23,105,shelfSegments,10,true).translate(0,68.54,0),0,true)
     shelf(new T.BoxGeometry(2*half,9,230).translate(0,116.53,0),145)
     return
   }
-  shelf(new T.CylinderGeometry(radius,6.2,12,shelfSegments,10).translate(0,6,0),0,true)
+  shelf(new T.CylinderGeometry(radius,6.2,12,shelfSegments,10,true).translate(0,6,0),0,true)
   // Terminate under the rim. Avoid a coplanar patch at the join.
   shelf(new T.BoxGeometry(5.7,2.41,24.24).translate(0,10.793,0),20.12)
 }
