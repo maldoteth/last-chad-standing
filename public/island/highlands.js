@@ -243,8 +243,22 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
   seabed.minFilter=seabed.magFilter=T.NearestFilter
   seabed.needsUpdate=true
   const tide={value:0}
+  // Follow ten rising sections of the ash column. Project their
+  // centres along the key light onto a common horizontal plane.
+  const shadows=Array.from({length:10},()=>new T.Vector4())
+  function ashShadow(time){
+    for(let i=0;i<shadows.length;i++){
+      const u=(i/shadows.length+time*.028)%1
+      const cap=smooth(u,.43,.88)
+      const y=146+u*1110-cap*95
+      const x=u*u*510+18*sin(y*.014+time*.17)
+      const z=summitZ-43+u*u*89+18*sin(y*.014+time*.17+1.4)
+      shadows[i].set(x+y*.52/.87,z+y*.44/.87,y,u)
+    }
+  }
   const ground=stone.clone()
   ground.onBeforeCompile=s=>{
+    s.uniforms.ashSections={value:shadows}
     s.uniforms.sward={value:grass}
     s.uniforms.roadSurface={value:asphalt}
     s.uniforms.strandSand={value:sand}
@@ -258,7 +272,26 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
       forest=pineCover;
       hillside=position;faceUp=normal;carriageway=roadCoord;
     `)
-    s.fragmentShader='varying float forest;\n'+s.fragmentShader
+    s.vertexShader=`
+      uniform vec4 ashSections[10];
+      varying float ashCover;
+    `+s.vertexShader.replace('#include <project_vertex>',`
+      #include <project_vertex>
+      ashCover=0.;
+      vec2 sundial=hillside.xz+hillside.y*vec2(.52,.44)/.87;
+      if(sundial.x> -400.&&sundial.x<1700.&&abs(sundial.y+1760.)<880.){
+        for(int i=0;i<10;i++){
+          vec4 billow=ashSections[i];
+          float age=billow.w;
+          float width=112.+112.*age+141.*smoothstep(.43,.88,age);
+          vec2 offset=(sundial-billow.xy)/width;
+          float density=smoothstep(.04,.31,age)*(1.-smoothstep(.66,1.,age));
+          float above=smoothstep(0.,width,billow.z-hillside.y);
+          ashCover+=above*density*pow(max(0.,1.-dot(offset,offset)),2.);
+        }
+      }
+    `)
+    s.fragmentShader='varying float forest,ashCover;\n'+s.fragmentShader
     s.fragmentShader=laneFinish+vaultShade+'varying vec4 carriageway;uniform sampler2D roadSurface;\n'+s.fragmentShader
     s.fragmentShader='varying vec3 hillside,faceUp;uniform sampler2D sward;uniform float furnaceTime;\n'+s.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
@@ -394,6 +427,13 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
         float rush=.72+.28*sin(.12*d-1.42*furnaceTime+coarse.r*6.);
         totalEmissiveRadiance+=vec3(3.2,.26,.009)*channel*rush*(1.-gate);
       }
+    `).replace('#include <lights_fragment_end>',`
+      #include <lights_fragment_end>
+      // Only attenuate daylight. Keep the seams, molten channels and
+      // reflected fire visible under the moving shadow.
+      float penumbra=1.-exp(-.79*ashCover);
+      reflectedLight.directDiffuse*=1.-penumbra*vec3(.69,.61,.48);
+      reflectedLight.directSpecular*=1.-penumbra*.72;
     `).replace('#include <fog_fragment>',`
       // The dense local fog would saturate before the first ridge.
       // Fade the lower valleys faster than the peaks above the mist.
@@ -866,8 +906,15 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
         float dust=texture2D(cloud,swirl*1.72+n*.11).g;
         float edge=length(offset)+.27*(n.g-.26)+.12*(dust-.25);
         float veil=(1.-smoothstep(.19,.46,edge))*(1.-smoothstep(.41,.5,length(offset)));
-        float light=smoothstep(-.28,.43,offset.y-.55*offset.x+.37*n.r);
+        // The bright edge follows the sun as the camera circles the
+        // mountain. Give the dense core a cooler, darker interior.
+        vec3 sunEye=mat3(viewMatrix)*normalize(vec3(-.52,.87,-.44));
+        float facingSun=dot(offset,sunEye.xy);
+        float light=smoothstep(-.28,.43,facingSun+.37*n.r);
         vec3 soot=mix(vec3(.037,.029,.032),vec3(.29,.252,.222),light*(.48+n.g));
+        float fringe=smoothstep(.15,.43,edge)*smoothstep(.01,.34,facingSun);
+        soot*=mix(vec3(.57,.62,.71),vec3(1.),light);
+        soot+=vec3(.92,.74,.54)*fringe*(.29+.85*max(0.,-sunEye.z));
         float heat=(1.-smoothstep(.04,.48,life))*(.86-offset.y+.41*dust);
         gl_FragColor=vec4(soot+vec3(1.05,.17,.018)*heat,veil*opacity*(.33+.36*dust));
         float airLift=0.;
@@ -883,6 +930,7 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
     updateFlakes(time,eye,tour)
     tide.value=time
     clock.value=time*.61
+    ashShadow(clock.value)
     // Scale flight duration with the square root of the height so
     // ballistic motion retains the same acceleration in world units.
     eruption.value=time/Math.sqrt(lavaHeight)
