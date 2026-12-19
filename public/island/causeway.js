@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {catchFirelight} from './ventLight.js'
-import {lips} from './magma.js'
+import {lips,lavaWidth,lavaHeight} from './magma.js'
 import {reflectedFire} from './crossingFires.js'
 import {shelfRadius,shelfSegments,craterFloor,furnaceFloor} from './scale.js'
 
@@ -119,11 +119,12 @@ export function causeway(root,stone,clock,vault=false){
     shader.uniforms.shelfJoints={value:points}
     shader.uniforms.shelfOrigin={value:root.position}
     shader.uniforms.shelfSize={value:new T.Vector4(radius,half,vault?213:25,vault?260:32)}
-    shader.vertexShader='attribute vec3 shelfCoord;varying vec2 shelfUV;varying float columnIndex;\n'+shader.vertexShader.replace(
-      '#include <begin_vertex>','#include <begin_vertex>\n shelfUV=shelfCoord.xy;columnIndex=shelfCoord.z;')
+    shader.vertexShader='attribute vec4 shelfCoord;varying vec2 shelfUV;varying float columnIndex;varying float spillLight;\n'+shader.vertexShader.replace(
+      '#include <begin_vertex>','#include <begin_vertex>\n shelfUV=shelfCoord.xy;columnIndex=shelfCoord.z;spillLight=shelfCoord.w;')
     shader.fragmentShader=`
       varying vec2 shelfUV;
       varying float columnIndex;
+      varying float spillLight;
       uniform float craterTime;
       uniform vec3 shelfOrigin;
       uniform vec4 shelfSize;
@@ -324,12 +325,14 @@ export function causeway(root,stone,clock,vault=false){
           float rib=floor(columnIndex+.5);
           vec2 seed=columnSeed(vec2(mod(rib,${shelfSegments.toFixed(1)}),3.7));
           float width=abs(columnIndex-rib);
-          float resolvedWall=1.-smoothstep(.09,.58,columnPixel);
+          float resolvedWall=1.-smoothstep(.15,.83,columnPixel);
           float bevelShade=(1.-smoothstep(.02,.31,width))*resolvedWall*(1.-crust);
           float recess=1.-smoothstep(.012,.065+columnPixel,width);
-          float opening=smoothstep(.04,.52,descent+.34*seed.x-.18+.046*strata);
+          float opening=smoothstep(.04,.52,descent+.48*seed.x-.19+.065*strata);
           float light=opening*smoothstep(.27,.82,seed.y)*(.63+.37*poolView);
           diffuseColor.rgb*=1.-bevelShade*.64;
+          float glint=spillLight*(.36+1.24*scree)*(.86+.14*strata);
+          totalEmissiveRadiance+=vec3(.69,.105,.012)*glint*(1.-crust)*(1.-.78*bevelShade);
           totalEmissiveRadiance+=lakeLight*bevelShade*light*(.32+recess*2.7);
         }
       }
@@ -348,7 +351,7 @@ export function causeway(root,stone,clock,vault=false){
   catchFirelight(surface)
   function shelf(geometry,z,broken=false){
     const {position,uv,normal}=geometry.attributes
-    const planar=new T.BufferAttribute(new Float32Array(position.count*3),3)
+    const planar=new T.BufferAttribute(new Float32Array(position.count*4),4)
     for(let i=0;i<position.count;i++){
       let x=position.getX(i),v=position.getZ(i)+z
       const y=position.getY(i)
@@ -393,6 +396,28 @@ export function causeway(root,stone,clock,vault=false){
       geometry=smooth.toNonIndexed()
       smooth.dispose()
       geometry.computeVertexNormals()
+      // Bake the light from the five falling sheets into the split
+      // faces. Adjacent sides of a cut see different parts of each fall.
+      const {position:p,normal:n,shelfCoord}=geometry.attributes
+      const scaleXZ=vault?lavaWidth:1,scaleY=vault?lavaHeight:1
+      for(const [angle,width,height] of lips){
+        const dx=Math.sin(angle),dz=Math.cos(angle)
+        for(const v of [.12,.42,.76]){
+          const r=(17.8+3.9*v+9.3*v**6)*scaleXZ
+          const y=(3.15+height*v)*scaleY
+          for(let i=0;i<p.count;i++){
+            const x=dx*r-p.getX(i),h=y-p.getY(i),z=dz*r-p.getZ(i)
+            // The mass of the shelf blocks light from the far bank.
+            const exposure=T.MathUtils.smoothstep(x*p.getX(i)+z*p.getZ(i),0,radius*width*scaleXZ)
+            if(!exposure)continue
+            const facing=x*n.getX(i)+h*n.getY(i)+z*n.getZ(i)
+            if(facing<=0)continue
+            const d2=x*x+h*h+z*z
+            const area=width*height*scaleXZ*scaleY/3
+            shelfCoord.setW(i,shelfCoord.getW(i)+exposure*area*facing/(d2*Math.sqrt(d2)))
+          }
+        }
+      }
     }
     const o=new T.Mesh(geometry,surface)
     o.position.z=z
