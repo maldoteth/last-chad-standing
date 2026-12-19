@@ -177,12 +177,12 @@ export function soundscape(ctx){
         if(leaves)for(let i=0;i<3;i++)burst(3250+random()*2300,.048*level,.084,.028+i*.03,pan)
       }
     },
-    swing(kick,pan){
-      if(!quiet)burst(kick?590:920,kick?.29:.16,kick?.235:.138,0,pan,kick?.084:.054,2400)
+    swing(kick,pan,gain=1){
+      if(!quiet)burst(kick?590:920,(kick?.29:.16)*gain,kick?.235:.138,0,pan,kick?.084:.054,2400)
     },
-    hit(kind,guard,heavy,pan=0){
+    hit(kind,guard,heavy,pan=0,gain=1){
       if(quiet)return
-      const kick=kind==='k',level=guard?.61:heavy?1:.77,pitch=.88+random()*.24
+      const kick=kind==='k',level=(guard?.61:heavy?1:.77)*gain,pitch=.88+random()*.24
       const thud=kind==='f'?136:kick?192:heavy?232:306
       const tail=kind==='f'?.36:kick?.26:heavy?.21:.14
       const recorded=sample(guard||kind==='f'?'impactSoft_heavy':heavy?'impactPunch_heavy':'impactPunch_medium',
@@ -193,7 +193,7 @@ export function soundscape(ctx){
       burst(thud*pitch,1.52*level,tail,.003,pan,.007,88)
       burst(730*pitch,.59*level,tail*.72,.009,pan,.004,286)
       body((guard?124:kick?94:113)*pitch,guard?85:55,.19*level,tail*.84,.006,pan)
-      if(guard)burst(1470*pitch,.36,.081,.021+random()*.017,pan*.7)
+      if(guard)burst(1470*pitch,.36*gain,.081,.021+random()*.017,pan*.7)
       else burst(3200*pitch,.14*level,.137,.014,pan,.011,820)
     },
     cue(freq){
