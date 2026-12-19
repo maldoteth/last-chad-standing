@@ -118,6 +118,35 @@ function inletBank(x,z,r,inlet,ford){
   return open*road*(windward+leeward)
 }
 export const inletRadius=angle=>408+37*sin(angle*7)+17*sin(angle*21)
+// A broken escarpment above the western sound. Each spur climbs
+// gently from inland and drops sharply towards the water. Overlap
+// the shoulders without adding their heights at the saddle.
+function soundRidge(x,z){
+  if(x<=-1530||x>=-686||abs(z)>=690)return 0
+  const edge=smooth(x,-1530,-1370)*(1-smooth(x,-810,-686))*(1-smooth(abs(z),520,690))
+  const fold=11*sin(z*.024+x*.009)+5*sin(z*.064-x*.018)
+  let crest=0
+  function spur(cx,cz,lean,width,rise){
+    const along=z-cz
+    const across=x-cx-lean*along-fold
+    const flank=abs(across)/(across>0?146:346)
+    const run=abs(along+.31*across)/width
+    const shoulder=1-smooth(run,.035,1)
+    const face=1-smooth(flank,.04,1)
+    const peak=rise*face*shoulder
+    const join=max(0,1-abs(peak-crest)/26)
+    crest=max(crest,peak)+6.5*join*join*smooth(Math.min(peak,crest),0,13)
+  }
+  spur(-1140,-285,.29,295,91)
+  spur(-1030,-82,-.38,215,146)
+  spur(-1120,93,.21,192,87)
+  spur(-966,314,-.53,281,119)
+  // Carry fluted gullies down the water-facing scarps. Vary their
+  // depth along the slope and keep a continuous shoulder at the top.
+  const gully=abs(sin(.039*z+.012*x+.55*sin(.019*x-.031*z)))
+  const cut=(1-smooth(gully,.04,.74))*smooth(crest,9,47)*(1-smooth(crest,84,139))
+  return edge*(crest-18*cut)
+}
 // At radius 39 the Tidy Mountain shell rises above 32 m even at the
 // lowest gully. Allow for both vertices of a terrain cell on either
 // side of the road cut. Keep the entire southern opening in view.
@@ -171,7 +200,7 @@ function ridge(x,z,uncut=false){
     const feeder=(1-smooth(branch,.03,.48))*(1-smooth(offset,.31,.52))
     erosion=flank*(24+8*seam+6*spur)*max(gorge,.63*feeder)
   }
-  const land=2+max(0,plateau-erosion)*smooth(r,inlet,1280)*(1-smooth(r,2510,shore))
+  const land=2+max(0,plateau-erosion)*smooth(r,inlet,1280)*(1-smooth(r,2510,shore))+soundRidge(x,z)
   const shelf=T.MathUtils.lerp(-.28+1.12*ford,land,smooth(r,inlet-54,inlet))+inletBank(x,z,r,inlet,ford)
   const outer=valleyFloor(x,z,T.MathUtils.lerp(-3,shelf,smooth(r,260,295))-7*smooth(r,shore,shore+82))
   const v=z-summitZ,d=hypot(x,v)
@@ -412,7 +441,11 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
       vec3 cliffZ=texture2D(map,vec2(m.x*.0043,rockLift*.0078)+vec2(.36,.14)).rgb;
       vec3 outcrop=mix(cliffZ,cliffX,sideMix);
       float rockValue=dot(outcrop,vec3(.25,.62,.13));
-      float stratum=rockLift*.041+.62*rockValue+.26*coarse.r;
+      // Beds pinch out and change thickness at a fold. Keep the
+      // discontinuities on the rock even when viewed across the bay.
+      float foldPhase=.012*m.x+.017*m.y+rockLift*.016;
+      float stratum=rockLift*.037+.62*rockValue+.26*coarse.r+
+        .43*sin(foldPhase)+.19*sin(.047*m.y-.021*m.x+rockLift*.033);
       float rockPixel=fwidth(stratum);
       float rockSplit=abs(fract(stratum)-.5);
       float fissureShade=(1.-smoothstep(.018,.064+rockPixel,rockSplit))*
@@ -423,7 +456,8 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
       vec3 mineral=mix(vec3(.69,.75,.81),vec3(1.35,1.12,.84),
         smoothstep(.08,.38,rockValue+.23*coarse.g));
       vec3 bluff=mix(bed,outcrop,.68)*mineral*(.86+.92*coarse.r);
-      base=mix(base,bluff*(1.-.54*fissureShade),cliffMask);
+      float exposedBed=smoothstep(.04,.31,rockValue+.12*sin(2.1*foldPhase));
+      base=mix(base,bluff*(1.-(.11+.42*exposedBed)*fissureShade),cliffMask);
       base=mix(base,vec3(.63,.69,.74)*(.64+bed),frost);
       base=mix(base,bed*vec3(.38,.31,.32)*(.64+coarse*1.6),ash);
       ${fallout}
