@@ -534,9 +534,28 @@ export function build(scene,low){
       normals.setXYZ(a,n.x,n.y,n.z)
       normals.setXYZ(b,n.x,n.y,n.z)
     }
+    // Both mesh resolutions have rings at these heights. Retain the
+    // bowed centreline and the widest bark at each sampled ring.
+    const rings=stem.userData.rings=[]
+    for(let i=0;i<=9;i++){
+      const t=i/9,bend=centre(t)
+      const axis=new V(-1.09*bend,t-.5,.34*bend*Math.sin(5*t))
+      const start=(9-i)*(steps/9)*(sides+1)
+      let radius=0
+      for(let j=start;j<start+sides;j++)
+        radius=Math.max(radius,hypot(xyz[3*j]-axis.x,xyz[3*j+2]-axis.z))
+      rings.push({axis,radius})
+    }
     return stem
   }
   const box=new T.BoxGeometry(),stone=new T.DodecahedronGeometry(1,1),log=palmStem(low)
+  function stemRings(){
+    // Use the exact transform just submitted for this trunk, including
+    // its buried section, lean and world-space planting offset.
+    return log.userData.rings.map(({axis,radius})=>({
+      point:axis.clone().applyMatrix4(dummy.matrix),radius:radius*dummy.scale.x
+    }))
+  }
   let palmShift=null
   function add(g,c,x,y,z,w,h,d,ry=0,rz=0){
     if(g===blade&&nearPlanks(x,z))return
@@ -647,11 +666,11 @@ export function build(scene,low){
     // Anchor the lean at the collision footprint and bury the flared
     // base across the downhill side of the terrain triangle.
     const dx=-Math.tan(.11)*cos(r),dz=Math.tan(.11)*sin(r)
-    blocks.push({x,z,w:.16,d:.16,natural:true,palm:true,
-      stem:{dx,dz,base:y+palmShift.y,height:h,radius:.21}})
     const sink=.49+Math.max(0,y-Math.min(height(x-.33,z),height(x+.33,z),height(x,z-.33),height(x,z+.33)))
     const mid=(h-sink)*.5
     add(log,0xc1a98e,x+dx*mid,y+mid,z+dz*mid,.21,(h+sink)/cos(.11),.21,r,.11)
+    blocks.push({x,z,w:.16,d:.16,natural:true,palm:true,
+      stem:{dx,dz,base:y+palmShift.y,height:h,radius:.21,rings:stemRings()}})
     crownLeaves(x+dx*h,y+h,z+dz*h,size,r,11,[0x416829,0x538029,0x799936])
     palmShift=null
   }
@@ -960,9 +979,9 @@ export function build(scene,low){
     const rx=-Math.tan(.11)*cos(angle),rz=Math.tan(.11)*sin(angle)
     palmShift=new V(x,y,z)
     add(log,0xb89468,rx*(h-1)/2,(h-1)/2,rz*(h-1)/2,.186*size,(h+1)/cos(.11),.186*size,angle,.11)
-    crownLeaves(rx*h,h,rz*h,size,angle,15,[0x3b5528,0x688736,0x8e9e3b])
     blocks.push({x,z,w:.19*size,d:.19*size,metric:true,palm:true,
-      stem:{dx:rx,dz:rz,base:y,height:h,radius:.186*size}})
+      stem:{dx:rx,dz:rz,base:y,height:h,radius:.186*size,rings:stemRings()}})
+    crownLeaves(rx*h,h,rz*h,size,angle,15,[0x3b5528,0x688736,0x8e9e3b])
     palmShift=null
   }
   for(const side of [-1,1]){
