@@ -249,14 +249,21 @@ function note(freq){
 function message(text){$('notice').textContent=text;notice=1.7}
 const normals=Array.from({length:8},(_,i)=>new V(sin(i*PI/4),0,cos(i*PI/4)))
 const {fence,update:drawFence}=boundary(scene,normals)
-const ride=garage(scene,free,normals)
 const startCars=document.createElement('div')
+const carName=sport=>sport?'SPORTS CAR':'SUV'
+function carStatus(sport,status){
+  const button=startCars.children[Number(sport)]
+  button.disabled=status==='loading'
+  button.textContent=(status==='loading'?'LOADING ':status==='ready'?'DRIVE ':'RETRY ')+carName(sport)
+}
+const ride=garage(scene,free,normals,carStatus)
 $('go').parentElement.after(startCars)
 for(const sport of [false,true]){
   const button=document.createElement('button')
-  button.textContent=sport?'DRIVE SPORTS CAR':'DRIVE SUV'
+  button.textContent='LOADING '+carName(sport)
   button.disabled=true
   button.onclick=()=>{
+    if(!ride.ready(sport)){ride.preload(sport);return}
     drop={spawn:[0,-263],aim:[0,-410],route:'drive',sport}
     $('go').click()
   }
@@ -468,7 +475,6 @@ function pause(){
   state='paused';cover('Time <b>out</b>','The match is paused. Your rivals are frozen.','RESUME')
 }
 $('go').onclick=()=>{
-  ride.preload()
   if(!sound&&window.AudioContext)sound=new AudioContext()
   sound?.resume()
   if(sound&&!mix){
@@ -1225,8 +1231,8 @@ $('next').onclick=()=>select(1)
 $('choose').hidden=false
 $('go').disabled=false;$('go').textContent='DROP IN  ↗'
 ride.preload().then(()=>{
-  startCars.firstChild.disabled=!ride.ready(false)
-  startCars.lastChild.disabled=!ride.ready(true)
+  // Older cached garages only report completion for the pair.
+  for(const sport of [false,true])if(ride.ready(sport))carStatus(sport,'ready')
 })
 performance.mark('island-playable')
 let last=performance.now()

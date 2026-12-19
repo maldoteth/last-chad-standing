@@ -9,7 +9,7 @@ const {sin,cos,hypot,abs,exp}=Math
 const {clamp,lerp}=T.MathUtils
 // Kenney Car Kit 3.1 (CC0). Keep the four independent wheel pivots.
 // The rear spare on the SUV belongs to the body, not the rear axle.
-export function garage(scene,free,normals){
+export function garage(scene,free,normals,onLoad=()=>{}){
   const loader=new GLTFLoader(),cars=new Map(),pending=new Set()
   const chassis=new T.Group(),probe=new T.Vector3()
   scene.add(chassis)
@@ -18,7 +18,9 @@ export function garage(scene,free,normals){
   const reduced=matchMedia('(prefers-reduced-motion: reduce)')
   function load(name){
     if(cars.has(name)||pending.has(name))return
+    const sport=name==='sedan-sports'
     pending.add(name)
+    onLoad(sport,'loading')
     return islandAsset(loader,'/island/kit/'+name+'.glb').then(({scene:model})=>{
       const wheels=[]
       model.traverse(o=>{
@@ -28,8 +30,11 @@ export function garage(scene,free,normals){
       model.scale.setScalar(1.43)
       model.visible=false
       chassis.add(model)
-      cars.set(name,{model,wheels,sport:name==='sedan-sports'})
-    }).catch(()=>{}).finally(()=>pending.delete(name))
+      cars.set(name,{model,wheels,sport})
+    }).catch(error=>console.warn('Car unavailable',name,error)).finally(()=>{
+      pending.delete(name)
+      onLoad(sport,cars.has(name)?'ready':'failed')
+    })
   }
   function fits(x,y,z,heading,radius){
     const dx=sin(heading),dz=-cos(heading)
@@ -64,7 +69,10 @@ export function garage(scene,free,normals){
     }
   }
   return {
-    preload(){return Promise.all([load('suv'),load('sedan-sports')])},
+    preload(sport){
+      if(sport===undefined)return Promise.all([load('suv'),load('sedan-sports')])
+      return load(sport?'sedan-sports':'suv')
+    },
     ready(sport){return cars.has(sport?'sedan-sports':'suv')},
     get active(){return !!car},
     get speed(){return speed},
