@@ -4,23 +4,49 @@ import {MathUtils,Vector3} from 'three'
 // Evaluate short arcs on the current side of the exchange. Retain the
 // last choice until a different angle has a clear advantage.
 export function palmOrbit(blocks){
-  const palms=blocks.filter(b=>b.palm&&b.stem)
+  const palms=blocks.filter(b=>b.palm&&b.stem).map(tree=>{
+    const {dx,dz,base,height,radius,rings}=tree.stem
+    const path=rings??[
+      {point:new Vector3(tree.x,base,tree.z),radius},
+      {point:new Vector3(tree.x+dx*height,base+height,tree.z+dz*height),radius}
+    ]
+    const sections=[]
+    for(let i=1;i<path.length;i++){
+      const {point:a,radius:r}=path[i-1],{point:b,radius:s}=path[i]
+      const dy=b.y-a.y
+      sections.push({a,b,dx:(b.x-a.x)/dy,dz:(b.z-a.z)/dy,r,dr:(s-r)/dy})
+    }
+    return {x:tree.x,z:tree.z,sections}
+  })
   const up=new Vector3(0,1,0),eye=new Vector3(),ray=new Vector3()
   const nearby=[]
   let angle=0
+  function cover(actor,tree,lift,width){
+    const y=actor.y+lift,vy=eye.y-y
+    const floor=Math.min(y,eye.y),top=Math.max(y,eye.y)
+    let worst=0
+    for(const {a,b,dx,dz,r,dr} of tree.sections){
+      if(a.y>top)break
+      if(b.y<floor)continue
+      // Only minimise the gap over the part of the ray inside this
+      // ring interval. A steep view can cross several different bends.
+      let lo=0,hi=1
+      if(Math.abs(vy)>.00001){
+        lo=Math.max(0,((vy>0?a.y:b.y)-y)/vy)
+        hi=Math.min(1,((vy>0?b.y:a.y)-y)/vy)
+      }
+      const x=actor.x-a.x-dx*(y-a.y),z=actor.z-a.z-dz*(y-a.y)
+      const vx=eye.x-actor.x-dx*vy,vz=eye.z-actor.z-dz*vy
+      const t=MathUtils.clamp(-(x*vx+z*vz)/Math.max(.000001,vx*vx+vz*vz),lo,hi)
+      const gap=Math.hypot(x+t*vx,z+t*vz)-r-dr*(y+t*vy-a.y)
+      worst=Math.max(worst,1-MathUtils.smoothstep(gap,.015,width+.19*t))
+      if(worst===1)break
+    }
+    return worst
+  }
   function obstruction(actor,tree){
-    // Express the camera ray relative to the leaning stem. Its horizontal
-    // distance is then a quadratic along the entire sight line.
-    const {dx,dz,base,height,radius}=tree.stem
-    const y=actor.y+1.23
-    const x=actor.x-tree.x-dx*(y-base),z=actor.z-tree.z-dz*(y-base)
-    const vx=eye.x-actor.x-dx*(eye.y-y),vz=eye.z-actor.z-dz*(eye.y-y)
-    const t=MathUtils.clamp(-(x*vx+z*vz)/Math.max(.001,vx*vx+vz*vz),0,1)
-    const along=y+t*(eye.y-y)-base
-    if(along<-.3||along>height+.24)return 0
-    const gap=Math.hypot(x+t*vx,z+t*vz)-radius
-    const margin=.33+.19*t
-    return 1-MathUtils.smoothstep(gap,.015,margin)
+    return .44*cover(actor,tree,1.23,.33)+.38*cover(actor,tree,1.62,.26)+
+      .18*cover(actor,tree,.39,.39)
   }
   return (head,back,distance,player,rival,weight,dt,clear)=>{
     if(weight<=0||!rival){angle=0;return}
