@@ -110,7 +110,9 @@ export function soundscape(ctx){
   function sample(name,volume,pan=0,rate=1,delay=0){
     const bank=clips.get(name)
     if(!bank?.length||quiet)return false
-    const n=((last.get(name)??-1)+1+Math.floor(random()*Math.max(1,bank.length-1)))%bank.length
+    const previous=last.get(name)
+    let n=Math.floor(random()*(previous===undefined?bank.length:bank.length-1))
+    if(bank.length>1&&previous!==undefined&&n>=previous)n++
     last.set(name,n)
     const src=ctx.createBufferSource(),gain=ctx.createGain(),side=ctx.createStereoPanner()
     const {buffer,offset}=bank[n]
@@ -124,10 +126,12 @@ export function soundscape(ctx){
       'footstep_concrete','footstep_grass','footstep_wood','impactMetal_medium']){
       const bank=[]
       clips.set(name,bank)
-      for(let i=0;i<(name==='impactMetal_medium'?1:3);i++){
+      const impact=name.startsWith('impactPunch')||name.startsWith('impactSoft')
+      const count=impact?5:name==='impactMetal_medium'?1:3
+      for(let i=0;i<count;i++){
         fetch('/island/kit/'+name+'_00'+i+'.ogg').then(r=>r.arrayBuffer())
           .then(data=>ctx.decodeAudioData(data)).then(buffer=>{
-            const offset=name.startsWith('impactPunch')||name.startsWith('impactSoft')?impactStart(buffer):0
+            const offset=impact?impactStart(buffer):0
             bank.push({buffer,offset})
           }).catch(()=>{})
       }
@@ -387,17 +391,20 @@ export function soundscape(ctx){
       const level=gain*(guard?(kick?.74:.56):heavy?1:.77)*(.67+.36*power)*(1-.24*brush)
       const pitch=(fall?.81:ribs?.92:1)*(.93+.11*power+.06*random())*(1-.12*glove)
       const thud=fall?136:kick?192:heavy?232:306
-      const tail=guard?(kick?.145:.095):fall?.36:kick?.26:heavy?.21:.14
-      const clip=guard?(kick?'impactSoft_heavy':'impactSoft_medium'):
+      // Only a square catch carries the weight of the rear hand.
+      const loaded=guard&&heavy&&power*(1-brush)>.42
+      const tail=guard?(kick?.145:loaded?.124:.095):fall?.36:kick?.26:heavy?.21:.14
+      const clip=guard?(kick||loaded?'impactSoft_heavy':'impactSoft_medium'):
         fall?'impactSoft_heavy':heavy?'impactPunch_heavy':'impactPunch_medium'
       const recorded=sample(clip,.86*level,pan,pitch)
       // Separate glove contact from the slower compression of the
       // guard or torso. Keep the synthetic snap for missing recordings.
       if(!recorded)burst((guard?2120:1290)*pitch,.71*level,.063,0,pan,.0018,620)
       if(guard){
-        const delay=.038-.018*power+.008*glove
+        const delay=.016-.011*power+.004*glove
         const snap=level*(1-.52*glove)*(1-.48*brush)
-        if(!sample('impactPunch_medium',.31*snap,pan*.85,1.12*pitch,delay))
+        const crack=loaded&&glove<.55?'impactPunch_heavy':'impactPunch_medium'
+        if(!sample(crack,.31*snap,pan,(loaded?1:1.12)*pitch,delay))
           burst(1470*pitch,.44*snap,.081,delay,pan*.85)
         if(brush>.04)burst(2850*pitch,.29*level*brush,.076+.06*brush,.003,pan,.009,760)
       }else if(ribs){
