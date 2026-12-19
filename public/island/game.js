@@ -146,7 +146,23 @@ for(const o of foreground){
           float u=clamp(-dot(startGap,stepGap)/max(.0001,dot(stepGap,stepGap)),0.,1.);
           float lead=p.z-mix(joint.z,endPoint.z,u);
           float gap=length(startGap+stepGap*u);
-          return (1.-smoothstep(.24,.51,gap))*smoothstep(0.,.18,lead);
+          float mask=(1.-smoothstep(.24,.51,gap))*smoothstep(0.,.18,lead);
+          // A fist can pass in front of a frond while the elbow is
+          // still behind it. The closest point on the projected arm
+          // then has no cover, even if the sleeve is hidden. Test
+          // the deeper section up to the end of the fade as well.
+          float dz=endPoint.z-joint.z;
+          if(lead<.18&&abs(dz)>.0001&&gap<.51){
+            float depthU=clamp((p.z-.18-joint.z)/dz,0.,1.);
+            float behind=p.z-mix(joint.z,endPoint.z,depthU);
+            float edgeGap=length(startGap+stepGap*depthU);
+            mask=max(mask,(1.-smoothstep(.24,.51,edgeGap))*smoothstep(0.,.18,behind));
+            float midway=.5*(max(0.,lead)+behind);
+            float middle=clamp((p.z-midway-joint.z)/dz,0.,1.);
+            float middleGap=length(startGap+stepGap*middle);
+            mask=max(mask,(1.-smoothstep(.24,.51,middleGap))*smoothstep(0.,.18,midway));
+          }
+          return mask;
         }
         float palmCover(vec3 p,vec4 actor,int first){
           if(actor.w<=0.)return 0.;
@@ -1924,12 +1940,12 @@ function render(now){
     // Search for an obstruction, then refine only the last interval.
     // The sampling step must never quantise a clear camera move.
     const test=new V()
-    function clearAt(s){
-      test.copy(head).addScaledVector(back,s)
+    function clearAt(s,ray=back,margin=0){
+      test.copy(head).addScaledVector(ray,s)
       if(passage(test.x,test.z)){
         test.y=T.MathUtils.clamp(test.y,section(test.z)+.39,section(test.z)+2.21)
       }
-      return free(test,.22,railLift>.12,true)&&test.y>=height(test.x,test.z)+.16
+      return free(test,.22+margin,railLift>.12,true)&&test.y>=height(test.x,test.z)+.16+margin
     }
     // Keep manual orbit, throws and crowded exchanges under their
     // original camera rules. The full boom sweep below still runs on
@@ -1942,10 +1958,11 @@ function render(now){
       ?T.MathUtils.lerp(.66,1,pairView)*(1-crowd):0
     framePalms(head,back,distance,me.p,rival?.p,palmWeight,poseDt,(ray,reach)=>{
       if(world.rockRoom(head,ray,reach)<reach-.01)return false
-      for(const fraction of [.45,.74,1]){
-        test.copy(head).addScaledVector(ray,reach*fraction)
-        if(!free(test,.25,railLift>.12,true)||test.y<height(test.x,test.z)+.2)return false
-      }
+      // Reject a palm detour that would force the boom through a thin
+      // post or stair rail between the old three clearance samples.
+      // Test the lens first, then use the same spacing as the final sweep.
+      if(!clearAt(reach,ray,.03))return false
+      for(let s=.16;s<reach;s+=.16)if(!clearAt(s,ray,.03))return false
       return true
     },pairView)
     const limit=world.rockRoom(head,back,distance)
