@@ -33,6 +33,69 @@ function seatShell(){
     bevelSegments:1,bevelSize:.009,bevelThickness:.012}).translate(0,0,-.265)
 }
 
+// One flush practice mat between the racks. Lay the drill circles
+// directly under the four suspension eyes, 2.82 m off centre.
+function clubMat(){
+  const sheet=document.createElement('canvas')
+  sheet.width=sheet.height=1024
+  const ctx=sheet.getContext('2d')
+  ctx.translate(512,512)
+  ctx.scale(128,128)
+  ctx.fillStyle='#283638'
+  ctx.fillRect(-4,-4,8,8)
+  function ring(x,z,r,width,color){
+    ctx.strokeStyle=color
+    ctx.lineWidth=width
+    ctx.beginPath()
+    ctx.arc(x,z,r,0,Math.PI*2)
+    ctx.stroke()
+  }
+  const chalk='#eadcbe'
+  for(let i=0;i<2;i++){
+    const color=i?'#397696':'#b14533'
+    ctx.fillStyle=color
+    ctx.fillRect(-4,-4,.56,8)
+    ctx.fillRect(-3.44,-4,3.44,.56)
+    for(const z of [-1.6,1.6]){
+      ring(-2.82,z,.99,.14,color)
+      ring(-2.82,z,.89,.036,chalk)
+      ring(-2.82,z,.21,.045,chalk)
+    }
+    ctx.fillStyle=chalk
+    ctx.textAlign='center'
+    ctx.font='italic 900 48px Arial'
+    ctx.save()
+    ctx.scale(1/128,1/128)
+    ctx.fillText('RIPPED ROAD',0,398)
+    ctx.restore()
+    ctx.fillRect(-.14,1.61,.28,.09)
+    ctx.rotate(Math.PI)
+  }
+  ring(0,0,1.4,.052,chalk)
+  ring(0,0,1.28,.018,chalk)
+  ring(0,0,.24,.055,'#e1a332')
+  // Rub marks and panel seams are baked once into the mip chain.
+  for(let i=1;i<=280;i++){
+    const x=(i*.618034%1)*8-4,z=(i*.41367%1)*8-4
+    ctx.beginPath()
+    ctx.arc(x,z,.034+.093*(i*.791%1),i,i+.45+(i*.327%1)*1.5)
+    ctx.strokeStyle='rgba(9,12,16,.14)'
+    ctx.lineWidth=.016
+    ctx.stroke()
+  }
+  ctx.fillStyle='rgba(8,16,19,.44)'
+  for(let i=-3;i<=3;i++){
+    ctx.fillRect(i-.004,-4,.008,8)
+    ctx.fillRect(-4,i-.004,8,.008)
+  }
+  const map=new T.CanvasTexture(sheet)
+  map.colorSpace=T.SRGBColorSpace
+  map.anisotropy=4
+  const mat=new T.MeshStandardMaterial({map,roughness:.83,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2})
+  mat.userData.castShadow=false
+  return mat
+}
+
 export function athletics({box,part,post,solid,iron,cement,glow,wood,sign}){
   const red=0xb93929,blue=0x266782,ink=0x222d35,cream=0xffeed3,yellow=0xe6a337
   const rubber=new T.MeshStandardMaterial({roughness:.94})
@@ -44,6 +107,7 @@ export function athletics({box,part,post,solid,iron,cement,glow,wood,sign}){
   // A service lane connects the north and south gates through the original ring.
   const x=136.5,z=-26
   box(cement,0xbaab95,x,1.016,z,31,.18,53)
+  part(new T.PlaneGeometry(8,8).rotateX(-Math.PI/2),clubMat(),0xffffff,x,1.106,z,1,1,1)
   for(const s of [-1,1]){
     const lane=x+s*20.5
     box(rubber,red,lane,1.056,z,7.88,.126,64)

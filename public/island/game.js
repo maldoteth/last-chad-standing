@@ -246,6 +246,9 @@ function soundPan(point){
   // sound in the far ear for strikes just outside the picture.
   return T.MathUtils.clamp(.82*soundRay.x*cam.projectionMatrix.elements[0]/Math.max(1.3,-soundRay.z),-.88,.88)
 }
+function bagSound(action,tip,speed){
+  if(state==='fight'&&mix&&!muted)mix.bag(action,soundPan(tip),speed)
+}
 function hearFeet(dt){
   if(!mix||muted||ride.active||dt<=0){
     footfalls.clear()
@@ -2066,7 +2069,7 @@ function render(now){
     if(f.down>3)f.root.visible=false
     else f.pose(elapsed+f.down,0,cam)
   }
-  world.animate(time,dt,cam.position,state==='menu',me,state==='fight'?radius:initialWall,state==='fight'?alive:[],state==='map'?atlas.shadow:null,strideTime)
+  world.animate(time,dt,cam.position,state==='menu',me,state==='fight'?radius:initialWall,state==='fight'?alive:[],state==='map'?atlas.shadow:null,strideTime,bagSound)
   if(state==='fight'||state==='finish'){
     trackPalmPose(me,0)
     if(sightRival?.root.visible)trackPalmPose(sightRival,12)

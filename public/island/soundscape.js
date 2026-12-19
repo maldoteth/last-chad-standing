@@ -152,6 +152,7 @@ export function soundscape(ctx){
     engine.road.gain.setTargetAtTime(Math.min(1.7,v*.075),t,.14)
   }
   const sweeps=new WeakMap()
+  const bagHits=new WeakSet()
   let quiet=false,under=false,lastMix=-1
   function layer(src,node,level,attack,length,delay,pan){
     const t=ctx.currentTime+delay
@@ -259,7 +260,7 @@ export function soundscape(ctx){
       }
     },
     swing(action,pan,gain,speed,remaining){
-      if(quiet)return
+      if(quiet||bagHits.has(action))return
       const kick=action.kind==='k',t=ctx.currentTime
       const power=speed==null ? .46 : 1-fade(speed,1.3,kick?10:7.5)
       const centre=(kick?510:action.hook?680:860)*(1+1.52*power)
@@ -288,6 +289,18 @@ export function soundscape(ctx){
       side.connect(env);env.connect(effects)
       src.start(t,random()*3);src.stop(end+.01)
       sweeps.set(action,{filter,side,drive})
+    },
+    bag(action,pan,speed){
+      if(quiet)return
+      bagHits.add(action)
+      const kick=action.kind==='k'
+      const force=speed==null?.64:1-fade(speed,1,kick?10:7.5)
+      const level=.24+.57*force
+      this.hit(action,true,pan,level,speed)
+      body(kick?94:126,49,.124*level,.19,.008,pan)
+      // Short clinks as the eye takes up the load on the straps.
+      if(!sample('impactMetal_medium',.078*level,pan,1.43,.052))
+        burst(3460,.047*level,.081,.052,pan)
     },
     hit(action,guard,pan=0,gain=1,speed=null){
       if(quiet)return

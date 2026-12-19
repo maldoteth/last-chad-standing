@@ -1,6 +1,7 @@
 import {compound} from './compound.js'
 import {spans,spanDeck,deckTimber} from './crossings.js'
 import {athletics} from './athletics.js'
+import {trainingBags} from './trainingBags.js'
 import {resort} from './resort.js'
 import {valley} from './valley.js'
 import {southern,palmyLift,beachPanel} from './southern.js'
@@ -479,7 +480,7 @@ export function districts(stage,blocks,surface,low,riverbed){
   }
   const ventilate=airPlant(scene,{box,post,part,iron,glow,sign,solid})
   area=9
-  const bags=[]
+  const bags=trainingBags()
   for(const x of [17.8,24.2]){
     const y=height(x,-4)
     for(const z of [-7,-1]){
@@ -488,20 +489,11 @@ export function districts(stage,blocks,surface,low,riverbed){
     }
     box(iron,dark,x,y+3,-4,.24,.24,6.4)
     for(const z of [-5.6,-2.4]){
-      const bag=new T.Group()
+      const bag=bags.hang()
       const mount=x+Math.sign(21-x)*.38
       box(iron,dark,(mount+x)/2,y+3,z,.51,.139,.145)
       bag.position.set(mount,y+3,z)
-      const skin=new T.MeshStandardMaterial({color:0x95231b,roughness:.54})
-      const sack=new T.Mesh(new T.CylinderGeometry(.245,.24,1.27,16),skin)
-      sack.position.y=-1.53;sack.castShadow=true;bag.add(sack)
-      for(const h of [-1,-2]){
-        const band=new T.Mesh(new T.CylinderGeometry(.25,.25,.12,16),iron)
-        band.position.y=h;bag.add(band)
-      }
-      const chain=new T.Mesh(new T.CylinderGeometry(.026,.026,.94,6),iron)
-      chain.position.y=-.45;bag.add(chain)
-      scene.add(bag);bags.push(bag)
+      scene.add(bag)
     }
   }
   sign('RIPPED ROAD',21,4.32,-6.88,4.3)
@@ -846,7 +838,7 @@ export function districts(stage,blocks,surface,low,riverbed){
       if(side)rails.push({set,axis:side.axis,line:side.line*scale,centre:side.centre*scale,span:side.span*scale})
     }
   }
-  return (time,eye,player,radius)=>{
+  return (time,eye,player,radius,bagSound)=>{
     for(const {set,axis,line,centre,span} of rails){
       const p=player?.p,along=axis==='x'?'z':'x'
       set.visible=!(p&&Math.abs(p[along]-centre)<span+.35&&Math.abs(p[axis]-line)<2.26&&
@@ -860,25 +852,6 @@ export function districts(stage,blocks,surface,low,riverbed){
     pumps(time,eye)
     clock.value=time;bounce.intensity=22+4*sin(time*6)+3*cos(time*11)
     for(const board of labels)board.visible=eye.distanceToSquared(board.position)<900
-    for(const bag of bags){
-      const data=bag.userData
-      // Start at rest, even if the first frame predates scene setup.
-      const age=data.t==null?0:Math.max(0,time-data.t)
-      const swing=sin(age*3.2)*Math.exp(-age*1.48)
-      bag.rotation.z=(data.side||0)*swing
-      bag.rotation.x=-(data.depth||0)*swing
-      const strike=player?.attack
-      if(!strike||strike.kind==='f'||strike===data.last||strike.landed)continue
-      const dx=bag.position.x-player.p.x,dz=bag.position.z-player.p.z
-      const range=Math.hypot(dx,dz),phase=strike.age/strike.duration
-      if(range>1.86||phase<.29||phase>.68)continue
-      const kick=strike.kind==='k'
-      const joint=kick?player.targets.legs[strike.round?1:0][2]:player.targets.arms[strike.cross?1:0][2]
-      const local=bag.worldToLocal(joint.getWorldPosition(new T.Vector3()))
-      if(local.y< -2.28||local.y>-.78||Math.hypot(local.x,local.z)>(kick?.5:.39))continue
-      const power=(kick?.67:.41)/Math.max(.1,range)
-      data.last=strike;data.t=time
-      data.side=dx*power;data.depth=dz*power
-    }
+    bags.update(time,player,bagSound)
   }
 }
