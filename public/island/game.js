@@ -1538,18 +1538,27 @@ function render(now){
     const covering=close&&me.block&&!me.attack
     // Let the lens follow a visible hand exchange even when the player
     // keeps holding guard. Retain the wide landing across a reset.
-    const boxing=close&&!kicking&&!reducedCamera.matches&&
-      (me.attack?.kind==='j'||rival.attack?.kind==='j')
+    const boxing=close&&!wide&&!reducedCamera.matches&&
+      (me.attack?.kind==='j'&&me.attack.target===rival||
+       rival.attack?.kind==='j'&&rival.attack.target===me)
+    // Settle closer when the pair are already within jab range. Use
+    // visible spacing alone so the lens never gives away the next move.
+    const pocket=close&&!wide&&!reducedCamera.matches&&!me.heldBy&&!rival.heldBy
+      ? (1-T.MathUtils.smoothstep(range,1.08,1.49))*(1-crowd)*
+        T.MathUtils.smoothstep(cam.aspect,1.21,1.64)*T.MathUtils.smoothstep(duel,.61,.96)
+      : 0
     // Begin opening the shot as the player coils for a buffered kick.
     // Release the cue if the input is cancelled or the target changes.
     const winding=close&&me.attack?.kind==='j'&&me.link?.key==='k'&&
       me.link.from===me.attack&&me.attack.target===rival&&me.en>=moves.k[1]
     const prepare=winding?1-T.MathUtils.smoothstep(me.cd,0,.15):0
-    handView=T.MathUtils.lerp(handView,boxing?1-prepare:0,1-Math.exp(-poseDt*(boxing?6:kicking?12:2)))
+    const handTarget=boxing?1-prepare:.46*pocket
+    const handRate=wide||winding?12:boxing?9:handTarget>handView?3.5:2
+    handView=T.MathUtils.lerp(handView,handTarget,1-Math.exp(-poseDt*handRate))
     // Keep the planted heel inside the frame when a block becomes a
     // kick. Close the same distance as before once punches take over.
     const goal=reducedCamera.matches||wide?1:covering ? .79-.64*handView : .64*prepare
-    const rate=wide&&!reducedCamera.matches?18:winding?14:goal>kickView?10:8
+    const rate=wide&&!reducedCamera.matches?18:winding?14:boxing?12:goal>kickView?10:8
     const delta=kickView-goal,decay=Math.exp(-rate*poseDt)
     const carry=kickRate+rate*delta
     kickView=reducedCamera.matches?1:clamp(goal+(delta+carry*poseDt)*decay)
@@ -1557,7 +1566,7 @@ function render(now){
     // Ride through the gaps between punches. Release the close-up as
     // the knee chambers, before the leg has crossed the frame.
     const inside=handView*(1-kickView)*(1-crowd)*T.MathUtils.smoothstep(duel,.55,.92)*
-      T.MathUtils.smoothstep(cam.aspect,1.38,1.75)*(1-T.MathUtils.smoothstep(range,1.18,1.68))
+      T.MathUtils.smoothstep(cam.aspect,1.21,1.64)*(1-T.MathUtils.smoothstep(range,1.28,1.73))
     const chamber=automatic&&!falling&&!reducedCamera.matches
       ?Math.max(kickChamber(me.attack),kickChamber(rival.attack)):0
     kickAngle=T.MathUtils.lerp(kickAngle,chamber,1-Math.exp(-poseDt*(chamber>kickAngle?14:8)))
@@ -1873,7 +1882,7 @@ function render(now){
       const kickRoom=full*T.MathUtils.smoothstep(cam.aspect,1.25,1.72)*
         (1-T.MathUtils.smoothstep(range,1.48,2.38))*
         (falling||me.attack?.kind==='f'||rival.attack?.kind==='f'?0:1)
-      const kickZoom=1+.135*kickRoom
+      const kickZoom=1+.22*kickRoom
       const edge=Math.atan(.835*tangent/kickZoom)
       let highest=-Infinity
       for(const top of heads){
@@ -1913,14 +1922,15 @@ function render(now){
           const middle=(highest+lowest)*.5
           // Allow a little vertical travel inside the frame so the
           // horizon stays still while a planted fighter bends the knees.
-          const slack=Math.max(.026*kickRoom,edge-(highest-lowest)*.5)
+          const slack=Math.max(.015*kickRoom,edge-(highest-lowest)*.5)
           const fit=T.MathUtils.clamp(headroom,middle-slack,middle+slack)
           tilt=T.MathUtils.lerp(headroom,T.MathUtils.clamp(fit,-.17,.17),full)
           // Leave a margin for the next step. A crouch can never
           // draw the camera closer than its standing composition.
           const half=Math.min(1.38,Math.max(highest-tilt,tilt-lowest))
           const extent=Math.max(Math.tan(half),.001)
-          zoom=T.MathUtils.lerp(1,T.MathUtils.clamp(.91*tangent/extent,.79,kickZoom),full)
+          const fill=.91+.033*kickRoom
+          zoom=T.MathUtils.lerp(1,T.MathUtils.clamp(fill*tangent/extent,.79,kickZoom),full)
         }
       }
       cam.rotateX(tilt)
