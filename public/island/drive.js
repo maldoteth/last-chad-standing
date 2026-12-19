@@ -17,7 +17,7 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
   const loader=new GLTFLoader(),cars=new Map(),pending=new Set()
   const chassis=new T.Group(),probe=new T.Vector3()
   scene.add(chassis)
-  let car=null,speed=0,angle=0,steer=0,spin=0,boom=6,braking=false
+  let car=null,speed=0,angle=0,steer=0,boom=6,braking=false
   let orbit=0,elevation=0,hold=0,follow=0,grade=0,reveal=0,truss=0
   const reduced=matchMedia('(prefers-reduced-motion: reduce)')
   let dust=null
@@ -50,6 +50,12 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
   const lit=new WeakSet()
   function park(name,vehicle){
     const {model}=vehicle
+    // Axle stations are measured from each vehicle's own origin.
+    const stations=vehicle.wheels.map(w=>w.position.z*model.scale.z)
+    const rear=Math.min(...stations),base=Math.max(...stations)-rear
+    vehicle.wheelbase=base>1&&base<3.5?base:2.04
+    vehicle.rear=base>1&&base<3.5?rear:-1.02
+    for(const wheel of vehicle.wheels)wheel.userData.rollAngle=0
     model.traverse(o=>{
       if(!o.isMesh)return
       o.castShadow=o.receiveShadow=true
@@ -96,15 +102,20 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
     }
     return true
   }
-  function pose(p,dt){
+  function pose(p,dt,acceleration=0){
     const dx=sin(angle),dz=-cos(angle)
     const floor=(a,b)=>land(p.x+dx*a-dz*b,p.z+dz*a+dx*b)
-    const slope=Math.atan2(floor(.98,0)-floor(-.98,0),1.96)
+    const {rear,wheelbase}=car
+    const slope=Math.atan2(floor(rear+wheelbase,0)-floor(rear,0),wheelbase)
     const roll=Math.atan2(floor(0,-.8)-floor(0,.8),1.6)
     const ease=dt?1-exp(-dt*13):1
     chassis.position.copy(p)
-    chassis.rotation.set(lerp(chassis.rotation.x,-slope+(braking?.035:0),ease),
-      Math.PI-angle,lerp(chassis.rotation.z,roll-steer*speed*.006,ease),'YXZ')
+    const curve=Math.tan(steer)/wheelbase
+    const travelGain=reduced.matches?0:car.sport?.68:car.suspension?1.18:1
+    const dive=-clamp(acceleration,-23,16)*.0021*travelGain
+    const bankLoad=clamp(speed*speed*curve,-12,12)*.0042*travelGain
+    chassis.rotation.set(lerp(chassis.rotation.x,-slope+dive,ease),
+      Math.PI-angle,lerp(chassis.rotation.z,roll-bankLoad,ease),'YXZ')
     for(const w of car.wheels){
       const front=w.name.includes('front')
       const scale=car.model.scale.x
@@ -114,7 +125,12 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
       const lift=(.429+travel)/Math.max(.75,cos(bank)*cos(pitch))-.429
       const limit=car.suspension?.19:.118
       w.position.y=(.429+clamp(lift,-limit,limit))/scale
-      w.rotation.set(spin,front?-steer:0,0,'YXZ')
+      // The inner wheel runs a shorter arc and steers more tightly.
+      // The two front wheel axes intersect on the rear axle line.
+      const along=1-b*curve,side=front?wheelbase*curve:0
+      const arc=speed*dt*hypot(along,side)
+      const spin=w.userData.rollAngle=(w.userData.rollAngle+arc/.429)%(Math.PI*2)
+      w.rotation.set(spin,-Math.atan2(side,along),0,'YXZ')
     }
     car.suspension?.(braking)
   }
@@ -172,7 +188,7 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
         car=cars.get(name)
         if(car.driver)car.driver.visible=true
         car.model.visible=true
-        angle=yaw+turn;speed=steer=spin=loadFactor=0;braking=false;boom=6
+        angle=yaw+turn;speed=steer=loadFactor=0;braking=false;boom=6
         orbit=elevation=hold=grade=reveal=truss=0;follow=angle
         pose(p,0)
         return ''
@@ -209,11 +225,17 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
       speed=clamp(speed,-9,car.sport?29:car.suspension?25:22)
       // Limit lateral acceleration on the highway. At walking pace
       // retain the full steering lock for turning out of a corner.
-      const lock=Math.min(.56/(1+.05*abs(speed)),Math.atan2(2.04*12,speed*speed))
-      const desired=path?clamp(Math.atan(2.04*path.curvature),-lock,lock):turn*lock
+      const {rear,wheelbase}=car
+      const lock=Math.min(.56/(1+.05*abs(speed)),Math.atan2(wheelbase*12,speed*speed))
+      const desired=path?clamp(Math.atan(wheelbase*path.curvature),-lock,lock):turn*lock
       steer=lerp(steer,desired,1-exp(-dt*(path?14:9)))
-      const next=angle+dt*speed*Math.tan(steer)/2.04
-      const x=p.x+sin(next)*speed*dt,z=p.z-cos(next)*speed*dt
+      // Integrate the rear tyre contact arc, then move the body origin
+      // back from the axle. This also preserves the pivot in reverse.
+      const sweep=dt*speed*Math.tan(steer)/wheelbase
+      const next=angle+sweep,mid=angle+sweep*.5
+      const chord=speed*dt*(abs(sweep)<.0001?1:2*sin(sweep*.5)/sweep)
+      const x=p.x+sin(mid)*chord+rear*(sin(angle)-sin(next))
+      const z=p.z-cos(mid)*chord+rear*(cos(next)-cos(angle))
       const y=land(x,z)
       if(!fits(x,y,z,next,radius)||abs(y-p.y)>.11+abs(speed)*dt*.63){
         speed=0
@@ -232,8 +254,8 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
             onJoint(abs(speed),axle>0)
         }
       }
-      p.set(x,y,z);angle=next;spin=(spin+speed*dt/.429)%(Math.PI*2)
-      pose(p,dt)
+      p.set(x,y,z);angle=next
+      pose(p,dt,dt>0?(speed-prior)/dt:0)
       if(!reduced.matches&&abs(speed)>2.4){
         dust??=wheelDust(scene)
         dust.emit(car,speed,angle,braking,steer,dt)
