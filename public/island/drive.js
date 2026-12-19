@@ -16,7 +16,7 @@ export function garage(scene,free,normals,onLoad=()=>{}){
   const chassis=new T.Group(),probe=new T.Vector3()
   scene.add(chassis)
   let car=null,speed=0,angle=0,steer=0,spin=0,boom=6,braking=false
-  let orbit=0,elevation=0,hold=0,follow=0,grade=0
+  let orbit=0,elevation=0,hold=0,follow=0,grade=0,reveal=0
   const reduced=matchMedia('(prefers-reduced-motion: reduce)')
   // The cage, wheel assemblies and trim share finishes. Install the
   // light response once per finish, including instanced suspension.
@@ -111,7 +111,7 @@ export function garage(scene,free,normals,onLoad=()=>{}){
         car=cars.get(name)
         car.model.visible=true
         angle=yaw+turn;speed=steer=spin=0;braking=false;boom=6
-        orbit=elevation=hold=grade=0;follow=angle
+        orbit=elevation=hold=grade=reveal=0;follow=angle
         pose(p,0)
         return ''
       }
@@ -166,8 +166,16 @@ export function garage(scene,free,normals,onLoad=()=>{}){
       const run=4+abs(speed)*.22
       const rise=land(p.x+dx*run,p.z+dz*run)-p.y
       grade=lerp(grade,clamp(rise/run,-.24,.24),1-exp(-dt*5))
-      const slope=.31+elevation-grade*.68
-      const far=(cam.aspect<1?7.4:5.7)+abs(speed)*.061
+      // Rise clear of the arch to reveal the lake on both sides.
+      // Keep steering aligned with the horizon and settle back into
+      // chase before the braking zone on the far shelf.
+      const station=p.z-summitZ,smooth=T.MathUtils.smoothstep
+      const open=manual||rear||speed<0?0:
+        smooth(station,70,133)*(1-smooth(station,175,247))*
+        (1-smooth(abs(p.x),5,7))*smooth(cos(view),.83,.99)
+      reveal=reduced.matches?0:lerp(reveal,open,1-exp(-dt*(manual||rear?9:4)))
+      const slope=.31+elevation-grade*.68+reveal*.52
+      const far=(cam.aspect<1?7.4:5.7)+abs(speed)*.061+reveal*3.1
       let length=far
       for(let d=1.6;d<far;d+=.45){
         probe.set(p.x-dx*d,p.y+1.85+slope*d,p.z-dz*d)
