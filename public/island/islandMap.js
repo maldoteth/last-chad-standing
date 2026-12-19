@@ -6,7 +6,7 @@ import {regions,summitZ,crownPitch,outerHeight} from './highlands.js'
 import {brokenCorner,rockCycles,impactStation} from './gateArches.js'
 import {saltX,saltZ} from './saltSteps.js'
 import {seaArch} from './southCape.js'
-import {circuitStart} from './roads.js'
+import {circuitStart,foundryStop} from './roads.js'
 import {zones as source,V,fallsBridgeZ} from './world.js'
 import {land as height,terrainLevel} from './field.js'
 import {shift,spawn,across,scale,ridgeX,ridgeZ} from './scale.js'
@@ -475,7 +475,12 @@ function steelPass(index,scale){
     [-121,3.8,91.6,-146,3.9,92],[-135,3.2,91.3,-158,3.6,92],
     [-150,3.4,91.8,-175,3.7,92],[-165,3.1,92.6,-191,3.6,92],
     [-180,3.3,92.8,-204,3.8,92],[-194,3.5,92.3,-221,4.4,92],
-    [-205,4.7,92,-232,6,92],[-212,9,92,-238,8,92],
+    [-205,4.1,92,-232,6,92],[-216,3.7,92.4,-238,5,92],
+    // Dip under the sagging wires, then back clear of the canvas
+    // before climbing. Stay inside the lane between the wrecks.
+    [-227,3.1,92.6,-246,4.3,92],[foundryStop+4,3.4,92,-252,4.7,92],
+    [-229,3.6,91.4,-248,4.9,92],[-217,4.1,91.7,-243,5.6,92],
+    [-212,9,92,-238,8,92],
     [-211,18,92,-241,10,92],[-200,26,95,-235,10,92]
   ]){
     eyes.push(new V(x,y,z))
@@ -485,7 +490,7 @@ function steelPass(index,scale){
   const eye=new CatmullRomCurve3(eyes),aim=new CatmullRomCurve3(targets)
   return (t,cam,shadow)=>{
     const u=t*t*(3-2*t)
-    const street=MathUtils.smoothstep(u,0,.32)*(1-MathUtils.smoothstep(u,.76,1))
+    const street=MathUtils.smoothstep(u,0,.25)*(1-MathUtils.smoothstep(u,.82,1))
     eye.getPoint(u,cam.position)
     const target=aim.getPoint(u)
     cam.lookAt(target)
@@ -542,7 +547,7 @@ function crossingPath(index,scale){
   const length=arc[steps]
   const duration=MathUtils.clamp(1.46+length/47,3.4,9.8)
   const steel=circuit[index]===3?steelPass(index,scale):null
-  return {duration,steel,pass:steel?21:passTime,
+  return {duration,steel,pass:steel?28:passTime,
     progress(t){
       const distance=length*MathUtils.smoothstep(t,0,duration)
       let i=1

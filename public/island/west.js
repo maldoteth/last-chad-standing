@@ -1,5 +1,6 @@
 import {salvage} from './salvage.js'
 import {bridgeSteel} from './viaduct.js'
+import {foundryStop} from './roads.js'
 import {spansLane} from './crossings.js'
 import {valleyLane} from './valley.js'
 import {reserved} from './southern.js'
@@ -90,6 +91,26 @@ export function west(scene,blocks,surface,wind,low){
       float verge=smoothstep(3.45,5.47,abs(lane.x)+grit);
       diffuseColor.rgb*=.96+.47*grit-.26*wear-.42*seam;
       diffuseColor.rgb+=vec3(.058,.036,.021)*verge;
+      // Worn wheel paths converge on the loading line. Keep the
+      // diagonals out of the truck lane and filter them at a distance.
+      vec2 bay=vec2(site.x-(${foundryStop.toFixed(1)}),site.z-92.);
+      float pixel=max(fwidth(bay.x),fwidth(bay.y));
+      if(abs(bay.x)<15.&&abs(bay.y)<4.8){
+        float side=abs(bay.y);
+        float edge=clamp(pixel,.014,.29);
+        float detail=1.-smoothstep(.085,.29,pixel);
+        float bayLength=1.-smoothstep(8.,14.,abs(bay.x-1.));
+        float rubber=1.-smoothstep(.06,.32,abs(abs(bay.y+offset)-.81));
+        float stopLine=1.-smoothstep(.09,.09+edge,abs(bay.x+2.35));
+        float stripe=1.-smoothstep(.045,.045+edge,abs(side-2.21));
+        float diagonal=abs(fract((bay.x+side)*.79)-.5);
+        float hatch=(1.-smoothstep(.18,.18+edge,diagonal))*smoothstep(2.42,2.52,side);
+        float paint=max(stripe,max(stopLine,hatch))*(1.-smoothstep(3.76,3.91,side));
+        float chips=smoothstep(.018,.19,grit+.035*sin(bay.x*32.+bay.y*14.));
+        diffuseColor.rgb*=1.-.39*bayLength*rubber;
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.67,.34,.047),
+          detail*bayLength*paint*chips*(.8-.48*rubber));
+      }
     `)
   }
   const bulbs=new T.MeshBasicMaterial()

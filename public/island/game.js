@@ -613,9 +613,11 @@ function reset(){
       }
     }
     spawns.forEach(([x,z],i)=>{
+      const receiving=drop?.route==='steel'&&x===-212
+      if(receiving){x=foundryStop-6.8;z=93.4}
       if(drop&&Math.hypot(x-me.p.x,z-me.p.z)<5){x=-x;z=-z}
       place(others[i],...safePoint(x,z))
-      if(drop?.route==='steel'&&x===-212)others[i].holdCrossing=true
+      if(receiving)others[i].holdCrossing=true
     })
     // On the long approach, let the player see the bridge before the
     // first exchange. Use an existing entrant, even on a mid-flight drop.
@@ -1571,7 +1573,7 @@ function hud(){
       hint='Cage closing • Turn inland'
     }else if(ride.active&&ride.toFoundry){
       const run=me.p.x-foundryStop
-      if(run>.5)hint='Foundry • '+Math.ceil(run)+' m • '+(low?'Hold Gas':'Hold W or ↑')
+      if(run>.5)hint=(run>39?'Foundry':'Loading bay 04')+' • '+Math.ceil(run)+' m • '+(low?'Hold Gas':'Hold W or ↑')
       else hint=low?'Tap Exit car to fight':'E to exit and fight'
     }else if(ride.active&&ride.circling){
       hint=low?'Coastal road • Hold Gas':'Coastal road • Hold W or ↑'

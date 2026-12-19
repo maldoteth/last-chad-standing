@@ -6,7 +6,7 @@ import {catchFirelight} from './ventLight.js'
 import {land} from './field.js'
 import {coast,molten,bay} from './scale.js'
 import {inLake,summitZ,crownPitch} from './highlands.js'
-import {furnaceGuide,northAxis,circuitGuide,foundryGuide} from './roads.js'
+import {furnaceGuide,northAxis,circuitGuide,foundryGuide,foundryStop} from './roads.js'
 import {bridgeCeiling} from './viaduct.js'
 import {wheelDust,tyreSurface,hardSurface} from './wheelDust.js'
 
@@ -388,8 +388,10 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
       const northSpan=
         smooth(-p.z,212,246)*(1-smooth(-p.z,326,362))*
         (1-smooth(abs(p.x),4.8,6))*smooth(abs(cos(view)),.8,.98)
+      // Stay below the low cable run across the foundry canopy.
+      // Rise into the normal parking view under the transfer gallery.
       const steelSpan=
-        smooth(-p.x,103,124)*(1-smooth(-p.x,194,214))*
+        smooth(-p.x,103,124)*smooth(p.x,foundryStop,foundryStop+13)*
         (1-smooth(abs(p.z-92),3.6,5))*smooth(abs(dx),.8,.98)
       const crossing=manual||rear||speed<0?0:
         Math.max(northSpan,steelSpan)*smooth(cam.aspect,1.1,1.6)
