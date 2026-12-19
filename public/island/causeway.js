@@ -266,19 +266,15 @@ export function causeway(root,stone,clock,vault=false){
       float band=1.-smoothstep(.028,.19,path);
       float inlet=1.-smoothstep(.18,1.15,depthIn/mix(2.6,shelfSize.y,bridge));
       float supply=crust*crown*cooling*inlet*smoothstep(.15,.64,stress.y+.31*folds.x);
-      float fire=hot*cooling*(.08+edge*.92)*crust*(.16+.84*band);
-      fire+=.56*band*supply;
+      // Use pressure only to select existing fractured edges. Drawing
+      // the contour itself creates loops through otherwise solid stone.
+      // Opposite faces share the same alignment across each joint.
+      vec2 stressAxis=normalize(vec2(.63+.46*folds.x,1.42*folds.y-.71));
+      float alignment=abs(dot(seamDir,stressAxis));
+      float openJoint=smoothstep(.22,.83,alignment);
+      float fire=hot*cooling*(.08+edge*.92)*crust*(.19+.57*band+.24*openJoint);
+      fire+=supply*(.28+.57*openJoint)*band;
       fire+=veins*.64*(1.-edge);
-      // A tapered incandescent split cuts across the cooler plates.
-      // Filter the signed field before taking its absolute value so
-      // the far end of the road stays stable at grazing angles.
-      float pixel=max(.0004,.56*fwidth(pressure));
-      float gradient=clamp(2.*pixel/max(.0001,length(fwidth(p))),.032,.46);
-      float width=mix(.005,.046,inlet*inlet)*(.55+.84*exposed)*gradient;
-      float splitCore=1.-smoothstep(max(0.,width-pixel),width+pixel,path);
-      splitCore*=min(1.,2.*width/(width+pixel));
-      float ember=splitCore*2.7+.34*(1.-smoothstep(.002,.034+pixel,path))/(1.+48.*pixel);
-      totalEmissiveRadiance+=vec3(1.42,.235,.018)*supply*ember*(.62+.38*hot);
       // Soft reflected heat catches the rough banks either side of
       // the narrow core and falls away before the next column.
       totalEmissiveRadiance+=vec3(.18,.024,.002)*veins*chipped*(1.-fracture);
