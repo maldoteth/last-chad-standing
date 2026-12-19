@@ -3,7 +3,7 @@ import {CatmullRomCurve3,MathUtils} from 'three'
 import {regions,summitZ} from './highlands.js'
 import {saltX,saltZ} from './saltSteps.js'
 import {zones as source,V,fallsBridgeZ} from './world.js'
-import {land as height} from './field.js'
+import {land as height,terrainLevel} from './field.js'
 import {shift,spawn,across,scale,ridgeX,ridgeZ} from './scale.js'
 const zones=source.map(([name,x,z],i)=>[name,...(i===8?[221,-91]:i===11?[104,240]:i===3?[-224,92]:i===7?across(x,z):spawn(i,x,z))])
 
@@ -260,8 +260,8 @@ function craterCamera(flight,time,cam,scene,shadow){
   shadow.span=MathUtils.lerp(153,36,through)
   shadow.branchClearance=6
 }
-const passTime=4.8,travelTime=4.6,stationTime=passTime+travelTime
-function circuitShot(index,seconds,time,scale){
+const passTime=4.8
+function circuitShot(index,seconds,time,scale,u=0){
   const here=circuit[index],next=circuit[index+1]
   const ease=MathUtils.smoothstep
   // Keep the camera on the shore side of the bunker and avoid a
@@ -285,9 +285,8 @@ function circuitShot(index,seconds,time,scale){
     shot.angle=MathUtils.lerp(shot.angle,bearing[here]+Math.sin(time*.18)*.14,ease(seconds,passTime,passTime+3))
     return shot
   }
-  if(seconds<=passTime)return shot
+  if(u<=0)return shot
   const to=districtShot(next,heading(next)-.19,scale)
-  const u=ease(seconds,passTime,stationTime)
   const span=Math.hypot(to.x-shot.x,to.z-shot.z)
   // Gain height before crossing the first row of roofs or trees.
   const crest=Math.sin(Math.PI*u)
@@ -299,6 +298,66 @@ function circuitShot(index,seconds,time,scale){
   shot.span+=crest*span*.77
   shot.fog*=1-.47*crest
   return shot
+}
+
+// Keep eight metres clear along the near half of the viewing ray.
+// The far end stays on the landmark as the camera rises.
+function clearance(shot){
+  const dx=Math.sin(shot.angle)*shot.range,dz=Math.cos(shot.angle)*shot.range
+  let lift=shot.lift
+  for(let i=0;i<=6;i++){
+    const u=1-i/12
+    // Include the maximum 29 cm of shore footing without tracing
+    // individual beach stones for every sample of an aerial path.
+    const ridge=terrainLevel(shot.x+dx*u,shot.z+dz*u)
+    lift=Math.max(lift,shot.focus-shot.y+(ridge+8.3-shot.focus)/u)
+  }
+  return lift
+}
+
+// Measure one crossing at a time. Include the climb and the sweep of
+// the camera around its aim point, especially when leaving the crater.
+function crossingPath(index,scale){
+  if(index===circuit.length-1)return {duration:3,progress:()=>0,raise:()=>0}
+  const steps=36,poses=[],arc=[0],rise=[]
+  for(let i=0;i<=steps;i++){
+    const shot=circuitShot(index,passTime,0,scale,i/steps)
+    poses.push(shot)
+    rise.push(clearance(shot)-shot.lift)
+  }
+  // Spread the climb across neighbouring samples so a narrow ridge
+  // cannot lift the lens for just one frame. Preserve both end poses.
+  const extra=rise.map((value,i)=>{
+    const taper=MathUtils.smoothstep(Math.min(i,steps-i),0,4)
+    for(let j=Math.max(0,i-5);j<=Math.min(steps,i+5);j++){
+      value=Math.max(value,taper*rise[j]*(1-MathUtils.smoothstep(Math.abs(i-j),0,6)))
+    }
+    return value
+  })
+  let last
+  for(const [i,s] of poses.entries()){
+    const eye=new V(s.x+Math.sin(s.angle)*s.range,s.y+s.lift+extra[i],s.z+Math.cos(s.angle)*s.range)
+    if(i){
+      const target=Math.hypot(s.x-poses[i-1].x,s.z-poses[i-1].z)
+      arc.push(arc[i-1]+Math.hypot(eye.distanceTo(last),.48*target))
+    }
+    last=eye
+  }
+  const length=arc[steps]
+  const duration=MathUtils.clamp(1.46+length/47,3.4,9.8)
+  return {duration,
+    progress(t){
+      const distance=length*MathUtils.smoothstep(t,0,duration)
+      let i=1
+      while(i<steps&&arc[i]<distance)i++
+      const part=(distance-arc[i-1])/Math.max(.00001,arc[i]-arc[i-1])
+      return (i-1+part)/steps
+    },
+    raise(u){
+      const x=u*steps,i=Math.min(steps-1,Math.floor(x))
+      return MathUtils.lerp(extra[i],extra[i+1],x-i)
+    }
+  }
 }
 
 export function islandMap(scene,cam,open,back,start){
@@ -456,7 +515,7 @@ export function islandMap(scene,cam,open,back,start){
     }
     if(overview&&!wide){
       if(reduced.matches)return
-      tour={age:0,last:null,paused:false}
+      tour={index:0,age:0,last:null,paused:false}
       pick(circuit[0],true)
       return
     }
@@ -748,20 +807,23 @@ export function islandMap(scene,cam,open,back,start){
         if(!tour.paused&&tour.last!=null)tour.age+=Math.max(0,time-tour.last)
         if(!tour.paused||tour.poseTime==null)tour.poseTime=time
         tour.last=time
-        const index=Math.min(circuit.length-1,Math.floor(tour.age/stationTime))
-        const seconds=tour.age-index*stationTime
-        const zone=circuit[index+(seconds>=passTime+travelTime/2&&index<circuit.length-1?1:0)]
-        if(zone!==current)pick(zone,true)
-        const shot=circuitShot(index,seconds,tour.poseTime,reach)
-        // Check the near half of the sightline. A ridge between the
-        // camera and the clearing can obscure a low pass even if the
-        // camera itself is well above the terrain.
-        const dx=Math.sin(shot.angle)*shot.range,dz=Math.cos(shot.angle)*shot.range
-        for(let i=0;i<=6;i++){
-          const u=1-i/12
-          const ridge=height(shot.x+dx*u,shot.z+dz*u)
-          shot.lift=Math.max(shot.lift,shot.focus-shot.y+(ridge-shot.focus)/u+8)
+        if(tour.reach!==reach){
+          const previous=tour.path
+          tour.path=crossingPath(tour.index,reach)
+          tour.reach=reach
+          if(previous&&tour.age>passTime)
+            tour.age=passTime+(tour.age-passTime)*tour.path.duration/previous.duration
         }
+        while(tour.index<circuit.length-1&&tour.age>=passTime+tour.path.duration){
+          tour.age-=passTime+tour.path.duration
+          tour.path=crossingPath(++tour.index,reach)
+        }
+        const {index,age:seconds,path}=tour
+        const progress=path.progress(seconds-passTime)
+        const zone=circuit[index+(progress>=.5?1:0)]
+        if(zone!==current)pick(zone,true)
+        const shot=circuitShot(index,seconds,tour.poseTime,reach,progress)
+        shot.lift=Math.max(clearance(shot),shot.lift+path.raise(progress))
         districtCamera(shot,cam,scene,shadow)
         if(index===circuit.length-1&&seconds>=passTime+3)pick(current)
       }else{
