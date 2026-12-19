@@ -556,7 +556,14 @@ export function lens(renderer,camera,low,branchMask,weather){
               // The high crown casts a softer shadow across the same gap.
               float penumbra=smoothstep(2.7,6.,z);
               float shoulderZone=aboveFloor*nearClearing;
-              float lower=leafShadow(bough*.416+vec2(.23,.41),2.82+penumbra-.48*shoulderZone);
+              // Break up parallel leaflets with gaps between the sprays.
+              // Both scales move in the sunlight plane, independent of
+              // camera movement and the rotation of a fighter's torso.
+              vec2 spray=bough+vec2(.081*(leaves-.5),.074*(crown-.5));
+              float lower=leafShadow(spray*.416+vec2(.23,.41),2.82+penumbra-.19*shoulderZone);
+              float cluster=pattern(mat2(.67,-.74,.74,.67)*bough*vec2(4.3,6.1));
+              float windowLight=smoothstep(.43,.71,.64*cluster+.29*leaves+.07*detail);
+              lower*=1.-.84*windowLight;
               vec2 upper=mat2(-.61,.79,.79,.61)*uv;
               upper.x+=.057*sin(.91*clock+upper.y*.72);
               float higher=leafShadow(upper*.319+vec2(.67,.14),3.49+penumbra+.71*shoulderZone);
@@ -580,7 +587,7 @@ export function lens(renderer,camera,low,branchMask,weather){
               // Low growth breaks up the direct beam below the waist.
               // Keep the fill and the existing flecks of sun on the floor.
               float understory=smoothstep(.71,1.39,world.y-groundY+.17*(leaves-.5));
-              float fringeLight=smoothstep(.26,.83,spill)*understory;
+              float fringeLight=smoothstep(.26-.16*windowLight,.83-.21*windowLight,spill)*understory;
               shaft=max(shaft,fringeLight*throughLeaves);
               shaft*=mix(.24+.27*leaves,.97,understory);
               // A shorter fork opens toward the river. Its long axis
