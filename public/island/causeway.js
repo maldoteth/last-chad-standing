@@ -197,17 +197,31 @@ export function causeway(root,stone,clock,vault=false){
       vec2 folds=crustNoise(p*vec2(.21,.14)+4.73);
       vec2 fault=crustNoise(p*vec2(.73,.56)+folds*.57);
       vec2 q=columnBasis*p+.91*folds+.24*fault;
+      // Offset both banks together along short, angular shear planes.
+      // Fade the small offsets before a pixel spans a whole plane.
+      vec2 shearUV=mat2(2.37,1.31,-1.58,2.93)*p+fault;
+      vec2 shearCell=floor(shearUV),t=fract(shearUV);
+      vec2 corner=step(t.yx,t.xy);
+      vec2 shear=columnSeed(shearCell)*(1.-max(t.x,t.y))
+        +columnSeed(shearCell+corner)*abs(t.x-t.y)
+        +columnSeed(shearCell+1.)*min(t.x,t.y)-.5;
+      float detail=1.-smoothstep(.24,.89,length(fwidth(shearUV)));
+      vec2 broad=q+.29*warp+.034*grain+.054*sin(q.yx*4.7);
+      vec2 broken=broad+.108*detail*shear;
       vec2 slabCore;
-      vec4 field=jointField(q+.29*warp+.034*grain+.054*sin(q.yx*4.7),slabCore);
+      vec4 field=jointField(broken,slabCore);
       float gap=field.x;
       // The unsigned gap can have the same value on opposite sides
       // of a thin seam. Project the pixel onto the joint normal before
       // filtering, so the far end of the bridge doesn't sparkle.
       vec2 seamDir=field.zw*inversesqrt(max(.0001,dot(field.zw,field.zw)));
-      float span=abs(dot(dFdx(q),seamDir))+abs(dot(dFdy(q),seamDir));
-      float footprint=max(span,.48*fwidth(gap));
+      // Differentiate the two scales separately. The fade itself uses
+      // derivatives, so differentiating the filtered gap is undefined.
+      vec2 across=dFdx(broad)+.108*detail*dFdx(shear);
+      vec2 along=dFdy(broad)+.108*detail*dFdy(shear);
+      float footprint=abs(dot(across,seamDir))+abs(dot(along,seamDir));
       float sharp=clamp(footprint,.004,.12);
-      float aperture=.009+.009*smoothstep(.22,.75,fault.y+.21*warp.x);
+      float aperture=.006+.016*smoothstep(.19,.81,fault.y+.21*warp.x+.71*detail*shear.x);
       float fracture=1.-smoothstep(max(0.,aperture-sharp),aperture+sharp,gap);
       fracture*=min(1.,2.*aperture/(aperture+footprint));
       float bevel=1.-smoothstep(.01,.068+sharp,gap);
@@ -272,8 +286,11 @@ export function causeway(root,stone,clock,vault=false){
       vec2 stressAxis=normalize(vec2(.63+.46*folds.x,1.42*folds.y-.71));
       float alignment=abs(dot(seamDir,stressAxis));
       float openJoint=smoothstep(.22,.83,alignment);
-      float fire=hot*cooling*(.08+edge*.92)*crust*(.19+.57*band+.24*openJoint);
-      fire+=supply*(.28+.57*openJoint)*band;
+      // Cold bridges of crust interrupt the glow between successive
+      // openings. Keep their unlit joints visible in reflected light.
+      float vent=smoothstep(.27,.73,.54*openJoint+.46*hot+.31*detail*shear.y);
+      float fire=hot*cooling*(.08+edge*.92)*crust*(.09+.35*band+.62*vent);
+      fire+=supply*(.055+.92*vent)*band;
       fire+=veins*.64*(1.-edge);
       // Soft reflected heat catches the rough banks either side of
       // the narrow core and falls away before the next column.
