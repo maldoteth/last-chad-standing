@@ -16,7 +16,13 @@ export function palmOrbit(blocks){
       const dy=b.y-a.y
       sections.push({a,b,dx:(b.x-a.x)/dy,dz:(b.z-a.z)/dy,r,dr:(s-r)/dy})
     }
-    return {x:tree.x,z:tree.z,sections}
+    const fans=tree.stem.fans??[]
+    let spread=0,lowest=Infinity
+    for(const {point,radius} of fans){
+      spread=Math.max(spread,Math.hypot(point.x-tree.x,point.z-tree.z)+radius)
+      lowest=Math.min(lowest,point.y-radius)
+    }
+    return {x:tree.x,z:tree.z,sections,fans,spread,lowest}
   })
   const up=new Vector3(0,1,0),eye=new Vector3(),ray=new Vector3()
   const nearby=[],previous=new Vector3(),travel=new Vector3(),ahead=new Vector3()
@@ -46,8 +52,22 @@ export function palmOrbit(blocks){
     return worst
   }
   function obstruction(actor,tree){
-    return .44*cover(actor,tree,1.23,.33)+.38*cover(actor,tree,1.62,.26)+
+    const trunk=.44*cover(actor,tree,1.23,.33)+.38*cover(actor,tree,1.62,.26)+
       .18*cover(actor,tree,.39,.39)
+    if(trunk>=.72||tree.lowest>Math.max(eye.y,actor.y+1.48)+.48)return trunk
+    // Test the segment from the upper guard to the camera. A frond
+    // behind the fighter or above the lens should not turn the view.
+    const x=eye.x-actor.x,y=eye.y-actor.y-1.48,z=eye.z-actor.z
+    const lengthSq=Math.max(.001,x*x+y*y+z*z)
+    let foliage=0
+    for(const {point,radius} of tree.fans){
+      const dx=point.x-actor.x,dy=point.y-actor.y-1.48,dz=point.z-actor.z
+      const t=MathUtils.clamp((dx*x+dy*y+dz*z)/lengthSq,0,1)
+      const gap=Math.hypot(dx-x*t,dy-y*t,dz-z*t)-radius
+      foliage=Math.max(foliage,1-MathUtils.smoothstep(gap,-.1,.48-.12*t))
+      if(foliage===1)break
+    }
+    return Math.max(trunk,.72*foliage)
   }
   return (head,back,distance,player,rival,weight,dt,clear,pair=1)=>{
     if(weight<=0){angle=0;tracking=false;return}
@@ -62,7 +82,8 @@ export function palmOrbit(blocks){
     const lead=MathUtils.smoothstep(travel.lengthSq(),.001,.036)
     nearby.length=0
     for(const tree of palms){
-      if((tree.x-head.x)**2+(tree.z-head.z)**2<(distance+2.6)**2)nearby.push(tree)
+      const reach=distance+Math.max(2.6,tree.spread+1.1)
+      if((tree.x-head.x)**2+(tree.z-head.z)**2<reach*reach)nearby.push(tree)
     }
     function score(turn){
       ray.copy(back).applyAxisAngle(up,turn)
