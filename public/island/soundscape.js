@@ -156,23 +156,25 @@ export function soundscape(ctx){
       const cover=Math.max(fade(hypot(p.x-221,p.z+78),16,36),fade(hypot(p.x+78,p.z-130),4,15))
       grove(mix*cover*(.019+.012*sin(time*.87)))
     },
-    step(p,wet,pace,foot){
+    step(p,wet,pace,foot,pan=foot*.13){
       if(quiet)return
-      const x=p.x,z=p.z,pan=foot*.13
-      const steel=passage(x,z)||underTruss(p)||Math.abs(x+136.5)<5.36&&Math.abs(z+132)<15||Math.abs(x-105)<7&&z>250
+      const x=p.x,z=p.z
+      const steel=passage(x,z)||underTruss(p)||Math.abs(x+136.5)<5.36&&Math.abs(z+132)<15||
+        Math.abs(x-104)<2.1&&z>257.82&&z<268
       const leaves=hypot(x+78,z-130)<10||hypot(x-221,z+78)<26
       const level=Math.min(1,pace)
+      if(level<.002)return
       const pitch=.89+random()*.21
       body(109*pitch,46,.072*level,.094,0,pan)
       if(wet){
-        burst(1640,.14,.27,0,pan,.026,3680)
-        burst(870,.19,.18,.038,-pan)
+        burst(1640,.14*level,.27,0,pan,.026,3680)
+        burst(870,.19*level,.18,.038,pan*.89)
       }else if(steel){
-        burst(2400,.13,.122,0,pan)
-        for(const f of [379,702,1213])body(f*pitch,f*.97*pitch,.019,.18,.009,pan)
+        burst(2400,.13*level,.122,0,pan)
+        for(const f of [379,702,1213])body(f*pitch,f*.97*pitch,.019*level,.18,.009,pan)
       }else if(!sample(leaves?'footstep_grass':'footstep_concrete',.23*level,pan)){
         burst(leaves?2850:1130,.077*level,.13,.008,pan)
-        if(leaves)for(let i=0;i<3;i++)burst(3250+random()*2300,.048,.084,.028+i*.03,pan)
+        if(leaves)for(let i=0;i<3;i++)burst(3250+random()*2300,.048*level,.084,.028+i*.03,pan)
       }
     },
     swing(kick,pan){
