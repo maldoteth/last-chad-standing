@@ -1,4 +1,4 @@
-import {guardSurface,bootGuard,prepareBodyCover} from './guard.js'
+import {guardSurface,bootGuard,prepareBodyCover,intercept} from './guard.js'
 import {shelfShadows} from './causeway.js'
 import {regions,inLake,summitZ,crossingWalk} from './highlands.js'
 import {pineContact} from './pines.js'
@@ -696,6 +696,32 @@ function nearest(f){
   }
   return best
 }
+// Estimate the entry once, before the shoulders turn. A high cover
+// shortens the available stroke by the depth of the blocking forearm.
+// Leave a little bend at contact and never move a close fighter back.
+function straightEntry(f,target,cross){
+  if(!target.block||target.en<=7)return 1
+  const axis=target.p.clone().sub(f.p)
+  axis.y=0
+  const gap=axis.length()
+  if(gap<1)return 1
+  axis.normalize()
+  const goal=target.targets.head.getWorldPosition(new V()).addScaledVector(axis,-.205)
+  goal.y+=.025
+  intercept(target.targets.arms,goal,axis)
+  const [shoulder,elbow,wrist]=f.targets.arms[cross?1:0].map(b=>b.getWorldPosition(new V()))
+  const span=shoulder.distanceTo(elbow)+elbow.distanceTo(wrist)
+  const other=f.targets.arms[cross?0:1][0].getWorldPosition(new V())
+  // Both shoulders change places on a cross. Measure the lead from
+  // the centreline so a loaded rear shoulder doesn't shorten the step.
+  const lead=.37*shoulder.distanceTo(other)
+  const origin=shoulder.lerp(other,.5).addScaledVector(axis,lead)
+  const offset=goal.sub(origin)
+  const along=offset.dot(axis)
+  const sideways=offset.addScaledVector(axis,-along).lengthSq()
+  const reach=Math.sqrt(Math.max(0,(span*.94)**2-sideways))
+  return T.MathUtils.clamp(gap+reach-along,1,1.18)
+}
 function act(f,k){
   if(f.heldBy||f.fall>0||f.cd>0||f.stun>0||f.hp<=0)return
   if(k==='v'&&f.en>=22){
@@ -725,6 +751,7 @@ function act(f,k){
     f.attack={kind:k,round:k==='k'&&f.round,rib,cross:combo===1,hook,age:0,duration:f.cd,damage,reach,target,done:false}
     f.lastMove=k
     if(k==='j'){
+      if(!hook)f.attack.entry=straightEntry(f,target,f.attack.cross)
       f.attack.start=f.p.clone()
       f.attack.feet=f.targets.legs.map(([, ,boot,sole],i)=>{
         const at=boot.getWorldPosition(new V())
@@ -1154,7 +1181,7 @@ function update(dt){
         spacing.y=0
         // A forearm catches the instep before the chest. Stop the
         // approach earlier instead of crowding the raised knee.
-        const step=spacing.length()-(a.rib?1.245:a.kind==='k'?1.16:a.kind==='f'?.9:a.hook?.89:1.)
+        const step=spacing.length()-(a.rib?1.245:a.kind==='k'?1.16:a.kind==='f'?.9:a.hook?.89:a.entry??1)
         if(step>0&&spacing.length()<1.9&&a.target.evade<=0&&!a.target.fall){
           f.p.addScaledVector(spacing.normalize(),Math.min(step,dt*(a.kind==='j'?1.72:1.31)))
         }
@@ -1185,6 +1212,14 @@ function update(dt){
           f.combo=0
         }
         f.attack=null
+      }
+      // The approach above already accounts for the guard. Avoid a
+      // second forward stride from pursuit while the glove extends.
+      if(f!==me&&a.entry>1&&a.target===target&&(u<.74||target.block)){
+        const line=target.p.clone().sub(f.p)
+        line.y=0
+        line.normalize()
+        walk.addScaledVector(line,-Math.max(0,walk.dot(line)))
       }
       walk.multiplyScalar(a.kind==='j'?.4:0)
     }else if(!f.fall&&!f.heldBy&&f.stun<=0){
