@@ -1074,6 +1074,25 @@ export function bindMotion(model,bones,get,cc){
   }
   const entry=[new V(),new V()]
   const entryLift=[0,0]
+  const stridePads=[null,null]
+  // Keep the part of the boot that carried the last stride stationary.
+  // A heel strike and a toe-off have very different ankle trajectories.
+  function strideContact(i,at,ankle,phase,striking){
+    const pad=stridePads[i]
+    if(!pad||phase>=.28)return 0
+    const heel=new V(),toe=new V()
+    if(!floorPoints[i].sample(heel,toe))return 0
+    const now=heel.lerp(toe,pad.front)
+    const drift=pad.site.clone().sub(now).add(ankle).sub(at)
+    drift.y=0
+    // Let a long lunge or sharp turn break contact smoothly rather
+    // than pulling the knee across the other leg to keep the lock.
+    const release=striking?T.MathUtils.smoothstep(phase,.112,.206):
+      T.MathUtils.smoothstep(phase,.159,.28)
+    const weight=pad.weight*(1-release)*(1-T.MathUtils.smoothstep(drift.length(),.103,.247))
+    at.addScaledVector(drift,weight)
+    return weight
+  }
   let wasRunning=false
   const touchdown=[null,null]
   let landingPad=null
@@ -1108,6 +1127,7 @@ export function bindMotion(model,bones,get,cc){
       if(striking&&phase>.312&&phase<.726)continue
       const [hip,knee,boot]=legs[i]
       const at=boot.getWorldPosition(new V())
+      const start=stridePads[i]&&phase<.28?at.clone():null
       // The toe joint sets the pivot arc, but the actual pressure pad
       // moves with the skinned boot as the heel rolls up. Keep that
       // patch in place until the knee starts coming back down.
@@ -1142,6 +1162,8 @@ export function bindMotion(model,bones,get,cc){
         at.x+=hold*dx
         at.z+=hold*dz
       }
+      const pressure=start?strideContact(i,at,start,phase,striking):0
+      if(pressure>0)pinned=true
       // Keep the landing patch fixed while both knees take the load.
       // Release a stale contact if collision response displaces the rig.
       const mark=touchdown[i]
@@ -1172,7 +1194,7 @@ export function bindMotion(model,bones,get,cc){
       const fold=T.MathUtils.smoothstep(phase,0,.269)
       const carry=T.MathUtils.lerp(strideLift,.15*airborne,fold)
       const clearance=striking?(phase<.269?Math.max(rise,carry):Math.min(rise,sink)):
-        strideLift*(1-step)+.038*4*step*(1-step)*(1-airborne)
+        strideLift*(1-step)+.038*4*step*(1-step)*(1-airborne)*(1-pressure)
       const dy=clearance-gap
       // The knee is free through the swing. Only pull the ankle down
       // once the heel is passing under the pelvis on the return.
@@ -1180,7 +1202,8 @@ export function bindMotion(model,bones,get,cc){
       const correction=striking&&dy<0?dy*(1-transfer+settle):dy
       if(pinned||transfer<1||landingLoad||Math.abs(correction)>.0005){
         at.y+=T.MathUtils.clamp(correction,-.24,.24)
-        const pole=landingLoad?loadedKnee(f,i,at,boot.getWorldPosition(new V()),landingLoad,true):null
+        const load=Math.max(landingLoad,.68*pressure)
+        const pole=load?loadedKnee(f,i,at,boot.getWorldPosition(new V()),load,true):null
         solve(hip,knee,boot,at,1,pole,true,false)
       }
       // Restore the stance anchors at touch-down, before the next
@@ -1226,6 +1249,7 @@ export function bindMotion(model,bones,get,cc){
       if(kicking&&cycle!==f.attack){
         cycle=f.attack
         touchdown.fill(null)
+        stridePads.fill(null)
         landingPad=null
         for(let i=0;i<2;i++){
           const recent=previous[i]&&lastFoot[i].distanceToSquared(f.p)<1.44
@@ -1237,8 +1261,14 @@ export function bindMotion(model,bones,get,cc){
           const pad=targets.feet?.[i]
           if(wasRunning&&recent&&dt>0&&dt<=.16&&pad?.valid){
             const {rear,front}=pad
-            const gap=Math.min(rear.y-ground(rear.x,rear.z),front.y-ground(front.x,front.z))
+            const heelGap=rear.y-ground(rear.x,rear.z),toeGap=front.y-ground(front.x,front.z)
+            const gap=Math.min(heelGap,toeGap)
             if(Number.isFinite(gap))entryLift[i]=T.MathUtils.clamp(gap,0,.42*height)
+            if(pad.skinned&&gap>-.06&&gap<.052&&Math.abs(heelGap-toeGap)<.24){
+              const roll=T.MathUtils.smoothstep(heelGap-toeGap,-.023,.023)
+              stridePads[i]={site:rear.clone().lerp(front,roll),front:roll,
+                weight:1-T.MathUtils.smoothstep(gap,.012,.052)}
+            }
           }
         }
         anchor=previous[support]?.clone()||ankle(support)
