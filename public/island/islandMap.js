@@ -4,6 +4,7 @@ import {CatmullRomCurve3,MathUtils} from 'three'
 import {regions,summitZ,crownPitch} from './highlands.js'
 import {saltX,saltZ} from './saltSteps.js'
 import {seaArch} from './southCape.js'
+import {circuitStart} from './roads.js'
 import {zones as source,V,fallsBridgeZ} from './world.js'
 import {land as height,terrainLevel} from './field.js'
 import {shift,spawn,across,scale,ridgeX,ridgeZ} from './scale.js'
@@ -662,7 +663,17 @@ export function islandMap(scene,cam,open,back,start){
     passage.textContent='Skip to bridge'
   }
   extent.onclick=()=>atlas(!wide)
-  el('starts').before(route,summit,passage,fly,coastline,extent)
+  const buggy=document.createElement('button')
+  buggy.textContent='Drive coastal road ↗'
+  buggy.hidden=true
+  buggy.onclick=()=>{
+    const [,x,z]=zones[current]
+    const road=circuitStart(x,z)
+    if(!road)return
+    exit()
+    start(road.spawn,zones[current],road.aim,false,'circuit')
+  }
+  el('starts').before(route,summit,passage,fly,coastline,buggy,extent)
   route.onclick=()=>{
     const [,x,z,tx,tz]=routes[current]
     exit();start([x,z],zones[current],[tx,tz],false,current===inner+1?'furnace':true)
@@ -677,6 +688,7 @@ export function islandMap(scene,cam,open,back,start){
     passage.hidden=i!==inner&&i!==inner+1
     passage.textContent=i===inner?'Enter volcano':'South gate'
     current=i;overview=false
+    buggy.hidden=i<inner+2||!circuitStart(zones[i][1],zones[i][2])
     el('landing').textContent=zones[i][0]
     el('terrain').textContent=i<inner?descriptions[i]:regions[i-inner][3]
     extent.hidden=true
@@ -722,6 +734,7 @@ export function islandMap(scene,cam,open,back,start){
     resortReady=false
     coast=null
     coastline.hidden=!full||reduced.matches
+    buggy.hidden=true
     tour=null
     wide=full
     fly.textContent=wide?'Fly through volcano ↗':'Fly over 12 districts ↗'

@@ -4,7 +4,7 @@ import {regions,inLake,summitZ,crossingWalk} from './highlands.js'
 import {pineContact} from './pines.js'
 import {waterLevel} from './current.js'
 import {islandRadar} from './islandRadar.js'
-import {gateDistance} from './roads.js'
+import {gateDistance,circuitStart} from './roads.js'
 import {followRim} from './rimTrail.js'
 import {boundary} from './boundary.js'
 import {garden as inGarden,plant as underTruss,bay as passage,bayLevel as section,coast,initialWall,warning,closing,pier,molten} from './scale.js'
@@ -413,7 +413,7 @@ function drive(sport){
   portal.gate.visible=false
   duel=kickView=handView=0
   vehicleControls()
-  message(low?'Stick to steer • Assist follows the amber road':'WASD or arrows • Q road assist • Space brake • E exit')
+  message(low?'Stick to steer • Assist follows the road':'WASD or arrows • Q road assist • Space brake • E exit')
 }
 function free(p,pad=.65,overRail=false,camera=false){
   if(ride.obstruction?.(p,pad))return false
@@ -507,6 +507,11 @@ function reset(){
   finish=null
   elapsed=0;radius=initialWall;ko=0;yaw=.36;pitch=.24;cool=ttl=impactTime=0;impactAt=-1
   footfalls.clear()
+  if(drop?.route==='circuit'){
+    const [,x,z]=drop.zone
+    const start=circuitStart(x,z,(p,aim)=>ride.canStart(p,aim,radius))
+    if(start)Object.assign(drop,start)
+  }
   place(me,...(drop?safePoint(...drop.spawn):[-78,130]))
   if(drop){
     const [tx,tz]=drop.aim||drop.zone.slice(1)
@@ -602,6 +607,13 @@ $('go').onclick=()=>{
   $('choose').hidden=true
   state='fight';$('hud').hidden=false;$('cover').hidden=true
   if(restart&&drop?.route==='drive')drive(drop.sport)
+  if(restart&&drop?.route==='circuit'){
+    drive('buggy')
+    if(ride.active&&ride.toggleGuide(me.p)){
+      vehicleControls()
+      message(low?'Hold Gas • Steer to take over':'Hold W • Steer to take over')
+    }
+  }
 }
 $('audio').onclick=()=>{muted=!muted;mix?.mute(muted);$('audio').textContent=muted?'Muted':'Sound on'}
 $('pause').onclick=pause
@@ -701,7 +713,7 @@ function press(k){
   if(ride.active&&k==='q'){
     const active=ride.guided
     if(ride.toggleGuide?.(me.p))message(low?'Hold Gas • Steer to take over':'Hold W • Steer to take over')
-    else message(active?'Manual steering':'Face north on the amber road')
+    else message(active?'Manual steering':'Face along the coastal road or north to the volcano')
     vehicleControls()
     return
   }
@@ -1398,6 +1410,8 @@ function hud(){
       hint=along<235?'Cage closing • Take the bridge south':'Cage closing • Follow the road south'
     }else if(ride.active&&normals.some(n=>me.p.dot(n)>radius-105)){
       hint='Cage closing • Turn inland'
+    }else if(ride.active&&ride.circling){
+      hint=low?'Coastal road • Hold Gas':'Coastal road • Hold W or ↑'
     }else if(ride.active&&me.p.z< -245&&me.p.z>=-1330&&cos(yaw)>.48){
       const distance=gateDistance(me.p.x,me.p.z)
       if(distance!=null)hint=radius<1516?'Cage closing near gate • Head south':

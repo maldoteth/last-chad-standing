@@ -70,6 +70,66 @@ export function furnaceGuide(p,angle,speed){
   const limit=Math.sqrt(8/Math.max(.001,bend,Math.abs(curvature)))
   return {curvature,limit}
 }
+// Use the very same chords as the asphalt, including across the seam
+// at the north junction. A feeder crossing must never steal the route.
+function circuitPoint(x,z){
+  const nearby=lanes.get(cell(Math.floor(x/32),Math.floor(z/32)))
+  let best=null,closest=5.5**2
+  for(const segment of nearby??[]){
+    const {a,dx,dz,len,ring}=segment
+    if(ring==null)continue
+    const u=clamp(((x-a.x)*dx+(z-a.z)*dz)/len,0,1)
+    const px=a.x+u*dx,pz=a.z+u*dz
+    const d=(px-x)**2+(pz-z)**2
+    if(d>=closest)continue
+    closest=d
+    best={x:px,z:pz,segment}
+  }
+  return best
+}
+function aheadOnRing(point,metres,direction){
+  const path=paths[0],count=path.length-1
+  let {x,z}=point
+  let i=point.segment.ring+(direction>0?1:0)
+  for(let j=0;j<count;j++){
+    const next=path[i],dx=next.x-x,dz=next.z-z
+    const length=Math.hypot(dx,dz)
+    if(length>=metres)return [x+dx*metres/length,z+dz*metres/length]
+    metres-=length
+    x=next.x;z=next.z
+    i=(i+direction+count)%count
+  }
+  return [x,z]
+}
+export function circuitStart(x,z,accept){
+  const point=circuitPoint(x,z)
+  if(!point)return null
+  // Follow the same west-to-east order as the coastal flight.
+  for(const offset of [0,5,-5,12,-12,22,-22]){
+    const spawn=offset?aheadOnRing(point,Math.abs(offset),Math.sign(offset)):[point.x,point.z]
+    const start=offset?circuitPoint(...spawn):point
+    if(!start)continue
+    const aim=aheadOnRing(start,16,-1)
+    if(!accept||accept(spawn,aim))return {spawn,aim}
+  }
+  return null
+}
+export function circuitGuide(p,angle,speed){
+  if(speed<-.1)return null
+  const point=circuitPoint(p.x,p.z)
+  if(!point)return null
+  const {dx,dz}=point.segment
+  const sin=Math.sin(angle),cos=Math.cos(angle)
+  const direction=dx*sin-dz*cos>=0?1:-1
+  const lead=5.8+.54*Math.max(0,speed)
+  const [x,z]=aheadOnRing(point,lead,direction)
+  const a=x-p.x,b=z-p.z
+  if(a*sin-b*cos<.57*Math.hypot(a,b))return null
+  const curvature=2*(a*cos+b*sin)/Math.max(.01,a*a+b*b)
+  const [farX,farZ]=aheadOnRing(point,2*lead,direction)
+  const bend=Math.hypot(farX-x-a,farZ-z-b)/(lead*lead)
+  return {curvature,limit:Math.sqrt(8/Math.max(.001,bend,Math.abs(curvature)))}
+}
 export function gateDistance(x,z){
   if(z>=-300&&z<=-246&&Math.abs(x)<6)return northLength+300+z+81
   const nearby=lanes.get(cell(Math.floor(x/32),Math.floor(z/32)))
@@ -126,7 +186,7 @@ export function gradeRoads(mesh,heights,step,n,ground){
       const a=path[k-1],b=path[k],dx=b.x-a.x,dz=b.z-a.z
       const len=dx*dx+dz*dz,span=Math.sqrt(len)
       if(span<.001)continue
-      const segment={a,dx,dz,len,north:index===1?distance:null}
+      const segment={a,dx,dz,len,north:index===1?distance:null,ring:index===0?k-1:null}
       for(let i=Math.floor((Math.min(a.x,b.x)-10)/32);i<=Math.floor((Math.max(a.x,b.x)+10)/32);i++)
         for(let j=Math.floor((Math.min(a.z,b.z)-10)/32);j<=Math.floor((Math.max(a.z,b.z)+10)/32);j++){
           const id=cell(i,j)
