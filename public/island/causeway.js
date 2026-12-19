@@ -258,7 +258,7 @@ export function causeway(root,stone,clock,vault=false){
       totalEmissiveRadiance+=vec3(.18,.024,.002)*veins*chipped*(1.-fracture);
       float glowWidth=fracture*2.43+bevel*.37/(1.+6.*footprint)+branch*.81;
       totalEmissiveRadiance+=mix(vec3(.82,.044,.002),vec3(1.32,.22,.017),hot*fracture)*fire*glowWidth;
-      totalEmissiveRadiance+=vec3(.35,.036,.004)*cooling*edge*(.14+grain);
+      totalEmissiveRadiance+=vec3(.35,.036,.004)*cooling*edge*(.14+grain)*crust;
       if(wallDepth>.07){
         // Project cooling bands down the flanks, independently of the
         // cracks above. Low facets pick up light from the lake below.
@@ -267,7 +267,15 @@ export function causeway(root,stone,clock,vault=false){
         float strata=sin(wallDepth*3.2+dot(p,vec2(.26,.17))+scree*3.);
         float lower=clamp(.45-.55*(normal*mat3(viewMatrix)).y,0.,1.);
         diffuseColor.rgb*=mix(1.,.51+1.63*scree+.24*strata,1.-crust);
-        totalEmissiveRadiance+=vec3(.52,.051,.003)*lower*lower*(1.-crust)*(.17+scree)*cooling;
+        // The shelf hides the pool from the upper courses. Open up the
+        // reflected light toward the waterline in each chamber, keeping
+        // the size of the smaller rock layers in world metres.
+        float descent=clamp(wallDepth/(shelfSize.x>16.?80.24:8.6),0.,1.);
+        float poolView=smoothstep(.03,1.,descent+.052*strata);
+        float bounce=(.08+.92*lower*lower)*(.32+1.48*poolView);
+        float coal=(.25+scree)*(.86+.14*strata);
+        vec3 lakeLight=mix(vec3(.48,.044,.004),vec3(1.46,.256,.018),poolView);
+        totalEmissiveRadiance+=lakeLight*bounce*coal*(1.-crust)*cooling;
       }
     `).replace('#include <aomap_fragment>',`
       #include <aomap_fragment>
