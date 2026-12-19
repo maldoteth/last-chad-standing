@@ -4,7 +4,7 @@ import {regions,summitZ} from './highlands.js'
 import {saltX,saltZ} from './saltSteps.js'
 import {zones as source,V,fallsBridgeZ} from './world.js'
 import {land as height} from './field.js'
-import {shift,spawn,across,scale} from './scale.js'
+import {shift,spawn,across,scale,ridgeX,ridgeZ} from './scale.js'
 const zones=source.map(([name,x,z],i)=>[name,...(i===8?[221,-91]:i===11?[104,240]:i===3?[-224,92]:i===7?across(x,z):spawn(i,x,z))])
 
 const entries=[
@@ -228,6 +228,38 @@ const closePass=[
   [-4,2,3,32,19],      // Bunker entrance
   [4,23,3,28,14]       // Ferry pier and tug
 ]
+// Follow the Tidy Mountain road under the south lintel. The camera
+// stays between the basalt pipes until it has cleared the last arch.
+function craterRail(cam,narrow){
+  const from=cam.position.clone()
+  const rotation=cam.quaternion.clone()
+  const path=new CatmullRomCurve3([from,...[
+    [(from.x-ridgeX)*.53,from.y*.61,94+(from.z-ridgeZ-94)*.54],
+    [4,31,93],[.8,15.7,76],[0,14.4,66],[-.32,14.8,57],
+    [.31,15.1,47],[.42,14.6,37],[0,14.2,28],[-.35,14.6,20],
+    [-1.8,16.3,14],[-5.8,19.5,10],[-9.2,narrow?24:21.3,6.6]
+  ].map(([x,y,z])=>new V(ridgeX+x,y,ridgeZ+z))],false,'catmullrom',.36)
+  return {path,rotation,start:null,crater:true}
+}
+function craterCamera(flight,time,cam,scene,shadow){
+  flight.start??=time
+  const t=MathUtils.clamp((time-flight.start)/17,0,1)
+  // Ramp up from the district orbit and ease into the final overlook.
+  const ramp=.14
+  const u=(t<ramp?t*t/(2*ramp):t>1-ramp?1-ramp-(1-t)**2/(2*ramp):t-ramp/2)/(1-ramp)
+  const stage=u*(flight.path.points.length-1)
+  flight.path.getPoint(u,cam.position)
+  const through=MathUtils.smoothstep(stage,2,4.6)
+  const reveal=MathUtils.smoothstep(stage,7.8,11.8)
+  const opening=MathUtils.lerp(67,Math.max(0,cam.position.z-ridgeZ-21),through)
+  cam.lookAt(ridgeX,MathUtils.lerp(14.1,12.5,reveal),ridgeZ+opening*(1-reveal))
+  cam.quaternion.slerp(flight.rotation,1-MathUtils.smoothstep(stage,0,2.7))
+  cam.near=MathUtils.lerp(1,.12,through)
+  scene.fog.density=.0026+.0023*through
+  shadow.centre.set(ridgeX,MathUtils.lerp(31,12,through),ridgeZ+opening*(1-reveal))
+  shadow.span=MathUtils.lerp(153,36,through)
+  shadow.branchClearance=6
+}
 const passTime=4.8,travelTime=4.6,stationTime=passTime+travelTime
 function circuitShot(index,seconds,time,scale){
   const here=circuit[index],next=circuit[index+1]
@@ -428,6 +460,13 @@ export function islandMap(scene,cam,open,back,start){
       pick(circuit[0],true)
       return
     }
+    if(!overview&&current===7){
+      if(reduced.matches||flight){pick(7);return}
+      flight={crater:true}
+      fly.textContent='Back to summit'
+      el('terrain').textContent='South arch · Drop on lava crossing'
+      return
+    }
     if(!overview&&current===inner+1){
       if(reduced.matches||flight)return
       const {x,y,z}=cam.position
@@ -461,8 +500,8 @@ export function islandMap(scene,cam,open,back,start){
     el('landing').textContent=zones[i][0]
     el('terrain').textContent=i<inner?descriptions[i]:regions[i-inner][3]
     extent.hidden=true
-    fly.hidden=!flying&&(reduced.matches||i!==inner+2&&i!==inner+8)
-    if(!fly.hidden&&!flying)fly.textContent='Fly to the south gate ↗'
+    fly.hidden=!flying&&(reduced.matches||i!==7&&i!==inner+2&&i!==inner+8)
+    if(!fly.hidden&&!flying)fly.textContent=i===7?'Fly into crater ↗':'Fly to the south gate ↗'
     summit.hidden=i!==7
     route.hidden=!routes[i]
     if(routes[i])route.textContent=routes[i][0]+' ↗'
@@ -528,6 +567,11 @@ export function islandMap(scene,cam,open,back,start){
   el('overview').onclick=()=>atlas()
   el('return').onclick=exit
   function engage(pair){
+    if(current===7&&flight?.crater&&!pair){
+      exit()
+      start([ridgeX,ridgeZ+25],zones[7],[ridgeX,ridgeZ],false,true)
+      return
+    }
     const z=inbound()
     // The settled overlook is on the lake side of the bridge. Start
     // there only after the crossing camera has drawn its first frame.
@@ -690,8 +734,17 @@ export function islandMap(scene,cam,open,back,start){
       cam.setViewOffset(innerWidth,innerHeight,narrow?0:-panel.width/2,narrow?panel.height/2:0,innerWidth,innerHeight)
     }else{
       const reach=narrow?1.48:1
-      if(tour&&reduced.matches)pick(current)
-      if(tour){
+      if((tour||flight?.crater)&&reduced.matches)pick(current)
+      if(flight?.crater){
+        // A fast selection can still have the atlas camera overhead.
+        // Establish the actual summit pose before constructing the rail.
+        if(!flight.path){
+          const angle=bearing[7]+Math.sin(time*.18)*.14
+          districtCamera(districtShot(7,angle,reach),cam,scene,shadow)
+          flight=craterRail(cam,narrow)
+        }
+        craterCamera(flight,time,cam,scene,shadow)
+      }else if(tour){
         if(!tour.paused&&tour.last!=null)tour.age+=Math.max(0,time-tour.last)
         if(!tour.paused||tour.poseTime==null)tour.poseTime=time
         tour.last=time
