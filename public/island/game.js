@@ -189,12 +189,8 @@ let finish=null
 let state='menu',time=0,elapsed=0,radius=initialWall,yaw=0,pitch=.27,ttl=0,cool=0,notice=0,ko=0
 let sound,mix,muted=false,impactTime=0,shake=0,alive=[],lastStep=0
 const facing=()=>new V(sin(yaw),0,-cos(yaw))
-function note(freq,len=.12,amp=.08,end=50){
-  if(!sound||muted)return
-  const a=sound.createOscillator(),g=sound.createGain(),t=sound.currentTime
-  a.type='triangle';a.frequency.value=freq;a.frequency.exponentialRampToValueAtTime(end,t+len)
-  g.gain.value=amp;g.gain.exponentialRampToValueAtTime(.0001,t+len)
-  a.connect(g);g.connect(mix.output);a.start();a.stop(t+len)
+function note(freq){
+  mix?.cue?.(freq)
 }
 function message(text){$('notice').textContent=text;notice=1.7}
 const normals=Array.from({length:8},(_,i)=>new V(sin(i*PI/4),0,cos(i*PI/4)))
@@ -230,7 +226,7 @@ function openGate(preview=false){
   portal.destination.copy(dest)
   portal.gate.position.set(start.x,height(start.x,start.z)+1.55,start.z)
   portal.gate.visible=true;ttl=7;cool=16
-  if(!preview){note(180,.6,.12,900);message('Through to '+district(dest.x,dest.z)[0])}
+  if(!preview){note(180);message('Through to '+district(dest.x,dest.z)[0])}
 }
 let drop=null,descent=null
 function takeControl(){
@@ -367,7 +363,7 @@ $('go').onclick=()=>{
     mix=soundscape(sound)
     mix.mute(muted)
   }
-  if(state!=='paused'){reset();note(740,.75,.14,550)}
+  if(state!=='paused'){reset();note(740)}
   $('leave').hidden=true
   $('atlas').hidden=true
   $('choose').hidden=true
@@ -585,7 +581,8 @@ function resolve(f,a,tip,contact){
     if(a.kind!=='f'&&(!guard||contact))spray.hit(b,direction,a,tip,guard?contact:null)
     impactTime=guard?.031:a.kind==='j'&&!a.hook?.05:.083
     shake=guard?.013:a.kind==='k'?.048:.033
-    mix?.hit(a.kind,guard,a.kind!=='j'||a.hook)
+    const pan=T.MathUtils.clamp((b.p.x-f.p.x)*cos(yaw)+(b.p.z-f.p.z)*sin(yaw),-1,1)
+    mix?.hit(a.kind,guard,a.kind!=='j'||a.hook,pan*.34)
     if(b===me)$('hurt').style.boxShadow='inset 0 0 90px #fa3125ad'
     if(b.hp<=0&&f===me){ko++;message('Knockout  +1')}
   }
@@ -639,12 +636,12 @@ function update(dt){
   elapsed+=dt
   const old=radius
   radius=initialWall-(initialWall-5.5)*clamp((elapsed-warning)/closing)
-  if(old>5.5&&radius<=5.5){message('Final octagon');note(920,1,.2,500)}
+  if(old>5.5&&radius<=5.5){message('Final octagon');note(920)}
   cool-=dt;ttl-=dt;notice-=dt
   if(ttl<=0||radius<9||normals.some(n=>Math.max(portal.gate.position.dot(n),portal.destination.dot(n))>radius-.6))portal.gate.visible=false
   if(portal.gate.visible&&Math.hypot(me.p.x-portal.gate.position.x,me.p.z-portal.gate.position.z)<1.18){
     me.p.copy(portal.destination);yaw=Math.atan2(-me.p.x,me.p.z);portal.gate.visible=false
-    message(district(me.p.x,me.p.z)[0]);note(860,.52,.16,100)
+    message(district(me.p.x,me.p.z)[0]);note(860)
   }
   for(const f of alive){
     if(f.hp<=0)continue
@@ -961,7 +958,7 @@ function showResult(){
   state='over'
   const won=me.hp>0
   cover(won?'Last Chad<br><b>Standing</b>':'Knocked<br><b>out</b>',(won?'Victory':'Place #'+(alive.length+1))+'  /  '+ko+' KOs  /  '+Math.floor(elapsed)+' seconds','FIGHT AGAIN')
-  note(won?430:170,.9,.2,won?900:38)
+  note(won?430:170)
 }
 
 // Finish the attack and let the camera rise over the actual knockout.

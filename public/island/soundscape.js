@@ -39,6 +39,7 @@ export function soundscape(ctx){
     }
   }
   const shore=bed(610,-.46),wash=bed(1590,.54),water=bed(3450,0),cascade=bed(430,0),grove=bed(2070,-.33)
+  const furnace=bed(173,0),crackle=bed(1160,.26)
   let quiet=false,under=false,lastMix=-1
   function layer(src,node,level,attack,length,delay,pan){
     const t=ctx.currentTime+delay
@@ -74,10 +75,15 @@ export function soundscape(ctx){
     update(p,yaw,time,playing){
       if(ctx.currentTime-lastMix<.055)return
       lastMix=ctx.currentTime
-      under=hypot(p.x-130,p.z+221)<53||passage(p.x,p.z)||underTruss(p)
+      const cone=hypot(p.x,p.z+2028),pit=hypot(p.x-130,p.z+221)
+      const vault=Math.abs(p.x)<39&&p.z> -1793&&p.z< -1430
+      under=pit<53||cone<280||vault||passage(p.x,p.z)||underTruss(p)
       reflections.gain.setTargetAtTime(under?1:0,ctx.currentTime,.11)
       const mix=playing&&!quiet?1:0
-      const coast=under?0:mix*(1-fade(hypot(p.x,p.z),219,292))
+      const fire=mix*Math.max(fade(cone,210,580),fade(pit,32,71),vault?.74:0)
+      furnace(fire*(.42+.086*sin(time*1.17)+.038*sin(time*3.49)))
+      crackle(fire*(.038+.024*sin(time*2.7+sin(time*6))),.42*sin(time*.45))
+      const coast=under?0:mix*fade(p.y,.62,5.6)*(1-fade(hypot(p.x,p.z),219,292))
       const wave=.5+.5*sin(time*1.35+.62*sin(time*.44))
       shore(coast*(.072+.133*wave))
       wash(coast*.063*wave*wave)
@@ -86,14 +92,14 @@ export function soundscape(ctx){
       const side=(x*cos(yaw)+z*sin(yaw))/Math.max(d,1)
       water(falls*(.115+.022*sin(time*2)),side*.79)
       cascade(.27*falls,side*.55)
-      const cover=Math.max(fade(hypot(p.x-221,p.z+91),2,13),fade(hypot(p.x+78,p.z-130),4,15))
+      const cover=Math.max(fade(hypot(p.x-221,p.z+78),16,36),fade(hypot(p.x+78,p.z-130),4,15))
       grove(mix*cover*(.019+.012*sin(time*.87)))
     },
     step(p,wet,pace,foot){
       if(quiet)return
       const x=p.x,z=p.z,pan=foot*.13
       const steel=passage(x,z)||underTruss(p)||Math.abs(x+136.5)<5.36&&Math.abs(z+132)<15||Math.abs(x-105)<7&&z>250
-      const leaves=hypot(x+78,z-130)<10||hypot(x-221,z+91)<11
+      const leaves=hypot(x+78,z-130)<10||hypot(x-221,z+78)<26
       const level=Math.min(1,pace)
       const pitch=.89+random()*.21
       body(109*pitch,46,.072*level,.094,0,pan)
@@ -111,13 +117,29 @@ export function soundscape(ctx){
     swing(kick,pan){
       if(!quiet)burst(kick?590:920,kick?.29:.16,kick?.235:.138,0,pan,kick?.084:.054,2400)
     },
-    hit(kind,guard,heavy){
+    hit(kind,guard,heavy,pan=0){
       if(quiet)return
-      const kick=kind==='k',level=guard?.46:heavy?1:.74,pitch=.93+random()*.13
-      burst((guard?2840:1770)*pitch,.57*level,.098)
-      burst(460*pitch,.83*level,kick?.235:.16,.008)
-      body((kick?122:158)*pitch,guard?79:41,.38*level,kick?.244:.168,.005)
-      burst(3800,.15*level,.116,.032,.19)
+      const kick=kind==='k',level=guard?.61:heavy?1:.77,pitch=.88+random()*.24
+      const thud=kind==='f'?136:kick?192:heavy?232:306
+      const tail=kind==='f'?.36:kick?.26:heavy?.21:.14
+      // Short leather snap, displaced air and a damped body resonance.
+      // A guarded blow loses the deep tail and picks up a second tap.
+      burst((guard?2120:1290)*pitch,.71*level,.063,0,pan,.0018,620)
+      burst(thud*pitch,1.52*level,tail,.003,pan,.007,88)
+      burst(730*pitch,.59*level,tail*.72,.009,pan,.004,286)
+      body((guard?124:kick?94:113)*pitch,guard?85:55,.19*level,tail*.84,.006,pan)
+      if(guard)burst(1470*pitch,.36,.081,.021+random()*.017,pan*.7)
+      else burst(3200*pitch,.14*level,.137,.014,pan,.011,820)
+    },
+    cue(freq){
+      if(quiet)return
+      const dark=freq<300
+      const base=dark?94:freq===430?330:246
+      for(const [ratio,amp,len] of [[1,.067,.79],[2.71,.022,.49],[4.18,.011,.26]]){
+        const tone=base*ratio
+        body(tone,tone*.994,amp,len)
+      }
+      burst(1760,.086,.084)
     }
   }
 }
