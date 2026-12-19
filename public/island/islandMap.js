@@ -1,5 +1,6 @@
 import {ridgePoint} from './rimTrail.js'
 import {bridgeCeiling} from './viaduct.js'
+import {wheelStation} from './windingHouse.js'
 import {CatmullRomCurve3,MathUtils} from 'three'
 import {regions,summitZ,crownPitch} from './highlands.js'
 import {saltX,saltZ} from './saltSteps.js'
@@ -14,6 +15,24 @@ const entries=[
   [2,6],[-16,42],[-24,31],[-32,26],[-36,3.42],[-21,-11],[-18,-31],[20,-23.8],[34,-10],[21,2],[34,12],[16,30]
 ]
 const descriptions=['Hotel arcades and garden court','Lifeguard tower and seawalls','Hillside bars and beach stairs','Foundry yard and steel arches','Irrigation lanes and seed barn','Loading yard and river passage','Plunge pool and high bridge','South entrance · 1 vs 1 inside crater','Canopy trail','Athletic club and sprint lanes','Containment yard and passage','Freight lanes and ferry pier']
+// The inner rim of the broken drum reaches within 13 m of the
+// centreline. Pass between the wheels before widening for portrait.
+function lakeEntry(reach){
+  return [
+    [-6,136,wheelStation],
+    [-22*reach,146,wheelStation-41+33*(reach-1)],
+    [-37*reach,154,83*reach]
+  ]
+}
+// Frame the deck and the lava beyond it together. Aim halfway
+// between their sight lines, keeping the deck above centre even
+// when the portrait camera sits further back over the lake.
+function lakeAim(eye){
+  const run=Math.hypot(eye.x,eye.z-summitZ)
+  const deck=Math.atan2(121-eye.y,run)
+  const lava=Math.atan2(40.8-eye.y,run+48)
+  return eye.y+run*Math.tan((deck+lava)*.5)
+}
 // One second per station. The camera accelerates after clearing the
 // steelwork and slows again as the stone span comes into view.
 function approachRail(reach){
@@ -23,8 +42,8 @@ function approachRail(reach){
     [-126,99,-772],[-49,127,-923],[16,158,-1080],[39,174,-1220],
     [13,118,-1330],[2,91,-1419],[-6,98,-1495],[-10,113,-1565],
     [-6,128,-1631],[2,138,-1692],[5,134,-1742],[2,126,-1785],
-    [0,124.4,-1823],[-3,128,-1858],[-14*reach,136,summitZ+146+27*(reach-1)],
-    [-24*reach,146,summitZ+112+45*(reach-1)],[-37*reach,154,summitZ+83*reach]
+    [0,124.4,-1823],[-3,128,-1858],
+    ...lakeEntry(reach).map(([x,y,z])=>[x,y,summitZ+z])
   ]
   const path=new CatmullRomCurve3(stations.map(p=>new V(...p)),false,'catmullrom',.42)
   return {path,duration:stations.length-1}
@@ -183,7 +202,8 @@ function lakeOrbit(time,flight,narrow,cam,scene,shadow){
   cam.position.set(Math.sin(angle)*range,y,summitZ+Math.cos(angle)*range)
   // Lower the aim with the lens so the surface remains visible beneath
   // the far rim. Hold the bridge in view on the climb back out.
-  cam.lookAt(0,121-36*dive-14*crest,summitZ+27*crest)
+  const aimY=MathUtils.lerp(121-36*dive-14*crest,lakeAim(cam.position),entry+exit)
+  cam.lookAt(0,aimY,summitZ+27*crest)
   cam.near=1-.64*dive
   scene.fog.density=.0016+.00055*dive
   shadow.centre.set(0,122,summitZ+57)
@@ -267,7 +287,8 @@ function approach(seconds,narrow,cam,scene,shadow,flank,resort){
     look.sub(p).normalize().lerp(probe,sweep).normalize().add(p)
   }
   look.x*=1-lake
-  look.y=MathUtils.lerp(look.y,121,lake)
+  const overlook=ease(t,duration-2,duration)
+  look.y=MathUtils.lerp(look.y,MathUtils.lerp(121,lakeAim(p),overlook),lake)
   look.z=MathUtils.lerp(look.z,summitZ,lake)
   cam.lookAt(look)
   cam.near=.32+rise*2.7+.68*lake
@@ -605,7 +626,7 @@ export function islandMap(scene,cam,open,back,start){
     const path=new CatmullRomCurve3([from,...[
       [from.x*.47,488,1000],[19,218,813],[4,104,688],
       [-4,96,577],[-7,119,467],[1,137,360],[5,133,271],
-      [0,124.4,202],[-9,132,147+24*(reach-1)],[-24*reach,148,111+44*(reach-1)],[-37*reach,154,83*reach]
+      [0,124.4,202],...lakeEntry(reach)
     ].map(([x,y,z])=>new V(x,y,summitZ+z))])
     flight={path,start:null}
     passage.textContent='Skip to bridge'
@@ -828,7 +849,8 @@ export function islandMap(scene,cam,open,back,start){
       const bridge=MathUtils.smoothstep(u,.51,.92)
       const rise=MathUtils.smoothstep(u,.29,.62)
       const y=MathUtils.lerp(281,106+23*rise-8*bridge,gate)
-      cam.lookAt(0,y,summitZ+gate*(1-bridge)*Math.max(0,v-161))
+      const overlook=MathUtils.smoothstep(u,1-2/(flight.path.points.length-1),1)
+      cam.lookAt(0,MathUtils.lerp(y,lakeAim(cam.position),overlook),summitZ+gate*(1-bridge)*Math.max(0,v-161))
       scene.fog.density=.00036+.00124*bridge
       cam.near=26-25*gate
       shadow.centre.set(0,200-78*bridge,summitZ+282-225*bridge)
@@ -846,7 +868,7 @@ export function islandMap(scene,cam,open,back,start){
     const drift=reduced.matches?0:Math.sin(age*.16)*MathUtils.smoothstep(age,0,1.4)
     const reach=narrow?1.32:1
     cam.position.set((-37+26*drift)*reach,154+6*drift,summitZ+(83+11*drift)*reach)
-    cam.lookAt(0,121,summitZ)
+    cam.lookAt(0,lakeAim(cam.position),summitZ)
     cam.near=1
     scene.fog.density=.0016
     shadow.centre.set(0,122,summitZ+57);shadow.span=240
