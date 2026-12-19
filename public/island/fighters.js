@@ -443,7 +443,7 @@ function soleShadows(model,root){
     mark.scale.set(.84,1,.72)
     root.add(mark)
     const {heel,ball,touch}=mark.material.uniforms
-    const contact={rear:new V(),front:new V(),valid:false}
+    const contact={rear:new V(),front:new V(),ankle:new V(),valid:false,skinned:false}
     feet.push(contact)
     return {boot,clearance,mark,contact,heel:heel.value,ball:ball.value,touch:touch.value,sample:rig.floorPoints[i].sample}
   })
@@ -452,16 +452,23 @@ function soleShadows(model,root){
     for(const {boot,clearance,mark,contact,heel,ball,touch,sample} of soles){
       mark.visible=false
       contact.valid=near
+      contact.skinned=false
       if(!near)continue
       boot.getWorldPosition(world)
+      contact.ankle.copy(world)
       if(world.y-f.p.y>.82){
+        // Keep the same two skin samples through extension. Only the
+        // ground plane and pressure calculation can be skipped in air.
+        contact.skinned=sample(contact.rear,contact.front)
+        if(contact.skinned)continue
         contact.rear.copy(world)
         const toe=boot.children.find(b=>b.isBone)
         if(toe)toe.getWorldPosition(contact.front)
         else contact.front.copy(world)
         continue
       }
-      if(!sample(heel,ball,touch,height)){
+      contact.skinned=sample(heel,ball,touch,height)
+      if(!contact.skinned){
         heel.copy(world);heel.y-=clearance
         ball.set(0,0,.14).applyQuaternion(root.quaternion).add(heel)
         touch.copy(ball)

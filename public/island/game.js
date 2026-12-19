@@ -1563,13 +1563,16 @@ function render(now){
         let lowest=Infinity
         for(const actor of [me,rival])for(const foot of actor.targets.feet){
           if(!foot.valid)continue
-          for(const point of [foot.rear,foot.front]){
+          for(const point of [foot.rear,foot.front,foot.ankle]){
+            if(!point)continue
             p.copy(point).sub(cam.position).applyQuaternion(inverse)
             if(p.z>=-.28)continue
             // Use the same boot volume above and below the sight
             // line as the final fit, including a toe toward the lens.
-            const centre=Math.atan2(p.y+.05,-p.z)
-            const radius=Math.asin(.105/Math.hypot(p.y+.05,p.z))
+            const cuff=point===foot.ankle
+            const y=p.y+(cuff?0:.05)
+            const centre=Math.atan2(y,-p.z)
+            const radius=Math.asin((cuff?.096:.105)/Math.hypot(y,p.z))
             lowest=Math.min(lowest,centre-radius)
             highest=Math.max(highest,centre+radius)
           }
@@ -1618,6 +1621,9 @@ function render(now){
           for(const arm of actor.targets.arms)reserve(arm[2].getWorldPosition(joint),.155,blend)
           if(full>0)for(const foot of actor.targets.feet){
             if(!foot.valid)continue
+            // A turned sole can face the camera with the ankle above
+            // both pads. Keep the cuff inside the same frame.
+            if(foot.ankle)reserve(joint.copy(foot.ankle),.096,full)
             for(const point of [foot.rear,foot.front]){
               joint.copy(point)
               joint.y+=.05
