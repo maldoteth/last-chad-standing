@@ -9,6 +9,12 @@ export function swashHeight(x,z,time){
 
 // Short-lived sand depressions share the contact points used by the
 // moving sole shadows. Each patch stays in world space after lift-off.
+export function beachHeight(x,z,earth,land,onBeach){
+  const r=x*x+z*z
+  if(r<260*260||r>318*318)return null
+  const y=earth(x,z)
+  return y>=.055&&y<=2.2&&Math.abs(land(x,z)-y)<=.022&&onBeach(x,z)?y:null
+}
 export function sandTracks(scene,low,earth,land,onBeach){
   const limit=low?24:48
   const mesh=new T.InstancedMesh(new T.PlaneGeometry(2,2).rotateX(-Math.PI/2),
@@ -65,10 +71,8 @@ export function sandTracks(scene,low,earth,land,onBeach){
         if(!foot.valid)continue
         const {rear,front}=foot
         const x=(rear.x+front.x)*.5,z=(rear.z+front.z)*.5
-        const r=x*x+z*z
-        if(r<260*260||r>318*318)continue
-        const y=earth(x,z)
-        if(y<.055||y>2.2||Math.abs(land(x,z)-y)>.022||!onBeach(x,z))continue
+        const y=beachHeight(x,z,earth,land,onBeach)
+        if(y===null)continue
         const heel=1-T.MathUtils.smoothstep(rear.y-earth(rear.x,rear.z),.012,.059)
         const ball=1-T.MathUtils.smoothstep(front.y-earth(front.x,front.z),.012,.059)
         if(Math.max(heel,ball)<.18)continue

@@ -1,6 +1,7 @@
 import {plant as underTruss,bay as passage,ridgeX,ridgeZ} from './scale.js'
 import {vents,sprayPower,lavaWidth,lavaHeight} from './magma.js'
 import {summitZ} from './highlands.js'
+import {crossingHeight} from './crossings.js'
 
 const {sin,hypot,random}=Math
 const fade=(d,inner,outer)=>Math.max(0,Math.min(1,(outer-d)/(outer-inner)))
@@ -101,7 +102,7 @@ export function soundscape(ctx){
   }
   if(document.createElement('audio').canPlayType('audio/ogg; codecs="vorbis"')){
     for(const name of ['impactPunch_heavy','impactPunch_medium','impactSoft_heavy','impactSoft_medium',
-      'footstep_concrete','footstep_grass','impactMetal_medium']){
+      'footstep_concrete','footstep_grass','footstep_wood','impactMetal_medium']){
       const bank=[]
       clips.set(name,bank)
       for(let i=0;i<(name==='impactMetal_medium'?1:3);i++){
@@ -227,7 +228,7 @@ export function soundscape(ctx){
       const cover=Math.max(fade(hypot(p.x-221,p.z+78),16,36),fade(hypot(p.x+78,p.z-130),4,15))
       grove(mix*cover*(.019+.012*sin(time*.87)))
     },
-    step(p,wet,pace,foot,pan=foot*.13){
+    step(p,wet,pace,foot,pan=foot*.13,wash=null){
       if(quiet)return
       const x=p.x,z=p.z
       const steel=passage(x,z)||underTruss(p)||Math.abs(x+136.5)<5.36&&Math.abs(z+132)<15||
@@ -236,8 +237,17 @@ export function soundscape(ctx){
       const level=Math.min(1,pace)
       if(level<.002)return
       const pitch=.89+random()*.21
-      body(109*pitch,46,.072*level,.094,0,pan)
-      if(wet){
+      body(109*pitch,46,(wash===null?.072:.042)*level,.094,0,pan)
+      if(wash!==null){
+        const dry=1-fade(-wash,.012,.34)
+        const splash=Math.min(1,Math.max(0,wash/.097))
+        burst(740*pitch,.108*level,.11,0,pan,.009,330)
+        burst(1850+dry*1750,(.034+.058*dry)*level,.13+.075*dry,.023,pan,.019,970)
+        if(splash>0)burst(1410,.17*level*splash,.19,.012,pan,.015,3870)
+      }else if(crossingHeight(x,z)!==null){
+        if(!sample('footstep_wood',.24*level,pan))burst(940,.097*level,.091,0,pan)
+        body(194*pitch,163*pitch,.026*level,.15,.008,pan)
+      }else if(wet){
         burst(1640,.14*level,.27,0,pan,.026,3680)
         burst(870,.19*level,.18,.038,pan*.89)
       }else if(steel){
