@@ -133,7 +133,10 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
         car.suspension?1.54:1.94)
     },
     obstruction,clearParked,
-    nearby(p){return !!parked&&p.distanceToSquared(chassis.position)<3.2**2},
+    nearby(p,sport=false){
+      if(!parked||p.distanceToSquared(chassis.position)>=3.2**2)return false
+      return !sport||parked===cars.get(sport==='buggy'?'buggy':'sedan-sports')
+    },
     get parkedAt(){return parked?chassis.position:null},
     get speed(){return speed},
     get loadFactor(){return loadFactor},
@@ -145,7 +148,7 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
     },
     get angle(){return angle},
     enter(p,yaw,radius,sport){
-      if(!sport&&this.nearby(p)){
+      if(this.nearby(p,sport)){
         if(normals.some(n=>chassis.position.dot(n)>radius-2.4))return 'Move clear of the cage'
         p.copy(chassis.position)
         car=parked;parked=null

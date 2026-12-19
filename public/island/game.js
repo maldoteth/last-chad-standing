@@ -331,8 +331,9 @@ driveButton.onclick=()=>press('e')
 $('top').prepend(driveButton)
 const touchKeys=Array.from(document.querySelectorAll('#touch [data-key]'))
 const labels=touchKeys.map(b=>b.textContent)
+let parking=false
 function vehicleControls(){
-  driveButton.textContent=ride.active?'Exit car':'Drive'
+  driveButton.textContent=parking?'Cancel stop':ride.active?'Exit car':'Drive'
   touchKeys.forEach((b,i)=>{
     b.hidden=ride.active&&i===1
     b.textContent=ride.active?[ride.guided?'MANUAL':'ASSIST','','LOOK BACK','REVERSE','BRAKE','GAS'][i]:labels[i]
@@ -341,11 +342,14 @@ function vehicleControls(){
 }
 let arrival=null
 function dismount(park=false){
+  parking=false
   let exit=null
   if(park&&ride.obstruction&&Math.abs(ride.speed)<2.8&&
      alive.every(f=>f===me||f.p.distanceToSquared(me.p)>16)){
-    for(const side of [-1,1]){
+    // Try both doors, then the back of each door if a post blocks it.
+    for(const [side,back] of [[-1,0],[1,0],[-1,.9],[1,.9]]){
       const step=me.p.clone().addScaledVector(new V(cos(yaw),0,sin(yaw)),side*1.86)
+        .addScaledVector(facing(),-back)
       step.y=height(step.x,step.z)
       const station=step.z-summitZ
       if(station>250&&station<650&&Math.abs(step.x)>19&&Math.abs(step.x)<46)continue
@@ -376,9 +380,20 @@ function dismount(park=false){
   mix?.motor?.(null)
 }
 function drive(sport){
-  if(ride.active){dismount(true);return}
+  if(ride.active){
+    if(parking){
+      parking=false
+      vehicleControls()
+      message('Stop cancelled')
+    }else if(Math.abs(ride.speed)>.35){
+      parking=true
+      vehicleControls()
+      message(low?'Braking • Tap Cancel stop to keep driving':'Braking • E to keep driving')
+    }else dismount(true)
+    return
+  }
   if(me.attack||me.fall>0||me.evade>0||me.stun>0||me.heldBy||me.hp<=0)return
-  const parked=!sport&&ride.nearby?.(me.p)?ride.parkedAt:null
+  const parked=ride.nearby?.(me.p,sport)?ride.parkedAt:null
   if(alive.some(f=>f!==me&&(f.p.distanceToSquared(me.p)<16||parked&&f.p.distanceToSquared(parked)<16))){
     message('Move clear of the fight to drive');return
   }
@@ -871,16 +886,16 @@ function update(dt){
   if(ride.active){
     const turn=Number(input.has('d'))-Number(input.has('a'))+stick.x
     const gas=Number(input.has('w')||input.has('j'))-Number(input.has('s')||input.has('f'))-stick.z
-    const brake=input.has(' ')||input.has('k')
+    const brake=parking||input.has(' ')||input.has('k')
     const guided=ride.guided
-    if(ride.step(me.p,dt,clamp(gas,-1,1),clamp(turn,-1,1),brake,radius))mix?.collision?.()
+    if(ride.step(me.p,dt,parking?0:clamp(gas,-1,1),clamp(turn,-1,1),brake,radius))mix?.collision?.()
     if(guided&&!ride.guided)vehicleControls()
     yaw=ride.angle
     // Let close encounters resolve on foot. The car cannot trap a
     // fighter against the cage or bypass the shrinking boundary.
     if(normals.some(n=>me.p.dot(n)>radius-2.5)||alive.some(f=>f!==me&&f.p.distanceToSquared(me.p)<7.29)){
       dismount();message('Back on foot')
-    }
+    }else if(parking&&Math.abs(ride.speed)<=.35)dismount(true)
   }
   if(portal.gate.visible&&Math.hypot(me.p.x-portal.gate.position.x,me.p.z-portal.gate.position.z)<1.18){
     me.p.copy(portal.destination);yaw=Math.atan2(-me.p.x,me.p.z);portal.gate.visible=false
