@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {brokenCorner} from './gateArches.js'
+import {brokenCorner,fallenArch} from './gateArches.js'
 
 // The same lips feed the cataracts, the hot upwellings and the ejecta.
 export const lips=[[-2.48,5.8,29],[-2.32,2.1,24],[2.04,4.2,27],[2.93,3.7,36],[-1.3,3,22]]
@@ -112,7 +112,7 @@ export function rampFlows(root,stone,clock,spacing,floor,low){
   strip.setAttribute('position',new T.Float32BufferAttribute(positions,3))
   strip.setIndex(indices)
   const material=new T.ShaderMaterial({
-    uniforms:{clock,stone:{value:stone.map}},
+    uniforms:{clock,stone:{value:stone.map},fallen:{value:fallenArch}},
     vertexShader:`varying vec3 channel;varying float rangeToEye;
       void main(){
         channel=position;
@@ -121,6 +121,7 @@ export function rampFlows(root,stone,clock,spacing,floor,low){
         gl_Position=projectionMatrix*eye;
       }`,
     fragmentShader:field+channelPulse+`varying vec3 channel;varying float rangeToEye;
+      uniform vec4 fallen[${fallenArch.length}];
       void main(){
         float side=sign(channel.x);
         float s=channel.z+side*87.;
@@ -131,6 +132,23 @@ export function rampFlows(root,stone,clock,spacing,floor,low){
         // Move broad cooling slabs together. Shear the molten threads
         // along their edges without stretching the crust over time.
         vec2 p=vec2(x*.55,(s-clock*1.72)*.32);
+        // Split the moving crust at the upstream face, exposing a hot
+        // rim and two streams that reunite below the fallen masonry.
+        float scour=0.;
+        if(channel.z>379.&&channel.z<424.){
+          for(int i=0;i<${fallenArch.length};i++){
+            vec4 stoneSite=fallen[i];
+            vec2 d=channel.xz-stoneSite.xy;
+            float across=d.x*side;
+            float endGap=abs(d.y)-stoneSite.z;
+            float reach=(1.-smoothstep(0.,d.y<0.?4.:9.,endGap))*
+              (1.-smoothstep(1.7,4.9,abs(across)));
+            p.x-=.72*clamp(across,-1.,1.)*reach;
+            float rim=length(max(vec2(abs(across)-1.61,endGap),0.));
+            scour=max(scour,(1.-smoothstep(.15,1.53,rim))*
+              (1.-.56*smoothstep(-stoneSite.z,stoneSite.z,d.y)));
+          }
+        }
         float fold=lobe(p*.61);
         vec2 q=p+vec2(fold,.39*sin(2.1*fold+p.x));
         float crust=lobe(q);
@@ -139,6 +157,7 @@ export function rampFlows(root,stone,clock,spacing,floor,low){
         float thread=crustNoise(vec2(x*2.7+fold,s*.68-speed*clock));
         float heat=.61+.37*fold+.21*thread+.27*seams-.37*edge;
         heat-=.58*smoothstep(.48,.62,crust+.11*grain);
+        heat+=scour*(.36+.44*thread);
         heat+=.89*fractureHeat(channel.xz,clock/.61)*exp(-x*x*.41)*(1.-edge);
         float mouth=smoothstep(260.,286.,channel.z)*(1.-smoothstep(621.,650.,channel.z));
         vec3 glow=thermal(heat*mouth);
