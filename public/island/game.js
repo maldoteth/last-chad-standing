@@ -1,4 +1,5 @@
 import {guardSurface,bootGuard,prepareBodyCover} from './guard.js'
+import {shelfShadows} from './causeway.js'
 import {regions,inLake,summitZ,crossingWalk} from './highlands.js'
 import {pineContact} from './pines.js'
 import {waterLevel} from './current.js'
@@ -1916,6 +1917,7 @@ function render(now){
   // movement pass. Reveal their poses only during that obstruction.
   const inRock=actor=>actor&&world.coastRocks.blocked(actor.p.x,actor.p.z,.34,terrainLevel)
   const playing=state==='fight'||state==='finish'
+  shelfShadows(palmPose.value,playing?me:null,sightRival)
   const reveal=playing&&(inRock(me)||inRock(sightRival))
   for(const tree of foreground){
     const u=tree.material.userData
