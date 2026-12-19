@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {laneFinish} from './roads.js'
+import {foundry} from './foundry.js'
 
 const start=246,end=326,half=5.6,bays=20
 const level=t=>1.12-.26*t+16*t*(1-t)
@@ -249,6 +250,7 @@ export function viaducts(scene,blocks,asphalt,normal,patina,ground){
     // opening between runs so players can turn off into the hills.
     if(ground){
       if(sign<0){
+        foundry(scene,blocks,ground,beam,concrete)
         // The transfer gallery crosses above the chase camera. Both
         // towers sit behind the crash rails, short of the turn at 351.
         const datum=Math.max(ground(-10,-340),ground(10,-340),ground(0,-340))
