@@ -174,6 +174,13 @@ export function pineWoods(scene,bark,map,wind,low,terrain,benches=[]){
       if(!ledge&&(Math.abs(outerHeight(x+2,z)-y)>1.65||Math.abs(outerHeight(x,z+2)-y)>1.65))continue
       if(onRoad(x,z)||pineContact({x,z},coastal?3.2:4.6))continue
       const tree={x,y,z,scale:.72+random()*.81,angle:random()*6.28,tint:.71+random()*.4}
+      // Short, wind-pruned crowns on exposed shelves above the sound.
+      // Use the same scale for trunk collision and the distant canopy.
+      if(x< -686&&x> -1530&&Math.abs(z)<690&&y>96){
+        const exposure=T.MathUtils.smoothstep(y+15*sin(.028*z+.017*x),96,185)
+        tree.scale*=1-.62*exposure
+        tree.tint*=1+.19*exposure
+      }
       if(ledge)tree.scale*=.73
       if(coastal){
         const shelter=T.MathUtils.smoothstep(r-inletRadius(Math.atan2(x,z)),-16,48)

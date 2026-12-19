@@ -160,11 +160,34 @@ function soundRidge(x,z){
   const cleft=abs(z+63-.33*(x+1030)+.46*fold)
   const notch=(1-smooth(cleft,4,36))*(1-smooth(abs(x+1010),38,142))
   crest+=caps-32*notch*smooth(crest,24,86)
+  // The hard layer on the western skyline breaks along two faults.
+  // Broad tilted tops end abruptly on the water side. The longer
+  // backs fall inland, leaving a pass between the two central beds.
+  function escarpment(cx,cz,span,lean,height,dip){
+    const along=(z-cz+.22*fold)/span
+    const across=x-cx-lean*(z-cz)-fold
+    const lip=1+dip*along-.0021*across
+    const wall=Math.min(1.34-across/34,1.27+across/138)
+    const end=Math.min(1.6+1.62*along,1.87-1.91*along)
+    return height*max(0,Math.min(lip,wall,end))
+  }
+  const rampart=max(escarpment(-1132,-317,116,.19,57,-.32),
+    escarpment(-1031,-111,89,-.29,36,.28),
+    escarpment(-1064,6,58,.38,67,-.39),
+    escarpment(-1108,122,84,.34,31,.16),
+    escarpment(-976,321,135,-.46,71,.34))
+  const split=abs(z+53-.46*(x+1030)+.29*fold)
+  const pass=(1-smooth(split,7,48))*(1-smooth(abs(x+1040),48,184))
+  // Cut back the shoulders as the cap rises so the central summit
+  // stays inside the beach camera's frame.
+  crest+=rampart*(1-pass)-41*pass*smooth(crest,38,92)-.52*caps
   // Carry fluted gullies down the water-facing scarps. Vary their
   // depth along the slope and keep a continuous shoulder at the top.
   const gully=abs(sin(.039*z+.012*x+.55*sin(.019*x-.031*z)))
-  const cut=(1-smooth(gully,.04,.74))*smooth(crest,9,47)*(1-smooth(crest,84,139))
-  return edge*(crest-18*cut)
+  const cut=(1-smooth(gully,.04,.74))*smooth(crest,9,47)*(1-smooth(crest,130,220))
+  const fluting=abs(sin(.067*z-.021*x+.028*fold))
+  const chimney=(1-smooth(fluting,.06,.71))*smooth(crest,62,132)*smooth(x,-1170,-995)
+  return edge*(crest-(18+11*smooth(crest,40,120))*cut-16*chimney)
 }
 // At radius 39 the Tidy Mountain shell rises above 32 m even at the
 // lowest gully. Allow for both vertices of a terrain cell on either
