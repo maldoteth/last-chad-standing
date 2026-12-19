@@ -134,7 +134,7 @@ export async function loadRoster(progress){
         mat.onBeforeCompile=s=>{
           // The shared atlases carry boots and trunks as well as skin.
           s.fragmentShader=lightSites+clearingReflection+`
-            uniform vec3 guardPoints[6];
+            uniform vec3 guardPoints[12];
             uniform vec4 incoming[2];
             // Estimate the blocked hemisphere from the nearest point
             // on a posed limb. Back-facing centres exclude the limb's
@@ -209,6 +209,13 @@ export async function loadRoster(progress){
               float cover=blockedSky(site,wn,guardPoints[0],guardPoints[1],.084)
                          +blockedSky(site,wn,guardPoints[2],guardPoints[3],.084)
                          +blockedSky(site,wn,guardPoints[4],guardPoints[5],.119);
+              // At a folded knee the thigh and shin share an end cap.
+              // Count that shadow once, even in a tight kick chamber.
+              float leftFold=max(blockedSky(site,wn,guardPoints[6],guardPoints[7],.116),
+                                 blockedSky(site,wn,guardPoints[7],guardPoints[8],.076));
+              float rightFold=max(blockedSky(site,wn,guardPoints[9],guardPoints[10],.116),
+                                  blockedSky(site,wn,guardPoints[10],guardPoints[11],.076));
+              cover+=.86*(leftFold+rightFold);
               // Shade the receiving surface as a glove or instep closes
               // the gap. A passing limb can occlude light even on a miss.
               if(incoming[0].w>0.){
@@ -528,7 +535,7 @@ function kneeVolume(targets){
 }
 function guardLighting(model,targets){
   const knees=kneeVolume(targets)
-  const points=Array.from({length:6},()=>new V())
+  const points=Array.from({length:12},()=>new V())
   const incoming=[new T.Vector4(),new T.Vector4()]
   const from=new V(),tip=new V()
   // The final roster slot shares its mesh with the first fighter.
@@ -558,6 +565,10 @@ function guardLighting(model,targets){
       const [,elbow,wrist]=targets.arms[i]
       elbow.getWorldPosition(points[i*2])
       wrist.getWorldPosition(points[i*2+1]).lerp(points[i*2],-.17)
+      const [hip,knee,ankle]=targets.legs[i],base=6+i*3
+      hip.getWorldPosition(points[base])
+      knee.getWorldPosition(points[base+1])
+      ankle.getWorldPosition(points[base+2])
     }
     targets.chest.getWorldPosition(points[4])
     targets.head.getWorldPosition(points[5])
