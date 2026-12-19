@@ -927,8 +927,30 @@ function resolve(f,a,tip,contact){
     if(b.hp<=0&&f===me){ko++;message('Knockout  +1')}
   }
 }
-// Read a sustained cover, not a single frame of block input. Approach
-// behind the gloves and make space for the knee before committing.
+// Load the rear shoulder as a blocked jab comes back. Keep the link
+// only while the same guard stays in reach. A slip, a counter or a
+// change of opponent cancels the follow-up before the next swing.
+function returnCross(f,target,dist){
+  // The animation can finish one simulation step before the cooldown.
+  // Preserve its identity across that boundary, as for a held input.
+  const jab=f.attack??f.link?.from
+  f.link=null
+  if(jab?.kind!=='j'||jab.cross||jab.hook||!jab.guarded||jab.target!==target||
+     f.cd>.15||f.en<moves.j[1]||f.heldBy||f.stun>0||f.evade>0||f.fall>0||
+     !target.block||target.attack||target.evade>0||target.fall>0||target.en<=7||
+     dist>1.24||dist<.74||f.p.length()>=radius-2)return false
+  const line=target.p.clone().sub(f.p)
+  const heading=f.root.rotation.y
+  if(line.x*sin(heading)+line.z*cos(heading)<.85*dist)return false
+  if(f.cd>0){
+    f.link={from:jab,key:'j'}
+    return false
+  }
+  act(f,'j')
+  return !!f.attack&&f.attack!==jab
+}
+// Read a sustained cover. Keep the hands working at close range and
+// leave room for the raised knee at the outer edge of the exchange.
 function pressure(f,target,dist,dt,walk){
   if(f.reading!==target||dist>2.65){
     f.reading=target
@@ -942,14 +964,16 @@ function pressure(f,target,dist,dt,walk){
   else f.guardTime+=dt
   if(!ready||dist>=2||f.p.length()>=radius-2)return false
   const reset=elapsed<f.resetUntil
-  const read=f.guardTime>.18+.035*(f.id%4)&&f.guardTime<1.1&&f.en>=moves.k[1]&&f.lastMove!=='k'
+  const tight=dist<=1.19
+  const read=f.guardTime>.18+.035*(f.id%4)&&f.guardTime<1.1&&f.en>=moves.k[1]&&
+    (tight||f.lastMove!=='k')
   if(!reset&&!read)return false
   const line=target.p.clone().sub(f.p)
   line.y=0
   line.normalize()
   const facing=sin(f.root.rotation.y)*line.x+cos(f.root.rotation.y)*line.z
-  if(!reset&&dist>=1.07&&dist<=1.28&&facing>.86&&f.cd<=0){
-    act(f,'k')
+  if(!reset&&dist>=.84&&dist<=1.28&&facing>.86&&f.cd<=0){
+    act(f,tight?'j':'k')
     if(f.attack)return true
   }
   // Use the guarded shuffle for a short diagonal gather. Stay in
@@ -1065,8 +1089,10 @@ function update(dt){
         if(out||target.p.z< -188||f.p.z< -188)walk.set(130-f.p.x,0,out?5:target.p.z-f.p.z)
       }
       walk.y=0;walk.normalize().multiplyScalar(.66)
-      const gathering=pressure(f,target,dist,dt,walk)
-      if(!gathering&&dist<1.72&&Math.random()<dt*1.55){
+      const linked=returnCross(f,target,dist)
+      if(linked)walk.setScalar(0)
+      const gathering=linked||pressure(f,target,dist,dt,walk)
+      if(!gathering&&!f.attack&&dist<1.72&&Math.random()<dt*1.55){
         // A clinch needs a nearer entry than a strike. Vary the
         // follow-up after a kick rather than repeating the same leg.
         const options=dist<1.24?['j','j','k','f']:['j','k']
@@ -1143,6 +1169,10 @@ function update(dt){
       }
       if(a.age>=a.duration){
         if(f!==me&&a.kind==='k'&&a.guarded)f.resetUntil=elapsed+.32
+        if(f!==me&&a.kind==='j'&&a.guarded&&(a.cross||a.hook)){
+          f.resetUntil=elapsed+.29
+          f.combo=0
+        }
         f.attack=null
       }
       walk.multiplyScalar(a.kind==='j'?.4:0)
