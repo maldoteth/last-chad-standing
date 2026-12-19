@@ -2017,6 +2017,17 @@ export function bindMotion(model,bones,get,cc){
             -.09-.24*back-.35*pass-.26*fold,.48-.97*back)
           const extension=arc.length()
           if(extension>.72)arc.setLength(.72+.17*Math.tanh((extension-.72)/.17))
+          // Keep the glove on its outside path while the performer's
+          // elbow opens and folds. Yield to the catch on a blocked kick.
+          const source=f.attack.rib?bodyKick:high
+          if(source?.armReach&&source.wristLift){
+            const blend=.68*swing*(1-.83*brake)
+            const reach=T.MathUtils.lerp(arc.length(),T.MathUtils.clamp(source.armReach(progress),.5,.965),blend)
+            const lift=T.MathUtils.lerp(arc.y,T.MathUtils.clamp(source.wristLift(progress),-.79,.18),blend)
+            const y=T.MathUtils.clamp(lift,-.95*reach,.95*reach)
+            const flat=Math.sqrt(reach*reach-y*y)/Math.hypot(arc.x,arc.z)
+            arc.set(arc.x*flat,y,arc.z*flat)
+          }
           const far=arc.multiplyScalar(span).applyQuaternion(facing).add(shoulder)
           const rearWrist=new V(-.166,-.079,.184).multiplyScalar(height)
             .applyQuaternion(facing).add(chin).lerp(far,swing)
