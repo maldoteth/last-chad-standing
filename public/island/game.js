@@ -50,6 +50,7 @@ performance.mark('island-assets')
 const foreground=scene.children.filter(o=>o.userData.canopy||o.userData.cliff)
 const framePalms=palmOrbit(world.blocks)
 const opponentSight={value:new T.Vector4(0,0,0,0)}
+const vehicleView={value:new T.Matrix4()},vehicleBounds={value:new V()},palmNear={value:0}
 // Two poses, each with a chest, head and two elbow/hand/knee/heel/toe chains.
 // Update after the contact solve so the mask follows the actual guard.
 const palmPose={value:Array.from({length:24},()=>new V())}
@@ -79,7 +80,7 @@ for(const o of foreground){
   m.userData.flyover=clip;m.userData.sight=sight
   const key=m.customProgramCacheKey()
   const woodland=o.userData.canopy&&!o.userData.palm
-  m.customProgramCacheKey=()=>key+(woodland?'-woodland-pose':'-pose')
+  m.customProgramCacheKey=()=>key+(woodland?'-woodland-pose':o.userData.palm?'-palm-pose':'-pose')
   m.onBeforeCompile=function(shader,renderer){
     compile.call(this,shader,renderer)
     shader.uniforms.flyover=clip;shader.uniforms.sight=sight
@@ -101,11 +102,32 @@ for(const o of foreground){
     {
       shader.uniforms.opponentSight=opponentSight
       shader.uniforms.palmPose=palmPose
+      shader.uniforms.vehicleView=vehicleView
+      shader.uniforms.vehicleBounds=vehicleBounds
+      shader.uniforms.palmNear=palmNear
       // Project foreground fragments onto the fighter's depth plane.
       // Keep the rest of the silhouette and its shadow.
       shader.fragmentShader=`
         uniform vec4 sight,opponentSight;
         uniform vec3 palmPose[24];
+        uniform mat4 vehicleView;
+        uniform vec3 vehicleBounds;
+        uniform float palmNear;
+        // Begin at the leaf, not the lens. Foliage behind the car
+        // stays visible even when looking straight down the bonnet.
+        float vehicleCover(vec3 leaf,vec3 ray,vec3 centre,vec3 radii){
+          vec3 a=(leaf-centre)/radii,b=ray/radii;
+          float t=max(0.,-dot(a,b)/max(.00001,dot(b,b)));
+          return (1.-smoothstep(.94,1.22,length(a+t*b)))*smoothstep(0.,.21,t);
+        }
+        float chassisCover(vec3 p){
+          vec3 leaf=(vehicleView*vec4(p,1.)).xyz;
+          vec3 ray=mat3(vehicleView)*normalize(p);
+          vec3 size=vehicleBounds;
+          float body=vehicleCover(leaf,ray,vec3(0.,.57,0.),vec3(size.x*1.28,.83,size.z*1.22));
+          float cabin=vehicleCover(leaf,ray,vec3(0.,size.y*.67,-.16),vec3(size.x,.46*size.y,size.z*.71));
+          return max(body,cabin);
+        }
         vec3 palmJoint(int i){return (viewMatrix*vec4(palmPose[i],1.)).xyz;}
         float limbCover(vec3 p,vec3 joint,vec3 endPoint){
           if(p.z<=min(joint.z,endPoint.z))return 0.;
@@ -151,12 +173,24 @@ for(const o of foreground){
       `+shader.fragmentShader.replace('#include <alphatest_fragment>',`
         #include <alphatest_fragment>
         float branchMasking=${woodland?'branchFade':'0.'};
+        ${o.userData.palm?`
+          // During a district pass the near plane moves independently
+          // of the player. Feather the last metre before it clips a palm.
+          if(palmNear>0.){
+            branchMasking=1.-smoothstep(.055,.81,vViewPosition.z-palmNear);
+            ${m.userData.palmBlade?`
+              // Blade centres are evaluated only within four metres.
+              // Farther blades carry a two metre placeholder depth.
+              if(palmNear<=1.)branchMasking=max(branchMasking,1.-smoothstep(.19,.97,bladeDepth-palmNear));
+            `:''}
+          }
+        `:''}
         if(sight.w>0.&&vViewPosition.z<24.){
           vec3 leafEye=-vViewPosition;
           float fade=${m.userData.palmBlade?
             'max(1.-smoothstep(.13,.41,-leafEye.z),1.-smoothstep(.36,1.08,bladeDepth))':
             '1.-smoothstep(.23,.82,-leafEye.z)'};
-          if(fade<1.)fade=max(fade,palmCover(leafEye,sight,0));
+          if(fade<1.)fade=max(fade,vehicleBounds.x>0.?chassisCover(leafEye):palmCover(leafEye,sight,0));
           if(fade<1.)fade=max(fade,palmCover(leafEye,opponentSight,12));
           branchMasking=max(branchMasking,fade);
         }
@@ -1993,6 +2027,9 @@ function render(now){
   // movement pass. Reveal their poses only during that obstruction.
   const inRock=actor=>actor&&world.coastRocks.blocked(actor.p.x,actor.p.z,.34,terrainLevel)
   const playing=state==='fight'||state==='finish'
+  palmNear.value=state==='map'?cam.near:0
+  if(playing&&ride.active&&ride.sightline)ride.sightline(cam,vehicleView.value,vehicleBounds.value)
+  else vehicleBounds.value.setScalar(0)
   shelfShadows(palmPose.value,playing?me:null,sightRival)
   const reveal=playing&&(inRock(me)||inRock(sightRival))
   for(const tree of foreground){
