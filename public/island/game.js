@@ -1044,6 +1044,30 @@ function pressure(f,target,dist,dt,walk){
   f.block=true
   return true
 }
+// Give a moving driver room to pass. Stay on the near verge instead
+// of pursuing the car into its path. Keep the existing close encounter
+// rule when there is no safe shoulder or the car comes to a stop.
+function yieldLane(f,walk){
+  const line=ride.passingLine(f.p)
+  if(!line)return
+  const gap=Math.abs(line.offset)
+  if(gap>=3.55){walk.setScalar(0);return}
+  const side=Math.sign(line.offset)||(f.id%2?1:-1)
+  const reach=Math.min(.85,3.55-gap)
+  const probe=f.p.clone()
+  for(const direction of [side,-side]){
+    if(direction!==side&&gap>.45)break
+    probe.x=f.p.x+direction*line.x*reach
+    probe.z=f.p.z+direction*line.z*reach
+    probe.y=height(probe.x,probe.z)
+    if(!Number.isFinite(probe.y)||Math.abs(probe.y-f.p.y)>.48||probe.y<.13||
+       !free(probe,.47)||molten(probe.x,probe.z)||inLake(probe.x,probe.z)||
+       normals.some(n=>probe.dot(n)>radius-1))continue
+    walk.set(line.x,0,line.z).multiplyScalar(direction*Math.min(.94,reach*1.6))
+    return
+  }
+  walk.setScalar(0)
+}
 function update(dt){
   elapsed+=dt
   // A move away or a new exchange cancels entry, even if the player
@@ -1167,6 +1191,9 @@ function update(dt){
         const pace=T.MathUtils.lerp(.58,2.1,T.MathUtils.smoothstep(remaining,0,.81))
         walk.clampLength(0,Math.min(pace,remaining/Math.max(.001,dt))/5)
       }
+      if(target===me&&ride.active&&!f.holdCrossing&&!f.attack&&!f.heldBy&&
+         f.fall<=0&&f.stun<=0&&f.evade<=0&&Math.hypot(f.p.x,f.p.z)<radius-2)
+        yieldLane(f,walk)
     }
     if(f.cd<=0&&!f.block&&walk.length()<=1)f.en=Math.min(100,f.en+dt*19)
     if(f.heldBy&&(!f.heldBy.attack||f.heldBy.hp<=0||f.heldBy.attack.target!==f))f.heldBy=null

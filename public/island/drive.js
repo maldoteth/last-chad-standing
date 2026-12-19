@@ -145,6 +145,16 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
     }
     return abs(steps)
   }
+  // Integrate the rear tyre contact arc, then move the body origin
+  // back from the axle. This also preserves the pivot in reverse.
+  function advance(p,travel){
+    const sweep=travel*Math.tan(steer)/car.wheelbase
+    const next=angle+sweep,mid=angle+sweep*.5
+    const chord=travel*(abs(sweep)<.0001?1:2*sin(sweep*.5)/sweep)
+    const x=p.x+sin(mid)*chord+car.rear*(sin(angle)-sin(next))
+    const z=p.z-cos(mid)*chord+car.rear*(cos(next)-cos(angle))
+    return {x,z,next}
+  }
   function pose(p,dt,acceleration=0){
     const dx=sin(angle),dz=-cos(angle)
     const floor=(a,b)=>land(p.x+dx*a-dz*b,p.z+dz*a+dx*b)
@@ -207,6 +217,23 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
     },
     get parkedAt(){return parked?chassis.position:null},
     get speed(){return speed},
+    // Predict where the body will pass a runner, using the same rear
+    // axle arc as step(). Limit the forecast through tight corners.
+    passingLine(p){
+      if(!car||abs(speed)<2.5)return null
+      const x=p.x-chassis.position.x,z=p.z-chassis.position.z
+      const reach=4.5+abs(speed)*1.15
+      if(x*x+z*z>reach*reach)return null
+      const run=(x*sin(angle)-z*cos(angle))*Math.sign(speed)
+      if(run< -2.7)return null
+      const travel=Math.sign(speed)*Math.max(0,run)
+      if(abs(travel*Math.tan(steer))>car.wheelbase*1.25)return null
+      const path=advance(chassis.position,travel)
+      const rightX=cos(path.next),rightZ=sin(path.next)
+      const offset=(p.x-path.x)*rightX+(p.z-path.z)*rightZ
+      if(abs(offset)>5.2||abs(land(path.x,path.z)-p.y)>2.4)return null
+      return {offset,x:rightX,z:rightZ}
+    },
     get loadFactor(){return loadFactor},
     get engineType(){return car?.sport?'sport':car?.suspension?'buggy':'suv'},
     get guided(){return !!guide},
@@ -302,17 +329,11 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
       speed=clamp(speed,-9,car.sport?29:car.suspension?25:22)
       // Limit lateral acceleration on the highway. At walking pace
       // retain the full steering lock for turning out of a corner.
-      const {rear,wheelbase}=car
+      const {wheelbase}=car
       const lock=Math.min(.56/(1+.05*abs(speed)),Math.atan2(wheelbase*12,speed*speed))
       const desired=path?clamp(Math.atan(wheelbase*path.curvature),-lock,lock):turn*lock
       steer=lerp(steer,desired,1-exp(-dt*(path?14:9)))
-      // Integrate the rear tyre contact arc, then move the body origin
-      // back from the axle. This also preserves the pivot in reverse.
-      const sweep=dt*speed*Math.tan(steer)/wheelbase
-      const next=angle+sweep,mid=angle+sweep*.5
-      const chord=speed*dt*(abs(sweep)<.0001?1:2*sin(sweep*.5)/sweep)
-      const x=p.x+sin(mid)*chord+rear*(sin(angle)-sin(next))
-      const z=p.z-cos(mid)*chord+rear*(cos(next)-cos(angle))
+      const {x,z,next}=advance(p,speed*dt)
       const y=land(x,z)
       if(!fits(x,y,z,next,radius)||abs(y-p.y)>.11+abs(speed)*dt*.63){
         speed=0
