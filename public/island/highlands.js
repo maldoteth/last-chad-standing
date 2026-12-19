@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {magma,lips,rampFlows,fallMotion,channelPulse} from './magma.js'
+import {magma,lips,rampFlows,fallMotion,channelPulse,lavaWidth,lavaHeight} from './magma.js'
 import {gradeRoads,laneFinish} from './roads.js'
 import {gradeSalt,saltMaterial,saltX,saltZ} from './saltSteps.js'
 import {valeX,valeZ,scour as valleyFloor,fallout,ashFlakes} from './ashVale.js'
@@ -15,7 +15,6 @@ import {shelfRadius} from './scale.js'
 const {sin,cos,hypot,abs,max}=Math
 const smooth=T.MathUtils.smoothstep
 export const summitZ=-2028
-const lavaWidth=9,lavaHeight=12
 const outlets=lips.map(([a,w,h])=>new T.Vector4(sin(a),cos(a),w*lavaWidth*.5,(h+3.15)*lavaHeight))
 // Each fall curves from 31 local metres at the lip to 17.8 at the
 // pool. Cut a recess behind that curve and bury its top in the rim.
