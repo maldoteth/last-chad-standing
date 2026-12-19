@@ -599,11 +599,13 @@ export function build(scene,low){
       const wear=sin(4.79*i+side*.83)**12
       const reach=(.12+.61*sin(PI*f)**.72)*(.94+.12*sin(angle))*(1-.33*wear)
       const droop=reach*(.45+.19*cos(angle))
-      const width=2.97/ribs
+      // Share the next rib point exactly. A tangent approximation
+      // leaves a sliver of daylight at the root on the larger palms.
+      const nextF=(i+1)/ribs,width=nextF*3.15-x
       const sweep=.15+.3*reach+.06*cos(angle)
       const light=.74+.37*f+.12*sin(angle*.57)-.16*wear
       const a=leaflet(x,y,0,light*.87,0,0)
-      const b=leaflet(x+width,y+width*(.77-1.93*f),0,light,1,0)
+      const b=leaflet(nextF*3.15,2.46*nextF-3.06*nextF*nextF,0,light,1,0)
       const c=leaflet(x+sweep*.59,y+.043-droop*.18,side*reach*.54,light*1.19,0,.54)
       const d=leaflet(x+sweep*.59+width*.66,y-droop*.22,side*reach*.54,light,1,.54)
       const e=leaflet(x+sweep,y-droop,side*reach,light*(.82-.21*wear),.5,1)

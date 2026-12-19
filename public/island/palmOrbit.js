@@ -19,7 +19,8 @@ export function palmOrbit(blocks){
     return {x:tree.x,z:tree.z,sections}
   })
   const up=new Vector3(0,1,0),eye=new Vector3(),ray=new Vector3()
-  const nearby=[]
+  const nearby=[],previous=new Vector3(),travel=new Vector3(),ahead=new Vector3()
+  let tracking=false
   let angle=0
   function cover(actor,tree,lift,width){
     const y=actor.y+lift,vy=eye.y-y
@@ -48,8 +49,17 @@ export function palmOrbit(blocks){
     return .44*cover(actor,tree,1.23,.33)+.38*cover(actor,tree,1.62,.26)+
       .18*cover(actor,tree,.39,.39)
   }
-  return (head,back,distance,player,rival,weight,dt,clear)=>{
-    if(weight<=0||!rival){angle=0;return}
+  return (head,back,distance,player,rival,weight,dt,clear,pair=1)=>{
+    if(weight<=0){angle=0;tracking=false;return}
+    // Predict the next fraction of a stride from actual displacement.
+    // Ignore drops and teleports, and stop leading as the duel takes over.
+    travel.subVectors(player,previous)
+    previous.copy(player)
+    if(!tracking||dt<=0||travel.lengthSq()>(8*dt)**2)travel.setScalar(0)
+    else travel.multiplyScalar(.115*(1-pair)/dt).clampLength(0,.54)
+    tracking=true
+    ahead.copy(player).add(travel)
+    const lead=MathUtils.smoothstep(travel.lengthSq(),.001,.036)
     nearby.length=0
     for(const tree of palms){
       if((tree.x-head.x)**2+(tree.z-head.z)**2<(distance+2.6)**2)nearby.push(tree)
@@ -59,7 +69,15 @@ export function palmOrbit(blocks){
       eye.copy(head).addScaledVector(ray,distance)
       let cost=0
       for(const tree of nearby){
-        cost+=obstruction(player,tree)+obstruction(rival,tree)
+        const now=obstruction(player,tree)
+        let future=0
+        if(lead>0){
+          eye.add(travel)
+          future=obstruction(ahead,tree)
+          eye.sub(travel)
+        }
+        cost+=Math.max(now,.72*lead*future)
+        if(rival&&pair>0)cost+=pair*obstruction(rival,tree)
       }
       return cost+.92*Math.abs(turn)+.74*Math.abs(turn-angle)
     }

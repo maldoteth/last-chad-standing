@@ -1779,8 +1779,12 @@ function render(now){
     // Keep manual orbit, throws and crowded exchanges under their
     // original camera rules. The full boom sweep below still runs on
     // every intermediate angle, even on the way back to profile.
-    const palmWeight=automatic&&!reducedCamera.matches&&!falling
-      ?T.MathUtils.smoothstep(duel,.28,.88)*(1-crowd):0
+    // Use a smaller automatic arc while walking. Only include the
+    // opponent as the camera moves into the two-fighter composition.
+    const pairView=T.MathUtils.smoothstep(duel,.28,.88)
+    const canOrbit=elapsed>manualUntil&&!portal.gate.visible&&!ride.active&&!arrival
+    const palmWeight=canOrbit&&!reducedCamera.matches&&!falling
+      ?T.MathUtils.lerp(.66,1,pairView)*(1-crowd):0
     framePalms(head,back,distance,me.p,rival?.p,palmWeight,poseDt,(ray,reach)=>{
       if(world.rockRoom(head,ray,reach)<reach-.01)return false
       for(const fraction of [.45,.74,1]){
@@ -1788,7 +1792,7 @@ function render(now){
         if(!free(test,.25,railLift>.12,true)||test.y<height(test.x,test.z)+.2)return false
       }
       return true
-    })
+    },pairView)
     const limit=world.rockRoom(head,back,distance)
     let room=0
     while(room<limit){
