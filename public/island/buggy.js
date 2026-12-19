@@ -9,7 +9,8 @@ export function duneBuggy(){
   const rubber=new T.MeshStandardMaterial({roughness:.92})
   const box=new T.BoxGeometry(),tube=new T.CylinderGeometry(1,1,1,12)
   const iron=0x32353a,alloy=0x989994,bronze=0xad6841,black=0x17191c
-  const frame=[],plates=[],rims=[],blocks=[]
+  const frame=[],plates=[],rims=[],blocks=[],sleeves=[],driver=new T.Group()
+  model.add(driver)
   function part(batch,color,x,y,z,w,h,d,rx=0,ry=0,rz=0){
     pose.position.set(x,y,z)
     pose.rotation.set(rx,ry,rz)
@@ -26,8 +27,8 @@ export function duneBuggy(){
     pose.updateMatrix()
     return pose.matrix
   }
-  function bar(a,b,r=.028,color=iron){
-    frame.push([link(new V(...a),new V(...b),r).clone(),new T.Color(color)])
+  function bar(a,b,r=.028,color=iron,batch=frame){
+    batch.push([link(new V(...a),new V(...b),r).clone(),new T.Color(color)])
   }
   function batch(parent,geometry,material,items){
     const mesh=new T.InstancedMesh(geometry,material,items.length)
@@ -67,9 +68,9 @@ export function duneBuggy(){
     bar([s*.17,.73,-.84],[s*.265,.61,-.95],.044,bronze)
     bar([s*.17,.73,-.98],[s*.265,.61,-1.09],.044,bronze)
     // Harness straps and sleeves inside the cockpit.
-    bar([s*.15,1.14,-.12],[s*.096,.77,.13],.036,bronze)
-    bar([s*.19,1.09,-.09],[s*.265,.92,.16],.074,black)
-    bar([s*.265,.92,.16],[s*.16,1.04,.39],.057,iron)
+    bar([s*.15,1.14,-.12],[s*.096,.77,.13],.036,bronze,sleeves)
+    bar([s*.19,1.09,-.09],[s*.265,.92,.16],.074,black,sleeves)
+    bar([s*.265,.92,.16],[s*.16,1.04,.39],.057,iron,sleeves)
   }
   for(const [x,y,z] of [[.36,.54,-1.47],[.48,1.04,-.48],[.38,1.59,-.34],
     [.35,1.55,.29],[.46,.94,.71],[.32,.56,1.49]])bar([-x,y,z],[x,y,z],.036)
@@ -79,11 +80,14 @@ export function duneBuggy(){
   part(plates,bronze,0,.76,1.08,.64,.065,.82,.42)
   part(plates,iron,0,.71,1.08,.69,.085,.86,.42)
   part(plates,black,0,.9,-.26,.55,.69,.15,-.14)
-  part(plates,iron,0,.91,-.028,.413,.48,.26,-.13)
+  batch(driver,tube,steel,sleeves)
+  const torso=[]
+  part(torso,iron,0,.91,-.028,.413,.48,.26,-.13)
+  batch(driver,box,steel,torso)
   const dark=new T.MeshStandardMaterial({color:iron,metalness:.56,roughness:.46})
-  const helmet=mesh(model,new T.SphereGeometry(.19,20,14),dark,0,1.32,-.06)
+  const helmet=mesh(driver,new T.SphereGeometry(.19,20,14),dark,0,1.32,-.06)
   helmet.scale.set(.88,1,1.08)
-  mesh(model,new T.SphereGeometry(.155,16,10),new T.MeshStandardMaterial({
+  mesh(driver,new T.SphereGeometry(.155,16,10),new T.MeshStandardMaterial({
     color:0x151d27,roughness:.12,metalness:.47
   }),0,1.33,.059).scale.set(.98,.44,.7)
   const wheel=mesh(model,new T.TorusGeometry(.164,.019,8,24),dark,0,1.01,.398)
@@ -152,5 +156,5 @@ export function duneBuggy(){
     }
     links.instanceMatrix.needsUpdate=true
   }
-  return {model,wheels,suspension,sport:false}
+  return {model,wheels,suspension,driver,sport:false}
 }

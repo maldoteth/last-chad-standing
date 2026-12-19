@@ -20,6 +20,29 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
   let orbit=0,elevation=0,hold=0,follow=0,grade=0,reveal=0,truss=0
   const reduced=matchMedia('(prefers-reduced-motion: reduce)')
   let loadFactor=0,guide=false
+  let parked=null
+  function clearParked(){
+    if(parked)parked.model.visible=false
+    parked=null
+  }
+  // Use the parked chassis axes. A diagonal car should not block an
+  // empty corner, and a high camera can pass above the roof.
+  function obstruction(p,pad,slide=false,detour=0){
+    if(!parked)return false
+    const centre=chassis.position
+    const x=p.x-centre.x,z=p.z-centre.z
+    if(abs(x)>5||abs(z)>5||p.y-centre.y>2+pad||p.y<centre.y-1)return false
+    const c=cos(angle),s=sin(angle)
+    const across=x*c+z*s,along=x*s-z*c
+    const side=1.09+pad-abs(across),end=(parked.suspension?1.52:1.99)+pad-abs(along)
+    if(side<=0||end<=0)return false
+    if(slide){
+      const a=Math.sign(across||1)*(side<end?side:detour)
+      const b=Math.sign(along||1)*(side<end?detour:end)
+      p.x+=a*c+b*s;p.z+=a*s-b*c
+    }
+    return true
+  }
   // The cage, wheel assemblies and trim share finishes. Install the
   // light response once per finish, including instanced suspension.
   const lit=new WeakSet()
@@ -100,6 +123,9 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
     },
     ready(sport){return sport==='buggy'||cars.has(sport?'sedan-sports':'suv')},
     get active(){return !!car},
+    obstruction,clearParked,
+    nearby(p){return !!parked&&p.distanceToSquared(chassis.position)<3.2**2},
+    get parkedAt(){return parked?chassis.position:null},
     get speed(){return speed},
     get loadFactor(){return loadFactor},
     get engineType(){return car?.sport?'sport':car?.suspension?'buggy':'suv'},
@@ -110,6 +136,16 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
     },
     get angle(){return angle},
     enter(p,yaw,radius,sport){
+      if(!sport&&this.nearby(p)){
+        if(normals.some(n=>chassis.position.dot(n)>radius-2.4))return 'Move clear of the cage'
+        p.copy(chassis.position)
+        car=parked;parked=null
+        if(car.driver)car.driver.visible=true
+        speed=steer=loadFactor=0;braking=false;boom=6
+        orbit=elevation=hold=grade=reveal=truss=0;follow=angle
+        pose(p,0)
+        return ''
+      }
       const name=sport==='buggy'?'buggy':sport?'sedan-sports':'suv'
       if(name==='buggy'&&!cars.has(name)){
         park(name,duneBuggy())
@@ -117,7 +153,9 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
       if(!cars.has(name)){load(name);return 'Loading car • Try again in a moment'}
       for(const turn of [0,.45,-.45,.95,-.95,Math.PI/2]){
         if(!fits(p.x,p.y,p.z,yaw+turn,radius))continue
+        clearParked()
         car=cars.get(name)
+        if(car.driver)car.driver.visible=true
         car.model.visible=true
         angle=yaw+turn;speed=steer=spin=loadFactor=0;braking=false;boom=6
         orbit=elevation=hold=grade=reveal=truss=0;follow=angle
@@ -126,8 +164,12 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
       }
       return 'Move onto open, level ground'
     },
-    leave(){
-      if(car)car.model.visible=false
+    leave(keep=false){
+      if(car&&keep){
+        parked=car
+        if(car.driver)car.driver.visible=false
+        car.suspension?.(false)
+      }else if(car)car.model.visible=false
       car=null;speed=0;guide=false
     },
     step(p,dt,throttle,turn,brake,radius){
