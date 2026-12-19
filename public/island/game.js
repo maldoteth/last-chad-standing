@@ -699,6 +699,22 @@ function pause(){
   if(state!=='fight')return
   state='paused';cover('Time <b>out</b>','The match is paused. Your rivals are frozen.','RESUME')
 }
+function streetParking(){
+  const sites=[
+    [-76,121,0],[-110,92,1.56],[-183,78,-1.56],[-136,-110,0],[-97,-202,1.6],
+    [137,-20,3.14],[199,113,0],[104,250,-1.55],[-234,-20,1.55],[-156,173,0],
+    [10,6,0],[221,-91,3.14],[-104,200,0],[-136,-124,3.14],[7,-1495,0]
+  ]
+  for(const {x,z} of outerPins){
+    const start=circuitStart(x,z)
+    if(!start)continue
+    const {spawn:[px,pz],aim:[tx,tz]}=start
+    const heading=Math.atan2(tx-px,pz-tz)
+    const shoulder=Math.random()<.5?-6:6
+    sites.push([px+cos(heading)*shoulder+sin(heading)*9,pz+sin(heading)*shoulder-cos(heading)*9,heading])
+  }
+  ride.scatter?.(sites,radius,alive)
+}
 $('go').onclick=()=>{
   if(!sound&&window.AudioContext)sound=new AudioContext()
   sound?.resume()
@@ -720,6 +736,7 @@ $('go').onclick=()=>{
       message(low?'Hold Gas • Steer to take over':'Hold W • Steer to take over')
     }
   }
+  if(restart&&!drop?.pair)streetParking()
 }
 $('audio').onclick=()=>{muted=!muted;mix?.mute(muted);$('audio').textContent=muted?'Muted':'Sound on'}
 $('pause').onclick=pause
@@ -1626,7 +1643,9 @@ function hud(){
     const along=me.p.z-summitZ
     const onRoute=along>=-42&&along<875&&Math.abs(me.p.x)<42&&me.p.y<145
     let hint=''
-    if(onRoute&&radius+me.p.z<105){
+    if(!ride.active&&ride.nearby?.(me.p)){
+      hint=(low?'Tap Drive':'E')+' • Enter '+ride.parkedName
+    }else if(onRoute&&radius+me.p.z<105){
       hint=along<235?'Cage closing • Take the bridge south':'Cage closing • Follow the road south'
     }else if(ride.active&&normals.some(n=>me.p.dot(n)>radius-105)){
       hint='Cage closing • Turn inland'

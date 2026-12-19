@@ -15,7 +15,7 @@ const {clamp,lerp}=T.MathUtils
 // Kenney Car Kit 3.1 (CC0). Keep the four independent wheel pivots.
 // The rear spare on the SUV belongs to the body, not the rear axle.
 export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
-  const loader=new GLTFLoader(),cars=new Map(),pending=new Set()
+  const loader=new GLTFLoader(),cars=new Map(),pending=new Map()
   const chassis=new T.Group(),probe=new T.Vector3()
   scene.add(chassis)
   let car=null,speed=0,angle=0,steer=0,boom=6,braking=false
@@ -24,7 +24,8 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
   const reduced=matchMedia('(prefers-reduced-motion: reduce)')
   let dust=null
   let loadFactor=0,guide=false
-  let parked=null
+  const fleet=[]
+  let selected=null,generation=0
   let backOut=false
   const contacts=[]
   // Sample the posed wheels at the audio cadence, independent of the
@@ -53,15 +54,33 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
     contacts.length=count
     return contacts
   }
+  function remove(entry){
+    scene.remove(entry.group)
+    fleet.splice(fleet.indexOf(entry),1)
+    selected=null
+  }
   function clearParked(){
-    if(parked)parked.model.visible=false
-    parked=null
+    generation++
+    for(const entry of fleet)scene.remove(entry.group)
+    fleet.length=0
+    selected=null
+  }
+  function storeCar(vehicle,heading,position,rotation){
+    const group=new T.Group()
+    group.position.copy(position)
+    group.rotation.copy(rotation)
+    group.add(vehicle.model)
+    scene.add(group)
+    fleet.push({group,vehicle,heading})
   }
   // Use the parked chassis axes. A diagonal car should not block an
   // empty corner, and a high camera can pass above the roof.
   function obstruction(p,pad,slide=false,detour=0){
-    if(!parked)return false
-    const centre=chassis.position
+    for(const entry of fleet)if(overlap(entry,p,pad,slide,detour))return true
+    return false
+  }
+  function overlap({group,heading:angle,vehicle:parked},p,pad,slide,detour){
+    const centre=group.position
     const x=p.x-centre.x,z=p.z-centre.z
     if(abs(x)>5||abs(z)>5||p.y-centre.y>2+pad||p.y<centre.y-1)return false
     const c=cos(angle),s=sin(angle)
@@ -100,22 +119,28 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
     chassis.add(model)
     cars.set(name,vehicle)
   }
+  function axles(model){
+    const wheels=[]
+    model.traverse(o=>{
+      if(/^wheel-(front|back)-(left|right)$/.test(o.name))wheels.push(o)
+    })
+    return wheels
+  }
   function load(name){
-    if(cars.has(name)||pending.has(name))return
-    const sport=name==='sedan-sports'
-    pending.add(name)
-    onLoad(sport,'loading')
-    return islandAsset(loader,'/island/kit/'+name+'.glb').then(({scene:model})=>{
-      const wheels=[]
-      model.traverse(o=>{
-        if(/^wheel-(front|back)-(left|right)$/.test(o.name))wheels.push(o)
-      })
+    if(cars.has(name))return
+    if(pending.has(name))return pending.get(name)
+    const sport=name.endsWith('-sports'),menu=name==='sedan-sports'||name==='suv'
+    if(menu)onLoad(sport,'loading')
+    const request=islandAsset(loader,'/island/kit/'+name+'.glb').then(({scene:model})=>{
+      const wheels=axles(model)
       model.scale.setScalar(1.43)
-      park(name,{model,wheels,sport})
+      park(name,{model,wheels,sport,name})
     }).catch(error=>console.warn('Car unavailable',name,error)).finally(()=>{
       pending.delete(name)
-      onLoad(sport,cars.has(name)?'ready':'failed')
+      if(menu)onLoad(sport,cars.has(name)?'ready':'failed')
     })
+    pending.set(name,request)
+    return request
   }
   function fits(x,y,z,heading,radius){
     const dx=sin(heading),dz=-cos(heading)
@@ -155,7 +180,9 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
     const z=p.z-cos(mid)*chord+car.rear*(cos(next)-cos(angle))
     return {x,z,next}
   }
-  function pose(p,dt,acceleration=0){
+  function pose(p,dt,acceleration=0,body=chassis,vehicle=car,heading=angle){
+    const chassis=body,car=vehicle,angle=heading
+    const steerAngle=dt?steer:0
     const dx=sin(angle),dz=-cos(angle)
     const floor=(a,b)=>land(p.x+dx*a-dz*b,p.z+dz*a+dx*b)
     const {rear,wheelbase}=car
@@ -163,7 +190,7 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
     const roll=Math.atan2(floor(0,-.8)-floor(0,.8),1.6)
     const ease=dt?1-exp(-dt*13):1
     chassis.position.copy(p)
-    const curve=Math.tan(steer)/wheelbase
+    const curve=Math.tan(steerAngle)/wheelbase
     const travelGain=reduced.matches?0:car.sport?.68:car.suspension?1.18:1
     const dive=-clamp(acceleration,-23,16)*.0021*travelGain
     const bankLoad=clamp(speed*speed*curve,-12,12)*.0042*travelGain
@@ -211,11 +238,49 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
     },
     obstruction,clearParked,tyreContacts,
     updateDust(dt,playing){dust?.update(dt,playing&&!reduced.matches)},
-    nearby(p,sport=false){
-      if(!parked||p.distanceToSquared(chassis.position)>=3.2**2)return false
-      return !sport||parked===cars.get(sport==='buggy'?'buggy':'sedan-sports')
+    async scatter(sites,radius,players){
+      const round=++generation
+      const names=['hatchback-sports','suv-luxury','sedan-sports','suv']
+      await Promise.all(names.map(load))
+      if(round!==generation)return
+      const available=names.filter(name=>cars.has(name))
+      if(!available.length)return
+      const p=new T.Vector3(),body=new T.Group()
+      for(const [x,z,heading] of sites){
+        for(let attempt=0;attempt<6;attempt++){
+          const across=(Math.random()-.5)*(attempt?3:1)
+          const along=(Math.random()-.5)*(attempt?12:2)
+          const px=x+cos(heading)*across+sin(heading)*along
+          const pz=z+sin(heading)*across-cos(heading)*along
+          p.set(px,land(px,pz),pz)
+          const face=heading+(Math.random()-.5)*.24
+          if(players.some(f=>f.p.distanceToSquared(p)<25)||
+            !fits(px,p.y,pz,face,radius)||clearance(px,pz,face,radius,6)<6)continue
+          const template=cars.get(available[Math.floor(Math.random()*available.length)])
+          const model=template.model.clone(true)
+          model.visible=true
+          const vehicle={...template,model,wheels:axles(model)}
+          pose(p,0,0,body,vehicle,face)
+          storeCar(vehicle,face,p,body.rotation)
+          break
+        }
+      }
     },
-    get parkedAt(){return parked?chassis.position:null},
+    nearby(p,sport=false){
+      selected=null
+      let best=3.2**2
+      for(const entry of fleet){
+        if(sport==='buggy'?!entry.vehicle.suspension:sport&&!entry.vehicle.sport)continue
+        const d=p.distanceToSquared(entry.group.position)
+        if(d<best){best=d;selected=entry}
+      }
+      return !!selected
+    },
+    get parkedAt(){return selected?.group.position},
+    get parkedName(){
+      return ({'hatchback-sports':'sports hatch','sedan-sports':'sports sedan',
+        'suv-luxury':'luxury SUV',suv:'SUV'})[selected?.vehicle.name]??'buggy'
+    },
     get speed(){return speed},
     // Predict where the body will pass a runner, using the same rear
     // axle arc as step(). Limit the forecast through tight corners.
@@ -251,9 +316,12 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
     enter(p,yaw,radius,sport,traffic){
       backOut=false
       if(this.nearby(p,sport)){
-        if(normals.some(n=>chassis.position.dot(n)>radius-2.5))return 'Move clear of the cage'
-        p.copy(chassis.position)
-        car=parked;parked=null
+        if(normals.some(n=>selected.group.position.dot(n)>radius-2.5))return 'Move clear of the cage'
+        p.copy(selected.group.position)
+        car=selected.vehicle
+        angle=selected.heading
+        chassis.add(car.model)
+        remove(selected)
         // A parked vehicle must keep its orientation. Test after
         // removing its own footprint from the obstacle list.
         const ahead=clearance(p.x,p.z,angle,radius,6,traffic)
@@ -287,8 +355,10 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
         }
       }
       if(chosen!==null){
-        clearParked()
         car=cars.get(name)
+        const previous=fleet.find(entry=>entry.vehicle===car)
+        if(previous)remove(previous)
+        chassis.add(car.model)
         if(car.driver)car.driver.visible=true
         car.model.visible=true
         angle=chosen;speed=steer=loadFactor=0;braking=false;boom=6
@@ -301,10 +371,10 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
     leave(keep=false){
       dust?.split?.()
       if(car&&keep){
-        parked=car
         if(car.driver)car.driver.visible=false
         car.suspension?.(false)
-      }else if(car)car.model.visible=false
+        storeCar(car,angle,chassis.position,chassis.rotation)
+      }else if(car)chassis.remove(car.model)
       car=null;speed=0;guide=false
     },
     step(p,dt,throttle,turn,brake,radius){
