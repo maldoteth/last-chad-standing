@@ -119,10 +119,11 @@ export function causeway(root,stone,clock,vault=false){
     shader.uniforms.shelfJoints={value:points}
     shader.uniforms.shelfOrigin={value:root.position}
     shader.uniforms.shelfSize={value:new T.Vector4(radius,half,vault?213:25,vault?260:32)}
-    shader.vertexShader='attribute vec2 shelfCoord;varying vec2 shelfUV;\n'+shader.vertexShader.replace(
-      '#include <begin_vertex>','#include <begin_vertex>\n shelfUV=shelfCoord;')
+    shader.vertexShader='attribute vec3 shelfCoord;varying vec2 shelfUV;varying float columnIndex;\n'+shader.vertexShader.replace(
+      '#include <begin_vertex>','#include <begin_vertex>\n shelfUV=shelfCoord.xy;columnIndex=shelfCoord.z;')
     shader.fragmentShader=`
       varying vec2 shelfUV;
+      varying float columnIndex;
       uniform float craterTime;
       uniform vec3 shelfOrigin;
       uniform vec4 shelfSize;
@@ -252,6 +253,7 @@ export function causeway(root,stone,clock,vault=false){
       float hot=smoothstep(.32,.73,heatField+.061*sin(craterTime*1.27+p.y));
       float cooling=1.-smoothstep(shelfSize.z,shelfSize.w,p.y);
       float wallDepth=(shelfSize.x>16.?121.04:12.)-site.y;
+      float columnPixel=fwidth(columnIndex);
       float crust=1.-smoothstep(.07,.61,wallDepth);
       // Heat penetrates the outer shelf along a few broken faults.
       // Use the existing column joints for the fine cracks. The broad
@@ -315,6 +317,21 @@ export function causeway(root,stone,clock,vault=false){
         float coal=(.25+scree)*(.86+.14*strata);
         vec3 lakeLight=mix(vec3(.48,.044,.004),vec3(1.46,.256,.018),poolView);
         totalEmissiveRadiance+=lakeLight*bounce*coal*(1.-crust)*cooling;
+        // Deep vertical clefts between columns catch light from below.
+        // Use the nearest rib's index on both banks of the same cut.
+        // Negative indices belong to the tread and the straight span.
+        if(columnIndex>=0.){
+          float rib=floor(columnIndex+.5);
+          vec2 seed=columnSeed(vec2(mod(rib,${shelfSegments.toFixed(1)}),3.7));
+          float width=abs(columnIndex-rib);
+          float resolvedWall=1.-smoothstep(.09,.58,columnPixel);
+          float bevelShade=(1.-smoothstep(.02,.31,width))*resolvedWall*(1.-crust);
+          float recess=1.-smoothstep(.012,.065+columnPixel,width);
+          float opening=smoothstep(.04,.52,descent+.34*seed.x-.18+.046*strata);
+          float light=opening*smoothstep(.27,.82,seed.y)*(.63+.37*poolView);
+          diffuseColor.rgb*=1.-bevelShade*.64;
+          totalEmissiveRadiance+=lakeLight*bevelShade*light*(.32+recess*2.7);
+        }
       }
     `).replace('#include <aomap_fragment>',`
       #include <aomap_fragment>
@@ -331,13 +348,14 @@ export function causeway(root,stone,clock,vault=false){
   catchFirelight(surface)
   function shelf(geometry,z,broken=false){
     const {position,uv,normal}=geometry.attributes
-    const planar=new T.BufferAttribute(new Float32Array(position.count*2),2)
+    const planar=new T.BufferAttribute(new Float32Array(position.count*3),3)
     for(let i=0;i<position.count;i++){
       let x=position.getX(i),v=position.getZ(i)+z
       const y=position.getY(i)
       // Interpolate the original coordinates across the displaced fan
       // so hot seams track the lip while rock grain stays metre-scaled.
-      planar.setXY(i,x,v)
+      const column=broken?uv.getX(i)*shelfSegments:-1
+      planar.setXYZ(i,x,v,column)
       if(broken&&Math.hypot(x,v)>1){
         const top=vault?121.04:12,depth=vault?105:12
         const a=Math.atan2(x,v)
@@ -355,7 +373,13 @@ export function causeway(root,stone,clock,vault=false){
         const joint=.026*rib+.019*notch+.013*Math.sin(13*a+level)
         const undercut=.037+.043*Math.sin(level*2.34+.48*Math.sin(6*a))
         const cut=radius*Math.min(1,level)*(1-t)*Math.min(0,joint-undercut)
-        const ratio=(width+cut)/Math.hypot(x,v)
+        // Recess the shared boundary between neighbouring ribs.
+        // The extra vertices at either side leave a broad flat face.
+        // Keep the exact polygon chord at the walkable upper edge.
+        const cleft=Math.max(0,1-3*Math.abs(column-Math.round(column)))
+        const recess=cleft*radius*(.024+.016*Math.sin(19*a+.4*level))*
+          Math.min(1,level)*(1-t)
+        const ratio=(width+cut-recess)/Math.hypot(x,v)
         x*=ratio;v*=ratio
         position.setXYZ(i,x,top-t*depth,v-z)
       }
@@ -383,11 +407,11 @@ export function causeway(root,stone,clock,vault=false){
   tread.computeVertexNormals()
   shelf(tread,0)
   if(vault){
-    shelf(new T.CylinderGeometry(radius,23,105,shelfSegments,10,true).translate(0,68.54,0),0,true)
+    shelf(new T.CylinderGeometry(radius,23,105,3*shelfSegments,10,true).translate(0,68.54,0),0,true)
     shelf(new T.BoxGeometry(2*half,9,230).translate(0,116.53,0),145)
     return
   }
-  shelf(new T.CylinderGeometry(radius,6.2,12,shelfSegments,10,true).translate(0,6,0),0,true)
+  shelf(new T.CylinderGeometry(radius,6.2,12,3*shelfSegments,10,true).translate(0,6,0),0,true)
   // Terminate under the rim. Avoid a coplanar patch at the join.
   shelf(new T.BoxGeometry(5.7,2.41,24.24).translate(0,10.793,0),20.12)
 }
