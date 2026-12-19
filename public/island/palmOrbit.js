@@ -95,7 +95,7 @@ export function palmOrbit(blocks){
       const reach=distance+Math.max(2.6,tree.spread+1.1)
       if((tree.x-head.x)**2+(tree.z-head.z)**2<reach*reach)nearby.push(tree)
     }
-    function score(turn){
+    function obstructionAt(turn){
       ray.copy(back).applyAxisAngle(up,turn)
       eye.copy(head).addScaledVector(ray,distance)
       let cost=0
@@ -121,16 +121,44 @@ export function palmOrbit(blocks){
         // Count a palm covering a fighter and the strike only once.
         cost+=Math.max(first+second,.8*crossing*middle)
       }
-      return cost+.92*Math.abs(turn)+.74*Math.abs(turn-angle)
+      return cost
     }
     let next=0
     if(nearby.length){
-      let best=score(0)
+      // The eased camera travels along an arc. Two clear endpoints can
+      // sit on opposite sides of a stem, especially on the way back
+      // to profile. Charge only for new cover along the arc so a lens
+      // already behind a trunk can still escape in either direction.
+      const current=obstructionAt(angle)
+      const radius=distance*Math.hypot(back.x,back.z)
+      function score(turn,limit){
+        const sweep=turn-angle
+        const end=sweep===0?current:obstructionAt(turn)
+        const cost=end+.92*Math.abs(turn)+.74*Math.abs(sweep)
+        if(cost>=limit)return cost
+        if(turn!==0&&!clear(ray,distance))return Infinity
+        const steps=Math.min(9,Math.ceil(radius*Math.abs(sweep)/.19))
+        const baseline=Math.max(current,end)
+        let peak=baseline
+        for(let i=1;i<steps;i++){
+          peak=Math.max(peak,obstructionAt(angle+sweep*i/steps))
+          if(cost+peak-baseline>=limit)return Infinity
+        }
+        return cost+peak-baseline
+      }
+      let best=score(0,Infinity)
       if(best>.035){
+        if(angle!==0&&Math.abs(angle)<=.32*weight){
+          const hold=current+.92*Math.abs(angle)
+          if(hold<best&&clear(ray.copy(back).applyAxisAngle(up,angle),distance)){
+            best=hold;next=angle
+          }
+        }
         for(const offset of [.105,-.105,.21,-.21,.32,-.32]){
           const turn=offset*weight
-          const cost=score(turn)
-          if(cost>=best||!clear(ray,distance))continue
+          if(turn===angle)continue
+          const cost=score(turn,best)
+          if(cost>=best)continue
           best=cost;next=turn
         }
       }
