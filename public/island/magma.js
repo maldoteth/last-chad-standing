@@ -345,10 +345,12 @@ export function magma(root,stone,clock,low,eruption=clock){
   const spill=new T.ShaderMaterial({
     side:T.DoubleSide,uniforms:{...uniforms,eruption},
     vertexShader:curtain+`varying vec2 sheet;varying float seed,travel;
-      attribute float lipHeight;
+      attribute float lipHeight,lipWidth;
+      varying vec2 span;
       uniform float eruption;
       void main(){
         sheet=uv;seed=modelMatrix[3].y*4.3;
+        span=vec2(uv.x-.5,1.)*lipWidth*length(modelMatrix[0].xyz);
         vec3 p=position;
         float fall=1.-uv.y;
         // The heavy centre accelerates down the face. Thinner
@@ -360,6 +362,7 @@ export function magma(root,stone,clock,low,eruption=clock){
         gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
       }`,
     fragmentShader:field+`varying vec2 sheet;varying float seed,travel;
+      varying vec2 span;
       void main(){
         float fall=1.-sheet.y;
         vec2 p=vec2(sheet.x*6.+seed,travel*.5);
@@ -390,6 +393,25 @@ export function magma(root,stone,clock,low,eruption=clock){
         float fork=abs(sheet.x-.5+.098*(vein-.5)+.042*sin(2.*travel+seed));
         float core=1.-smoothstep(.06,.19+.071*pulse,fork);
         heat+=mask*(.144*core*(1.-shell)+.084*pulse-.115*edge);
+        // Broad falls carry several separate molten channels. Measure
+        // across the lip in metres and advect the crust with the same
+        // accelerating parcels that drive the surge below.
+        if(span.y>8.){
+          float drift=span.x+.76*sin(travel*.69+seed)+1.4*(streak-.5);
+          vec2 lane=vec2(drift*.34+seed,travel*.27);
+          float band=crustNoise(lane);
+          float pixels=fwidth(lane.x)+fwidth(lane.y);
+          float resolved=1.-smoothstep(.21,.72,pixels);
+          vec2 sliver=vec2(drift*1.17+2.3*band,travel*.83+vein);
+          float grain=crustNoise(sliver);
+          float detail=1.-smoothstep(.2,.68,fwidth(sliver.x)+fwidth(sliver.y));
+          float seam=band+.27*(grain-.5)*detail;
+          float plate=smoothstep(.57,.74,seam);
+          float rim=1.-smoothstep(.016,.09+pixels*.32,abs(seam-.57));
+          float exposed=smoothstep(.15,.55,fall)*(1.-splash);
+          heat+=resolved*mask*(.14*rim+.09*(.5-band)-(.22+.21*exposed)*plate);
+          mask-=resolved*exposed*smoothstep(.73,.92,seam)*smoothstep(.12,.37,edge);
+        }
         if(mask<.08||heat<.09&&edge>.22)discard;
         vec3 lava=thermal(heat);
         gl_FragColor=vec4(lava+shell*vec3(.066,.019,.009)*fine,1.);
@@ -400,6 +422,7 @@ export function magma(root,stone,clock,low,eruption=clock){
     const geo=new T.PlaneGeometry(w,h,18,62)
     const p=geo.attributes.position
     geo.setAttribute('lipHeight',new T.BufferAttribute(new Float32Array(p.count).fill(h),1))
+    geo.setAttribute('lipWidth',new T.BufferAttribute(new Float32Array(p.count).fill(w),1))
     for(let i=0;i<p.count;i++){
       const v=p.getY(i)/h+.5,u=p.getX(i)/w
       const ridge=Math.sin(31*u+a)+.33*Math.cos(73*u-4*v)
