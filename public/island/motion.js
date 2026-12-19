@@ -992,6 +992,8 @@ export function bindMotion(model,bones,get,cc){
     plantWeight=1
   }
   const entry=[new V(),new V()]
+  const entryLift=[0,0]
+  let wasRunning=false
   const touchdown=[null,null]
   let landingPad=null
   function rollLanding(i,boot,amount,round){
@@ -1048,7 +1050,10 @@ export function bindMotion(model,bones,get,cc){
       // Step the pivot foot under the hip while the other foot still
       // carries weight. Release the kicking leg after the step lands.
       const step=ramp(0,.155)
-      const transfer=striking?ramp(.145,.294):step
+      // The trailing foot may already be in flight. Let it swing
+      // under the knee instead of waiting behind the hip for a plant.
+      const airborne=T.MathUtils.smoothstep(entryLift[i],.035,.16)
+      const transfer=striking?ramp(.145-.096*airborne,.294):step
       if(transfer<1){
         const from=entry[i]
         const dx=from.x-at.x,dz=from.z-at.z
@@ -1080,7 +1085,13 @@ export function bindMotion(model,bones,get,cc){
       // heel pass under the hip before transferring weight back to it.
       const rise=.15*ramp(.15,.269)
       const sink=.155*(1-ramp(.774,.936))
-      const clearance=striking?Math.min(rise,sink):.038*4*step*(1-step)
+      // Settle an airborne support boot into the pivot. A lifted
+      // striking foot carries its clearance straight into the chamber.
+      const strideLift=entryLift[i]
+      const fold=T.MathUtils.smoothstep(phase,0,.269)
+      const carry=T.MathUtils.lerp(strideLift,.15*airborne,fold)
+      const clearance=striking?(phase<.269?Math.max(rise,carry):Math.min(rise,sink)):
+        strideLift*(1-step)+.038*4*step*(1-step)*(1-airborne)
       const dy=clearance-gap
       // The knee is free through the swing. Only pull the ankle down
       // once the heel is passing under the pelvis on the return.
@@ -1136,8 +1147,18 @@ export function bindMotion(model,bones,get,cc){
         touchdown.fill(null)
         landingPad=null
         for(let i=0;i<2;i++){
-          if(previous[i]&&lastFoot[i].distanceToSquared(f.p)<1.44)entry[i].copy(lastFoot[i])
+          const recent=previous[i]&&lastFoot[i].distanceToSquared(f.p)<1.44
+          if(recent)entry[i].copy(lastFoot[i])
           else legs[i][2].getWorldPosition(entry[i])
+          entryLift[i]=0
+          // Read the previous rendered stride before sampling the kick.
+          // Test each pad against its own patch of sloping ground.
+          const pad=targets.feet?.[i]
+          if(wasRunning&&recent&&dt>0&&dt<=.16&&pad?.valid){
+            const {rear,front}=pad
+            const gap=Math.min(rear.y-ground(rear.x,rear.z),front.y-ground(front.x,front.z))
+            if(Number.isFinite(gap))entryLift[i]=T.MathUtils.clamp(gap,0,.42*height)
+          }
         }
         anchor=previous[support]?.clone()||ankle(support)
         anchor.z=T.MathUtils.clamp(anchor.z,-.085,.18)
@@ -1203,6 +1224,7 @@ export function bindMotion(model,bones,get,cc){
       // The stride clock already follows actual travel. Blend at the
       // same footfall in each clip even when their sample counts differ.
       const running=name==='Jog_Fwd_Loop'
+      wasRunning=running
       const targetStride=running?T.MathUtils.smoothstep(moving,1,1.52):0
       if(!running||dt<0||dt>.16)strideBlend=targetStride
       else strideBlend=T.MathUtils.lerp(strideBlend,targetStride,1-Math.exp(-dt*17))
