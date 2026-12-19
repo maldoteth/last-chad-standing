@@ -2,6 +2,7 @@ import {plant as underTruss,bay as passage,ridgeX,ridgeZ} from './scale.js'
 import {vents,sprayPower,lavaWidth,lavaHeight} from './magma.js'
 import {summitZ} from './highlands.js'
 import {crossingHeight} from './crossings.js'
+import {belt,beltLength,parcels,lightCount,millDoor} from './oreLine.js'
 
 const {sin,hypot,random}=Math
 const fade=(d,inner,outer)=>Math.max(0,Math.min(1,(outer-d)/(outer-inner)))
@@ -211,6 +212,58 @@ export function soundscape(ctx){
   }
   const sweeps=new WeakMap()
   const bagHits=new WeakSet()
+  // The tin shutter returns the engine and impact sounds before the
+  // gallery roof takes over. Feed only the dry effects into the delay.
+  // Build this path on the first visit to the mill.
+  const loads=parcels.slice(0,lightCount).filter(piece=>piece.size>.229)
+  let shutter=null,previousPass=null
+  function millSound(p,right,time,mix){
+    const lane=Math.abs(p.z-92)
+    const distance=p.x-millDoor
+    const yard=mix*fade(lane,4,10)*fade(distance,20,51)*(1-fade(distance,0,3))
+    if(yard>0&&!shutter){
+      const line=ctx.createDelay(.32),filter=ctx.createBiquadFilter()
+      const amp=ctx.createGain(),pan=ctx.createStereoPanner()
+      filter.type='lowpass';filter.Q.value=.53
+      line.delayTime.value=2*distance/343
+      amp.gain.value=0
+      effects.connect(filter);filter.connect(line);line.connect(amp);amp.connect(pan);pan.connect(bus)
+      shutter={line,filter,amp,pan,active:false}
+    }
+    if(shutter&&yard>0){
+      const t=ctx.currentTime
+      if(!shutter.active)shutter.line.delayTime.setValueAtTime(2*distance/343,t)
+      else shutter.line.delayTime.setTargetAtTime(2*distance/343,t,.087)
+      shutter.active=true
+      shutter.filter.frequency.setTargetAtTime(3600-49*distance,t,.11)
+      shutter.pan.pan.setTargetAtTime(-.81*right.x,t,.064)
+      shutter.amp.gain.setTargetAtTime(.26*yard/(1+.044*distance),t,.08)
+    }else if(shutter?.active){
+      shutter.active=false
+      shutter.amp.gain.setTargetAtTime(0,ctx.currentTime,.045)
+    }
+    // The largest visible pieces disappear into the upper transfer
+    // hood. Skip old events after a pause or a jump across the island.
+    const dx=belt.x-.98*belt.run-p.x,dz=belt.z-p.z
+    const range=hypot(dx,dz,belt.y+.98*belt.rise-p.y-1.42)
+    const volume=mix*fade(range,18,53)
+    const pass=(time-range/343)*belt.speed/beltLength
+    if(volume>.01&&previousPass!==null&&pass>previousPass&&
+       pass-previousPass<.24*belt.speed/beltLength){
+      for(const {offset,size,skew} of loads){
+        const cycle=offset-.98
+        if(Math.floor(pass+cycle)===Math.floor(previousPass+cycle))continue
+        const side=.88*(dx*right.x+dz*right.z)/Math.max(1,range)
+        const strength=volume*(size-.18)*.91
+        body(146-23*skew,65,strength,.17,0,side)
+        if(!sample('impactMetal_medium',strength*.68,side,.73+.14*skew,.014))
+          burst(1260,strength,.097,.014,side)
+        burst(760+180*skew,strength*.76,.13,.048,side)
+      }
+    }
+    previousPass=volume>.01?pass:null
+    return yard*(1-fade(-p.x,222,235))
+  }
   let quiet=false,under=false,lastMix=-1
   function layer(src,node,level,attack,length,delay,pan){
     const t=ctx.currentTime+delay
@@ -264,10 +317,12 @@ export function soundscape(ctx){
       const vault=roof*fade(Math.abs(p.x),39,67)*fade(station,573,640)*(1-fade(station,222,308))
       const lake=roof*fade(cone,192,286)
       const shelter=passage(p.x,p.z)||underTruss(p)
-      const early=Math.max(shelter?1:0,fade(pit,39,65),.74*vault,.24*lake)
-      under=early>.1
-      reflections.gain.setTargetAtTime(early,ctx.currentTime,.11)
       const mix=playing&&!quiet?1:0
+      const gallery=millSound(p,right,time,mix)
+      const enclosed=Math.max(shelter?1:0,fade(pit,39,65),.74*vault,.24*lake)
+      const early=Math.max(enclosed,.68*gallery)
+      under=enclosed>.1
+      reflections.gain.setTargetAtTime(early,ctx.currentTime,.11)
       chamber.gain.setTargetAtTime(mix*Math.max(lake,.48*vault),ctx.currentTime,.17)
       stone.frequency.setTargetAtTime(1910-960*lake,ctx.currentTime,.19)
       const fire=mix*Math.max(roof*fade(cone,210,580),fade(pit,32,71),vault*.74)
@@ -275,7 +330,7 @@ export function soundscape(ctx){
       ventSound(p,right,time,cone<pit,mix*ventMix)
       furnace(fire*(.42-.10*ventMix+.086*sin(time*1.17)+.038*sin(time*3.49)))
       crackle(fire*(.038+.024*sin(time*2.7+sin(time*6)))*(1-.42*ventMix))
-      const coast=under?0:mix*fade(p.y,.62,5.6)*(1-fade(hypot(p.x,p.z),219,292))
+      const coast=under?0:mix*(1-gallery)*fade(p.y,.62,5.6)*(1-fade(hypot(p.x,p.z),219,292))
       const wave=.5+.5*sin(time*1.35+.62*sin(time*.44))
       shore(coast*(.072+.133*wave))
       wash(coast*.063*wave*wave)

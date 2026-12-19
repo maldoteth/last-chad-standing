@@ -1,6 +1,7 @@
 import {salvage} from './salvage.js'
 import {bridgeSteel} from './viaduct.js'
 import {foundryStop} from './roads.js'
+import {belt as line,beltLength,parcels,lightCount,millDoor} from './oreLine.js'
 import {spansLane} from './crossings.js'
 import {valleyLane} from './valley.js'
 import {reserved} from './southern.js'
@@ -300,7 +301,7 @@ export function west(scene,blocks,surface,wind,low){
   }
   // The receiving bay sits in the sightline all the way across the river.
   // Set the shutter back behind a pair of flanged jambs and a rain hood.
-  solid(-252.33,92,.39,7.68)
+  solid(millDoor,92,.39,7.68)
   build(paint,black,-252.43,4.72,92,.22,7.56,8.48)
   for(let i=0;i<24;i++){
     const y=1.21+i*.292
@@ -467,11 +468,11 @@ export function west(scene,blocks,surface,wind,low){
   sign(-252.02,10.06,92,7.61,'04   /   LOADING',Math.PI/2)
   // The north mill carries an enclosed ore conveyor to the top
   // transfer floor. Keep all supports inside existing footprints.
-  const run=28,rise=11.3,slope=-Math.atan2(rise,run)
+  const {run,rise}=line,slope=-Math.atan2(rise,run)
   const belt=(u,y,z,w,h,d,angle=0,material=paint,color=oxide)=>{
-    build(material,color,-218-run*u,8.6+rise*u+y,85.3+z,w,h,d,slope+angle)
+    build(material,color,line.x-run*u,line.y+rise*u+y,line.z+z,w,h,d,slope+angle)
   }
-  const length=Math.hypot(run,rise)
+  const length=beltLength
   belt(.5,0,0,length,.42,3.1,0,iron,0x453832)
   belt(.5,.49,0,length,.41,1.29,0,paint,black)
   // Hide the return at both transfer hoods. The belt and its cargo
@@ -483,14 +484,13 @@ export function west(scene,blocks,surface,wind,low){
   const ore=new T.IcosahedronGeometry(1,0)
   const cargo=new T.MeshStandardMaterial({roughness:.91,flatShading:true})
   const cargoDepth=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking})
-  const payload=new T.InstancedMesh(ore,cargo,low?70:126)
+  const payload=new T.InstancedMesh(ore,cargo,low?lightCount:parcels.length)
   const travel=[]
   for(let i=0;i<payload.count;i++){
-    const u=(i*.618033989)%1
-    const size=.11+.147*Math.sin(13*i+.5)**4
+    const {offset,size,skew}=parcels[i]
     payload.setMatrixAt(i,obj.matrix.makeTranslation(0,.49*Math.cos(slope)+.205+size*.72,.37*Math.sin(i*4.38)))
     payload.setColorAt(i,new T.Color([0x4f4035,0x765040,0x483e38,0x9a7051][i%4]))
-    travel.push(u,size,Math.sin(i*7.13))
+    travel.push(offset,size,skew)
   }
   ore.setAttribute('parcel',new T.InstancedBufferAttribute(new Float32Array(travel),3))
   for(const mat of [cargo,cargoDepth])mat.onBeforeCompile=shader=>{
@@ -498,7 +498,7 @@ export function west(scene,blocks,surface,wind,low){
     shader.uniforms.beltLength={value:length}
     shader.vertexShader='uniform float beltTime,beltLength;attribute vec3 parcel;\n'+shader.vertexShader.replace(
       '#include <begin_vertex>',`
-        float u=fract(parcel.x+beltTime*1.38/beltLength);
+        float u=fract(parcel.x+beltTime*${line.speed}/beltLength);
         float admit=smoothstep(0.,.04,u)*(1.-smoothstep(.96,1.,u));
         #include <begin_vertex>
         transformed*=vec3(1.37+.28*parcel.z,.95,.91)*parcel.y*admit;
@@ -507,7 +507,7 @@ export function west(scene,blocks,surface,wind,low){
   }
   payload.customDepthMaterial=cargoDepth
   payload.castShadow=payload.receiveShadow=true
-  payload.position.set(-218-run*.5,8.6+rise*.5,85.3)
+  payload.position.set(line.x-run*.5,line.y+rise*.5,line.z)
   payload.rotation.z=slope
   payload.boundingSphere=new T.Sphere(new T.Vector3(),length*.5+2)
   scene.add(payload)
