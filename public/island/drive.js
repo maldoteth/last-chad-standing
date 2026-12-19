@@ -7,6 +7,7 @@ import {land} from './field.js'
 import {coast,molten,bay} from './scale.js'
 import {inLake,summitZ} from './highlands.js'
 import {furnaceGuide} from './roads.js'
+import {bridgeCeiling} from './viaduct.js'
 import {wheelDust} from './wheelDust.js'
 
 const {sin,cos,hypot,abs,exp}=Math
@@ -18,7 +19,7 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
   const chassis=new T.Group(),probe=new T.Vector3()
   scene.add(chassis)
   let car=null,speed=0,angle=0,steer=0,boom=6,braking=false
-  let orbit=0,elevation=0,hold=0,follow=0,grade=0,reveal=0,truss=0
+  let orbit=0,elevation=0,hold=0,follow=0,grade=0,reveal=0,truss=0,bend=0
   const reduced=matchMedia('(prefers-reduced-motion: reduce)')
   let dust=null
   let loadFactor=0,guide=false
@@ -173,7 +174,7 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
         car=parked;parked=null
         if(car.driver)car.driver.visible=true
         speed=steer=loadFactor=0;braking=false;boom=6
-        orbit=elevation=hold=grade=reveal=truss=0;follow=angle
+        orbit=elevation=hold=grade=reveal=truss=bend=0;follow=angle
         pose(p,0)
         return ''
       }
@@ -189,7 +190,7 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
         if(car.driver)car.driver.visible=true
         car.model.visible=true
         angle=yaw+turn;speed=steer=loadFactor=0;braking=false;boom=6
-        orbit=elevation=hold=grade=reveal=truss=0;follow=angle
+        orbit=elevation=hold=grade=reveal=truss=bend=0;follow=angle
         pose(p,0)
         return ''
       }
@@ -284,7 +285,17 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
       // Look along the next stretch of road rather than at a fixed
       // height. Limit the response to cliffs and bridge edges.
       const run=4+abs(speed)*.22
-      const rise=land(p.x+dx*run,p.z+dz*run)-p.y
+      // The chord to a point on the steering arc turns through half
+      // its swept angle. Read the grade along this bend so the chase
+      // view follows the road instead of pitching toward the verge.
+      const auto=!manual&&!rear&&!reduced.matches&&speed>0
+      const weight=auto?T.MathUtils.smoothstep(speed,3,11)*(1-T.MathUtils.smoothstep(abs(orbit),.04,.4)):0
+      const delta=Math.atan2(sin(angle-view),cos(angle-view))
+      const arc=run*Math.tan(steer)/car.wheelbase
+      const target=weight*clamp(delta+.5*arc,-.37,.37)
+      bend=rear||reduced.matches?0:lerp(bend,target,1-exp(-dt*(auto?7:13)))
+      const aheadX=sin(view+bend),aheadZ=-cos(view+bend)
+      const rise=land(p.x+aheadX*run,p.z+aheadZ*run)-p.y
       grade=lerp(grade,clamp(rise/run,-.24,.24),1-exp(-dt*5))
       // Rise clear of the arch to reveal the lake on both sides.
       // Keep steering aligned with the horizon and settle back into
@@ -301,8 +312,17 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
         (1-smooth(abs(p.x),4.8,6))*smooth(abs(cos(view)),.8,.98)*
         smooth(cam.aspect,1.1,1.6)
       truss=reduced.matches?0:lerp(truss,crossing,1-exp(-dt*(manual||rear?10:4)))
-      const slope=.31+elevation-grade*.68+reveal*.52-truss*.115
+      let slope=.31+elevation-grade*.68+reveal*.52-truss*.115
       const far=(cam.aspect<1?7.4:5.7)+abs(speed)*.061+reveal*3.1
+      // Protect the entire line back to the car, even when a manual
+      // orbit puts the lens beyond a beam. Keep the requested zoom.
+      if(abs(p.x)<18&&abs(abs(p.z)-302)<72){
+        for(let i=1;i<=16;i++){
+          const d=far*i/16
+          const roof=bridgeCeiling(p.x-dx*d,p.z-dz*d)
+          slope=Math.min(slope,(roof-.56-p.y-1.85)/d)
+        }
+      }
       let length=far
       for(let d=1.6;d<far;d+=.45){
         probe.set(p.x-dx*d,p.y+1.85+slope*d,p.z-dz*d)
@@ -314,7 +334,9 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
       const lift=Math.max(0,3.8-boom)*.43
       cam.position.set(p.x-dx*boom,p.y+1.85+boom*slope+lift,p.z-dz*boom)
       const lead=Math.min(3,boom*.55)*(rear?1:Math.max(0,cos(orbit)))
-      cam.lookAt(p.x+dx*lead,p.y+.88+grade*lead+.34*truss*smooth(boom,3.8,5.6),p.z+dz*lead)
+      const preview=smooth(boom,2.4,5.6)*clamp(cam.aspect,.52,1)
+      cam.lookAt(p.x+lerp(dx,aheadX,preview)*lead,p.y+.88+grade*lead+.34*truss*smooth(boom,3.8,5.6),
+        p.z+lerp(dz,aheadZ,preview)*lead)
     }
   }
 }
