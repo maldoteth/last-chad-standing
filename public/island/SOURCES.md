@@ -14,6 +14,10 @@ The woodland uses [Forest Leaves 03](https://polyhaven.com/a/forest_leaves_03), 
 
 The seven character exports are from the original Last Chad Standing production scene. The terrain license does not apply to the fighters.
 
+The [Open Motion Project by ACCAD, The Ohio State University](https://accad.ohio-state.edu/research/motion-lab/mocap-system-and-data) supplies three [Male 2 motion captures](https://accad.ohio-state.edu/sites/accad.osu.edu/files/Male2_bvh.zip) under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). The game extracts hip and knee angles from G9 Roundhouse Right T2, G15 Roundhouse Body Right and G17 Push Kick Left, aligns their heading and timing and blends them into the fighter poses.
+
+Vehicles and recorded effects use Kenney's [Car Kit 3.1](https://kenney.nl/assets/car-kit) and [Impact Sounds 1.0](https://kenney.nl/assets/impact-sounds), both under [CC0](https://creativecommons.org/publicdomain/zero/1.0/).
+
 Motion curves for jabs, crosses, hit reactions, knockouts, jogging and sprinting are adapted from [Universal Animation Library Standard](https://quaternius.com/packs/universalanimationlibrary.html) by Quaternius, [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The source GLB has SHA-256 69591853d817488edaa8fd9bf8fc1d821eaeaf789f8627b3cd23b41c4ed67997. Curves in motion.json store character-space rotation changes from the T pose and pelvis offsets in metres.
 
 The clearing uses [Mossy Rock](https://polyhaven.com/a/mossy_rock) colour and normal maps from Poly Haven under CC0.
