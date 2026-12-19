@@ -1,6 +1,8 @@
-import {plant as underTruss,bay as passage} from './scale.js'
+import {plant as underTruss,bay as passage,ridgeX,ridgeZ} from './scale.js'
+import {vents,sprayPower,lavaWidth,lavaHeight} from './magma.js'
+import {summitZ} from './highlands.js'
 
-const {sin,cos,hypot,random}=Math
+const {sin,hypot,random}=Math
 const fade=(d,inner,outer)=>Math.max(0,Math.min(1,(outer-d)/(outer-inner)))
 export function soundscape(ctx){
   const bus=ctx.createGain(),effects=ctx.createGain()
@@ -51,6 +53,38 @@ export function soundscape(ctx){
   }
   const shore=bed(610,-.46),wash=bed(1590,.54),water=bed(3450,0),cascade=bed(430,0),grove=bed(2070,-.33)
   const furnace=bed(173,0),crackle=bed(1160,.26)
+  const jets=vents.map(()=>({hiss:bed(840,0),lastCycle:null}))
+  function ventSound(p,right,time,giant,level){
+    const width=giant?lavaWidth:1,height=giant?lavaHeight:1
+    const duration=Math.sqrt(height)
+    for(let i=0;i<jets.length;i++){
+      const jet=jets[i],vent=vents[i]
+      if(!level){
+        if(jet.lastCycle!==null)jet.hiss(0)
+        jet.lastCycle=null
+        continue
+      }
+      const dx=(giant?0:ridgeX)+vent.x*width-p.x
+      const dz=(giant?summitZ:ridgeZ)+vent.y*width-p.z
+      const distance=hypot(dx,dz,3.43*height-p.y-1.42)
+      const pan=.86*(dx*right.x+dz*right.z)/Math.max(1,distance)
+      // The sound of the initial uplift reaches the crossing before
+      // the long hiss of the spray. Use the same slowed clock as the
+      // scaled fountain, with propagation measured in world metres.
+      const local=(time-distance/343)/duration+vent.z
+      const cycle=Math.floor(local/vent.w),age=local-cycle*vent.w
+      const power=level*fade(distance,12*width,44*width)
+      const plume=sprayPower(age)
+      jet.hiss(.165*power*plume*(.81+.19*sin(17*age+i)),pan)
+      if(power>.01&&jet.lastCycle===cycle-1&&age*duration<.24){
+        const strength=power*(i?.86:1)
+        burst(giant?148:238,1.08*strength,giant?1.87:.84,0,pan,.063,62)
+        burst(giant?518:870,.36*strength,giant?1.42:.71,.08,pan,.12,154)
+        body(giant?78:106,giant?34:49,.063*strength,giant?.96:.48,.025,pan*.6)
+      }
+      jet.lastCycle=cycle
+    }
+  }
   // Kenney Impact Sounds 1.0 (CC0). Keep the procedural layers available
   // during loading and on browsers without an Ogg Vorbis decoder.
   const clips=new Map(),last=new Map()
@@ -161,11 +195,11 @@ export function soundscape(ctx){
       quiet=value
       bus.gain.setTargetAtTime(value?0:1,ctx.currentTime,.009)
     },
-    update(p,yaw,time,playing){
+    update(p,right,time,playing){
       if(ctx.currentTime-lastMix<.055)return
       lastMix=ctx.currentTime
-      const cone=hypot(p.x,p.z+2028),pit=hypot(p.x-130,p.z+221)
-      const station=p.z+2028
+      const station=p.z-summitZ
+      const cone=hypot(p.x,station),pit=hypot(p.x-ridgeX,p.z-ridgeZ)
       const roof=fade(p.y,146,176)
       const vault=roof*fade(Math.abs(p.x),39,67)*fade(station,573,640)*(1-fade(station,222,308))
       const lake=roof*fade(cone,192,286)
@@ -177,15 +211,17 @@ export function soundscape(ctx){
       chamber.gain.setTargetAtTime(mix*Math.max(lake,.48*vault),ctx.currentTime,.17)
       stone.frequency.setTargetAtTime(1910-960*lake,ctx.currentTime,.19)
       const fire=mix*Math.max(roof*fade(cone,210,580),fade(pit,32,71),vault*.74)
-      furnace(fire*(.42+.086*sin(time*1.17)+.038*sin(time*3.49)))
-      crackle(fire*(.038+.024*sin(time*2.7+sin(time*6))),.42*sin(time*.45))
+      const ventMix=Math.max(lake,fade(pit,32,71))
+      ventSound(p,right,time,cone<pit,mix*ventMix)
+      furnace(fire*(.42-.10*ventMix+.086*sin(time*1.17)+.038*sin(time*3.49)))
+      crackle(fire*(.038+.024*sin(time*2.7+sin(time*6)))*(1-.42*ventMix))
       const coast=under?0:mix*fade(p.y,.62,5.6)*(1-fade(hypot(p.x,p.z),219,292))
       const wave=.5+.5*sin(time*1.35+.62*sin(time*.44))
       shore(coast*(.072+.133*wave))
       wash(coast*.063*wave*wave)
       const x=-104-p.x,z=-234-p.z,d=hypot(x,z)
       const falls=mix*fade(d,12,88)
-      const side=(x*cos(yaw)+z*sin(yaw))/Math.max(d,1)
+      const side=(x*right.x+z*right.z)/Math.max(d,1)
       water(falls*(.115+.022*sin(time*2)),side*.79)
       cascade(.27*falls,side*.55)
       const cover=Math.max(fade(hypot(p.x-221,p.z+78),16,36),fade(hypot(p.x+78,p.z-130),4,15))

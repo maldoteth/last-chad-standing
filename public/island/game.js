@@ -1460,7 +1460,7 @@ function kickChamber(attack){
 }
 function render(now){
   const dt=T.MathUtils.clamp((now-last)*.001,0,.08);last=now
-  mix?.update(me.p,yaw,time,state==='fight')
+  if(mix)mix.update(me.p,listenerRight.set(1,0,0).applyQuaternion(cam.quaternion),time,state==='fight')
   mix?.motor?.(ride.active&&state==='fight'?ride.speed:null,ride.loadFactor,ride.engineType)
   if(state==='paused')return
   if(state!=='fight')shotZoom(1)
