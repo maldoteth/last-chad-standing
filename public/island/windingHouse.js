@@ -1,6 +1,8 @@
 import * as T from 'three'
 import {catchFirelight} from './ventLight.js'
 
+export const wheelStation=153
+
 // The old winding house straddles the fourth pier. Both drums are
 // seized. The left rim has fallen away above the broken spokes.
 export function windingHouse(root,stone,low){
@@ -129,7 +131,7 @@ export function windingHouse(root,stone,low){
     place(bars,cage+s*.53,floor+1.65,-.99,1.59,.07,.07,s*.84,rust)
   }
   const group=new T.Group()
-  group.position.z=153
+  group.position.z=wheelStation
   root.add(group)
   function batch(rows,geometry,material){
     const mesh=new T.InstancedMesh(geometry,material,rows.length)
