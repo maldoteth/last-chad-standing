@@ -26,6 +26,24 @@ clips.Hook=Object.fromEntries(Object.keys(rear).map(key=>{
 const Q=T.Quaternion,V=T.Vector3
 const ribOffset=f=>f.id===0||f.id===7 ? .374 : .353
 
+// Use the same point on the lead arm when estimating hip travel
+// and when solving the contact. Leave the opposite glove at the jaw.
+function coverAnkle(goal,attack,forward,amount){
+  const target=attack.target
+  if(target.attack||target.heldBy||target.down!=null||target.fall||target.evade>0||
+    !(attack.guarded||!attack.done&&target.block&&target.en>7))return
+  const front=new V(0,0,1).applyQuaternion(target.root.quaternion)
+  const cover=amount*T.MathUtils.smoothstep(-front.dot(forward),.52,.92)
+  if(cover<=0)return
+  const [,elbow,wrist]=target.targets.arms[0]
+  const pad=wrist.getWorldPosition(new V())
+  if(attack.rib)pad.lerp(elbow.getWorldPosition(new V()),.59)
+  const near=1-T.MathUtils.smoothstep(pad.distanceTo(goal),.26,.45)
+  pad.addScaledVector(forward,attack.rib?-.159:-.139)
+  pad.y-=attack.rib?.006:.038
+  goal.lerp(pad,cover*near)
+}
+
 // Convert world-space rotation changes from the common T pose into each
 // skeleton's local rotations once, including the sloped arms on the CC rigs.
 export function bindMotion(model,bones,get,cc){
@@ -316,24 +334,9 @@ export function bindMotion(model,bones,get,cc){
       // Close the lead forearm over the ribs as a low kick unfolds.
       // Work from the defender's chest so the arm never follows a
       // retreating foot. Leave the opposite glove at the jaw.
-      if((attack.rib||!attack.round)&&!target.attack&&!target.heldBy&&
-        target.down==null&&!target.fall&&target.evade<=0&&
-        (attack.guarded||!attack.done&&target.block&&target.en>7)){
-        const front=new V(0,0,1).applyQuaternion(target.root.quaternion)
-        const face=T.MathUtils.smoothstep(-front.dot(forward),.52,.92)
-        const cover=face*ramp(.24,.426)*(1-ramp(.548,.731))
-        if(cover>0&&!locked){
-          const [,elbow,wrist]=body.arms[0]
-          const pad=wrist.getWorldPosition(new V())
-          // The lead hand stays up on a rib block. Meet the middle
-          // of the raised forearm instead of chasing the glove.
-          if(attack.rib)pad.lerp(elbow.getWorldPosition(new V()),.59)
-          const near=1-T.MathUtils.smoothstep(pad.distanceTo(goal),.26,.45)
-          pad.addScaledVector(forward,attack.rib?-.159:-.139)
-          pad.y-=attack.rib?.006:.038
-          goal.lerp(pad,cover*near)
-          attack.contact=goal.clone()
-        }
+      if((attack.rib||!attack.round)&&!locked){
+        coverAnkle(goal,attack,forward,ramp(.24,.426)*(1-ramp(.548,.731)))
+        attack.contact=goal.clone()
       }
       // A raised wrist is the first surface the high kick encounters.
       // Keep the ankle on the outside of the glove and let the instep
@@ -1628,8 +1631,16 @@ export function bindMotion(model,bones,get,cc){
             hip.addScaledVector(forward,limit-model.position.z)
             mark.addScaledVector(forward,-ribOffset(f))
             mark.y-=.081
-            const reach=T.MathUtils.clamp(hip.distanceTo(mark)-.922*supportLength,-.092,.078)
-            f.attack.ribDrive=T.MathUtils.lerp(f.attack.ribDrive??reach,reach,1-Math.exp(-dt*24))
+            // Project the final instep sweep before the pelvis commits.
+            // Only the forward component can change over the pivot.
+            mark.addScaledVector(new V(-forward.z,0,forward.x),.076)
+            coverAnkle(mark,f.attack,forward,1)
+            const span=mark.sub(hip)
+            const along=span.dot(forward)
+            const crossSq=Math.max(0,span.lengthSq()-along*along)
+            const reach=Math.sqrt(Math.max(0,(.956*supportLength)**2-crossSq))
+            const drive=T.MathUtils.clamp(along-reach,-.184,.078)
+            f.attack.ribDrive=T.MathUtils.lerp(f.attack.ribDrive??drive,drive,1-Math.exp(-dt*24))
           }
           push=f.attack.ribDrive*ramp(.196,.461)*(1-ramp(.533,.813))
         }

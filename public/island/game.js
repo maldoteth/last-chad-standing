@@ -900,7 +900,9 @@ function update(dt){
       if(u<.28&&a.target.hp>0){
         const spacing=a.target.p.clone().sub(f.p)
         spacing.y=0
-        const step=spacing.length()-(a.kind==='k'?1.16:a.kind==='f'?.9:a.hook?.89:1.)
+        // A forearm catches the instep before the chest. Stop the
+        // approach earlier instead of crowding the raised knee.
+        const step=spacing.length()-(a.rib?1.245:a.kind==='k'?1.16:a.kind==='f'?.9:a.hook?.89:1.)
         if(step>0&&spacing.length()<1.9&&a.target.evade<=0&&!a.target.fall){
           f.p.addScaledVector(spacing.normalize(),Math.min(step,dt*(a.kind==='j'?1.72:1.31)))
         }
