@@ -683,6 +683,16 @@ export function bindMotion(model,bones,get,cc){
     stepTurn.multiply(parentTurn).premultiply(parentTurn.invert())
     boot.quaternion.premultiply(stepTurn)
   }
+  // Both ankles share one pelvis. Find the hip height that leaves a
+  // bend in each knee before solving either side of the stance.
+  function legDrop(i,at,end){
+    const socket=legs[i][0].getWorldPosition(new V())
+    const bend=legs[i][1].getWorldPosition(new V())
+    const span=socket.distanceTo(bend)+bend.distanceTo(end)-.006
+    const lateral=(socket.x-at.x)**2+(socket.z-at.z)**2
+    return socket.y-at.y-Math.sqrt(Math.max(0,span*span-lateral))
+  }
+  let shuffleDrop=0
   function shuffle(f,dt,moving){
     velocity.subVectors(f.p,lastBase)
     velocity.y=0
@@ -692,6 +702,7 @@ export function bindMotion(model,bones,get,cc){
     if(!(f.block||f.shortStep)||f.preview||f.attack||f.fall>0||f.stun>0||f.down!=null||f.evade>0||dt<=0||dt>.16||distance>.48){
       stepping=-1
       facingAtPlant.fill(null)
+      shuffleDrop=0
       return false
     }
     const yaw=f.root.rotation.y
@@ -703,7 +714,11 @@ export function bindMotion(model,bones,get,cc){
         // A circling opponent can rotate a stationary guard. Step the
         // foot furthest behind the turn before its ankle lock releases.
         const left=angleGap(yaw-facingAtPlant[0]),right=angleGap(yaw-facingAtPlant[1])
-        if(Math.max(Math.abs(left),Math.abs(right))<.38)return false
+        if(Math.max(Math.abs(left),Math.abs(right))<.38){
+          shuffleDrop=Math.max(0,shuffleDrop-dt*.42)
+          model.position.y-=shuffleDrop
+          return false
+        }
         stepping=Math.abs(left-right)<.01?(left>0?0:1):Math.abs(left)>Math.abs(right)?0:1
         // Commit to one short arc. A reversal during the step must
         // not swing the lifted foot back across the supporting leg.
@@ -753,14 +768,23 @@ export function bindMotion(model,bones,get,cc){
     model.position.x-=side*.041*lift
     model.position.y+=.019*lift
     model.rotation.z+=side*.027*lift
+    let lower=0
     for(let i=0;i<2;i++){
-      const [hip,knee,boot,sole]=legs[i],footprint=steps[i]
+      const [,,boot,sole]=legs[i],footprint=steps[i]
       const surface=ground(footprint.x,footprint.z)
       const swingFoot=i===stepping
       footprint.y=T.MathUtils.clamp(surface,f.p.y-.19,f.p.y+.19)+sole+
         (swingFoot?(turning?.054:.074)*lift*lift:0)
       guardFoot(i,footprint,surface,swingFoot&&!turning?phase:0,1,landing)
-      solve(hip,knee,boot,footprint.clone(),1)
+      lower=Math.max(lower,legDrop(i,footprint,boot.getWorldPosition(new V())))
+    }
+    // Let the hips rise gradually as the trailing foot catches up.
+    shuffleDrop=Math.min(.098*supportLength,Math.max(lower,shuffleDrop-dt*.53))
+    model.position.y-=shuffleDrop
+    for(let i=0;i<2;i++){
+      const [hip,knee,boot]=legs[i],footprint=steps[i]
+      const pole=loadedKnee(f,i,footprint,boot.getWorldPosition(new V()),i===stepping?.46:.74,true)
+      solve(hip,knee,boot,footprint.clone(),1,pole)
       if(!soles[i])soles[i]=new V()
       soles[i].copy(footprint)
     }
@@ -838,7 +862,7 @@ export function bindMotion(model,bones,get,cc){
       :(start.impulse&&stance.dot(start.impulse)>.045?0:1)
     let lower=0
     for(let i=0;i<2;i++){
-      const [hip,knee,foot,sole]=legs[i]
+      const [,,foot,sole]=legs[i]
       const rear=i===first
       const stride=rear?T.MathUtils.smoothstep(u,0,.495):T.MathUtils.smoothstep(u,.49,.97)
       const target=foot.getWorldPosition(new V())
@@ -852,11 +876,7 @@ export function bindMotion(model,bones,get,cc){
       const high=airborne[i]
       const lift=rear?(start.heavy?.136:.092):.066
       planted.y=y+high*(1-T.MathUtils.smoothstep(u,0,.55))+lift*load*Math.sin(Math.PI*stride)
-      const socket=hip.getWorldPosition(new V())
-      const bend=knee.getWorldPosition(new V())
-      const span=socket.distanceTo(bend)+bend.distanceTo(target)-.006
-      const lateral=(socket.x-planted.x)**2+(socket.z-planted.z)**2
-      lower=Math.max(lower,socket.y-planted.y-Math.sqrt(Math.max(0,span*span-lateral)))
+      lower=Math.max(lower,legDrop(i,planted,target))
       if(!soles[i])soles[i]=new V()
       soles[i].copy(planted)
     }
