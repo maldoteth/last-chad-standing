@@ -3,6 +3,7 @@ import {bridgeCeiling} from './viaduct.js'
 import {CatmullRomCurve3,MathUtils} from 'three'
 import {regions,summitZ,crownPitch} from './highlands.js'
 import {saltX,saltZ} from './saltSteps.js'
+import {seaArch} from './southCape.js'
 import {zones as source,V,fallsBridgeZ} from './world.js'
 import {land as height,terrainLevel} from './field.js'
 import {shift,spawn,across,scale,ridgeX,ridgeZ} from './scale.js'
@@ -33,14 +34,17 @@ const rails=[approachRail(1),approachRail(1.32)]
 function coastRail(){
   const eyes=[],aims=[],stops=[],times=[]
   let seconds=0
-  function station(x,z,dx,dz,rise,focus,zone){
-    const floor=height(x,z)
-    const eye=new V(x+dx,Math.max(floor+rise,height(x+dx,z+dz)+105),z+dz)
-    if(eyes.length)seconds+=MathUtils.clamp(eye.distanceTo(eyes.at(-1))/167,2.9,6.8)
+  function frame(eye,aim,zone,duration){
+    if(eyes.length)seconds+=duration??MathUtils.clamp(eye.distanceTo(eyes.at(-1))/167,2.9,6.8)
     if(zone!=null)stops.push({zone,seconds})
     times.push(seconds)
     eyes.push(eye)
-    aims.push(new V(x,floor+focus,z))
+    aims.push(aim)
+  }
+  function station(x,z,dx,dz,rise,focus,zone){
+    const floor=height(x,z)
+    const eye=new V(x+dx,Math.max(floor+rise,height(x+dx,z+dz)+105),z+dz)
+    frame(eye,new V(x,floor+focus,z),zone)
   }
   function stop(i,...pose){
     const [,x,z]=regions[i]
@@ -54,7 +58,18 @@ function coastRail(){
   stop(4,-259,244,154,38)
   station(-1120,2250,-278,444,311,44)
   station(-485,2740,-85,561,264,16)
-  stop(5,32,556,101,28)
+  // Swing out to sea, clear the offshore stack, then descend through
+  // the opening on its centreline before banking east on the land side.
+  const cx=seaArch.x-seaArch.half*seaArch.offset,cz=seaArch.z
+  const gate=eyes.length
+  frame(new V(cx-237,184,cz+322),new V(cx,58,cz),null,3.8)
+  frame(new V(cx-32,99,cz+276),new V(cx,35,cz-52),null,2.6)
+  frame(new V(cx,58,cz+155),new V(cx,24,cz-116),null,2)
+  frame(new V(cx,29,cz+82),new V(cx,22,cz-177),null,1.65)
+  frame(new V(cx,23,cz),new V(cx+5,28,cz-264),5,2)
+  frame(new V(cx,31,cz-97),new V(cx+78,34,cz-339),null,2.1)
+  frame(new V(cx+85,82,cz-188),new V(cx+272,45,cz-466),null,2.3)
+  frame(new V(cx+346,172,cz-217),new V(cx+469,50,cz-568),null,3)
   station(715,2640,186,535,238,29)
   station(1380,2110,351,398,327,38)
   stop(6,403,317,251,12)
@@ -78,15 +93,21 @@ function coastRail(){
     const u=(i+f*f*(3-2*f)+f*(1-f)*(a*(1-f)-b*f))/(times.length-1)
     path.getPoint(u,cam.position)
     look.getPoint(u,target)
-    clearRidge(path,u,.009,cam.position,86)
+    // Keep portrait widening out of the throat. Pulling back along
+    // the sightline here would put the eye inside the seaward stack.
+    const index=u*(times.length-1)-gate
+    const passage=MathUtils.smoothstep(index,0,1.9)*(1-MathUtils.smoothstep(index,5.5,7))
+    const clearance=MathUtils.lerp(86,12,passage)
+    clearRidge(path,u,.009,cam.position,clearance)
     if(narrow){
-      cam.position.lerp(target,-.28)
-      cam.position.y=Math.max(cam.position.y,height(cam.position.x,cam.position.z)+86)
+      cam.position.lerp(target,-.28*(1-passage))
+      cam.position.y=Math.max(cam.position.y,height(cam.position.x,cam.position.z)+clearance)
     }
     cam.lookAt(target)
-    cam.near=3
+    cam.near=3-2.6*passage
     shadow.centre.copy(target)
-    shadow.span=660
+    shadow.centre.lerp(cam.position,.85*passage)
+    shadow.span=660-410*passage
     scene.fog.density=.00043
     let nearest=stops[0]
     for(const next of stops)if(t>=(nearest.seconds+next.seconds)*.5)nearest=next

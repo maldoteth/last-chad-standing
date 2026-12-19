@@ -1,6 +1,7 @@
 import * as T from 'three'
 
 const {sin,cos,PI,abs}=Math
+export const seaArch={x:104,z:3380,half:185,depth:54,offset:.035}
 // Offshore beyond the playable coast. Each slice runs around the
 // cliff face, over the crown and back along the underside of the span.
 export function capeRocks(scene,rock,low){
@@ -15,7 +16,7 @@ export function capeRocks(scene,rock,low){
       const end=1-T.MathUtils.smoothstep(abs(u),.69,1)
       const peak=.79+.095*sin(phase)+.065*cos(phase*2.6)+.036*sin(phase*6)
       const roof=height*(opening?peak+.31*Math.exp(-((u+.58)**2)/.027):peak)*end-9
-      const gap=(u+.035)/.415
+      const gap=(u+seaArch.offset)/.415
       const arch=Math.sqrt(Math.max(0,1-gap*gap))
       const floor=opening?-18+arch*(83+6*sin(phase*1.6)+3*cos(phase*4)):-16
       const top=Math.max(floor+22*arch+2,roof)
@@ -45,7 +46,7 @@ export function capeRocks(scene,rock,low){
       }
     }
   }
-  shelf(104,3380,185,54,143,true,1.3)
+  shelf(seaArch.x,seaArch.z,seaArch.half,seaArch.depth,143,true,1.3)
   for(const stack of [
     [-124,3352,45,36,93],[288,3331,35,27,64],[341,3360,23,21,49],
     [-181,3454,31,24,64],[-87,3307,25,17,29],[226,3303,27,21,32],
