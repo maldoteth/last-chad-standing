@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {islandAsset} from './islandAsset.js'
+import {duneBuggy} from './buggy.js'
 import {land} from './field.js'
 import {coast,molten,bay} from './scale.js'
 import {inLake,summitZ} from './highlands.js'
@@ -62,23 +63,34 @@ export function garage(scene,free,normals,onLoad=()=>{}){
       Math.PI-angle,lerp(chassis.rotation.z,roll-steer*speed*.006,ease),'YXZ')
     for(const w of car.wheels){
       const front=w.name.includes('front')
-      const a=w.position.z*1.43,b=w.position.x>0?-.79:.79
-      const travel=floor(a,b)-p.y-a*Math.sin(slope)+b*Math.sin(roll)
-      w.position.y=.3+clamp(travel/1.43,-.082,.084)
+      const scale=car.model.scale.x
+      const a=w.position.z*scale,b=car.suspension?-w.position.x:w.position.x>0?-.79:.79
+      const pitch=chassis.rotation.x,bank=chassis.rotation.z
+      const travel=floor(a,b)-p.y+a*sin(pitch)+b*sin(bank)*cos(pitch)
+      const lift=(.429+travel)/Math.max(.75,cos(bank)*cos(pitch))-.429
+      const limit=car.suspension?.19:.118
+      w.position.y=(.429+clamp(lift,-limit,limit))/scale
       w.rotation.set(spin,front?-steer:0,0,'YXZ')
     }
+    car.suspension?.(braking)
   }
   return {
     preload(sport){
       if(sport===undefined)return Promise.all([load('suv'),load('sedan-sports')])
       return load(sport?'sedan-sports':'suv')
     },
-    ready(sport){return cars.has(sport?'sedan-sports':'suv')},
+    ready(sport){return sport==='buggy'||cars.has(sport?'sedan-sports':'suv')},
     get active(){return !!car},
     get speed(){return speed},
     get angle(){return angle},
     enter(p,yaw,radius,sport){
-      const name=sport?'sedan-sports':'suv'
+      const name=sport==='buggy'?'buggy':sport?'sedan-sports':'suv'
+      if(name==='buggy'&&!cars.has(name)){
+        const buggy=duneBuggy()
+        buggy.model.visible=false
+        chassis.add(buggy.model)
+        cars.set(name,buggy)
+      }
       if(!cars.has(name)){load(name);return 'Loading car • Try again in a moment'}
       for(const turn of [0,.45,-.45,.95,-.95,Math.PI/2]){
         if(!fits(p.x,p.y,p.z,yaw+turn,radius))continue
@@ -99,10 +111,10 @@ export function garage(scene,free,normals,onLoad=()=>{}){
       const prior=speed
       braking=brake||speed*throttle<-.2
       const drag=.013*speed*abs(speed)+.24*speed
-      speed+=dt*((braking?0:throttle*(car.sport?16:12))-drag)
+      speed+=dt*((braking?0:throttle*(car.sport?16:car.suspension?14:12))-drag)
       const friction=(braking?23:throttle?0:3.7)*dt
       speed=Math.sign(speed)*Math.max(0,abs(speed)-friction)
-      speed=clamp(speed,-9,car.sport?29:22)
+      speed=clamp(speed,-9,car.sport?29:car.suspension?25:22)
       // Limit lateral acceleration on the highway. At walking pace
       // retain the full steering lock for turning out of a corner.
       const lock=Math.min(.56/(1+.05*abs(speed)),Math.atan2(2.04*12,speed*speed))
@@ -112,6 +124,7 @@ export function garage(scene,free,normals,onLoad=()=>{}){
       const y=land(x,z)
       if(!fits(x,y,z,next,radius)||abs(y-p.y)>.11+abs(speed)*dt*.63){
         speed=0
+        pose(p,dt)
         return abs(prior)>3
       }
       p.set(x,y,z);angle=next;spin=(spin+speed*dt/.429)%(Math.PI*2)
