@@ -1,6 +1,38 @@
 import * as T from 'three'
 import {catchFirelight} from './ventLight.js'
+import {lips} from './magma.js'
 import {shelfRadius,shelfSegments} from './scale.js'
+
+// Project the final posed joints away from the broad western fall.
+// The foot pads stay sharp while raised knees and gloves cast softer
+// silhouettes. Keep the two decks in their own local coordinate spaces.
+const receivers=[]
+const pelvis=new T.Vector3(),otherHip=new T.Vector3()
+export function shelfShadows(pose,player,rival){
+  for(const {origin,deck,source,span,points} of receivers){
+    for(let i=0;i<2;i++){
+      const base=i*13,start=i*12,actor=i?rival:player
+      const hips=points[base+12]
+      hips.w=0
+      if(!actor?.root.visible)continue
+      const x=actor.p.x-origin.x,z=actor.p.z-origin.z
+      if(Math.abs(actor.p.y-deck)>.32||Math.abs(x)>span||z< -span||z>span*4)continue
+      const weight=(i?1-T.MathUtils.smoothstep(actor.p.distanceTo(player.p),3.25,4.6):1)*
+        (1-T.MathUtils.smoothstep(z,span*1.6,span*3.4))
+      if(weight<=0)continue
+      function project(out,joint){
+        const h=Math.max(0,joint.y-deck)
+        const a=joint.x-origin.x,b=joint.z-origin.z
+        const ratio=h/Math.max(1,source.y-h)
+        out.set(a+(a-source.x)*ratio,b+(b-source.z)*ratio,h,weight)
+      }
+      for(let j=0;j<12;j++)project(points[base+j],pose[start+j])
+      actor.targets.legs[0][0].getWorldPosition(pelvis)
+      pelvis.lerp(actor.targets.legs[1][0].getWorldPosition(otherHip),.5)
+      project(hips,pelvis)
+    }
+  }
+}
 
 // Layer thin broken faces over the joint between deck and cliff.
 // Put the variation below the tread so a planted boot stays level.
@@ -73,11 +105,17 @@ export function brokenLip(root,material,vault,low){
 // Their top faces share the collision height and the same fracture lines.
 export function causeway(root,stone,clock,vault=false){
   const radius=vault?32:8.67,half=vault?6:2.85
+  const [bearing,,height]=lips[0],deck=vault?121.03:12
+  const reach=(17.8+3.9*.8+9.3*.8**6)*(vault?9:1)
+  const source=new T.Vector3(Math.sin(bearing)*reach,(3.15+.8*height)*(vault?12:1)-deck,Math.cos(bearing)*reach)
+  const points=Array.from({length:26},()=>new T.Vector4(0,0,0,0))
+  receivers.push({origin:root.position,source,deck,points,span:vault?72:10})
   const surface=stone.clone()
   surface.roughness=.79
   surface.normalScale.set(.97,.97)
   surface.onBeforeCompile=shader=>{
     shader.uniforms.craterTime=clock
+    shader.uniforms.shelfJoints={value:points}
     shader.uniforms.shelfOrigin={value:root.position}
     shader.uniforms.shelfSize={value:new T.Vector4(radius,half,vault?213:25,vault?260:32)}
     shader.vertexShader='attribute vec2 shelfCoord;varying vec2 shelfUV;\n'+shader.vertexShader.replace(
@@ -87,6 +125,31 @@ export function causeway(root,stone,clock,vault=false){
       uniform float craterTime;
       uniform vec3 shelfOrigin;
       uniform vec4 shelfSize;
+      uniform vec4 shelfJoints[26];
+      float limbShade(vec2 site,vec3 a,vec3 b,float width){
+        vec2 axis=b.xy-a.xy;
+        float u=clamp(dot(site-a.xy,axis)/max(.00001,dot(axis,axis)),0.,1.);
+        vec3 nearest=mix(a,b,u);
+        float spread=.024+.19*nearest.z;
+        float d=distance(site,nearest.xy);
+        return (1.-smoothstep(max(0.,width-spread*.48),width+spread,d))*width/(width+.75*spread);
+      }
+      float castShade(vec2 site,int j){
+        vec4 hips=shelfJoints[j+12];
+        if(hips.w<=0.||distance(site,hips.xy)>4.8)return 0.;
+        vec3 chest=shelfJoints[j].xyz;
+        float shade=max(limbShade(site,hips.xyz,chest,.22),limbShade(site,chest,shelfJoints[j+1].xyz,.136));
+        for(int i=0;i<2;i++){
+          int k=j+2+i*5;
+          vec3 elbow=shelfJoints[k].xyz,knee=shelfJoints[k+2].xyz,heel=shelfJoints[k+3].xyz;
+          shade=max(shade,limbShade(site,chest,elbow,.092));
+          shade=max(shade,limbShade(site,elbow,shelfJoints[k+1].xyz,.078));
+          shade=max(shade,limbShade(site,hips.xyz,knee,.125));
+          shade=max(shade,limbShade(site,knee,heel,.087));
+          shade=max(shade,limbShade(site,heel,shelfJoints[k+4].xyz,.072));
+        }
+        return shade*hips.w;
+      }
       vec2 columnSeed(vec2 p){
         vec3 a=fract(p.xyx*vec3(.1031,.103,.0973));
         a+=dot(a,a.yzx+33.33);
@@ -205,6 +268,15 @@ export function causeway(root,stone,clock,vault=false){
         float lower=clamp(.45-.55*(normal*mat3(viewMatrix)).y,0.,1.);
         diffuseColor.rgb*=mix(1.,.51+1.63*scree+.24*strata,1.-crust);
         totalEmissiveRadiance+=vec3(.52,.051,.003)*lower*lower*(1.-crust)*(.17+scree)*cooling;
+      }
+    `).replace('#include <aomap_fragment>',`
+      #include <aomap_fragment>
+      // Shade only reflected light. Hot cracks remain luminous.
+      if(crust*crown>.01){
+        float shade=crust*crown*max(castShade(p,0),castShade(p,13));
+        reflectedLight.directDiffuse*=1.-.78*shade;
+        reflectedLight.directSpecular*=1.-.83*shade;
+        reflectedLight.indirectDiffuse*=1.-.32*shade;
       }
     `)
   }
