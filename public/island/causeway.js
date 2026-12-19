@@ -254,8 +254,31 @@ export function causeway(root,stone,clock,vault=false){
       fingers*=1.-smoothstep(.88,1.05,reach);
       float shelfPulse=.77+.23*sin(.86*craterTime+reach*9.+folds.y*3.);
       float veins=fingers*shelfPulse*(.47+.53*hot)*crust*crown;
-      float fire=hot*cooling*(.08+edge*.92)*crust;
+      // Fractures open inward from the exposed bridge edges. A broad
+      // pressure field connects broken runs of joints without outlining
+      // every individual stone. Keep the centre of the shelf cool.
+      float bridge=smoothstep(shelfSize.x-.8,shelfSize.x+1.4,p.y);
+      float depthIn=mix(lip,shelfSize.y-abs(p.x),bridge);
+      vec2 stress=crustNoise(vec2(.12*p.x+.19*p.y,.31*p.x-.074*p.y)+
+        .56*(folds-.5)+.19*(fault-.5)+vec2(8.7,2.4));
+      float pressure=stress.x-.49+.17*(fault.x-.5)+.045*warp.y;
+      float path=abs(pressure);
+      float band=1.-smoothstep(.028,.19,path);
+      float inlet=1.-smoothstep(.18,1.15,depthIn/mix(2.6,shelfSize.y,bridge));
+      float supply=crust*crown*cooling*inlet*smoothstep(.15,.64,stress.y+.31*folds.x);
+      float fire=hot*cooling*(.08+edge*.92)*crust*(.16+.84*band);
+      fire+=.56*band*supply;
       fire+=veins*.64*(1.-edge);
+      // A tapered incandescent split cuts across the cooler plates.
+      // Filter the signed field before taking its absolute value so
+      // the far end of the road stays stable at grazing angles.
+      float pixel=max(.0004,.56*fwidth(pressure));
+      float gradient=clamp(2.*pixel/max(.0001,length(fwidth(p))),.032,.46);
+      float width=mix(.005,.046,inlet*inlet)*(.55+.84*exposed)*gradient;
+      float splitCore=1.-smoothstep(max(0.,width-pixel),width+pixel,path);
+      splitCore*=min(1.,2.*width/(width+pixel));
+      float ember=splitCore*2.7+.34*(1.-smoothstep(.002,.034+pixel,path))/(1.+48.*pixel);
+      totalEmissiveRadiance+=vec3(1.42,.235,.018)*supply*ember*(.62+.38*hot);
       // Soft reflected heat catches the rough banks either side of
       // the narrow core and falls away before the next column.
       totalEmissiveRadiance+=vec3(.18,.024,.002)*veins*chipped*(1.-fracture);
