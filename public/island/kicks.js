@@ -62,19 +62,16 @@ export function kickClip(guard,round,rib=false,miss=false){
     }
     const pitch=.48+chamber*(rib?.995:1.18)+snap*(rib?.43:round?.62:.24)-.112*retract+.067*carry+.09*pass+.13*foldBack
     const knee=.96+.84*curl-(rib?1.48:1.62)*snap+.318*retract-.36*pass+.282*foldBack
-    const leg=a=>point(Math.sin(arc)*Math.sin(a),-Math.cos(a),Math.cos(arc)*Math.sin(a),round?-.85*snap:0)
-    pose.thigh_r=leg(pitch)
-    // Fold the heel behind the knee, then turn the bent leg into
-    // the horizontal swing plane before the instep comes through.
-    const shin=leg(pitch-knee)
-    if(round){
-      // The load and return follow different paths. After extension,
-      // let the heel sink below the knee while the thigh is still up.
-      // This avoids winding the shin sideways again on the way down.
-      const fold=ramp(.17,.39)*(1-ramp(.487,.693))
-      const folded=point(Math.sin(arc-knee),.22,Math.cos(arc-knee),-.91)
-      shin.slerp(folded,.78*fold*(1-snap))
-    }
+    // Swing the entire bent leg from the hip. The yaw places the
+    // knee on its arc and the local thigh roll turns the hinge plane.
+    // Roll out of the chamber before the heel passes the planted leg.
+    const bankIn=ramp(.135,.354)
+    const bankOut=1-ramp(miss?.552:.51,miss?.755:.705)
+    const roll=round?bankIn*bankOut*(1.245-.413*snap):0
+    pose.thigh_r=turn(-pitch,arc,0).multiply(turn(0,roll,0))
+    // Flex only around the thigh's lateral axis. Interpolating a
+    // separate world-space shin pose also twisted the knee under load.
+    const shin=pose.thigh_r.clone().multiply(turn(knee,0,0))
     pose.calf_r=shin
     // Take up the extra bend at the ankle so the toe doesn't spear
     // downward while the heel passes behind the supporting foot.
