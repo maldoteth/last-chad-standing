@@ -643,6 +643,19 @@ export function bindMotion(model,bones,get,cc){
   let turning=false,turnArc=0,aimed=false
   const turnAxis=new V(0,1,0)
   const angleGap=a=>Math.atan2(Math.sin(a),Math.cos(a))
+  const toeTurn=new Q(),toeParent=new Q()
+  function pivotBoot(i,yaw,arc){
+    if(facingAtPlant[i]==null)return
+    // Let the sole turn with the lifted foot. The planted side can
+    // yield a little at the ankle while the hips lead the turn.
+    const gap=angleGap(facingAtPlant[i]+arc-yaw)
+    if(Math.abs(gap)<.001)return
+    const boot=legs[i][2]
+    boot.parent.getWorldQuaternion(toeParent)
+    toeTurn.setFromAxisAngle(turnAxis,.41*Math.tanh(gap/.47))
+    toeTurn.multiply(toeParent).premultiply(toeParent.invert())
+    boot.quaternion.premultiply(toeTurn)
+  }
   const takeoff=new V(),landing=new V(),correction=new V()
   const heelPad=new V(),toePad=new V(),bootAxis=new V(),rollAxis=new V()
   const stepTurn=new Q(),parentTurn=new Q(),bankTurn=new Q()
@@ -716,19 +729,29 @@ export function bindMotion(model,bones,get,cc){
     lastBase.copy(f.p)
     const distance=velocity.length()
     velocity.clampLength(0,Math.max(0,dt*2.25))
-    if(!(f.block||f.shortStep)||f.preview||f.attack||f.fall>0||f.stun>0||f.down!=null||f.evade>0||dt<=0||dt>.16||distance>.48){
+    const stationary=moving<=.05&&distance<.012
+    if(!(f.block||f.shortStep||stationary)||f.preview||f.attack||f.heldBy||f.fall>0||f.stun>0||f.down!=null||f.evade>0||dt<=0||dt>.16||distance>.48){
       stepping=-1
       facingAtPlant.fill(null)
       shuffleDrop=0
       return false
     }
     const yaw=f.root.rotation.y
+    // A rapid about-face can put both anchors on the wrong side of
+    // their hips. Blend back into stance before the legs cross.
+    if(stationary&&facingAtPlant.some(a=>a!=null&&Math.abs(angleGap(yaw-a))>1.36)){
+      stepping=-1
+      facingAtPlant.fill(yaw)
+      soles.fill(null)
+      plantWeight=shuffleDrop=0
+      return false
+    }
     const advancing=moving>.05&&distance>.0001
     for(let i=0;i<2;i++)facingAtPlant[i]??=yaw
     if(stepping<0){
       turning=!advancing
       if(turning){
-        // A circling opponent can rotate a stationary guard. Step the
+        // A circling opponent can rotate a stationary fighter. Step the
         // foot furthest behind the turn before its ankle lock releases.
         const left=angleGap(yaw-facingAtPlant[0]),right=angleGap(yaw-facingAtPlant[1])
         if(Math.max(Math.abs(left),Math.abs(right))<.38){
@@ -790,6 +813,7 @@ export function bindMotion(model,bones,get,cc){
       const [,,boot,sole]=legs[i],footprint=steps[i]
       const surface=ground(footprint.x,footprint.z)
       const swingFoot=i===stepping
+      if(turning)pivotBoot(i,yaw,swingFoot?turnArc*swing:0)
       footprint.y=T.MathUtils.clamp(surface,f.p.y-.19,f.p.y+.19)+sole+
         (swingFoot?(turning?.054:.074)*lift*lift:0)
       guardFoot(i,footprint,surface,swingFoot&&!turning?phase:0,1,landing)
@@ -954,10 +978,12 @@ export function bindMotion(model,bones,get,cc){
       let anchor=soles[i]
       if(!anchor||Math.hypot(anchor.x-p.x,anchor.z-p.z)>.39){
         anchor=soles[i]=p.clone()
+        if(facingAtPlant[i]!=null)facingAtPlant[i]=f.root.rotation.y
       }
       const surface=ground(anchor.x,anchor.z)
       anchor.y=surface+sole
       if(planted){
+        pivotBoot(i,f.root.rotation.y,0)
         guardFoot(i,anchor,surface,0,weight,null,true)
         const slope=T.MathUtils.smoothstep(Math.abs(surface-f.p.y),.008,.06)
         if(slope)drop=Math.max(drop,slope*legDrop(i,anchor,p))
@@ -967,7 +993,9 @@ export function bindMotion(model,bones,get,cc){
     for(let i=0;i<2;i++){
       const [hip,knee,boot]=legs[i],anchor=soles[i]
       const p=boot.getWorldPosition(new V())
-      const pole=loadedKnee(f,i,anchor,p,guardLoad,false)
+      const steer=planted&&facingAtPlant[i]!=null
+        ? .69*T.MathUtils.smoothstep(Math.abs(angleGap(f.root.rotation.y-facingAtPlant[i])),.025,.38):0
+      const pole=loadedKnee(f,i,anchor,p,Math.max(guardLoad,steer),steer>0)
       solve(hip,knee,boot,anchor.clone(),weight,pole)
     }
   }
