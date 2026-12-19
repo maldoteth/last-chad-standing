@@ -6,6 +6,7 @@ import {catchFirelight} from './ventLight.js'
 import {land} from './field.js'
 import {coast,molten,bay} from './scale.js'
 import {inLake,summitZ} from './highlands.js'
+import {furnaceGuide} from './roads.js'
 
 const {sin,cos,hypot,abs,exp}=Math
 const {clamp,lerp}=T.MathUtils
@@ -18,7 +19,7 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
   let car=null,speed=0,angle=0,steer=0,spin=0,boom=6,braking=false
   let orbit=0,elevation=0,hold=0,follow=0,grade=0,reveal=0,truss=0
   const reduced=matchMedia('(prefers-reduced-motion: reduce)')
-  let loadFactor=0
+  let loadFactor=0,guide=false
   // The cage, wheel assemblies and trim share finishes. Install the
   // light response once per finish, including instanced suspension.
   const lit=new WeakSet()
@@ -102,6 +103,11 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
     get speed(){return speed},
     get loadFactor(){return loadFactor},
     get engineType(){return car?.sport?'sport':car?.suspension?'buggy':'suv'},
+    get guided(){return guide},
+    toggleGuide(p){
+      guide=!guide&&!!furnaceGuide(p,angle,speed)
+      return guide
+    },
     get angle(){return angle},
     enter(p,yaw,radius,sport){
       const name=sport==='buggy'?'buggy':sport?'sedan-sports':'suv'
@@ -122,10 +128,21 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
     },
     leave(){
       if(car)car.model.visible=false
-      car=null;speed=0
+      car=null;speed=0;guide=false
     },
     step(p,dt,throttle,turn,brake,radius){
       const prior=speed
+      const path=guide&&abs(turn)<.12&&throttle>=0&&furnaceGuide(p,angle,speed)
+      if(!path)guide=false
+      else{
+        // The driver supplies all acceleration. Ease off into bends and
+        // bring the vehicle down to a crawl before the far shelf.
+        const remaining=p.z-summitZ-15
+        const limit=Math.min(path.limit,Math.sqrt(16+20*Math.max(0,remaining-19)),
+          Math.sqrt(12*Math.max(0,remaining)))
+        if(remaining<.25||speed>limit+.6)brake=true
+        else if(speed>limit-.9)throttle*=clamp((limit-speed)/.9,0,1)
+      }
       braking=brake||speed*throttle<-.2
       loadFactor=braking?0:abs(throttle)
       const drag=.013*speed*abs(speed)+.24*speed
@@ -136,7 +153,8 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
       // Limit lateral acceleration on the highway. At walking pace
       // retain the full steering lock for turning out of a corner.
       const lock=Math.min(.56/(1+.05*abs(speed)),Math.atan2(2.04*12,speed*speed))
-      steer=lerp(steer,turn*lock,1-exp(-dt*9))
+      const desired=path?clamp(Math.atan(2.04*path.curvature),-lock,lock):turn*lock
+      steer=lerp(steer,desired,1-exp(-dt*(path?14:9)))
       const next=angle+dt*speed*Math.tan(steer)/2.04
       const x=p.x+sin(next)*speed*dt,z=p.z-cos(next)*speed*dt
       const y=land(x,z)
