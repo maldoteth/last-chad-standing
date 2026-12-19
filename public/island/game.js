@@ -1254,6 +1254,11 @@ function impactFrame(){
       if(blocked){
         contact=guard.point
         a.blockSurface=guard
+        if(kick){
+          const knee=f.targets.legs[a.round?1:0][1].getWorldPosition(new V())
+          a.caughtShin=tip.clone().sub(knee).normalize()
+          a.caughtBoot=joint.getWorldQuaternion(new T.Quaternion())
+        }
       }
     }
     if(blocked||gap<=(kick?body?.405:.34:body?.365:.302))resolve(f,a,tip,contact)

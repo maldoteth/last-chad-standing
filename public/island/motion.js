@@ -560,6 +560,19 @@ export function bindMotion(model,bones,get,cc){
           if(point>0)aim(boot,sole,sole.clone().lerp(shin,point).normalize())
         }
       }
+      // The guard stops the instep while the sampled clip keeps
+      // rotating. Hold its actual contact angle during compression,
+      // then carry that angle with the returning shin before giving
+      // the ankle back to the clip. Limit the bend on steep catches.
+      if(caught&&attack.caughtBoot&&unload<.86){
+        const shin=boot.getWorldPosition(new V()).sub(lower.getWorldPosition(new V())).normalize()
+        const swing=new Q().setFromUnitVectors(attack.caughtShin,shin)
+        const carried=new Q().slerp(swing,1-compression).multiply(attack.caughtBoot)
+        const local=boot.parent.getWorldQuaternion(new Q()).invert().multiply(carried)
+        const blend=1-T.MathUtils.smoothstep(unload,.06,.86)
+        const angle=boot.quaternion.angleTo(local)
+        boot.quaternion.slerp(local,blend*Math.min(1,.52/Math.max(.001,angle)))
+      }
       // Pressure near the toe rolls the boot away from the arm. At
       // the ankle there is no lever, so keep the clip's foot angle.
       if(normal){
