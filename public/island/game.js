@@ -51,6 +51,12 @@ performance.mark('island-assets')
 const foreground=scene.children.filter(o=>o.userData.canopy||o.userData.cliff)
 const framePalms=palmOrbit(world.blocks)
 const opponentSight={value:new T.Vector4(0,0,0,0)}
+function revealRival(rival,range){
+  if(!rival||range>=4.6)return null
+  const cover=1-T.MathUtils.smoothstep(range,3.25,4.6)
+  opponentSight.value.set(rival.p.x,rival.p.y+(rival.fall?.51:1.22),rival.p.z,cover)
+  return rival
+}
 const vehicleView={value:new T.Matrix4()},vehicleBounds={value:new V()},palmNear={value:0}
 // Two poses, each with a chest, head and two elbow/hand/knee/heel/toe chains.
 // Update after the contact solve so the mask follows the actual guard.
@@ -1617,11 +1623,7 @@ function render(now){
     strideTime=poseDt
     const rival=ride.active?null:nearest(me)
     const range=rival?me.p.distanceTo(rival.p):Infinity
-    if(rival&&range<4.6){
-      sightRival=rival
-      const cover=1-T.MathUtils.smoothstep(range,3.25,4.6)
-      opponentSight.value.set(rival.p.x,rival.p.y+(rival.fall?.51:1.22),rival.p.z,cover)
-    }
+    sightRival=revealRival(rival,range)
     // A held direction still moves the player during a punch. Carry
     // the same two-shot through the short gap into a cross or hook.
     // Break the hold immediately on a dodge, manual orbit or new rival.
@@ -2149,6 +2151,11 @@ function render(now){
     if(state==='fight')hearFeet(poseDt)
     if(state==='fight')impactFrame()
     if(state==='fight')hud()
+  }else if(state==='fight'&&descent){
+    // The fly-in bypasses the normal duel camera. Keep both fighters
+    // visible through the last crowns before returning control.
+    const rival=nearest(me)
+    if(rival)sightRival=revealRival(rival,me.p.distanceTo(rival.p))
   }else if(state==='finish'){
     const other=finish.winner===me?finish.loser:finish.winner
     sightRival=other

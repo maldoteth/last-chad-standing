@@ -26,6 +26,7 @@ export function palmOrbit(blocks){
   })
   const up=new Vector3(0,1,0),eye=new Vector3(),ray=new Vector3()
   const nearby=[],previous=new Vector3(),travel=new Vector3(),ahead=new Vector3()
+  const exchange=[new Vector3(),new Vector3(),new Vector3()]
   let tracking=false
   let angle=0
   function cover(actor,tree,lift,width){
@@ -54,7 +55,10 @@ export function palmOrbit(blocks){
   function obstruction(actor,tree){
     const trunk=.44*cover(actor,tree,1.23,.33)+.38*cover(actor,tree,1.62,.26)+
       .18*cover(actor,tree,.39,.39)
-    if(trunk>=.72||tree.lowest>Math.max(eye.y,actor.y+1.48)+.48)return trunk
+    return trunk>=.72?trunk:Math.max(trunk,frondCover(actor,tree))
+  }
+  function frondCover(actor,tree){
+    if(tree.lowest>Math.max(eye.y,actor.y+1.48)+.48)return 0
     // Test the segment from the upper guard to the camera. A frond
     // behind the fighter or above the lens should not turn the view.
     const x=eye.x-actor.x,y=eye.y-actor.y-1.48,z=eye.z-actor.z
@@ -67,7 +71,7 @@ export function palmOrbit(blocks){
       foliage=Math.max(foliage,1-MathUtils.smoothstep(gap,-.1,.48-.12*t))
       if(foliage===1)break
     }
-    return Math.max(trunk,.72*foliage)
+    return .72*foliage
   }
   return (head,back,distance,player,rival,weight,dt,clear,pair=1)=>{
     if(weight<=0){angle=0;tracking=false;return}
@@ -80,6 +84,12 @@ export function palmOrbit(blocks){
     tracking=true
     ahead.copy(player).add(travel)
     const lead=MathUtils.smoothstep(travel.lengthSq(),.001,.036)
+    // At profile a trunk can sit entirely between two clear silhouettes
+    // and hide the instant a glove or instep crosses the guard. Reserve
+    // the space between them before the strike starts, even at rest.
+    const crossing=rival?pair*(1-MathUtils.smoothstep(player.distanceToSquared(rival),2.6**2,3.8**2)):0
+    if(crossing>0)for(let i=0;i<exchange.length;i++)
+      exchange[i].lerpVectors(player,rival,(i+1)*.25)
     nearby.length=0
     for(const tree of palms){
       const reach=distance+Math.max(2.6,tree.spread+1.1)
@@ -97,8 +107,19 @@ export function palmOrbit(blocks){
           future=obstruction(ahead,tree)
           eye.sub(travel)
         }
-        cost+=Math.max(now,.72*lead*future)
-        if(rival&&pair>0)cost+=pair*obstruction(rival,tree)
+        const first=Math.max(now,.72*lead*future)
+        const second=rival&&pair>0?pair*obstruction(rival,tree):0
+        let middle=0
+        if(crossing>0&&Math.max(first,second)<.8){
+          for(const spot of exchange){
+            const guard=cover(spot,tree,1.52,.27)
+            const ribs=cover(spot,tree,1.07,.28)
+            middle=Math.max(middle,guard,ribs,frondCover(spot,tree))
+            if(middle===1)break
+          }
+        }
+        // Count a palm covering a fighter and the strike only once.
+        cost+=Math.max(first+second,.8*crossing*middle)
       }
       return cost+.92*Math.abs(turn)+.74*Math.abs(turn-angle)
     }
