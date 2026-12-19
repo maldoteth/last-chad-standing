@@ -20,7 +20,7 @@ export function prepareBodyCover(fighters){
     const tuck=straight?MathUtils.smoothstep(u,.135,.409)*(1-MathUtils.smoothstep(u,.545,.913)):
       temple?MathUtils.smoothstep(u,.19,.405)*(1-MathUtils.smoothstep(u,.55,.802)):
       strike.hook?MathUtils.smoothstep(u,.21,.425)*(1-MathUtils.smoothstep(u,.54,.784)):
-      strike.rib?MathUtils.smoothstep(u,.155,.399)*(1-MathUtils.smoothstep(u,.588,.854)):
+      strike.rib?MathUtils.smoothstep(u,.219,.432)*(1-MathUtils.smoothstep(u,.566,.827)):
       MathUtils.smoothstep(u,.188,.414)*(1-MathUtils.smoothstep(u,.565,.796))
     if(!tuck)continue
     const facing=-Math.cos(f.root.rotation.y-attacker.root.rotation.y)
