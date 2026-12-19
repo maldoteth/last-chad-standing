@@ -44,7 +44,7 @@ const northLength=paths[1].reduce((length,p,i)=>i?length+p.distanceTo(paths[1][i
 // The amber feeder runs monotonically north. Interpolate the same
 // chords used by the pavement and radar, including the straight decks
 // before the first bend and beyond the last asphalt marker.
-function northAxis(z){
+export function northAxis(z){
   const path=paths[1]
   let a=0,b=path.length-1
   if(z>=path[a].z||z<=path[b].z)return 0

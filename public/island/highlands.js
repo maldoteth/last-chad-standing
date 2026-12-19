@@ -85,6 +85,17 @@ export function outerHeight(x,z){
   if(a+b<=1)return heights[k]*(1-a-b)+heights[k+1]*a+heights[k+stride]*b
   return heights[k+stride+1]*(a+b-1)+heights[k+1]*(1-b)+heights[k+stride]*(1-a)
 }
+// Both the flyover and the chase camera sight the near rim. The
+// shoulders rise several hundred metres in front of the lake centre.
+const crownSites=[-260,-208,-156,156,208,260].map(x=>
+  [x,summitZ+Math.sqrt(366**2-x*x)])
+export function crownPitch(eye){
+  let pitch=-Math.PI/2
+  for(const [x,z] of crownSites){
+    pitch=Math.max(pitch,Math.atan2(outerHeight(x,z)-eye.y,hypot(x-eye.x,z-eye.z)))
+  }
+  return pitch
+}
 // Wind cuts gaps through the inner banks. The shallows, walking
 // surface and tree roots all sample these same ridges and coves.
 function inletBank(x,z,r,inlet,ford){
