@@ -8,7 +8,7 @@ import {coast,molten,bay} from './scale.js'
 import {inLake,summitZ,crownPitch} from './highlands.js'
 import {furnaceGuide,northAxis,circuitGuide} from './roads.js'
 import {bridgeCeiling} from './viaduct.js'
-import {wheelDust} from './wheelDust.js'
+import {wheelDust,tyreSurface,hardSurface} from './wheelDust.js'
 
 const {sin,cos,hypot,abs,exp}=Math
 const {clamp,lerp}=T.MathUtils
@@ -25,6 +25,33 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
   let dust=null
   let loadFactor=0,guide=false
   let parked=null
+  const contacts=[]
+  // Sample the posed wheels at the audio cadence, independent of the
+  // dust display setting. Banked turns load the outside tyres first.
+  function tyreContacts(camera){
+    if(!car)return []
+    const right=camera.matrixWorld.elements
+    const curve=Math.tan(steer)/car.wheelbase
+    const turn=clamp(speed*speed*curve/12,-1,1)
+    let count=0
+    for(const wheel of car.wheels){
+      wheel.getWorldPosition(probe)
+      const {x,z}=probe,y=land(x,z)
+      const weight=1-T.MathUtils.smoothstep(probe.y-y,.47,.64)
+      // Keep the same sound source assigned when a wheel lifts.
+      const kind=tyreSurface(x,y,z)
+      const side=-Math.sign(wheel.position.x)
+      const travel=wheel.position.y*car.model.scale.x-.429
+      const patch=contacts[count]??={}
+      patch.kind=kind
+      patch.pan=clamp(((x-chassis.position.x)*right[0]+(z-chassis.position.z)*right[2])*.46,-.85,.85)
+      patch.load=weight*clamp(1-.29*side*turn+travel*1.6,.38,1.56)
+      patch.scrub=hardSurface(kind)?Math.max(braking ? .82 : 0,T.MathUtils.smoothstep(abs(turn),.48,.96)):0
+      count++
+    }
+    contacts.length=count
+    return contacts
+  }
   function clearParked(){
     if(parked)parked.model.visible=false
     parked=null
@@ -155,7 +182,7 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
       bounds.set(car.suspension?1.06:1.09,car.sport?1.38:car.suspension?1.63:1.87,
         car.suspension?1.54:1.94)
     },
-    obstruction,clearParked,
+    obstruction,clearParked,tyreContacts,
     updateDust(dt,playing){dust?.update(dt,playing&&!reduced.matches)},
     nearby(p,sport=false){
       if(!parked||p.distanceToSquared(chassis.position)>=3.2**2)return false
