@@ -1,0 +1,156 @@
+import * as T from 'three'
+
+// Built in metres, nose along +Z. One set of wheel parts is shared
+// across both axles. Only the suspension links need new matrices.
+export function duneBuggy(){
+  const model=new T.Group(),wheels=[]
+  const V=T.Vector3,up=new V(0,1,0),pose=new T.Object3D()
+  const steel=new T.MeshStandardMaterial({metalness:.64,roughness:.39})
+  const rubber=new T.MeshStandardMaterial({roughness:.92})
+  const box=new T.BoxGeometry(),tube=new T.CylinderGeometry(1,1,1,12)
+  const iron=0x32353a,alloy=0x989994,bronze=0xad6841,black=0x17191c
+  const frame=[],plates=[],rims=[],blocks=[]
+  function part(batch,color,x,y,z,w,h,d,rx=0,ry=0,rz=0){
+    pose.position.set(x,y,z)
+    pose.rotation.set(rx,ry,rz)
+    pose.scale.set(w,h,d)
+    pose.updateMatrix()
+    batch.push([pose.matrix.clone(),new T.Color(color)])
+  }
+  const axis=new V()
+  function link(a,b,r){
+    pose.position.lerpVectors(a,b,.5)
+    axis.subVectors(b,a)
+    pose.scale.set(r,axis.length(),r)
+    pose.quaternion.setFromUnitVectors(up,axis.normalize())
+    pose.updateMatrix()
+    return pose.matrix
+  }
+  function bar(a,b,r=.028,color=iron){
+    frame.push([link(new V(...a),new V(...b),r).clone(),new T.Color(color)])
+  }
+  function batch(parent,geometry,material,items){
+    const mesh=new T.InstancedMesh(geometry,material,items.length)
+    items.forEach(([matrix,color],i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,color)})
+    mesh.castShadow=mesh.receiveShadow=true
+    parent.add(mesh)
+    return mesh
+  }
+  function mesh(parent,geometry,material,x,y,z){
+    const o=new T.Mesh(geometry,material)
+    o.castShadow=o.receiveShadow=true
+    o.position.set(x,y,z)
+    parent.add(o)
+    return o
+  }
+  const brake=new T.MeshStandardMaterial({color:0x9a1710,emissive:0xff1704})
+  const lens=new T.BoxGeometry(.2,.064,.043)
+  // Tubular chassis, paired roof hoops and triangulated rear stays.
+  for(const s of [-1,1]){
+    const hip=[s*.47,.39,-.54],rear=[s*.36,.54,-1.47]
+    const shoulder=[s*.48,1.04,-.48],roof=[s*.38,1.59,-.34]
+    const brow=[s*.35,1.55,.29],dash=[s*.46,.94,.71],nose=[s*.32,.56,1.49]
+    bar(hip,rear,.04);bar(hip,nose,.042);bar(hip,shoulder,.036)
+    bar(rear,shoulder);bar(shoulder,roof,.036);bar(roof,brow,.038)
+    bar(brow,dash,.035);bar(dash,nose,.039);bar(dash,shoulder,.032)
+    bar(hip,dash);bar(rear,roof,.032)
+    bar(shoulder,[-s*.47,.39,-.54],.024,alloy)
+    bar(roof,[-s*.35,1.55,.29],.019)
+    bar(rear,[-s*.48,1.04,-.48],.022)
+    part(plates,0x84462c,s*.448,.68,.03,.044,.39,1.16,.06)
+    part(plates,bronze,s*.473,.81,.03,.009,.038,1.13,.06)
+    part(plates,iron,s*.32,.77,-1.22,.25,.11,.14)
+    mesh(model,lens,brake,s*.32,.77,-1.312)
+    // Paired exhausts and short rear headers.
+    bar([s*.22,.67,-.79],[s*.26,.61,-1.43],.069,alloy)
+    bar([s*.26,.61,-1.43],[s*.26,.605,-1.47],.055,black)
+    bar([s*.17,.73,-.84],[s*.265,.61,-.95],.044,bronze)
+    bar([s*.17,.73,-.98],[s*.265,.61,-1.09],.044,bronze)
+    // Harness straps and sleeves inside the cockpit.
+    bar([s*.15,1.14,-.12],[s*.096,.77,.13],.036,bronze)
+    bar([s*.19,1.09,-.09],[s*.265,.92,.16],.074,black)
+    bar([s*.265,.92,.16],[s*.16,1.04,.39],.057,iron)
+  }
+  for(const [x,y,z] of [[.36,.54,-1.47],[.48,1.04,-.48],[.38,1.59,-.34],
+    [.35,1.55,.29],[.46,.94,.71],[.32,.56,1.49]])bar([-x,y,z],[x,y,z],.036)
+  part(plates,black,0,.4,0,.82,.16,2.4)
+  part(plates,iron,0,.58,-1.05,.48,.41,.62)
+  for(let i=0;i<9;i++)part(plates,alloy,0,.8,-.81-.053*i,.46,.032,.021)
+  part(plates,bronze,0,.76,1.08,.64,.065,.82,.42)
+  part(plates,iron,0,.71,1.08,.69,.085,.86,.42)
+  part(plates,black,0,.9,-.26,.55,.69,.15,-.14)
+  part(plates,iron,0,.91,-.028,.413,.48,.26,-.13)
+  const dark=new T.MeshStandardMaterial({color:iron,metalness:.56,roughness:.46})
+  const helmet=mesh(model,new T.SphereGeometry(.19,20,14),dark,0,1.32,-.06)
+  helmet.scale.set(.88,1,1.08)
+  mesh(model,new T.SphereGeometry(.155,16,10),new T.MeshStandardMaterial({
+    color:0x151d27,roughness:.12,metalness:.47
+  }),0,1.33,.059).scale.set(.98,.44,.7)
+  const wheel=mesh(model,new T.TorusGeometry(.164,.019,8,24),dark,0,1.01,.398)
+  wheel.rotation.x=-.31
+  bar([0,1.01,.398],[0,.91,.72],.028)
+  bar([-.16,1.01,.398],[.16,1.01,.398],.016,alloy)
+  batch(model,tube,steel,frame)
+  batch(model,box,steel,plates)
+
+  // Stagger the two rows of tread. The tyre crown and both shoulders
+  // share a rounded lathe profile around the axle.
+  const profile=[[.21,-.153],[.32,-.17],[.377,-.142],[.405,-.094],
+    [.405,.094],[.377,.142],[.32,.17],[.21,.153]]
+  const tyre=new T.LatheGeometry(profile.map(([r,y])=>new T.Vector2(r,y)),40).rotateZ(Math.PI/2)
+  const tread=new T.MeshStandardMaterial({color:0x252629,roughness:.89})
+  for(const s of [-1,1]){
+    for(let i=0;i<28;i++){
+      const a=(i+s*.22)*Math.PI/14
+      part(blocks,i%3?0x292a2b:0x262728,s*.078,.405*Math.cos(a),.405*Math.sin(a),
+        .151,.048,.061,a,s*.29,0)
+    }
+    for(let i=0;i<8;i++){
+      const a=i*Math.PI/4
+      part(rims,alloy,s*.122,.131*Math.cos(a),.131*Math.sin(a),.057,.162,.043,a)
+      part(rims,bronze,s*.162,.075*Math.cos(a),.075*Math.sin(a),.03,.024,.024,a)
+    }
+  }
+  const ring=new T.TorusGeometry(.216,.021,8,32).rotateY(Math.PI/2)
+  const rim=new T.CylinderGeometry(.217,.217,.263,32).rotateZ(Math.PI/2)
+  const hub=new T.CylinderGeometry(.081,.081,.345,16).rotateZ(Math.PI/2)
+  for(const z of [-1.06,1.06])for(const s of [-1,1]){
+    const w=new T.Group()
+    w.name=z>0?'front':'back'
+    w.position.set(s*.86,.429,z)
+    mesh(w,tyre,tread,0,0,0)
+    mesh(w,rim,dark,0,0,0)
+    mesh(w,ring,steel,s*.146,0,0)
+    mesh(w,hub,dark,0,0,0)
+    batch(w,box,rubber,blocks)
+    batch(w,box,steel,rims)
+    wheels.push(w)
+    model.add(w)
+  }
+  const links=new T.InstancedMesh(tube,steel,24)
+  links.instanceMatrix.setUsage(T.DynamicDrawUsage)
+  links.frustumCulled=false
+  links.castShadow=links.receiveShadow=true
+  model.add(links)
+  const a=new V(),b=new V(),c=new V()
+  for(let i=0;i<24;i++)links.setColorAt(i,new T.Color(i%6===5?bronze:i%6===4?alloy:iron))
+  function suspension(braking){
+    brake.emissiveIntensity=braking?3.5:.22
+    let i=0
+    for(const w of wheels){
+      const {x,y,z}=w.position
+      for(const lift of [-.066,.071])for(const offset of [-.245,.245]){
+        a.set(x*.31,.47+lift,z+offset)
+        b.set(x*.94,y+lift,z)
+        links.setMatrixAt(i++,link(a,b,.021))
+      }
+      a.set(x*.49,.96,z*.57)
+      b.set(x*.81,y,z)
+      c.lerpVectors(a,b,.61)
+      links.setMatrixAt(i++,link(a,b,.025))
+      links.setMatrixAt(i++,link(a,c,.052))
+    }
+    links.instanceMatrix.needsUpdate=true
+  }
+  return {model,wheels,suspension,sport:false}
+}

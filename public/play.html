@@ -17,6 +17,8 @@ b{color:#dcff49}p{max-width:390px;font:500 16px/1.5 Arial;color:#e5eaec;text-sha
 button,a{border:0;color:inherit;cursor:pointer;text-decoration:none;font:900 13px Arial;letter-spacing:.05em}
 button{background:#081920ab;border:1px solid #ffffff60;border-radius:5px;padding:12px}
 #go{background:#dcff49;color:#081920;padding:17px 32px;font-weight:1000;font-size:16px;transform:skewX(-7deg);margin:10px 0 18px}
+#garage{display:flex;gap:4px;max-width:100%}
+#garage button{padding:10px 8px;font-size:clamp(10px,2.4vw,12px)}
 button:active,#go:hover{filter:brightness(.8)}
 #hud,#hurt{pointer-events:none;text-shadow:0 2px 4px #001}
 #hud button,#stick{pointer-events:auto}#stats,#top,#notice,#bars,#touch,#stick,#map,#status{position:absolute}
@@ -90,7 +92,7 @@ meter::-webkit-meter-optimum-value{background:#dcff49}#energy::-webkit-meter-opt
 <p id="summary">Outlast seven rivals. Step through a portal to cross the 6.4 km island before the cage closes.</p>
 <div id="choose" hidden><button id="prev" aria-label="Previous fighter">‹</button><span id="fighter" aria-live="polite"></span><button id="next" aria-label="Next fighter">›</button></div>
 <div><button id="go" disabled>LOADING ISLAND…</button><button id="atlas" hidden>ISLAND MAP</button> <button id="leave" hidden>LEAVE MATCH</button></div>
-<div id="tips">WASD Move · Drag Look · Shift Sprint · Q Portal<br>Click / J Punch · Right click / K Kick · F Grab<br>C Guard · V Dodge · H Hide HUD · Esc Pause<br>E SUV / Exit · R Sports car · Space Brake · B Look back</div>
+<div id="tips">WASD Move · Drag Look · Shift Sprint · Q Portal<br>Click / J Punch · Right click / K Kick · F Grab<br>C Guard · V Dodge · H Hide HUD · Esc Pause<br>E SUV / Exit · R Sports car · G Buggy · Space Brake · B Look back</div>
 <p><a href="/">← Back to site</a></p></div>
 <div id="island" hidden><div id="pins"></div>
 <div id="route"><small id="terrain"></small><strong id="landing"></strong>

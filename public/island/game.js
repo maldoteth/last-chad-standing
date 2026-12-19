@@ -257,7 +257,8 @@ function message(text){$('notice').textContent=text;notice=1.7}
 const normals=Array.from({length:8},(_,i)=>new V(sin(i*PI/4),0,cos(i*PI/4)))
 const {fence,update:drawFence}=boundary(scene,normals)
 const startCars=document.createElement('div')
-const carName=sport=>sport?'SPORTS CAR':'SUV'
+startCars.id='garage'
+const carName=sport=>sport==='buggy'?'BUGGY':sport?'SPORTS CAR':'SUV'
 function carStatus(sport,status){
   const button=startCars.children[Number(sport)]
   button.disabled=status==='loading'
@@ -265,7 +266,7 @@ function carStatus(sport,status){
 }
 const ride=garage(scene,free,normals,carStatus)
 $('go').parentElement.after(startCars)
-for(const sport of [false,true]){
+for(const sport of [false,true,'buggy']){
   const button=document.createElement('button')
   button.textContent='LOADING '+carName(sport)
   button.disabled=true
@@ -590,7 +591,7 @@ function press(k){
   if(k==='escape'){if(state==='paused')$('go').click();else pause();return}
   if(state!=='fight')return
   takeControl()
-  if(k==='e'||k==='r'){drive(k==='r');return}
+  if(k==='e'||k==='r'||k==='g'){drive(k==='g'?'buggy':k==='r');return}
   input.add(k)
   if(ride.active)return
   if(k==='q')openGate()
@@ -1247,6 +1248,8 @@ $('prev').onclick=()=>select(-1)
 $('next').onclick=()=>select(1)
 $('choose').hidden=false
 $('go').disabled=false;$('go').textContent='DROP IN  ↗'
+startCars.lastChild.disabled=false
+startCars.lastChild.textContent='DRIVE BUGGY'
 ride.preload().then(()=>{
   // Older cached garages only report completion for the pair.
   for(const sport of [false,true])if(ride.ready(sport))carStatus(sport,'ready')
