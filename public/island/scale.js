@@ -42,11 +42,56 @@ export function shelfRadius(angle){
   const a=shelfRadii[i],b=shelfRadii[(i+1)%shelfSegments]
   return a*b*Math.sin(step)/(b*Math.sin(step-u)+a*Math.sin(u))
 }
+// Build the tread and its height sampler from the same radial grid.
+// The outer ring follows the exact broken chord of the column wall.
+function basaltFloor(radius,top,rings,rise){
+  const positions=[0,top+.515*rise,0],indices=[]
+  const at=(ring,i)=>ring===0?0:1+(ring-1)*shelfSegments+i%shelfSegments
+  for(let k=1;k<=rings;k++)for(let i=0;i<shelfSegments;i++){
+    const t=k/rings,r=t*radius*shelfRadii[i]/8.67
+    const x=r*Math.sin(i*step),z=r*Math.cos(i*step)
+    // Broad folds split into smaller tilted plates. Taper to zero at
+    // the rim and before the straight bridge overlaps the shelf.
+    const u=x*8.67/radius,v=z*8.67/radius
+    const fold=Math.sin(1.29*u+.61*v+.48*Math.sin(v*1.9))
+    const bed=Math.cos(1.13*v-.75*u)+.38*Math.sin(2.74*v+1.57*u)
+    const split=Math.abs(Math.sin(2.2*u-.94*v+bed*.57))
+    const edge=Math.min(1,(1-t)*7,Math.max(0,7.88-v))
+    const lift=rise*edge*(.5+.19*fold+.13*bed+.23*(split-.5))
+    positions.push(x,top+lift,z)
+    const a=at(k-1,i),b=at(k-1,i+1),c=at(k,i),d=at(k,i+1)
+    if(k>1)indices.push(a,c,b)
+    indices.push(b,c,d)
+  }
+  const vertices=new Float32Array(positions)
+  const y=(k,i)=>vertices[3*at(k,i)+1]
+  function height(x,z){
+    const a=Math.atan2(x,z)
+    const i=Math.floor((a/step+shelfSegments)%shelfSegments)
+    const r=Math.hypot(x,z),limit=shelfRadius(a)*radius/8.67
+    if(r>=limit)return top
+    // Resolve the point in the two bounding ray directions. The weight
+    // on the next ray decides which side of the diagonal contains it.
+    const t=r/limit*rings,k=Math.min(rings-1,Math.floor(t)),f=t-k
+    const nextRadius=shelfRadii[(i+1)%shelfSegments]*radius/8.67
+    const along=r*rings*Math.sin(a-i*step)/(nextRadius*Math.sin(step))
+    const diagonal=k*(1-f)
+    if(k>0&&along<=diagonal){
+      const b=along/k
+      return y(k,i)*(1-f-b)+y(k,i+1)*b+y(k+1,i)*f
+    }
+    const d=(along-diagonal)/(k+1)
+    return y(k,i+1)*(1-f)+y(k+1,i)*(f-d)+y(k+1,i+1)*d
+  }
+  return {vertices,indices,height}
+}
+export const craterFloor=basaltFloor(8.67,12,24,.168)
+export const furnaceFloor=basaltFloor(32,121.04,38,.246)
 export function bridge(x,z){
   const u=x-ridgeX,v=z-ridgeZ
   if(Math.abs(u)>11||v< -11||v>32)return null
   const radius=Math.hypot(u,v)
-  if(radius<8||v>0&&Math.abs(u)<2.85||radius<=11&&radius<=shelfRadius(Math.atan2(u,v)))return 12
+  if(radius<8||v>0&&Math.abs(u)<2.85||radius<=11&&radius<=shelfRadius(Math.atan2(u,v)))return craterFloor.height(u,v)
   return null
 }
 export function molten(x,z){

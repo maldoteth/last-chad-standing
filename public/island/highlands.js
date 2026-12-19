@@ -10,7 +10,7 @@ import {furnaceGalleries} from './furnaceGalleries.js'
 import {shelfChains} from './shelfChains.js'
 import {windingHouse} from './windingHouse.js'
 import {capeRocks} from './southCape.js'
-import {shelfRadius} from './scale.js'
+import {shelfRadius,furnaceFloor} from './scale.js'
 
 const {sin,cos,hypot,abs,max}=Math
 const smooth=T.MathUtils.smoothstep
@@ -150,7 +150,7 @@ const ledge=a=>32*shelfRadius(a)/8.67
 export function causewayHeight(x,z){
   const v=z-summitZ
   if(v< -42||v>260||abs(x)>42)return null
-  if(v<=42&&hypot(x,v)<=ledge(Math.atan2(x,v)))return 121.04
+  if(v<=42&&hypot(x,v)<=ledge(Math.atan2(x,v)))return furnaceFloor.height(x,v)
   if(v>=30&&abs(x)<=6)return 121.03
   return null
 }
