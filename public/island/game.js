@@ -8,7 +8,8 @@ import {gateDistance} from './roads.js'
 import {followRim} from './rimTrail.js'
 import {boundary} from './boundary.js'
 import {garden as inGarden,plant as underTruss,bay as passage,bayLevel as section,coast,initialWall,warning,closing,pier,molten} from './scale.js'
-import {land as height,location as district,terrainLevel} from './field.js'
+import {land as height,location as district,terrainLevel,earth} from './field.js'
+import {beachHeight,swashHeight} from './sandTracks.js'
 import {soundscape} from './soundscape.js'
 import {garage} from './drive.js'
 import {impacts,rockfall} from './impact.js'
@@ -287,8 +288,12 @@ function hearFeet(dt){
           const gain=f===me?1:.73*(1-T.MathUtils.smoothstep(distance,1.8,9))
           const offset=(pad.x-me.p.x)*listenerRight.x+(pad.z-me.p.z)*listenerRight.z
           const pan=clamp(offset/Math.max(1.35,distance),-.86,.86)
-          const wet=pad.y<Math.max(.14,waterLevel(pad.x,pad.z)+.035)&&!passage(pad.x,pad.z)
-          if(gain>.025)mix.step(pad,wet,force*gain,i?1:-1,pan)
+          const beach=beachHeight(pad.x,pad.z,earth,height,world.onBeach)
+          const wash=beach===null?null:swashHeight(pad.x,pad.z,time)-beach
+          const wet=wash===null
+            ? pad.y<Math.max(.14,waterLevel(pad.x,pad.z)+.035)&&!passage(pad.x,pad.z)
+            : wash>=0
+          if(gain>.025)mix.step(pad,wet,force*gain,i?1:-1,pan,wash)
           state.last=elapsed
         }
         state.high=0
