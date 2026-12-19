@@ -8,6 +8,7 @@ import {causeway,brokenLip} from './causeway.js'
 import {gateArches} from './gateArches.js'
 import {furnaceGalleries} from './furnaceGalleries.js'
 import {shelfChains} from './shelfChains.js'
+import {crossingFires,piers} from './crossingFires.js'
 import {windingHouse} from './windingHouse.js'
 import {capeRocks} from './southCape.js'
 import {shelfRadius,furnaceFloor,ridgeX,ridgeZ} from './scale.js'
@@ -658,7 +659,7 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
   }
   // Open the gaps between the surviving piers. Each span has a
   // different fracture line where the basalt broke away underneath.
-  const piers=[33,68,114,153,196,231,259]
+  const baskets=crossingFires(throat,clock,low)
   for(const [i,z] of piers.entries()){
     const width=6.9+1.24*sin(5*i)
     pipe(0,116,z,6.8,104,width,.12*sin(i),0)
@@ -966,6 +967,7 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
     const distance=hypot(eye.x,eye.z-summitZ)
     throat.visible=distance<1560||!!tour
     chains(distance)
+    baskets(distance)
     wheels(distance)
     galleries?.(time,eye.z-summitZ,Math.abs(eye.x)<(low?242:420))
     spray(distance<530)
