@@ -458,18 +458,24 @@ function circuitShot(index,seconds,time,scale,u=0){
   return shot
 }
 
-// Descend east of the first arch. Stay in the vehicle lane beneath
-// both spans and rise through the open court before the loading canopy.
-// Match the normal district poses at both ends, including portrait.
-function steelPass(index,scale){
-  const eyes=[],targets=[]
-  function endpoint(seconds){
-    const s=circuitShot(index,seconds,0,scale)
-    eyes.push(new V(s.x+Math.sin(s.angle)*s.range,s.y+clearance(s),s.z+Math.cos(s.angle)*s.range))
-    targets.push(new V(s.x,s.focus,s.z))
-  }
-  endpoint(0)
-  for(const [x,y,z,tx,ty,tz] of [
+// Approach the ferry along the water. Stay between the pier ropes
+// and below the travelling hook, then climb out between canvas rows.
+const quayRoute=[
+  [115,24,302,106,4,264],[108,12,296,108,3,267],
+  [104,5,289,108,2.4,268],[103,2.4,281,107,2.1,267],
+  [103.6,2.6,274,105.5,2.6,261],[104,2.5,268,104.4,3.2,252],
+  [104,2.3,262,104,3.4,246],[104,2.35,256,103,3.1,238],
+  [103,2.7,248,102,3,230],[101.7,3.1,240,104,3.7,222],
+  [103,2.9,233,105,3.3,216],[104.6,2.6,226,104,3,211],
+  [105,2.8,219,103,3.2,207],[104.3,3,225,101,3.7,214],
+  [104,4.6,231,99,5,219],[105,10,235,97,5,222],
+  [108,16,240,96,5,229],[114,20,248,99,4,238],
+  [119,21,257,103,4,248],[122,19,269,106,4,258]
+]
+
+// Descend east of the first arch and stay in the vehicle lane beneath
+// both spans before rising through the open court.
+const steelRoute=[
     [-130,42,128,-184,10,96],[-111,26,110,-158,8,92],
     [-106,12,96,-142,6,92],[-110,5.3,92,-138,4.4,92],
     [-121,3.8,91.6,-146,3.9,92],[-135,3.2,91.3,-158,3.6,92],
@@ -482,7 +488,18 @@ function steelPass(index,scale){
     [-229,3.6,91.4,-248,4.9,92],[-217,4.1,91.7,-243,5.6,92],
     [-212,9,92,-238,8,92],
     [-211,18,92,-241,10,92],[-200,26,95,-235,10,92]
-  ]){
+]
+
+// Match the normal district poses at both ends, including portrait.
+function districtPass(index,scale,route){
+  const eyes=[],targets=[]
+  function endpoint(seconds){
+    const s=circuitShot(index,seconds,0,scale)
+    eyes.push(new V(s.x+Math.sin(s.angle)*s.range,s.y+clearance(s),s.z+Math.cos(s.angle)*s.range))
+    targets.push(new V(s.x,s.focus,s.z))
+  }
+  endpoint(0)
+  for(const [x,y,z,tx,ty,tz] of route){
     eyes.push(new V(x,y,z))
     targets.push(new V(tx,ty,tz))
   }
@@ -546,8 +563,9 @@ function crossingPath(index,scale){
   }
   const length=arc[steps]
   const duration=MathUtils.clamp(1.46+length/47,3.4,9.8)
-  const steel=circuit[index]===3?steelPass(index,scale):null
-  return {duration,steel,pass:steel?28:passTime,
+  const route=circuit[index]===3?steelRoute:circuit[index]===11?quayRoute:null
+  const fly=route?districtPass(index,scale,route):null
+  return {duration,fly,pass:fly?28:passTime,
     progress(t){
       const distance=length*MathUtils.smoothstep(t,0,duration)
       let i=1
@@ -734,6 +752,11 @@ export function islandMap(scene,cam,open,back,start){
       pick(circuit[0],true)
       return
     }
+    if(!overview&&(current===3||current===11)&&!reduced.matches){
+      tour={index:circuit.indexOf(current),age:0,last:null,paused:false,single:true}
+      pick(current,true)
+      return
+    }
     if(!overview&&current===7){
       if(reduced.matches||flight){pick(7);return}
       flight={crater:true}
@@ -793,8 +816,9 @@ export function islandMap(scene,cam,open,back,start){
     el('landing').textContent=zones[i][0]
     el('terrain').textContent=i<inner?descriptions[i]:regions[i-inner][3]
     extent.hidden=true
-    fly.hidden=!flying&&(reduced.matches||i!==0&&i!==7&&i!==inner+2&&i!==inner+8)
-    if(!fly.hidden&&!flying)fly.textContent=i===0?'Fly to Furnace Crown ↗':i===7?'Fly into crater ↗':'Fly to the south gate ↗'
+    fly.hidden=!flying&&(reduced.matches||![0,3,7,11,inner+2,inner+8].includes(i))
+    if(!fly.hidden&&!flying)fly.textContent=i===3?'Fly under steel arches ↗':i===11?'Fly through freight lanes ↗':
+      i===0?'Fly to Furnace Crown ↗':i===7?'Fly into crater ↗':'Fly to the south gate ↗'
     summit.hidden=i!==7
     route.hidden=!routes[i]
     if(routes[i])route.textContent=routes[i][0]+' ↗'
@@ -1064,19 +1088,37 @@ export function islandMap(scene,cam,open,back,start){
           if(previous&&tour.age>previous.pass)
             tour.age=tour.path.pass+(tour.age-previous.pass)*tour.path.duration/previous.duration
         }
-        while(tour.index<circuit.length-1&&tour.age>=tour.path.pass+tour.path.duration){
+        while(!tour.single&&tour.index<circuit.length-1&&tour.age>=tour.path.pass+tour.path.duration){
           tour.age-=tour.path.pass+tour.path.duration
           tour.path=crossingPath(++tour.index,reach)
         }
         const {index,age:seconds,path}=tour
-        const progress=path.progress(seconds-path.pass)
+        const progress=tour.single?0:path.progress(seconds-path.pass)
         const zone=circuit[index+(progress>=.5?1:0)]
         if(zone!==current)pick(zone,true)
-        const shot=circuitShot(index,path.steel?seconds*passTime/path.pass:seconds,tour.poseTime,reach,progress)
+        const shot=circuitShot(index,path.fly?seconds*passTime/path.pass:seconds,tour.poseTime,reach,progress)
         shot.lift=Math.max(clearance(shot),shot.lift+path.raise(progress))
         districtCamera(shot,cam,scene,shadow)
-        if(path.steel&&seconds<path.pass)path.steel(seconds/path.pass,cam,shadow)
-        if(index===circuit.length-1&&seconds>=passTime+3){
+        if(path.fly&&seconds<path.pass)path.fly(seconds/path.pass,cam,shadow)
+        if(tour.single){
+          // Leave and rejoin the live district orbit above roof level.
+          const blend=1-MathUtils.smoothstep(Math.min(seconds,path.pass-seconds),0,3.8)
+          if(blend>0){
+            const eye=cam.position.clone(),rotation=cam.quaternion.clone()
+            const centre=shadow.centre.clone(),{span,branchClearance}=shadow
+            const near=cam.near,fog=scene.fog.density
+            const angle=bearing[current]+Math.sin(tour.poseTime*.18)*.14
+            districtCamera(districtShot(current,angle,reach),cam,scene,shadow)
+            cam.position.lerp(eye,1-blend)
+            cam.quaternion.slerp(rotation,1-blend)
+            cam.near=MathUtils.lerp(near,cam.near,blend)
+            scene.fog.density=MathUtils.lerp(fog,scene.fog.density,blend)
+            shadow.centre.lerp(centre,1-blend)
+            shadow.span=MathUtils.lerp(span,shadow.span,blend)
+            shadow.branchClearance=MathUtils.lerp(branchClearance,shadow.branchClearance,blend)
+          }
+          if(seconds>=path.pass)pick(current)
+        }else if(index===circuit.length-1&&seconds>=passTime+3){
           pick(current)
           resortReady=true
         }
