@@ -720,7 +720,7 @@ export function bindMotion(model,bones,get,cc){
   // the supporting sole to a world point, then roll off onto the toe.
   const landings=[null,null]
   const axisX=new V(1,0,0)
-  function runContact(f,phase,sprinting){
+  function runContact(f,phase,sprintWeight){
     const angle=phase*Math.PI*2
     const forward=new V(0,0,1).applyQuaternion(f.root.quaternion)
     for(let i=0;i<2;i++){
@@ -740,7 +740,7 @@ export function bindMotion(model,bones,get,cc){
           p.addScaledVector(right,offset)
           foot=landings[i]={key,p}
         }
-        end.lerp(foot.p,load*(sprinting?.72:.91))
+        end.lerp(foot.p,load*T.MathUtils.lerp(.91,.72,sprintWeight))
         end.y=original.y
       }else landings[i]=null
       const groundY=ground(end.x,end.z)
@@ -1108,6 +1108,8 @@ export function bindMotion(model,bones,get,cc){
     }
   }
   const previous=[null,null],lastFoot=[new V(),new V()]
+  const sprintPose=new Q(),sprintRoot=new V(),nextRoot=new V()
+  let strideBlend=0
   let coil=0,landingAge=Infinity,landingDepth=0,landingSide=0
   return {
     align,targets,legs,floorPoints,
@@ -1188,7 +1190,7 @@ export function bindMotion(model,bones,get,cc){
       }else if(f.attack||f.evade>0){
         weight=0
       }else if(moving>.05&&!f.block){
-        name=moving>1?'Sprint_Loop':'Jog_Fwd_Loop'
+        name='Jog_Fwd_Loop'
         phase=f.clock/(2*Math.PI)%1
       }
       // Bring the guard back as the strike retracts. The input can
@@ -1198,12 +1200,30 @@ export function bindMotion(model,bones,get,cc){
       const ramp=(a,b)=>T.MathUtils.smoothstep(progress,a,b)
       const active=strike?ramp(0,kicking?.19:.24)*(1-ramp(.69,.985)):0
       const recover=strike?ramp(.74,.98):0
-      const approach=name==='Jog_Fwd_Loop'?f.alertness:0
+      // The stride clock already follows actual travel. Blend at the
+      // same footfall in each clip even when their sample counts differ.
+      const running=name==='Jog_Fwd_Loop'
+      const targetStride=running?T.MathUtils.smoothstep(moving,1,1.52):0
+      if(!running||dt<0||dt>.16)strideBlend=targetStride
+      else strideBlend=T.MathUtils.lerp(strideBlend,targetStride,1-Math.exp(-dt*17))
+      const sprint=strideBlend<.001?0:strideBlend
+      const fastRoot=clips.Sprint_Loop.root
+      const fastFrame=running?phase*(fastRoot.length-1):0
+      const first=Math.floor(fastFrame),second=Math.min(first+1,fastRoot.length-1)
+      const fraction=fastFrame-first
+      // Keep some arm drive at speed, then bring the hands up as the
+      // opponent comes into range without changing the block input.
+      const approach=running?f.alertness*(1-.46*sprint*(1-f.alertness)):0
       const clip=clips[name],frame=phase*(clip.root.length-1)
       const a=Math.floor(frame),b=Math.min(a+1,clip.root.length-1),u=frame-a
       for(const [bone,track] of tracks){
         const samples=track.samples[name]
         sampled.slerpQuaternions(samples[a],samples[b],u)
+        if(sprint){
+          const fast=track.samples.Sprint_Loop
+          sprintPose.slerpQuaternions(fast[first],fast[second],fraction)
+          sampled.slerp(sprintPose,sprint)
+        }
         if(approach&&/arm_|hand_|clavicle|spine|Head/.test(track.key)){
           const arms=/arm_|hand_|clavicle/.test(track.key)
           sampled.slerp(track.samples.Punch_Jab[0],approach*(arms?.94:.64))
@@ -1243,7 +1263,12 @@ export function bindMotion(model,bones,get,cc){
         waist.quaternion.premultiply(new Q().setFromAxisAngle(hinge,.26*(1-active)+gather))
         if(gather)neck.head.quaternion.premultiply(new Q().setFromAxisAngle(neck.pitch,-.64*gather))
       }
-      offset.fromArray(clip.root[a]).lerp(new V().fromArray(clip.root[b]),u).multiplyScalar(height)
+      offset.fromArray(clip.root[a]).lerp(nextRoot.fromArray(clip.root[b]),u)
+      if(sprint){
+        sprintRoot.fromArray(fastRoot[first]).lerp(nextRoot.fromArray(fastRoot[second]),fraction)
+        offset.lerp(sprintRoot,sprint)
+      }
+      offset.multiplyScalar(height)
       if(name==='Hook'){
         const u=f.attack.age/f.attack.duration
         const load=T.MathUtils.smoothstep(u,0,.23)*(1-T.MathUtils.smoothstep(u,.34,.68))
@@ -1491,7 +1516,7 @@ export function bindMotion(model,bones,get,cc){
         if(f.attack?.feet&&f.down==null)punchStep(f,progress,moving,landingLoad)
         else stance(f,dt,moving,Math.max(release,carry),Math.max(guardLoad,kicking?0:landingLoad))
       }
-      if(name==='Jog_Fwd_Loop'||name==='Sprint_Loop')runContact(f,phase,name==='Sprint_Loop')
+      if(running)runContact(f,phase,sprint)
       else landings.fill(null)
 
       if(anchor){
