@@ -196,6 +196,7 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
       return 'Move onto open, level ground'
     },
     leave(keep=false){
+      dust?.split?.()
       if(car&&keep){
         parked=car
         if(car.driver)car.driver.visible=false
@@ -239,6 +240,7 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
       const y=land(x,z)
       if(!fits(x,y,z,next,radius)||abs(y-p.y)>.11+abs(speed)*dt*.63){
         speed=0
+        dust?.split?.()
         pose(p,dt)
         return abs(prior)>3
       }
@@ -256,6 +258,7 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
       }
       p.set(x,y,z);angle=next
       pose(p,dt,dt>0?(speed-prior)/dt:0)
+      if(abs(speed)<=2.4&&abs(prior)>2.4)dust?.split?.()
       if(!reduced.matches&&abs(speed)>2.4){
         dust??=wheelDust(scene)
         dust.emit(car,speed,angle,braking,steer,dt)

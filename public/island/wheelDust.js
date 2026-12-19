@@ -3,6 +3,90 @@ import {onRoad} from './roads.js'
 import {summitZ,causewayHeight} from './highlands.js'
 import {land} from './field.js'
 
+// Keep a short strip behind each trailing wheel. The shared edge
+// between samples follows the grade even while the suspension rolls.
+function tyreTracks(scene,clock){
+  // Two strips at 29 m/s and one sample per .81 m for thirteen seconds.
+  const capacity=960,geometry=new T.BufferGeometry()
+  const points=new T.BufferAttribute(new Float32Array(capacity*12),3).setUsage(T.DynamicDrawUsage)
+  const details=new T.BufferAttribute(new Float32Array(capacity*16),4).setUsage(T.DynamicDrawUsage)
+  const indices=[]
+  for(let i=0;i<capacity*4;i+=4)indices.push(i,i+1,i+2,i+1,i+3,i+2)
+  geometry.setIndex(indices)
+  geometry.setAttribute('position',points)
+  geometry.setAttribute('trace',details)
+  const surface=new T.Mesh(geometry,new T.ShaderMaterial({
+    uniforms:{clock},side:T.DoubleSide,transparent:true,depthWrite:false,
+    polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1,
+    vertexShader:`
+      uniform float clock;
+      attribute vec4 trace;
+      varying vec3 tread;
+      void main(){
+        vec4 eye=modelViewMatrix*vec4(position,1.);
+        float fade=(1.-smoothstep(8.,13.,clock-trace.z))*(1.-smoothstep(32.,58.,-eye.z));
+        tread=vec3(trace.xy,trace.w*fade);
+        gl_Position=projectionMatrix*eye;
+      }
+    `,
+    fragmentShader:`
+      varying vec3 tread;
+      void main(){
+        float edge=abs(tread.x);
+        float sharp=1.-smoothstep(.06,.32,fwidth(tread.x));
+        float groove=1.-smoothstep(.045,.109,abs(edge-.49));
+        float pitch=tread.y*34.+edge*3.;
+        float lug=smoothstep(.32,.84,sin(pitch))*(1.-smoothstep(.6,2.7,fwidth(pitch)));
+        float grain=.89+.11*sin(tread.y*7.+tread.x);
+        float ink=(1.-smoothstep(.68,1.,edge))*(1.-sharp*(.35*groove+.22*lug));
+        gl_FragColor=vec4(.023,.016,.012,tread.z*ink*grain);
+      }
+    `
+  }))
+  surface.frustumCulled=false
+  surface.visible=false
+  scene.add(surface)
+  const ends=new Map()
+  let slot=0,until=0
+  function write(i,p){
+    points.setXYZ(i,p.x-p.dx,p.left,p.z-p.dz)
+    points.setXYZ(i+1,p.x+p.dx,p.right,p.z+p.dz)
+    details.setXYZW(i,-1,p.run,p.age,p.ink)
+    details.setXYZW(i+1,1,p.run,p.age,p.ink)
+  }
+  function stamp(wheel,x,y,z,angle,width,ink){
+    const last=ends.get(wheel)
+    const dx=Math.cos(angle)*width,dz=Math.sin(angle)*width
+    const left=land(x-dx,z-dz)+.009,right=land(x+dx,z+dz)+.009
+    if(Math.max(Math.abs(left-y),Math.abs(right-y))>.14){ends.delete(wheel);return}
+    const gap=last?Math.hypot(x-last.x,z-last.z):Infinity
+    const linked=gap<1.6&&clock.value-last.age<.5&&
+      Math.max(Math.abs(last.left-left),Math.abs(last.right-right))<.12+.55*gap
+    const next={x,z,dx,dz,left,right,ink,age:clock.value,run:linked?last.run+gap:0}
+    if(linked&&gap>.02&&(ink||last.ink)){
+      write(slot,last)
+      write(slot+2,next)
+      points.addUpdateRange?.(slot*3,12)
+      details.addUpdateRange?.(slot*4,16)
+      points.needsUpdate=details.needsUpdate=true
+      slot=(slot+4)%(capacity*4)
+      until=clock.value+13
+    }
+    ends.set(wheel,next)
+  }
+  return {stamp,split:()=>ends.clear(),update(playing){
+    if(!playing&&until){
+      ends.clear()
+      details.array.fill(0)
+      details.clearUpdateRanges?.()
+      details.addUpdateRange?.(0,details.array.length)
+      details.needsUpdate=true
+      until=0
+    }
+    surface.visible=playing&&clock.value<until
+  }}
+}
+
 // Keep each wake in world space after its tyre has moved on. A single
 // batch serves both wheels and survives a stop or a change of vehicle.
 export function wheelDust(scene){
@@ -18,6 +102,7 @@ export function wheelDust(scene){
   geometry.setAttribute('dustTint',tint)
   geometry.instanceCount=count
   const clock={value:0}
+  const tracks=tyreTracks(scene,clock)
   const cloud=new T.Mesh(geometry,new T.ShaderMaterial({
     uniforms:{clock},transparent:true,depthWrite:false,
     vertexShader:`
@@ -74,9 +159,14 @@ export function wheelDust(scene){
       if(wheel.name.includes('front')!==(speed<0))continue
       wheel.getWorldPosition(point)
       const {x,z}=point,y=land(x,z)
-      if(y<.3||point.y-y>.64)continue
+      if(y<.3||point.y-y>.64){tracks.split();continue}
       const stone=causewayHeight(x,z)!=null
       const paved=stone||onRoad(x,z)||Math.abs(x)<6&&Math.abs(z)>246&&Math.abs(z)<326
+      // Free-rolling rubber leaves a print on loose ground. On hard
+      // surfaces it only marks under braking or a loaded turn.
+      const scrub=T.MathUtils.smoothstep(slip,.29,.88)
+      const ink=(paved?.51*scrub:.25+.21*scrub)*T.MathUtils.smoothstep(pace,2.4,6)
+      tracks.stamp(wheel,x,y,z,angle,car.suspension?.167:.143,ink)
       if(paved&&slip<.23)continue
       const ash=Math.hypot(x,z-summitZ)<820
       const sand=!ash&&y<4
@@ -95,11 +185,12 @@ export function wheelDust(scene){
   }
   function update(dt,playing){
     clock.value+=dt
+    tracks.update(playing)
     if(!playing&&until>clock.value){
       clock.value=until
       metres=0
     }
     cloud.visible=playing&&clock.value<until
   }
-  return {emit,update}
+  return {emit,update,split:tracks.split}
 }
