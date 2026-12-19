@@ -147,6 +147,9 @@ export function land(x,z){
 export function terrainLevel(x,z){
   const span=spanHeight(x,z)
   if(span!==null)return span
+  return groundBelowSpan(x,z)
+}
+export function groundBelowSpan(x,z){
   const radius=Math.hypot(x,z)
   if(radius>260){
     const crossing=causewayHeight(x,z)

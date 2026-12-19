@@ -30,6 +30,14 @@ export function spanHeight(x,z){
   const u=(r-start)*bays/(end-start),i=Math.floor(u)
   return T.MathUtils.lerp(level(i/bays),level((i+1)/bays),u-i)
 }
+// The concrete slab drops 54 cm below the road. Side girders reach
+// 1.03 m down. Allow for the sloped sections between beam endpoints.
+export function spanUnderside(x,z,pad=0){
+  const across=Math.abs(x),r=Math.abs(z)
+  if(across>half+.33+pad||r<start-pad||r>end+pad)return Infinity
+  const deck=spanHeight(0,T.MathUtils.clamp(r,start,end))
+  return deck-(across+pad>half-.34?1.06:.57)-pad*.21
+}
 
 // Box beams share a finish across the three crossings. Measure wear in
 // metres so a long girder and a small gusset have the same rolled edge.
@@ -225,7 +233,7 @@ export function viaducts(scene,blocks,asphalt,normal,patina,ground){
     // Clip a service line to the outer hangers. The cable sags in
     // world space between clamps, independently of the arched roadway.
     for(const side of [-1,1]){
-      blocks.push({x:side*5.31,z:sign*(start+end)/2,w:.24,d:(end-start)/2,metric:true,rail:true})
+      blocks.push({x:side*5.31,z:sign*(start+end)/2,w:.24,d:(end-start)/2,metric:true,rail:true,span:true})
       const outside=side*(half+.36)
       let previous
       for(let i=1;i<bays;i+=3){

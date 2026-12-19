@@ -9,7 +9,8 @@ import {gateDistance,circuitStart,foundryStop} from './roads.js'
 import {followRim} from './rimTrail.js'
 import {boundary} from './boundary.js'
 import {garden as inGarden,plant as underTruss,bay as passage,bayLevel as section,coast,initialWall,warning,closing,pier,molten} from './scale.js'
-import {land as height,location as district,terrainLevel,earth} from './field.js'
+import {land as height,location as district,terrainLevel,earth,groundBelowSpan} from './field.js'
+import {spanHeight,spanUnderside} from './viaduct.js'
 import {beachHeight,swashHeight} from './sandTracks.js'
 import {soundscape} from './soundscape.js'
 import {garage} from './drive.js'
@@ -512,7 +513,14 @@ function drive(sport){
 function free(p,pad=.65,overRail=false,camera=false){
   if(ride.obstruction?.(p,pad))return false
   if(!camera&&world.coastRocks.blocked(p.x,p.z,pad,terrainLevel))return false
-  return !pineContact(p,pad)&&!world.blocks.some(b=>!(camera&&b.palm)&&!(overRail&&b.rail)&&(!b.deck||p.y<4.59)&&Math.abs(p.x-b.x)<b.w+pad&&Math.abs(p.z-b.z)<b.d+pad)
+  return !pineContact(p,pad)&&!world.blocks.some(b=>!(camera&&b.palm)&&!(overRail&&b.rail)&&(!b.deck||p.y<4.59)&&Math.abs(p.x-b.x)<b.w+pad&&Math.abs(p.z-b.z)<b.d+pad&&
+    !(camera&&b.span&&p.y+pad<spanUnderside(p.x,p.z,pad)))
+}
+// Stay on the surface approached by the player. A swimmer entering
+// from the side must never snap up onto the road near an abutment.
+function channelClear(x,z){
+  const ceiling=spanUnderside(x,z,.4)
+  return ceiling===Infinity||ceiling>Math.max(1.13,groundBelowSpan(x,z)+1.98)
 }
 function place(f,x,z){
   f.p.set(x,height(x,z),z)
@@ -1336,7 +1344,7 @@ function update(dt){
     // Carry momentum until the back touches down, then brake on the ground.
     const drag=f.fall>1.59?6.4:f.fall>0?21:f.evade>0?3:12
     f.v.multiplyScalar(Math.exp(-dt*drag))
-    for(const b of alive)if(b!==f){
+    for(const b of alive)if(b!==f&&Math.abs(b.p.y-f.p.y)<1.9){
       const diff=f.p.clone().sub(b.p);diff.y=0
       if(f.heldBy||b.heldBy)continue
       // Give the chamber space before extension. Use planar separation
@@ -1353,7 +1361,10 @@ function update(dt){
         f.p.addScaledVector(diff.normalize(),(room-range)*(range<.87?.5:1-Math.exp(-dt*16)))
       }
     }
+    const below=Math.abs(oldX)<7&&Math.abs(Math.abs(oldZ)-286)<40&&
+      f.p.y<spanUnderside(oldX,oldZ,.4)&&channelClear(oldX,oldZ)
     for(const b of world.blocks){
+      if(b.span&&below)continue
       if(b.deck&&f.p.y>=4.34)continue
       let x=f.p.x-b.x,z=f.p.z-b.z,dx=b.w+.4-Math.abs(x),dz=b.d+.4-Math.abs(z)
       if(dx>0&&dz>0){
@@ -1365,6 +1376,11 @@ function update(dt){
     ride.obstruction?.(f.p,.4,true,f===me?0:dt*2)
     pineContact(f.p,.4,true)
     world.coastRocks.slide(f.p,oldX,oldZ,terrainLevel)
+    if(below&&!channelClear(f.p.x,f.p.z)){
+      if(channelClear(f.p.x,oldZ))f.p.z=oldZ
+      else if(channelClear(oldX,f.p.z))f.p.x=oldX
+      else {f.p.x=oldX;f.p.z=oldZ}
+    }
     // Guide fighters up the inland ramp as the diagonal cage wall
     // sweeps the corridor. Keep the normal edge damage while inside.
     if(passage(f.p.x,f.p.z)){
@@ -1419,7 +1435,7 @@ function update(dt){
       else if(gallery(f.p.x,oldZ)==null)f.p.z=oldZ
       else {f.p.x=oldX;f.p.z=oldZ}
     }
-    const bed=height(f.p.x,f.p.z)
+    const bed=below&&spanHeight(f.p.x,f.p.z)!==null?groundBelowSpan(f.p.x,f.p.z):height(f.p.x,f.p.z)
     const water=waterLevel(f.p.x,f.p.z)
     const depth=passage(f.p.x,f.p.z)||molten(f.p.x,f.p.z)||inLake(f.p.x,f.p.z)?0:water-bed
     const swim=T.MathUtils.smoothstep(depth,.74,1.22)
@@ -2181,7 +2197,11 @@ function render(now){
       if(passage(test.x,test.z)){
         test.y=T.MathUtils.clamp(test.y,section(test.z)+.39,section(test.z)+2.21)
       }
-      return free(test,.22+margin,railLift>.12,true)&&test.y>=height(test.x,test.z)+.16+margin
+      const underside=spanUnderside(test.x,test.z,.22+margin)
+      const under=underside!==Infinity&&test.y+.22+margin<underside
+      if(!under&&underside!==Infinity&&test.y<(spanHeight(0,test.z)??underside+1.06)+.16+margin)return false
+      const floor=under?groundBelowSpan(test.x,test.z):height(test.x,test.z)
+      return free(test,.22+margin,railLift>.12,true)&&test.y>=floor+.16+margin
     }
     // Keep manual orbit, throws and crowded exchanges under their
     // original camera rules. The full boom sweep below still runs on
@@ -2217,6 +2237,8 @@ function render(now){
     boom=room<=boom?room:T.MathUtils.lerp(boom,room,1-Math.exp(-(close?poseDt:dt)*14))
     clearAt(boom)
     cam.position.copy(test)
+    const soffit=spanUnderside(test.x,test.z,.22)
+    const underDeck=test.y+.22<soffit
     if(duel>.15){
       const lift=(1-T.MathUtils.smoothstep(boom,.57,1.39))*T.MathUtils.smoothstep(duel,.15,.55)
       cam.position.y+=lift*Math.min(2.1,distance-boom)
@@ -2245,6 +2267,7 @@ function render(now){
     }
     if(underTruss(cam.position)||inGarden(cam.position))cam.position.y=Math.min(3.95,cam.position.y)
     if(me.swim)cam.position.y=Math.max(cam.position.y,me.water+.63)
+    if(underDeck)cam.position.y=Math.min(cam.position.y,soffit-.23)
     // One push during contact, then a smaller return. Time it on the
     // real clock so hit stop doesn't hold the camera off centre.
     const sinceHit=time-impactAt
