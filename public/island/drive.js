@@ -14,6 +14,8 @@ export function garage(scene,free,normals){
   const chassis=new T.Group(),probe=new T.Vector3()
   scene.add(chassis)
   let car=null,speed=0,angle=0,steer=0,spin=0,boom=6,braking=false
+  let orbit=0,elevation=0,hold=0,follow=0,grade=0
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)')
   function load(name){
     if(cars.has(name)||pending.has(name))return
     pending.add(name)
@@ -75,6 +77,7 @@ export function garage(scene,free,normals){
         car=cars.get(name)
         car.model.visible=true
         angle=yaw+turn;speed=steer=spin=0;braking=false;boom=6
+        orbit=elevation=hold=grade=0;follow=angle
         pose(p,0)
         return ''
       }
@@ -92,7 +95,10 @@ export function garage(scene,free,normals){
       const friction=(braking?23:throttle?0:3.7)*dt
       speed=Math.sign(speed)*Math.max(0,abs(speed)-friction)
       speed=clamp(speed,-9,car.sport?29:22)
-      steer=lerp(steer,turn*.56/(1+.075*abs(speed)),1-exp(-dt*9))
+      // Limit lateral acceleration on the highway. At walking pace
+      // retain the full steering lock for turning out of a corner.
+      const lock=Math.min(.56/(1+.05*abs(speed)),Math.atan2(2.04*12,speed*speed))
+      steer=lerp(steer,turn*lock,1-exp(-dt*9))
       const next=angle+dt*speed*Math.tan(steer)/2.04
       const x=p.x+sin(next)*speed*dt,z=p.z-cos(next)*speed*dt
       const y=land(x,z)
@@ -104,19 +110,41 @@ export function garage(scene,free,normals){
       pose(p,dt)
       return false
     },
-    camera(cam,p,dt){
-      const dx=sin(angle),dz=-cos(angle)
+    look(dx,dy){
+      orbit+=dx*.006
+      orbit=Math.atan2(sin(orbit),cos(orbit))
+      elevation=clamp(elevation+dy*.004,-.24,.68)
+      hold=1.3
+    },
+    camera(cam,p,dt,dragging,rear){
+      if(!dragging)hold=Math.max(0,hold-dt)
+      const manual=dragging||hold>0
+      if(!manual&&abs(speed)>.45){
+        const decay=exp(-dt*3.6)
+        orbit*=decay;elevation*=decay
+      }
+      const gap=Math.atan2(sin(angle-follow),cos(angle-follow))
+      follow=reduced.matches?angle:follow+gap*(1-exp(-dt*8))
+      const view=rear?angle+Math.PI:follow+orbit,dx=sin(view),dz=-cos(view)
+      // Look along the next stretch of road rather than at a fixed
+      // height. Limit the response to cliffs and bridge edges.
+      const run=4+abs(speed)*.22
+      const rise=land(p.x+dx*run,p.z+dz*run)-p.y
+      grade=lerp(grade,clamp(rise/run,-.24,.24),1-exp(-dt*5))
+      const slope=.31+elevation-grade*.68
       const far=(cam.aspect<1?7.4:5.7)+abs(speed)*.061
       let length=far
       for(let d=1.6;d<far;d+=.45){
-        probe.set(p.x-dx*d,p.y+1.6+.34*d,p.z-dz*d)
+        probe.set(p.x-dx*d,p.y+1.85+slope*d,p.z-dz*d)
         if(!free(probe,.27,false,true)||land(probe.x,probe.z)>probe.y-.35){
           length=Math.max(1.1,d-.47);break
         }
       }
       boom=Math.min(length,lerp(boom,length,1-exp(-dt*5)))
-      cam.position.set(p.x-dx*boom,p.y+1.85+boom*.31,p.z-dz*boom)
-      cam.lookAt(p.x+dx*3,p.y+.88,p.z+dz*3)
+      const lift=Math.max(0,3.8-boom)*.43
+      cam.position.set(p.x-dx*boom,p.y+1.85+boom*slope+lift,p.z-dz*boom)
+      const lead=Math.min(3,boom*.55)*(rear?1:Math.max(0,cos(orbit)))
+      cam.lookAt(p.x+dx*lead,p.y+.88+grade*lead,p.z+dz*lead)
     }
   }
 }
