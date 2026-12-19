@@ -1165,6 +1165,7 @@ export function bindMotion(model,bones,get,cc){
   }
   let wasRunning=false
   const touchdown=[null,null]
+  const returningFeet=[{},{}]
   let landingPad=null
   function rollLanding(i,boot,amount,round){
     const heel=new V(),pad=new V()
@@ -1192,10 +1193,13 @@ export function bindMotion(model,bones,get,cc){
     // before sampling the lowest skinned point for floor clearance.
     model.updateMatrixWorld(true)
     const ramp=(a,b)=>T.MathUtils.smoothstep(phase,a,b)
+    let drop=0
     for(let i=0;i<2;i++){
+      const foot=returningFeet[i]
+      foot.at=null
       const striking=i!==support
       if(striking&&phase>.312&&phase<.726)continue
-      const [hip,knee,boot]=legs[i]
+      const boot=legs[i][2]
       const at=boot.getWorldPosition(new V())
       const start=stridePads[i]&&phase<.28?at.clone():null
       // The toe joint sets the pivot arc, but the actual pressure pad
@@ -1249,7 +1253,10 @@ export function bindMotion(model,bones,get,cc){
           if(striking)landingPad=null
         }
         pinned=true
-      }else if(mark&&striking)landingPad=null
+      }else if(mark){
+        touchdown[i]=null
+        if(striking)landingPad=null
+      }
       const floor=f.p.y+T.MathUtils.clamp(ground(at.x,at.z)-f.p.y,-.23,.23)
       const gap=floorPoints[i](at,ground)-floor
       if(!Number.isFinite(gap))continue
@@ -1270,9 +1277,23 @@ export function bindMotion(model,bones,get,cc){
       // once the heel is passing under the pelvis on the return.
       const settle=ramp(.843,.936)
       const correction=striking&&dy<0?dy*(1-transfer+settle):dy
-      if(pinned||transfer<1||landingLoad||Math.abs(correction)>.0005){
-        at.y+=T.MathUtils.clamp(correction,-.24,.24)
-        const load=Math.max(landingLoad,.68*pressure)
+      foot.at=at
+      foot.contactY=contactY
+      foot.pad=pad
+      foot.load=Math.max(landingLoad,.68*pressure)
+      foot.adjust=pinned||transfer<1||landingLoad||Math.abs(correction)>.0005
+      at.y+=T.MathUtils.clamp(correction,-.24,.24)
+      if(settle>0)drop=Math.max(drop,legDrop(i,at,boot.getWorldPosition(new V())))
+    }
+    // Both targets must be reachable at the same hip height. Settle
+    // over the lower foot before solving either knee, in either stance.
+    drop=ramp(.843,.936)*Math.min(drop,.087*supportLength)
+    model.position.y-=drop
+    for(let i=0;i<2;i++){
+      const {at,contactY,pad,load,adjust}=returningFeet[i]
+      if(!at)continue
+      const [hip,knee,boot]=legs[i]
+      if(adjust||drop>0){
         const pole=load?loadedKnee(f,i,at,boot.getWorldPosition(new V()),load,true):null
         solve(hip,knee,boot,at,1,pole,true,false)
       }
@@ -1281,7 +1302,7 @@ export function bindMotion(model,bones,get,cc){
       if(phase>=.936){
         const landed=boot.getWorldPosition(new V())
         if(Math.abs(landed.y-contactY)<.012){
-          touchdown[i]=landed
+          touchdown[i]??=landed
           if(pad&&!landingPad){
             const planted=new V()
             if(floorPoints[i].sample(new V(),planted))landingPad=planted
@@ -1714,10 +1735,12 @@ export function bindMotion(model,bones,get,cc){
           model.position.x+=transfer
         }
       }
-      const release=kicking?ramp(.01,.155)*(1-ramp(.87,.99)):0
+      // The landing pass owns both feet through the final kick frame.
+      // Let stance inherit its anchors instead of locking a raised toe.
+      const release=kicking?ramp(.01,.155):0
       if(!shuffle(f,dt,moving)&&!catchStep(f)){
         if(f.attack?.feet&&f.down==null)punchStep(f,progress,moving,landingLoad)
-        else stance(f,dt,moving,Math.max(release,carry),Math.max(guardLoad,kicking?0:landingLoad))
+        else if(!kicking||phase<.87)stance(f,dt,moving,Math.max(release,carry),Math.max(guardLoad,kicking?0:landingLoad))
       }
       if(running)runContact(f,phase,sprint)
       else landings.fill(null)
