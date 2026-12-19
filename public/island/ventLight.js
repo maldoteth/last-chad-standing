@@ -1,5 +1,5 @@
 import {Vector4} from 'three'
-import {lips,vents,sprayCentre,sprayPower,fallMotion} from './magma.js'
+import {lips,vents,sprayCentre,sprayPower,fallMotion,channelPulse} from './magma.js'
 import {ridgeX,ridgeZ} from './scale.js'
 
 // Two moving vents and the tall spill behind the fighting shelf.
@@ -47,7 +47,7 @@ export function catchFirelight(material){
     shader.uniforms.calderaSite=calderaSite
     shader.uniforms.lavaSheets={value:sheets}
     shader.uniforms.sheetScale=sheetScale
-    shader.fragmentShader=vaultShade+fallMotion+`
+    shader.fragmentShader=vaultShade+fallMotion+channelPulse+`
       uniform vec4 ventLights[3],calderaSite;
       uniform float lakeZ;
       uniform vec4 lavaSheets[${sheets.length}],sheetScale;
@@ -64,10 +64,34 @@ export function catchFirelight(material){
         reflectedLight.directDiffuse*=1.-.81*vaultOcclusion;
         reflectedLight.directSpecular*=1.-.76*vaultOcclusion;
         reflectedLight.indirectDiffuse*=1.-.58*vaultOcclusion;
+        reflectedLight.indirectSpecular*=1.-.78*vaultOcclusion;
         vec3 n=normal*mat3(viewMatrix);
         float sideGlow=.18+.69*abs(n.x)+.31*max(0.,-n.y);
         float pulse=.9+.1*sin(tunnel.z*.32+ventLights[2].w*7.);
         reflectedLight.directDiffuse+=diffuseColor.rgb*vec3(.52,.087,.013)*sideGlow*pulse*vaultOcclusion;
+        #if defined(LCS_VEHICLE) || (defined(LCS_ROSTER_PASS) && LCS_ROSTER_PASS == 2)
+        // Intersect the reflected sightline with the near or far
+        // stream. Evaluate the grade at the reflection, not the eye.
+        vec3 channelRay=reflect(-normalize(vViewPosition),normal)*mat3(viewMatrix);
+        float bankSide=channelRay.x<0.?-1.:1.;
+        float acrossBank=26.-bankSide*tunnel.x;
+        float runToBank=acrossBank/max(.04,abs(channelRay.x));
+        float bankZ=tunnel.z+channelRay.z*runToBank;
+        float channelRange=smoothstep(260.,286.,bankZ)*(1.-smoothstep(621.,650.,bankZ));
+        float shine=1.-clamp(roughnessFactor,0.,1.);
+        float reflectionWeight=channelRange*vaultOcclusion*shine*
+          smoothstep(.04,.18,abs(channelRay.x))*smoothstep(0.,3.,acrossBank);
+        if(reflectionWeight>.001){
+          float channelY=120.095-93.*smoothstep(271.,773.,bankZ);
+          float missY=tunnel.y+channelRay.y*runToBank-channelY;
+          float spread=.65+runToBank*(.016+.183*roughnessFactor*roughnessFactor);
+          float sheen=exp(-missY*missY/(spread*spread));
+          float shift=bankZ+87.*bankSide;
+          float heat=.82+.11*sin(.32*shift-.55*sheetScale.w)+.07*sin(.79*shift-1.36*sheetScale.w);
+          heat+=fractureHeat(vec2(bankSide*26.,bankZ),sheetScale.w);
+          reflectedLight.directSpecular+=vec3(1.43,.235,.026)*heat*sheen*reflectionWeight;
+        }
+        #endif
       }
       float hearth=1.-smoothstep(194.,277.,length(fireSite.xz-vec2(0.,lakeZ)));
       hearth*=1.-smoothstep(186.,280.,fireSite.y);
@@ -105,7 +129,7 @@ export function catchFirelight(material){
           reflectedLight.directSpecular+=light*spec*(.39+.65*fresnel)*(1.-.73*rough);
         }
       }
-      #if defined(LCS_BRIDGE_STONE) || (defined(LCS_ROSTER_PASS) && LCS_ROSTER_PASS != 3)
+      #if defined(LCS_VEHICLE) || defined(LCS_BRIDGE_STONE) || (defined(LCS_ROSTER_PASS) && LCS_ROSTER_PASS != 3)
       // The north-west opening is visible from both decks. Let its
       // reflection travel over the posed skin and equipment as they turn.
       vec3 basinSite=fireSite-calderaSite.xyz;
