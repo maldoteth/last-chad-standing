@@ -552,13 +552,14 @@ export function lens(renderer,camera,low,branchMask,weather){
             // over the fighters and floor in the same sunlight plane.
             if(woodlandFocus>.001&&blur<1.){
               vec2 bough=mat2(.94,-.342,.342,.94)*twig;
-              // Blend a wider footprint across the close silhouette.
-              // Filter the projected leaf, never the fighter underneath.
-              float penumbra=smoothstep(2.7,6.,z)+.71*aboveFloor*nearClearing;
-              float lower=leafShadow(bough*.416+vec2(.23,.41),2.82+penumbra);
+              // Keep the near branches in focus over the upper body.
+              // The high crown casts a softer shadow across the same gap.
+              float penumbra=smoothstep(2.7,6.,z);
+              float shoulderZone=aboveFloor*nearClearing;
+              float lower=leafShadow(bough*.416+vec2(.23,.41),2.82+penumbra-.48*shoulderZone);
               vec2 upper=mat2(-.61,.79,.79,.61)*uv;
               upper.x+=.057*sin(.91*clock+upper.y*.72);
-              float higher=leafShadow(upper*.319+vec2(.67,.14),3.49+penumbra);
+              float higher=leafShadow(upper*.319+vec2(.67,.14),3.49+penumbra+.71*shoulderZone);
               float shadeLine=1.-(1.-.86*lower)*(1.-.68*higher);
               // A long split between the crowns crosses the clearing
               // at shoulder height. Project the same strip down onto
@@ -572,10 +573,15 @@ export function lens(renderer,camera,low,branchMask,weather){
               // A broad part of the opening lights a whole shoulder.
               // Keep a soft edge as the guard moves across the beam.
               float spill=(1.-smoothstep(.31,.91,bandDistance))*opening;
-              float shaft=max(sunbreak,.46*spill)*(.81+.19*detail)*(1.-.84*lower)*(1.-.29*higher);
+              // Let light carry through the outer edges of the gap,
+              // but keep the silhouettes of the low bough across it.
+              float throughLeaves=(1.-.94*lower)*(1.-.29*higher);
+              float shaft=max(sunbreak,.46*spill)*(.81+.19*detail)*throughLeaves;
               // Low growth breaks up the direct beam below the waist.
               // Keep the fill and the existing flecks of sun on the floor.
               float understory=smoothstep(.71,1.39,world.y-groundY+.17*(leaves-.5));
+              float fringeLight=smoothstep(.26,.83,spill)*understory;
+              shaft=max(shaft,fringeLight*throughLeaves);
               shaft*=mix(.24+.27*leaves,.97,understory);
               // A shorter fork opens toward the river. Its long axis
               // follows the bank, cutting the approach across the shoulder.
@@ -587,7 +593,7 @@ export function lens(renderer,camera,low,branchMask,weather){
               float radius=length(patchUV*vec2(1.13,2.38));
               float patchEdge=radius+.41*(leaves-.5)+.22*(detail-.5);
               float gapLight=1.-smoothstep(.51,1.19,patchEdge);
-              float cutout=(1.-.82*lower)*(1.-.49*higher);
+              float cutout=(1.-.94*lower)*(1.-.49*higher);
               directGap=gapLight*cutout*mix(.19,1.,understory)*
                 woodlandFocus*(1.-blur)*(1.-.91*rim);
               // A long break in the low branches lets light reach the
