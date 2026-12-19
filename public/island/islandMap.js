@@ -27,6 +27,19 @@ function approachRail(reach){
   return {path,duration:stations.length-1}
 }
 const rails=[approachRail(1),approachRail(1.32)]
+// Continue from the last district orbit. Share the bridge spline so
+// the dive onto the road and the run beneath the steelwork join smoothly.
+function resortRail(cam,shadow){
+  const from=cam.position.clone()
+  const points=[from,new V(from.x*.61,Math.max(48,from.y*.93),from.z*.49),new V(-3,53,-12),
+    new V(-18,57,-56),new V(-29,52,-104),new V(-21,39,-151),
+    new V(-8,24,-189),new V(-1,10,-222)]
+  return {
+    count:points.length,rotation:cam.quaternion.clone(),
+    centre:shadow.centre.clone(),span:shadow.span,clearance:shadow.branchClearance,
+    paths:rails.map(({path})=>new CatmullRomCurve3([...points,...path.points],false,'catmullrom',.42))
+  }
+}
 // Follow the ring road around either shoulder of the mountain. The
 // last bend feeds into the same downhill line used by the bridge tour.
 function flankRail(cam,east){
@@ -112,19 +125,21 @@ function clearRidge(path,u,span,eye,margin){
   const gap=eye.y-minimum
   eye.y=minimum+.5*(gap+Math.sqrt(gap*gap+4))
 }
-function approach(seconds,narrow,cam,scene,shadow,flank){
+function approach(seconds,narrow,cam,scene,shadow,flank,resort){
   const index=narrow?1:0
   const {duration}=rails[index]
-  const path=flank?flank.paths[index]:rails[index].path
+  const path=resort?.paths[index]??flank?.paths[index]??rails[index].path
+  const lead=resort?.count??0
+  const stations=duration+lead
   // Accelerate from the still overlook into one station per second.
-  const travel=flank?(seconds<1.6?seconds*seconds/3.2:seconds-.8):seconds
+  const travel=(flank||resort?(seconds<1.6?seconds*seconds/3.2:seconds-.8):seconds)-lead
   // Coast down to zero over the final two stations without first
   // speeding up as the camera passes the exposed edge of the span.
   const brake=MathUtils.clamp((travel-duration+2)/4,0,1)
-  const t=travel<duration-2?Math.max(0,travel):duration-2*(1-brake)**2
+  const t=travel<duration-2?Math.max(-lead,travel):duration-2*(1-brake)**2
   const ease=MathUtils.smoothstep
-  const station=t
-  path.getPoint(station/duration,cam.position)
+  const station=t+lead
+  path.getPoint(station/stations,cam.position)
   const p=cam.position
   // Follow the deck first. Let the road lead the eye until the ridge
   // fills the frame, then look through the gate rather than at its roof.
@@ -134,10 +149,10 @@ function approach(seconds,narrow,cam,scene,shadow,flank){
   if((flank||t>3.5)&&t<15){
     const weight=(flank?ease(t,0,.7):ease(t,3.5,5))*(1-ease(t,13,15))
     const y=p.y
-    clearRidge(path,station/duration,.21/duration,p,2.25+rise*18)
+    clearRidge(path,station/stations,.21/stations,p,2.25+rise*18)
     p.y=MathUtils.lerp(Math.max(y,floor+2.25),p.y,weight)
   }else p.y=Math.max(p.y,floor+2.25)
-  path.getPoint(Math.min(1,(station+1.6)/duration),look)
+  path.getPoint(Math.min(1,(station+1.6)/stations),look)
   const sweep=flank?1-ease(t,8,11):0
   if(sweep>0)probe.copy(look).sub(p).normalize()
   if(rise>0){
@@ -178,6 +193,16 @@ function approach(seconds,narrow,cam,scene,shadow,flank){
   shadow.centre.set(p.x*(1-lake),MathUtils.lerp(floor,122,lake),
     MathUtils.lerp(p.z-25,summitZ+57,lake))
   shadow.span=92+rise*415+gate*148
+  if(resort&&t<0){
+    const leave=ease(station,0,2.8)
+    const dive=ease(station,2,lead)
+    cam.quaternion.slerp(resort.rotation,1-leave)
+    scene.fog.density=MathUtils.lerp(.0042,.00045,dive)
+    cam.near=MathUtils.lerp(1,.32,dive)
+    shadow.centre.lerp(resort.centre,1-leave)
+    shadow.span=MathUtils.lerp(resort.span,shadow.span,leave)
+    shadow.branchClearance=(resort.clearance??0)*(1-dive)
+  }
   return t===duration
 }
 
@@ -534,11 +559,12 @@ export function islandMap(scene,cam,open,back,start){
       passage.textContent='Skip to bridge'
       return
     }
+    const resort=!overview&&current===0&&resortReady&&!reduced.matches?resortRail(cam,shadow):null
     const flank=!overview&&(current===inner+2||current===inner+8)&&!reduced.matches
       ?flankRail(cam,current===inner+8):null
     pick(inner+1)
     if(reduced.matches)return
-    flight={approach:true,start:null,flank}
+    flight={approach:true,start:null,flank,resort}
     passage.textContent='Skip to bridge'
   }
   extent.onclick=()=>atlas(!wide)
@@ -559,8 +585,8 @@ export function islandMap(scene,cam,open,back,start){
     el('landing').textContent=zones[i][0]
     el('terrain').textContent=i<inner?descriptions[i]:regions[i-inner][3]
     extent.hidden=true
-    fly.hidden=!flying&&(reduced.matches||i!==7&&i!==inner+2&&i!==inner+8)
-    if(!fly.hidden&&!flying)fly.textContent=i===7?'Fly into crater ↗':'Fly to the south gate ↗'
+    fly.hidden=!flying&&(reduced.matches||i!==0&&i!==7&&i!==inner+2&&i!==inner+8)
+    if(!fly.hidden&&!flying)fly.textContent=i===0?'Fly to Furnace Crown ↗':i===7?'Fly into crater ↗':'Fly to the south gate ↗'
     summit.hidden=i!==7
     route.hidden=!routes[i]
     if(routes[i])route.textContent=routes[i][0]+' ↗'
@@ -674,7 +700,7 @@ export function islandMap(scene,cam,open,back,start){
       flight.start??=time
       if(flight.approach||flight.orbit){
         const done=flight.orbit?lakeOrbit(time,flight,narrow,cam,scene,shadow):
-          approach(time-flight.start,narrow,cam,scene,shadow,flight.flank)
+          approach(time-flight.start,narrow,cam,scene,shadow,flight.flank,flight.resort)
         if(done){
           flight=null
           arrival=time
@@ -825,7 +851,10 @@ export function islandMap(scene,cam,open,back,start){
         const shot=circuitShot(index,seconds,tour.poseTime,reach,progress)
         shot.lift=Math.max(clearance(shot),shot.lift+path.raise(progress))
         districtCamera(shot,cam,scene,shadow)
-        if(index===circuit.length-1&&seconds>=passTime+3)pick(current)
+        if(index===circuit.length-1&&seconds>=passTime+3){
+          pick(current)
+          resortReady=true
+        }
       }else{
         const angle=bearing[current]+(reduced.matches?0:Math.sin(time*.18)*.14)
         districtCamera(districtShot(current,angle,reach),cam,scene,shadow)
