@@ -1,7 +1,70 @@
 import {coast,molten} from './scale.js'
 import {land} from './field.js'
 import {outerHeight,inLake,summitZ} from './highlands.js'
-import {drawRoads} from './roads.js'
+import {drawRoads,drivingRoads} from './roads.js'
+
+// Keep the bonnet towards the top of the display while the camera
+// orbits. Reserve more room ahead, reversing the offset in reverse.
+function drivingMap(ctx,whole,core,{p,yaw,speed,radius,alive,me}){
+  const scale=145/(98+Math.abs(speed)*3.9)
+  const centre=150+44*Math.tanh(speed*.23)
+  ctx.save()
+  ctx.translate(150,centre)
+  ctx.rotate(-yaw)
+  ctx.scale(scale,scale)
+  ctx.translate(-p.x,-p.z)
+  ctx.drawImage(whole,-coast,-coast,2*coast,2*coast)
+  ctx.drawImage(core,-360,-360,720,720)
+  drivingRoads(ctx,scale)
+  // Show the actual octagonal limit, including its corners.
+  ctx.beginPath()
+  const r=radius/Math.cos(Math.PI/8)
+  for(let i=0;i<8;i++){
+    const a=(i+.5)*Math.PI/4
+    ctx.lineTo(r*Math.sin(a),r*Math.cos(a))
+  }
+  ctx.closePath()
+  ctx.strokeStyle='#ff6753'
+  ctx.lineWidth=6/scale
+  ctx.stroke()
+  for(const rival of alive){
+    if(rival===me)continue
+    ctx.beginPath()
+    ctx.arc(rival.p.x,rival.p.z,7/scale,0,Math.PI*2)
+    ctx.fillStyle='#ff7059'
+    ctx.fill()
+    ctx.strokeStyle='#301c19'
+    ctx.lineWidth=2/scale
+    ctx.stroke()
+  }
+  ctx.restore()
+  ctx.save()
+  ctx.translate(150,centre)
+  ctx.beginPath()
+  ctx.moveTo(0,-18)
+  ctx.lineTo(13,13)
+  ctx.lineTo(0,8)
+  ctx.lineTo(-13,13)
+  ctx.closePath()
+  ctx.lineJoin='round'
+  ctx.strokeStyle='#111f24'
+  ctx.lineWidth=7
+  ctx.stroke()
+  ctx.fillStyle='#dcff49'
+  ctx.fill()
+  ctx.restore()
+  ctx.save()
+  ctx.translate(150-122*Math.sin(yaw),150-122*Math.cos(yaw))
+  ctx.font='bold 24px sans-serif'
+  ctx.textAlign='center'
+  ctx.textBaseline='middle'
+  ctx.strokeStyle='#111f24'
+  ctx.lineWidth=5
+  ctx.strokeText('N',0,0)
+  ctx.fillStyle='#fff'
+  ctx.fillText('N',0,0)
+  ctx.restore()
+}
 
 // Bake two north-up relief images from the same elevations the fighters
 // walk on. A separate central tile retains the channels as the cage closes.
@@ -44,9 +107,10 @@ function relief(extent,n,central){
 }
 export function islandRadar(){
   const whole=relief(coast,352,false),core=relief(360,256,true)
-  return (ctx,scale)=>{
+  return (ctx,scale,drive)=>{
     ctx.fillStyle='#072835'
     ctx.fillRect(0,0,300,300)
+    if(drive)return drivingMap(ctx,whole,core,drive)
     ctx.save()
     ctx.beginPath()
     ctx.arc(150,150,Math.min(148,coast*scale),0,Math.PI*2)

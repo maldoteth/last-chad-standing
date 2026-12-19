@@ -40,6 +40,22 @@ const paths=routes.map((line,i)=>{
 const clamp=T.MathUtils.clamp,smooth=T.MathUtils.smoothstep
 const lanes=new Map()
 const cell=(i,j)=>i*1024+j
+const northLength=paths[1].reduce((length,p,i)=>i?length+p.distanceTo(paths[1][i-1]):0,0)
+export function gateDistance(x,z){
+  if(z>=-300&&z<=-246&&Math.abs(x)<6)return northLength+300+z+81
+  const nearby=lanes.get(cell(Math.floor(x/32),Math.floor(z/32)))
+  let distance=null,closest=81
+  for(const {a,dx,dz,len,north} of nearby??[]){
+    if(north===null)continue
+    const u=clamp(((x-a.x)*dx+(z-a.z)*dz)/len,0,1)
+    const offset=(x-a.x-u*dx)**2+(z-a.z-u*dz)**2
+    if(offset>=closest)continue
+    closest=offset
+    // The stone gate is 81 metres beyond the end of the asphalt.
+    distance=northLength-north-u*Math.sqrt(len)+81
+  }
+  return distance
+}
 export function onRoad(x,z){
   const nearby=lanes.get(cell(Math.floor(x/32),Math.floor(z/32)))
   if(!nearby)return false
@@ -81,7 +97,7 @@ export function gradeRoads(mesh,heights,step,n,ground){
       const a=path[k-1],b=path[k],dx=b.x-a.x,dz=b.z-a.z
       const len=dx*dx+dz*dz,span=Math.sqrt(len)
       if(span<.001)continue
-      const segment={a,dx,dz,len}
+      const segment={a,dx,dz,len,north:index===1?distance:null}
       for(let i=Math.floor((Math.min(a.x,b.x)-10)/32);i<=Math.floor((Math.max(a.x,b.x)+10)/32);i++)
         for(let j=Math.floor((Math.min(a.z,b.z)-10)/32);j<=Math.floor((Math.max(a.z,b.z)+10)/32);j++){
           const id=cell(i,j)
@@ -119,6 +135,26 @@ export function gradeRoads(mesh,heights,step,n,ground){
 }
 
 const radar=new Path2D()
+const highway=new Path2D(),furnaceRoad=new Path2D()
+for(const [i,path] of paths.entries()){
+  const line=i===1?furnaceRoad:highway
+  if(i)line.moveTo(0,i===1?-246:246)
+  else line.moveTo(path[0].x,path[0].z)
+  for(const p of path)line.lineTo(p.x,p.z)
+}
+furnaceRoad.lineTo(0,-2028)
+export function drivingRoads(ctx,scale){
+  ctx.lineJoin='round'
+  ctx.lineCap='round'
+  for(const [path,color] of [[highway,'#e1d6b3'],[furnaceRoad,'#ffb554']]){
+    ctx.strokeStyle='#1b2527'
+    ctx.lineWidth=9+5/scale
+    ctx.stroke(path)
+    ctx.strokeStyle=color
+    ctx.lineWidth=9
+    ctx.stroke(path)
+  }
+}
 for(const side of [-1,1]){
   radar.moveTo(0,side*246)
   radar.lineTo(0,side*300)
