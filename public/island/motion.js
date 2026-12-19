@@ -1603,6 +1603,44 @@ export function bindMotion(model,bones,get,cc){
       }
     }
   }
+  // Blend from an upright scull into a head-up crawl. Place the head
+  // after rolling the body so the mouth stays above the waterline on
+  // different rigs. All stroke targets are relative to the live joints.
+  function swimPose(f){
+    const w=f.swim,pace=f.paddle,beat=f.stroke
+    const lean=(.22+.88*pace)*w
+    const roll=.19*pace*Math.sin(beat)*w
+    model.rotation.x+=lean
+    model.rotation.z+=roll
+    neck.head.quaternion.premultiply(new Q().setFromAxisAngle(neck.pitch,-.82*lean))
+    const head=targets.head.getWorldPosition(new V())
+    const shift=head.clone().sub(f.p).applyQuaternion(f.root.quaternion.clone().invert())
+    model.position.z+=w*(.47*pace-shift.z)
+    model.position.y+=w*(f.water+.245+.04*Math.cos(2*beat)-head.y)
+    const local=(x,y,z)=>new V(x,y,z).applyQuaternion(f.root.quaternion)
+    for(let i=0;i<2;i++){
+      const side=i?-1:1,a=beat+i*Math.PI
+      const lift=Math.max(0,Math.sin(a))
+      const shoulder=arms[i][0].getWorldPosition(new V())
+      const reach=local(side*(.39-.23*pace+.09*Math.sin(a)),
+        -.22+.09*Math.sin(a)+pace*(.11+.31*Math.sin(a)),
+        .18-.14*pace-(.19+.38*pace)*Math.cos(a))
+      const elbow=local(side*.41,-.27+.79*lift*pace,-.19)
+      solve(...arms[i],shoulder.addScaledVector(reach,supportLength),w,elbow,false,true)
+      const [hip,knee,boot]=legs[i]
+      const flutter=Math.sin(beat*3+i*Math.PI)
+      const ankle=hip.getWorldPosition(new V()).addScaledVector(local(side*.135,
+        -.76+.47*pace+.13*flutter,-.21-.61*pace+.054*flutter),supportLength)
+      solve(hip,knee,boot,ankle,w,local(side*.12,-pace,.98-pace*.7),true)
+    }
+    soles.fill(null)
+    facingAtPlant.fill(null)
+    plantWeight=0
+    stepping=-1
+    lastBase.copy(f.p)
+    landings.fill(null)
+    previous.fill(null)
+  }
   const previous=[null,null],lastFoot=[new V(),new V()]
   const sprintPose=new Q(),sprintRoot=new V(),nextRoot=new V()
   let strideBlend=0
@@ -1827,6 +1865,10 @@ export function bindMotion(model,bones,get,cc){
       }
       current.lerp(model.position.lerp(offset,weight),blend)
       model.position.copy(current)
+      if(f.swim>0&&!f.attack&&!f.heldBy&&!f.fall&&f.down==null&&!f.preview){
+        swimPose(f)
+        return
+      }
       if(f.evade>0){
         const slip=Math.sin(Math.PI*f.evade/.24)
         model.position.y-=.095*slip

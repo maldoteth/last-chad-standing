@@ -314,7 +314,7 @@ function hearFeet(dt){
   listenerRight.set(1,0,0).applyQuaternion(cam.quaternion)
   for(const f of alive){
     const distance=f.p.distanceTo(me.p)
-    if(distance>9||f.fall>0||f.heldBy||!f.root.visible){
+    if(distance>9||f.swim>0||f.fall>0||f.heldBy||!f.root.visible){
       footfalls.delete(f)
       continue
     }
@@ -367,6 +367,14 @@ const normals=Array.from({length:8},(_,i)=>new V(sin(i*PI/4),0,cos(i*PI/4)))
 const {fence,update:drawFence}=boundary(scene,normals)
 let waitingCar=null
 const startCars=document.createElement('div')
+const roam=document.createElement('button')
+roam.hidden=true
+roam.textContent='FREE ROAM'
+roam.onclick=()=>{
+  drop={spawn:[-78,130],aim:[-78,115],route:'roam'}
+  $('go').click()
+}
+$('atlas').after(roam)
 startCars.id='garage'
 const carName=sport=>sport==='buggy'?'BUGGY':sport?'SPORTS CAR':'SUV'
 function carStatus(sport,status){
@@ -508,6 +516,7 @@ function free(p,pad=.65,overRail=false,camera=false){
 }
 function place(f,x,z){
   f.p.set(x,height(x,z),z)
+  f.swim=f.stroke=f.paddle=0
   f.reading=null
   f.guardTime=0
   f.guardImpact=null
@@ -629,7 +638,7 @@ function reset(){
   const others=roster.filter(f=>f!==me)
   const pair=drop?.pair
   const rival=roster[(selection+1)%portraits.length]
-  const lineup=pair?[me,rival]:roster
+  const lineup=drop?.route==='roam'?[me]:pair?[me,rival]:roster
   if(pair){
     const p=approach([2.85,2.35,1.82,1.4])
     const [x,z]=p?[p.x,p.z]:safePoint(me.p.x+2.45,me.p.z)
@@ -688,6 +697,7 @@ function reset(){
   }
 }
 function cover(title,body,button){
+  roam.hidden=true
   if(waitingCar){waitingCar=null;vehicleControls()}
   startCars.hidden=true
   $('leave').hidden=false
@@ -707,6 +717,7 @@ $('go').onclick=()=>{
     mix.mute(muted)
   }
   const restart=state!=='paused'
+  roam.hidden=true
   if(restart){reset();note(740)}
   $('leave').hidden=true
   $('atlas').hidden=true
@@ -762,13 +773,14 @@ function straightEntry(f,target,cross){
   return T.MathUtils.clamp(gap+reach-along,1,1.18)
 }
 function act(f,k){
+  if(f.swim>0)return
   if(f.heldBy||f.fall>0||f.cd>0||f.stun>0||f.hp<=0)return
   if(k==='v'&&f.en>=22){
     f.block=false;f.evade=.24;f.cd=.52;f.en-=22
     f.v.copy(f===me?facing().negate():new V(cos(f.root.rotation.y),0,-sin(f.root.rotation.y))).multiplyScalar(12)
   }else if(moves[k]&&f.en>=moves[k][1]){
     const [duration,cost,damage,reach]=moves[k],target=nearest(f)
-    if(!target||target.fall>0)return
+    if(!target||target.swim>0||target.fall>0)return
     f.block=false;f.en-=cost;f.cd=duration
     const combo=k==='j'&&elapsed<f.chainEnd?f.combo:0
     f.combo=k==='j'?(combo+1)%3:0
@@ -1110,7 +1122,8 @@ function update(dt){
     message('Drive cancelled')
   }
   const old=radius
-  radius=initialWall-(initialWall-5.5)*clamp((elapsed-warning)/closing)
+  const exploring=drop?.route==='roam'
+  radius=exploring?initialWall:initialWall-(initialWall-5.5)*clamp((elapsed-warning)/closing)
   if(old>5.5&&radius<=5.5){message('Final octagon');note(920)}
   cool-=dt;ttl-=dt;notice-=dt
   if(ttl<=0||radius<9||normals.some(n=>Math.max(portal.gate.position.dot(n),portal.destination.dot(n))>radius-.6))portal.gate.visible=false
@@ -1138,9 +1151,9 @@ function update(dt){
     f.flinch=Math.max(0,f.flinch-dt);f.fall=Math.max(0,f.fall-dt)
     f.cd-=dt;f.stun-=dt;f.evade-=dt
     if(f===me&&ride.active)continue
-    const walk=new V(),target=nearest(f)
+    const walk=new V(),target=exploring?f:nearest(f)
     if(!target)continue
-    const dist=f.p.distanceTo(target.p)
+    const dist=exploring?Infinity:f.p.distanceTo(target.p)
     // Carry a boxing guard through the last few strides toward a rival.
     // This is visual readiness only. Damage still uses the block input.
     const bearing=f.root.rotation.y
@@ -1171,7 +1184,7 @@ function update(dt){
         }
       }
       walk.copy(facing()).multiplyScalar(z).addScaledVector(new V(cos(yaw),0,sin(yaw)),x).clampLength(0,1)
-      f.block=input.has('c')&&!f.attack&&f.en>0
+      f.block=!f.swim&&input.has('c')&&!f.attack&&f.en>0
       followThrough(f)
       for(const k of ['j','k','f'])if(input.has(k))act(f,k)
       if(input.has('shift')&&f.en>2&&walk.lengthSq()>.1){walk.multiplyScalar(1.52);f.en-=dt*14}
@@ -1226,6 +1239,7 @@ function update(dt){
          f.fall<=0&&f.stun<=0&&f.evade<=0&&Math.hypot(f.p.x,f.p.z)<radius-2)
         yieldLane(f,walk)
     }
+    if(f.swim>0){f.block=false;f.shortStep=false;f.link=null}
     if(f.cd<=0&&!f.block&&walk.length()<=1)f.en=Math.min(100,f.en+dt*19)
     if(f.heldBy&&(!f.heldBy.attack||f.heldBy.hp<=0||f.heldBy.attack.target!==f))f.heldBy=null
     if(f.heldBy){
@@ -1300,7 +1314,8 @@ function update(dt){
       }
     }
     const strideX=f.p.x,strideZ=f.p.z
-    f.p.addScaledVector(walk,dt*(f.block?2:5)*(f.p.y<.36&&!passage(f.p.x,f.p.z)?.72:1)).addScaledVector(f.v,dt)
+    const pace=f.swim>0?3.6-1.42*f.swim:(f.block?2:5)*(f.p.y<.36&&!passage(f.p.x,f.p.z)?.72:1)
+    f.p.addScaledVector(walk,dt*pace).addScaledVector(f.v,dt)
     // Carry momentum until the back touches down, then brake on the ground.
     const drag=f.fall>1.59?6.4:f.fall>0?21:f.evade>0?3:12
     f.v.multiplyScalar(Math.exp(-dt*drag))
@@ -1342,11 +1357,12 @@ function update(dt){
         f.hp-=dt*5
       }
     }
+    const lastFloor=f.swim?height(oldX,oldZ):f.p.y
     const crater=Math.hypot(oldX-130,oldZ+221)
     if(crater<92){
       const clear=(x,z)=>!molten(x,z)&&
         !(z> -194&&z< -158&&Math.abs(x-130)>3.48&&Math.abs(x-130)<8)&&
-        Math.abs(height(x,z)-f.p.y)<.008+Math.hypot(x-oldX,z-oldZ)*1.09
+        Math.abs(height(x,z)-lastFloor)<.008+Math.hypot(x-oldX,z-oldZ)*1.09
       if(!clear(f.p.x,f.p.z)){
         if(clear(oldX,f.p.z))f.p.x=oldX
         else if(clear(f.p.x,oldZ))f.p.z=oldZ
@@ -1356,7 +1372,7 @@ function update(dt){
     if(Math.abs(oldX)<940&&Math.abs(oldZ-summitZ)<950){
       const clear=(x,z)=>!inLake(x,z)&&
         !(z-summitZ>253&&z-summitZ<650&&Math.abs(x)>21&&Math.abs(x)<47)&&
-        Math.abs(height(x,z)-f.p.y)<.045+Math.hypot(x-oldX,z-oldZ)*1.08
+        Math.abs(height(x,z)-lastFloor)<.045+Math.hypot(x-oldX,z-oldZ)*1.08
       if(!clear(f.p.x,f.p.z)){
         if(clear(oldX,f.p.z))f.p.x=oldX
         else if(clear(f.p.x,oldZ))f.p.z=oldZ
@@ -1379,14 +1395,21 @@ function update(dt){
         f.hp-=dt*15
       }
     }
-    if(elapsed>warning+closing+23)f.hp-=dt*5
+    if(!exploring&&elapsed>warning+closing+23)f.hp-=dt*5
     const deck=gallery(f.p.x,f.p.z)
     if(deck!==null&&deck-f.p.y>.43){
       if(gallery(oldX,f.p.z)==null)f.p.x=oldX
       else if(gallery(f.p.x,oldZ)==null)f.p.z=oldZ
       else {f.p.x=oldX;f.p.z=oldZ}
     }
-    f.p.y=height(f.p.x,f.p.z)
+    const bed=height(f.p.x,f.p.z)
+    const water=waterLevel(f.p.x,f.p.z)
+    const depth=passage(f.p.x,f.p.z)||molten(f.p.x,f.p.z)||inLake(f.p.x,f.p.z)?0:water-bed
+    const swim=T.MathUtils.smoothstep(depth,.74,1.22)
+    if(f===me&&swim>0&&!f.swim)message('Swimming • Keep moving to stroke')
+    f.swim=swim
+    f.water=water
+    f.p.y=swim>0?Math.max(bed,water-1.22):bed
     // Advance a stride only by the portion that survived collision.
     // Impacts, separation and the moving fence cannot cause footsteps.
     const inputSpeed=walk.length()
@@ -1394,6 +1417,8 @@ function update(dt){
     const speed=f.block?2:5
     const moved=Math.min(inputSpeed,travel/(speed*Math.max(dt,.00001)))
     f.moving=moved<.045?0:Math.abs(moved-1)<.001?1:moved
+    f.paddle=T.MathUtils.lerp(f.paddle,swim?Math.min(1,travel/Math.max(.001,dt*2)):0,1-Math.exp(-dt*7))
+    if(swim)f.stroke+=dt*(2.45+3.1*f.paddle)+travel*.48
     const previousClock=f.clock
     f.clock+=dt*f.moving*(f.block||f.shortStep?speed*PI/.265:10)
     const stride=Math.max(0,Math.floor((f.clock-.67)/PI)+1)
@@ -1620,6 +1645,10 @@ function finishShot(dt){
 function hud(){
   $('stats').textContent=drop?.pair?'1 VS 1   /   '+portraits[(selection+1)%portraits.length]:alive.length+' LEFT   /   '+ko+' KO'
   $('status').textContent=district(me.p.x,me.p.z)[0]+' • '+(elapsed<warning?'Cage in '+Math.ceil(warning-elapsed)+'s':radius>5.5?Math.round(radius)+' m':elapsed<warning+closing+23?'Final cage':'Overtime')
+  if(drop?.route==='roam'){
+    $('stats').textContent='FREE ROAM'
+    $('status').textContent=district(me.p.x,me.p.z)[0]+' • '+(me.swim?'Swimming':ride.active?'Driving':'On foot')
+  }
   if(notice<=0){
     const inTunnel=passage(me.p.x,me.p.z)
     const trail=drop?.route==='rim'&&followRim(me.p,1)!==undefined
@@ -1678,6 +1707,7 @@ const initialTitle=$('title').innerHTML,initialSummary=$('summary').textContent
 $('leave').onclick=()=>{
   if(state!=='paused'&&state!=='over')return
   drop=null;state='menu'
+  roam.hidden=false
   reset();select(0)
   startCars.hidden=false
   $('leave').hidden=true
@@ -1720,6 +1750,7 @@ $('prev').onclick=()=>select(-1)
 $('next').onclick=()=>select(1)
 $('choose').hidden=false
 $('go').disabled=false;$('go').textContent='DROP IN  ↗'
+roam.hidden=false
 startCars.lastChild.disabled=false
 startCars.lastChild.textContent='DRIVE BUGGY'
 ride.preload().then(()=>{
@@ -1861,7 +1892,7 @@ function render(now){
     // A held direction still moves the player during a punch. Carry
     // the same two-shot through the short gap into a cross or hook.
     // Break the hold immediately on a dodge, manual orbit or new rival.
-    const automatic=rival&&elapsed>manualUntil&&!portal.gate.visible
+    const automatic=rival&&!me.swim&&!rival.swim&&elapsed>manualUntil&&!portal.gate.visible
     const falling=me.fall>0||rival?.fall>0
     const kicking=falling||['k','f'].includes(me.attack?.kind)||['k','f'].includes(rival?.attack?.kind)
     const throwing=automatic&&me.attack?.kind==='j'&&me.attack.target===rival
@@ -1953,6 +1984,7 @@ function render(now){
     kickAngle=T.MathUtils.lerp(kickAngle,chamber,1-Math.exp(-poseDt*(chamber>kickAngle?14:8)))
     let lowShot=0
     const head=me.p.clone();head.y+=1.37
+    if(me.swim)head.y=Math.max(head.y,me.water+.46)
     const aim=head.clone().addScaledVector(facing(),1.7)
     if(rival&&duel>.001){
       const axis=rival.p.clone().sub(me.p);axis.y=0;axis.normalize()
@@ -2193,6 +2225,7 @@ function render(now){
       cam.position.y=Math.min(cam.position.y,section(cam.position.z)+2.21)
     }
     if(underTruss(cam.position)||inGarden(cam.position))cam.position.y=Math.min(3.95,cam.position.y)
+    if(me.swim)cam.position.y=Math.max(cam.position.y,me.water+.63)
     // One push during contact, then a smaller return. Time it on the
     // real clock so hit stop doesn't hold the camera off centre.
     const sinceHit=time-impactAt
