@@ -26,6 +26,31 @@ clips.Hook=Object.fromEntries(Object.keys(rear).map(key=>{
 const Q=T.Quaternion,V=T.Vector3
 const ribOffset=f=>f.id===0||f.id===7 ? .374 : .353
 
+// A straight chord from contact to the returning boot shortens the
+// leg even if both poses have the same knee bend. Interpolate the
+// reach in knee angle and carry it around the hip on the shorter arc.
+function recoverBoot(upper,lower,ankle,goal,weight,release){
+  const hip=upper.getWorldPosition(new V()),knee=lower.getWorldPosition(new V())
+  const a=hip.distanceTo(knee),b=knee.distanceTo(ankle)
+  const from=ankle.clone().sub(hip),to=goal.clone().sub(hip)
+  const r=from.length(),s=to.length()
+  if(Math.min(a,b,r,s)<.001)return ankle.lerp(goal,weight)
+  from.divideScalar(r)
+  to.divideScalar(s)
+  const bend=d=>Math.acos(T.MathUtils.clamp((d*d-a*a-b*b)/(2*a*b),-1,1))
+  const flex=T.MathUtils.lerp(bend(r),bend(s),weight)
+  const reach=Math.sqrt(Math.max(0,a*a+b*b+2*a*b*Math.cos(flex)))
+  // If the target lies beyond extension, keep the same excess reach
+  // until the final solve so it can fade out without a step at release.
+  const extra=Math.max(0,s-a-b)*weight**4
+  const arc=new Q().setFromUnitVectors(from,to)
+  const turn=new Q().slerp(arc,weight)
+  const aligned=from.clone().applyQuaternion(turn).multiplyScalar(reach+extra).add(hip)
+  // Opposite rays have no unique shortest arc. Fall back gradually
+  // when a late turn leaves the contact behind the supporting hip.
+  return ankle.lerp(goal,weight).lerp(aligned,release*T.MathUtils.smoothstep(from.dot(to),-.94,-.52))
+}
+
 // Use the same point on the lead arm when estimating hip travel
 // and when solving the contact. Leave the opposite glove at the jaw.
 function coverAnkle(goal,attack,forward,amount){
@@ -381,7 +406,10 @@ export function bindMotion(model,bones,get,cc){
         goal.addScaledVector(new V(-forward.z,0,forward.x),-.075*sweep)
       }
       const [upper,lower,boot]=legs[attack.round?1:0]
-      const destination=boot.getWorldPosition(new V()).lerp(goal,weight)
+      const currentBoot=boot.getWorldPosition(new V())
+      const returning=T.MathUtils.smoothstep(release,0,.24)
+      const destination=attack.landed&&returning>0&&weight>0&&weight<1
+        ? recoverBoot(upper,lower,currentBoot,goal,weight,returning):currentBoot.lerp(goal,weight)
       followHit(destination)
       // During compression the pad travels with the exact spot it hit
       // between elbow and glove. Let go before the guard springs back.
