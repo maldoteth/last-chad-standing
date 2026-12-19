@@ -25,6 +25,7 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
   let dust=null
   let loadFactor=0,guide=false
   let parked=null
+  let backOut=false
   const contacts=[]
   // Sample the posed wheels at the audio cadence, independent of the
   // dust display setting. Banked turns load the outside tyres first.
@@ -131,6 +132,19 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
     }
     return true
   }
+  // Sample the same chassis and grade as a moving car. Signed steps
+  // keep the wheels facing the original direction when backing out.
+  function clearance(x,z,heading,radius,steps,traffic){
+    const dx=.5*sin(heading)*Math.sign(steps),dz=-.5*cos(heading)*Math.sign(steps)
+    let prior=land(x,z)
+    for(let i=1;i<=abs(steps);i++){
+      const px=x+i*dx,pz=z+i*dz,y=land(px,pz)
+      if(abs(y-prior)>.11+.5*.63||!fits(px,y,pz,heading,radius)||
+        traffic?.(px,y,pz))return i-1
+      prior=y
+    }
+    return abs(steps)
+  }
   function pose(p,dt,acceleration=0){
     const dx=sin(angle),dz=-cos(angle)
     const floor=(a,b)=>land(p.x+dx*a-dz*b,p.z+dz*a+dx*b)
@@ -173,14 +187,7 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
       // Check the whole chassis through the first two car lengths,
       // including the same grade limit as the moving vehicle.
       const heading=Math.atan2(tx-x,z-tz)
-      let prior=land(x,z)
-      for(let i=0;i<=16;i++){
-        const px=x+.5*i*sin(heading),pz=z-.5*i*cos(heading)
-        const floor=land(px,pz)
-        if(!fits(px,floor,pz,heading,radius)||abs(floor-prior)>.11+.5*.63)return false
-        prior=floor
-      }
-      return true
+      return fits(x,land(x,z),z,heading,radius)&&clearance(x,z,heading,radius,16)===16
     },
     get active(){return !!car},
     // Transform camera-space foliage rays into the pitched and banked
@@ -213,29 +220,51 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
       return !!guide
     },
     get angle(){return angle},
-    enter(p,yaw,radius,sport){
+    get reverseExit(){return backOut},
+    enter(p,yaw,radius,sport,traffic){
+      backOut=false
       if(this.nearby(p,sport)){
-        if(normals.some(n=>chassis.position.dot(n)>radius-2.4))return 'Move clear of the cage'
+        if(normals.some(n=>chassis.position.dot(n)>radius-2.5))return 'Move clear of the cage'
         p.copy(chassis.position)
         car=parked;parked=null
+        // A parked vehicle must keep its orientation. Test after
+        // removing its own footprint from the obstacle list.
+        const ahead=clearance(p.x,p.z,angle,radius,6,traffic)
+        backOut=ahead<3&&clearance(p.x,p.z,angle,radius,-6,traffic)>ahead
         if(car.driver)car.driver.visible=true
         speed=steer=loadFactor=0;braking=false;boom=6
         orbit=elevation=hold=grade=reveal=truss=bend=approach=0;follow=angle
         pose(p,0)
         return ''
       }
+      if(normals.some(n=>p.dot(n)>radius-2.5))return 'Move clear of the cage'
       const name=sport==='buggy'?'buggy':sport?'sedan-sports':'suv'
       if(name==='buggy'&&!cars.has(name)){
         park(name,duneBuggy())
       }
       if(!cars.has(name)){load(name);return 'Loading car • Try again in a moment'}
-      for(const turn of [0,.45,-.45,.95,-.95,Math.PI/2]){
-        if(!fits(p.x,p.y,p.z,yaw+turn,radius))continue
+      // Prefer the player's heading with three metres of clear road.
+      // In tight parking spaces retain the longest usable way out.
+      let chosen=null,best=-1
+      for(const turn of [0,.45,-.45,.95,-.95,Math.PI/2,-Math.PI/2]){
+        const heading=yaw+turn
+        if(!fits(p.x,p.y,p.z,heading,radius))continue
+        const ahead=clearance(p.x,p.z,heading,radius,6,traffic)
+        if(ahead>best||(ahead===best&&backOut)){
+          chosen=heading;best=ahead;backOut=false
+        }
+        if(ahead===6)break
+        if(best<6){
+          const behind=clearance(p.x,p.z,heading,radius,-6,traffic)
+          if(behind>best){chosen=heading;best=behind;backOut=true}
+        }
+      }
+      if(chosen!==null){
         clearParked()
         car=cars.get(name)
         if(car.driver)car.driver.visible=true
         car.model.visible=true
-        angle=yaw+turn;speed=steer=loadFactor=0;braking=false;boom=6
+        angle=chosen;speed=steer=loadFactor=0;braking=false;boom=6
         orbit=elevation=hold=grade=reveal=truss=bend=approach=0;follow=angle
         pose(p,0)
         return ''
