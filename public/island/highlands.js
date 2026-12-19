@@ -159,7 +159,19 @@ function ridge(x,z,uncut=false){
   const shore=3155+51*cos(angle*8)+23*cos(angle*25)
   const inlet=inletRadius(angle)
   const ford=1-smooth(abs(sin(angle*5)),.055,.17)
-  const land=2+max(0,plateau)*smooth(r,inlet,1280)*(1-smooth(r,2510,shore))
+  // Split the broad faces below the crest into tributaries. The
+  // secondary cuts join the main gullies as the slope levels out.
+  const flank=smooth(offset,.048,.22)*(1-smooth(offset,.48,.85))*smooth(plateau,52,161)
+  let erosion=0
+  if(flank>0){
+    const channel=along*2.52+.72*spur+.34*sin(7*faultLine+along)
+    const fork=abs(sin(channel))
+    const branch=abs(sin(channel+(1-smooth(offset,.18,.52))*(.96+.31*seam)))
+    const gorge=1-smooth(fork,.045,.71)
+    const feeder=(1-smooth(branch,.03,.48))*(1-smooth(offset,.31,.52))
+    erosion=flank*(24+8*seam+6*spur)*max(gorge,.63*feeder)
+  }
+  const land=2+max(0,plateau-erosion)*smooth(r,inlet,1280)*(1-smooth(r,2510,shore))
   const shelf=T.MathUtils.lerp(-.28+1.12*ford,land,smooth(r,inlet-54,inlet))+inletBank(x,z,r,inlet,ford)
   const outer=valleyFloor(x,z,T.MathUtils.lerp(-3,shelf,smooth(r,260,295))-7*smooth(r,shore,shore+82))
   const v=z-summitZ,d=hypot(x,v)
@@ -279,6 +291,23 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
     p.setY(i,heights[i])
   }
   terrain.computeVertexNormals()
+  // Estimate how much sky the opposite banks hide at 39 and 91 m.
+  // Pair the samples so a planar incline stays fully exposed. Bake
+  // after road grading so cuttings and ravines share the same light.
+  const recess=new Uint8Array(p.count)
+  for(let row=7;row<=n-7;row++)for(let col=7;col<=n-7;col++){
+    const k=row*stride+col,y=heights[k]
+    if(y<18)continue
+    const dz=row*step-n*step/2-summitZ,dx=col*step-n*step/2
+    const exposure=smooth(dx*dx+dz*dz,936**2,1092**2)
+    if(!exposure)continue
+    const near=max(0,heights[k-3]+heights[k+3]-2*y)+
+      max(0,heights[k-3*stride]+heights[k+3*stride]-2*y)
+    const far=max(0,heights[k-7]+heights[k+7]-2*y)+
+      max(0,heights[k-7*stride]+heights[k+7*stride]-2*y)
+    recess[k]=Math.round(255*exposure*smooth(y,18,57)*smooth(near/78+far/182,.024,.95))
+  }
+  terrain.setAttribute('recess',new T.BufferAttribute(recess,1,true))
   // Share the collision lattice directly with the sea. Fetch the
   // three corners of the visible triangle, including at the tidal flats.
   const seabed=new T.DataTexture(heights,stride,stride,T.RedFormat,T.FloatType)
@@ -315,10 +344,13 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
       hillside=position;faceUp=normal;carriageway=roadCoord;
     `)
     s.vertexShader=`
+      attribute float recess;
+      varying float bankShade;
       uniform vec4 ashSections[10];
       varying float ashCover;
     `+s.vertexShader.replace('#include <project_vertex>',`
       #include <project_vertex>
+      bankShade=recess;
       ashCover=0.;
       vec2 sundial=hillside.xz+hillside.y*vec2(.52,.44)/.87;
       if(sundial.x> -400.&&sundial.x<1700.&&abs(sundial.y+1760.)<880.){
@@ -333,7 +365,7 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
         }
       }
     `)
-    s.fragmentShader='varying float forest,ashCover;\n'+s.fragmentShader
+    s.fragmentShader='varying float forest,ashCover,bankShade;\n'+s.fragmentShader
     s.fragmentShader=laneFinish+vaultShade+'varying vec4 carriageway;uniform sampler2D roadSurface;\n'+s.fragmentShader
     s.fragmentShader='varying vec3 hillside,faceUp;uniform sampler2D sward;uniform float furnaceTime;\n'+s.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
@@ -476,6 +508,8 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
       float penumbra=1.-exp(-.79*ashCover);
       reflectedLight.directDiffuse*=1.-penumbra*vec3(.69,.61,.48);
       reflectedLight.directSpecular*=1.-penumbra*.72;
+      reflectedLight.indirectDiffuse*=1.-bankShade*vec3(.62,.54,.43);
+      reflectedLight.directDiffuse*=1.-bankShade*vec3(.32,.29,.26);
     `).replace('#include <fog_fragment>',`
       // The dense local fog would saturate before the first ridge.
       // Fade the lower valleys faster than the peaks above the mist.
@@ -898,6 +932,7 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
   mantle.translate(0,0,summitZ)
   const offroad=new Float32Array(4*mantle.attributes.position.count).fill(-32768)
   mantle.setAttribute('roadCoord',new T.BufferAttribute(offroad,4))
+  mantle.setAttribute('recess',new T.BufferAttribute(new Uint8Array(mantle.attributes.position.count),1,true))
   mantle.setAttribute('pineCover',new T.BufferAttribute(new Float32Array(mantle.attributes.position.count),1))
   const crust=ground.clone()
   crust.onBeforeCompile=ground.onBeforeCompile
