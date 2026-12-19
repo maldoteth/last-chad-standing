@@ -87,10 +87,10 @@ export function caldera(scene,stone,low){
   const rnd=()=> (seed=seed*16807%2147483647)/2147483647
   const rock=new T.DodecahedronGeometry(1,1),dummy=new T.Object3D()
   const rows=[]
-  function crag(x,y,z,w,h,d,rot,tilt=0){
+  function crag(x,y,z,w,h,d,rot,tilt=0,tint=rnd()){
     dummy.position.set(x,y,z);dummy.scale.set(w,h,d);dummy.rotation.set(.09*sin(z),rot,tilt,'YXZ')
     dummy.updateMatrix()
-    rows.push([dummy.matrix.clone(),new T.Color(0x5d5352).multiplyScalar(.47+.67*rnd())])
+    rows.push([dummy.matrix.clone(),new T.Color(0x5d5352).multiplyScalar(.47+.67*tint)])
   }
   // The gullet stays level to the stone crossing. Two converging
   // buttresses frame a vaulted tunnel cut through the south wall.
@@ -146,11 +146,18 @@ export function caldera(scene,stone,low){
     const z=8.2+.443*j,x=s*(2.86+.13*sin(j))
     crag(x,10.96,z,.36+rnd()*.33,.44+.44*rnd(),.39+.22*rnd(),j,.22*sin(j))
   }
+  // Concentrate fallen stone at the base of a few broken buttresses.
+  // Leave both shoulders of the bridge open to the lake below.
+  function buttress(a){
+    const ridge=cos(6*a+.8*sin(3*a)+.43*sin(9*a))
+    return smooth(ridge,-.24,.94)*smooth(1-cos(a),.16,.44)
+  }
   for(let j=0;j<91;j++){
     const a=j*2*PI/91
     if(cos(a)>.93)continue
-    const r=shelfRadius(a)-.13
-    crag(r*sin(a),10.44,r*cos(a),.64,1.01+.36*rnd(),.59+rnd()*.65,a,.23*sin(j))
+    const out=buttress(a),r=shelfRadius(a)-.75+.62*out
+    const height=1.01+.36*rnd(),depth=.59+rnd()*.65,tint=rnd()
+    if(out>.18)crag(r*sin(a),10.44,r*cos(a),.64,height,depth*(.41+.59*out),a,.23*sin(j),tint)
   }
   // Clinker piles break the straight seam between the floor and the vault.
   for(let j=0;j<(low?130:360);j++){
@@ -160,10 +167,17 @@ export function caldera(scene,stone,low){
     crag(x,y-.04,z,r*1.35,r*.74,r,j,.31*sin(j))
   }
   for(let j=0;j<(low?240:590);j++){
-    const a=rnd()*2*PI,r=shelfRadius(a)+.48+rnd()*1.8
+    const a=rnd()*2*PI,run=.48+rnd()*1.8,r=shelfRadius(a)+run
     if(abs(sin(a))*r<3.6&&cos(a)>0)continue
-    const h=1+rnd()*6.75
-    crag(r*sin(a),3.6+h*.43,r*cos(a),.86,h*.59,.75+rnd(),a,.13*cos(7*a))
+    const height=1+rnd()*6.75,depth=.75+rnd(),tint=rnd()
+    const out=buttress(a)
+    if(out<.09&&height>2.1)continue
+    // A broad foot slopes back towards the vertical shaft. Keep the
+    // smallest detached fragments barely above the molten surface.
+    const mass=out*(1-.83*smooth(run,.58,2.28))
+    const h=.36+height*(.085+.85*mass)
+    crag(r*sin(a),3.4+h*.39,r*cos(a),.26+.54*mass,h*.64,
+      depth*(.27+.61*mass),a,.13*cos(7*a),tint)
   }
   // Grow the broken spurs from below the lake. A continuous column
   // runs behind each tilted cap even where the cavern curves away.
