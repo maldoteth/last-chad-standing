@@ -1252,7 +1252,7 @@ function eliminations(){
     if(ride.active)dismount()
     const loser=me.hp>0?roster.find(f=>f.down===0):me
     const winner=me.hp>0?me:nearest(me)
-    finish={age:0,loser,winner}
+    finish={age:0,clock:0,loser,winner,zoom:cam.zoom,rotation:cam.quaternion.clone(),cast:[winner,loser]}
     state='finish';portal.gate.visible=false
     $('hud').hidden=true;$('hurt').style.boxShadow=''
     for(const f of roster)f.bar.visible=false
@@ -1270,27 +1270,91 @@ function showResult(){
 
 // Finish the attack and let the camera rise over the actual knockout.
 // The clock, remaining opponents and the shrinking fence stay stopped.
-function finishShot(dt){
+function finishPose(dt){
   const {winner,loser}=finish
   finish.age+=dt
   const age=finish.age,tempo=T.MathUtils.smoothstep(age,.09,.84)
   const step=dt*(.32+.68*tempo)
+  finish.clock+=step
+  spray.update(step,true)
+  shotZoom(T.MathUtils.lerp(finish.zoom,1,T.MathUtils.smoothstep(age,0,.42)))
   if(winner.attack){
     winner.attack.age+=step
     if(winner.attack.age>=winner.attack.duration)winner.attack=null
   }
   winner.block=false;winner.stun=0;winner.heldBy=null
-  winner.pose(elapsed+age,0,cam)
+  winner.pose(elapsed+finish.clock,0,cam)
+  finish.pair??=winner.p.distanceToSquared(loser.p)<9
+  return step
+}
+
+// Fit the final overhead frame in the plane of the ground, including
+// the extended arm and boots of the fallen fighter. The nearer head
+// needs more room than a point at the same horizontal distance below.
+function landingFrame(centre,side,cam){
+  const {winner,pair}=finish
+  const across=new V(side.z,0,-side.x)
+  const joint=new V()
+  let left=Infinity,right=-Infinity,near=-Infinity,far=Infinity
+  const points=finish.points??=[]
+  let count=0
+  const base=centre.y
+  function include(bone,radius){
+    bone.getWorldPosition(joint).sub(centre)
+    const x=joint.dot(across),z=joint.dot(side)
+    left=Math.min(left,x-radius);right=Math.max(right,x+radius)
+    far=Math.min(far,z-radius);near=Math.max(near,z+radius)
+    const point=points[count++]??=new T.Vector4()
+    point.set(x,joint.y,z,radius)
+  }
+  for(const actor of finish.cast){
+    if(actor===winner&&!pair)continue
+    const {head,chest,arms,legs}=actor.targets
+    include(head,.23)
+    include(chest,.32)
+    for(const arm of arms){include(arm[1],.13);include(arm[2],.22)}
+    for(const leg of legs){include(leg[1],.15);include(leg[2],.29)}
+  }
+  const midX=(left+right)*.5,midZ=(far+near)*.5
+  const aperture=Math.tan(cam.fov*PI/360)*.83
+  let height=0
+  for(const {x,z,y,w:radius} of points){
+    const half=Math.max((Math.abs(x-midX)+radius)/cam.aspect,Math.abs(z-midZ)+radius)
+    height=Math.max(height,y+half/aperture)
+  }
+  const target=centre.clone().addScaledVector(across,midX).addScaledVector(side,midZ)
+  return {target,altitude:base+height}
+}
+
+function finishShot(dt){
+  const {winner,loser,age}=finish
   const centre=loser.p.clone().lerp(winner.p,.47)
-  if(centre.distanceTo(loser.p)>1.45)centre.copy(loser.p)
+  if(!finish.pair)centre.copy(loser.p)
   const rise=T.MathUtils.smoothstep(age,.22,1.94)
   centre.y+=1.13-.57*rise
   const side=shot.lengthSq()>.1?shot.clone():facing().negate()
+  side.y=0
+  side.normalize()
   side.applyAxisAngle(new V(0,1,0),rise*.38)
+  const open=!passage(loser.p.x,loser.p.z)&&!inGarden(loser.p)&&!underTruss(loser.p)
+  const overhead=open?T.MathUtils.smoothstep(age,.35,1.66):0
+  let altitude=0
+  if(overhead>0){
+    const frame=landingFrame(centre,side,cam)
+    if(!finish.aim){
+      finish.aim=frame.target
+      finish.altitude=frame.altitude
+    }
+    finish.aim.lerp(frame.target,1-Math.exp(-dt*9))
+    finish.altitude=Math.max(frame.altitude,T.MathUtils.lerp(finish.altitude,frame.altitude,1-Math.exp(-dt*3)))
+    centre.lerp(finish.aim,overhead)
+    altitude=finish.altitude
+  }
   const distance=Math.max(1.62,1.95/cam.aspect)+crowd*(1.-rise)*.74
   const to=centre.clone().addScaledVector(side,distance*(1.-.78*rise))
   to.y+=.19+rise*Math.max(3.73,2.36/cam.aspect)+crowd*(1.-rise)*2.11
   if(!free(to,.12))to.set(centre.x,centre.y+3.6,centre.z)
+  if(overhead>0)to.y=T.MathUtils.lerp(to.y,Math.max(to.y,Math.min(altitude,centre.y+8)),overhead)
   if(passage(loser.p.x,loser.p.z)){
     // Track along the passage, below the crossbeams. A rising shot
     // through the roof hides the loser at the moment of the fall.
@@ -1316,6 +1380,8 @@ function finishShot(dt){
     cam.position.y=T.MathUtils.clamp(cam.position.y,section(cam.position.z)+.39,section(cam.position.z)+2.18)
   }
   cam.lookAt(centre)
+  if(age<.24)cam.quaternion.slerp(finish.rotation,1-T.MathUtils.smoothstep(age,0,.24))
+  finish.focus=cam.position.distanceTo(centre)+.54*rise
   if(age>=2.24)showResult()
 }
 
@@ -1496,9 +1562,9 @@ function render(now){
   if(mix)mix.update(me.p,listenerRight.set(1,0,0).applyQuaternion(cam.quaternion),time,state==='fight')
   mix?.motor?.(ride.active&&state==='fight'?ride.speed:null,ride.loadFactor,ride.engineType)
   if(state==='paused')return
-  if(state!=='fight')shotZoom(1)
+  if(state!=='fight'&&state!=='finish')shotZoom(1)
   // Keep droplets in the same time domain as the fighters on impact.
-  spray.update(dt-.84*Math.min(dt,impactTime),state==='fight')
+  if(state!=='finish')spray.update(dt-.84*Math.min(dt,impactTime),state==='fight')
   scree.update(dt-.84*Math.min(dt,impactTime),state==='fight'||state==='finish')
   ride.updateDust?.(dt,state==='fight'||state==='finish')
   time+=dt
@@ -2073,7 +2139,7 @@ function render(now){
     const other=finish.winner===me?finish.loser:finish.winner
     sightRival=other
     opponentSight.value.set(other.p.x,other.p.y+(other.down!=null ? .45 : 1.22),other.p.z,1)
-    finishShot(dt)
+    strideTime=finishPose(dt)
   }else if(state==='map'){
     atlas.render(time)
   }else if(state==='menu'){
@@ -2085,7 +2151,9 @@ function render(now){
   for(const f of roster){
     if(f.down==null||!f.root.visible)continue
     const finalFall=state==='finish'&&f===finish.loser
-    const step=finalFall?dt*(.32+.68*T.MathUtils.smoothstep(finish.age,.09,.84)):dt
+    // Keep the solved contact pose for the frame that ended the fight.
+    if(finalFall&&finish.age===0)continue
+    const step=finalFall?strideTime:dt
     if(f.down<.48&&f.v.lengthSq()>.001){
       const next=f.p.clone().addScaledVector(f.v,step*.56)
       if(free(next,.31)&&Math.hypot(next.x,next.z)<coast&&!molten(next.x,next.z)&&!inLake(next.x,next.z)){
@@ -2097,6 +2165,7 @@ function render(now){
     if(f.down>3)f.root.visible=false
     else f.pose(elapsed+f.down,0,cam)
   }
+  if(state==='finish'&&finish.age>0)finishShot(dt)
   world.animate(time,dt,cam.position,state==='menu',me,state==='fight'?radius:initialWall,state==='fight'?alive:[],state==='map'?atlas.shadow:null,strideTime,bagSound)
   if(state==='fight'||state==='finish'){
     trackPalmPose(me,0)
@@ -2123,6 +2192,8 @@ function render(now){
   drawFence(state==='menu'?initialWall:radius,cam.position,time,state==='menu'?0:elapsed)
   portal.draw(cam,time)
   const focus=state==='map'?250:state==='menu'?1.65:cam.position.distanceTo(me.p)+8*(1-duel)
-  draw(scene,focus,time,state==='menu',state==='fight'?alive:[],dt)
+  const ending=state==='finish'
+  draw(scene,ending?finish.focus??focus:focus,time,state==='menu',
+    ending?finish.cast:state==='fight'?alive:[],ending?strideTime:dt)
 }
 renderer.setAnimationLoop(render)
