@@ -188,7 +188,60 @@ const drawIsland=islandRadar()
 const outerPins=regions.slice(2).map(([,x,z])=>({x,z}))
 let finish=null
 let state='menu',time=0,elapsed=0,radius=initialWall,yaw=0,pitch=.27,ttl=0,cool=0,notice=0,ko=0
-let sound,mix,muted=false,impactTime=0,shake=0,alive=[],lastStep=0
+let sound,mix,muted=false,impactTime=0,shake=0,alive=[]
+const footfalls=new Map(),listenerRight=new V()
+function hearFeet(dt){
+  if(!mix||muted||ride.active||dt<=0){
+    footfalls.clear()
+    return
+  }
+  listenerRight.set(1,0,0).applyQuaternion(cam.quaternion)
+  for(const f of alive){
+    const distance=f.p.distanceTo(me.p)
+    if(distance>9||f.fall>0||f.heldBy||!f.root.visible){
+      footfalls.delete(f)
+      continue
+    }
+    let pair=footfalls.get(f)
+    if(!pair){
+      pair=[{},{}]
+      footfalls.set(f,pair)
+    }
+    for(let i=0;i<2;i++){
+      const foot=f.targets.feet[i],state=pair[i]
+      if(!foot.valid){
+        state.gap=null
+        continue
+      }
+      const {rear,front}=foot
+      const heel=rear.y-height(rear.x,rear.z),toe=front.y-height(front.x,front.z)
+      const gap=Math.min(heel,toe)
+      const pad=heel<toe?rear:front
+      if(state.gap==null||Math.hypot(pad.x-state.x,pad.z-state.z)>1.65){
+        state.high=0
+        state.last=elapsed
+        state.gap=gap
+      }
+      // One sound per lift. A pivot with the toe still grounded is
+      // silent even if the heel rises well above the path.
+      state.high=Math.max(state.high,gap)
+      if(gap<.023&&state.high>(f.block?.039:.05)){
+        if(elapsed-state.last>.135){
+          const drop=clamp((state.gap-gap)/dt/3)
+          const force=clamp(.17+.37*f.moving+.28*drop+.34*clamp(state.high/.38))
+          const gain=f===me?1:.73*(1-T.MathUtils.smoothstep(distance,1.8,9))
+          const offset=(pad.x-me.p.x)*listenerRight.x+(pad.z-me.p.z)*listenerRight.z
+          const pan=clamp(offset/Math.max(1.35,distance),-.86,.86)
+          const wet=pad.y<Math.max(.14,waterLevel(pad.x,pad.z)+.035)&&!passage(pad.x,pad.z)
+          if(gain>.025)mix.step(pad,wet,force*gain,i?1:-1,pan)
+          state.last=elapsed
+        }
+        state.high=0
+      }
+      state.gap=gap;state.x=pad.x;state.z=pad.z
+    }
+  }
+}
 const facing=()=>new V(sin(yaw),0,-cos(yaw))
 function note(freq){
   mix?.cue?.(freq)
@@ -336,7 +389,8 @@ function reset(){
   takeControl()
   shotZoom(1)
   finish=null
-  elapsed=0;radius=initialWall;ko=0;yaw=.36;pitch=.24;cool=ttl=impactTime=0;shake=0;lastStep=0
+  elapsed=0;radius=initialWall;ko=0;yaw=.36;pitch=.24;cool=ttl=impactTime=0;shake=0
+  footfalls.clear()
   place(me,...(drop?safePoint(...drop.spawn):[-78,130]))
   if(drop){
     const [tx,tz]=drop.aim||drop.zone.slice(1)
@@ -961,11 +1015,6 @@ function update(dt){
       const outward=Math.sign(f.p.x)*f.v.x
       const step=Math.floor((previousClock-.67)/PI)+1
       if(outward>1.3||stride>Math.max(0,step))scree.scatter(f.p,outward)
-    }
-    if(f===me&&stride!==lastStep){
-      lastStep=stride
-      const wet=f.p.y<Math.max(.14,waterLevel(f.p.x,f.p.z)+.035)&&!passage(f.p.x,f.p.z)
-      mix?.step(f.p,wet,f.moving,stride%2?1:-1)
     }
   }
   if(alive.some(f=>f.hp<=0))eliminations()
@@ -1748,6 +1797,7 @@ function render(now){
       shotZoom(1)
       ride.camera(cam,me.p,dt,!!drag,input.has('b')||input.has('v'))
     }
+    if(state==='fight')hearFeet(poseDt)
     if(state==='fight')impactFrame()
     if(state==='fight')hud()
   }else if(state==='finish'){
