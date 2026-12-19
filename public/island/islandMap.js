@@ -400,8 +400,9 @@ export function islandMap(scene,cam,open,back,start){
     const [,x,z,tx,tz]=routes[current]
     exit();start([x,z],zones[current],[tx,tz],false,current===inner+1?'furnace':true)
   }
-  let current=-1,overview=true
+  let current=-1,overview=true,resortReady=false
   function pick(i,flying=false){
+    resortReady=false
     if(!flying)tour=null
     flight=null
     arrival=null
@@ -450,6 +451,7 @@ export function islandMap(scene,cam,open,back,start){
     el('districts').append(row);el('pins').append(pin)
   })
   function atlas(full=true){
+    resortReady=false
     tour=null
     wide=full
     fly.textContent=wide?'Fly through volcano ↗':'Fly over 12 districts ↗'
@@ -482,10 +484,17 @@ export function islandMap(scene,cam,open,back,start){
     // there only after the crossing camera has drawn its first frame.
     // Mid-orbit views can be beneath the deck or behind a chain.
     const overlook=current===inner+1&&!flight&&arrival!=null&&!reduced.matches
-    if(z!=null||overlook){
+    // Only descend from an actual resort frame. A selection made
+    // during the tour may still be looking across the harbour.
+    const resort=current===0&&resortReady&&!tour&&!reduced.matches
+    if(z!=null||overlook||resort){
       const descent={from:cam.position.clone(),rotation:cam.quaternion.clone(),
-        view:cam.view?.enabled?{...cam.view}:null,age:0,overlook}
+        view:cam.view?.enabled?{...cam.view}:null,age:0,overlook,resort}
       exit()
+      if(resort){
+        start(spawn(0,...entries[0]),zones[0],undefined,pair,false,descent)
+        return
+      }
       const [, , , ,x,bridgeZ]=regions[1]
       start([x,z??bridgeZ],zones[current],[0,summitZ],pair,overlook?false:'furnace',descent)
       return
@@ -646,6 +655,7 @@ export function islandMap(scene,cam,open,back,start){
       }else{
         const angle=bearing[current]+(reduced.matches?0:Math.sin(time*.18)*.14)
         districtCamera(districtShot(current,angle,reach),cam,scene,shadow)
+        resortReady=current===0
       }
       const panel=el('route').getBoundingClientRect()
       cam.setViewOffset(innerWidth,innerHeight,narrow?0:-panel.width/2,narrow?panel.height/2:0,innerWidth,innerHeight)

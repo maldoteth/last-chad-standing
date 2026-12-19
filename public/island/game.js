@@ -1103,9 +1103,9 @@ const reducedCamera=matchMedia('(prefers-reduced-motion: reduce)')
 // input, including a tap that starts and ends between rendered frames.
 function descend(dt){
   if(!descent)return false
-  const {from,rotation,view,overlook}=descent
+  const {from,rotation,view,overlook,resort}=descent
   descent.age+=dt
-  const duration=overlook?3.15:1.28
+  const duration=resort?3.6:overlook?3.15:1.28
   if(descent.age>=duration||input.size||stick.lengthSq()||reducedCamera.matches){
     takeControl()
     return false
@@ -1117,7 +1117,19 @@ function descend(dt){
   const end=facing().multiplyScalar(-range*cos(pitch)).add(shoulder)
   end.y+=range*sin(pitch)
   const aim=shoulder.addScaledVector(facing(),1.7)
-  if(overlook){
+  if(resort){
+    // Clear the east row of crowns while high, then follow the
+    // promenade between the two basins. Their inside edges are at
+    // x = ±5.5 m. Aim through the arcade until the fighters fill it.
+    const v=1-u
+    cam.position.copy(from).multiplyScalar(v*v*v)
+      .addScaledVector(new V(11,11.8,43),3*v*v*u)
+      .addScaledVector(new V(-1.7,2.38,23),3*v*u*u)
+      .addScaledVector(end,u*u*u)
+    aim.lerp(new V(0,5.1,-18.7),1-T.MathUtils.smoothstep(u,.45,.97))
+    cam.lookAt(aim)
+    cam.quaternion.slerp(rotation,1-T.MathUtils.smoothstep(u,0,.24))
+  }else if(overlook){
     // Pull back from above the lake before lowering behind the fighter.
     // Travel down the gap between the wheels, with the basalt shelf
     // in the distance until the two shoulders enter the foreground.
