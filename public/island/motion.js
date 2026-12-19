@@ -1194,6 +1194,12 @@ export function bindMotion(model,bones,get,cc){
       const mark=feet[i]
       const step=i?(feet[0].press?ramp(.468,.738):ramp(.49,.92)):ramp(0,.31)
       const end=boot.getWorldPosition(new V())
+      // As the rear shoulder comes through, let the heel rise over
+      // the ball before solving reach. Keep any stronger roll already
+      // in the clip. The front knee takes the load until recoil.
+      const transfer=attack.cross&&!mark.airborne?pivot:0
+      const drivePad=i&&transfer&&mark.pivot
+        ?rollSole(i,boot,transfer*(1-step),.26,true):null
       const target=mark.at.clone().addScaledVector(travel,step)
       const ball=mark.toe
       if(ball){
@@ -1211,8 +1217,8 @@ export function bindMotion(model,bones,get,cc){
       // which can sit several centimetres inside a wrestling boot.
       let pressure=0
       if(mark.pivot&&step<1){
-        const ballSite=new V()
-        if(floorPoints[i].sample(new V(),ballSite)){
+        const ballSite=drivePad||new V()
+        if(drivePad||floorPoints[i].sample(new V(),ballSite)){
           const correction=mark.pivot.clone().sub(ballSite).add(end).sub(target)
           correction.y=0
           const drift=correction.length()/supportLength
@@ -1258,7 +1264,9 @@ export function bindMotion(model,bones,get,cc){
       const blend=mark.airborne?1-ramp(0,.27):0
       target.lerp(end,blend)
       foot.target=target
-      foot.load=Math.max(landingLoad,.54*pressure*pivot)
+      const planted=mark.press?1-ramp(.74,.985):1-T.MathUtils.smoothstep(distance,.18,.34)
+      const leadLoad=i?0:.67*transfer*step*planted
+      foot.load=Math.max(landingLoad,.54*pressure*pivot,leadLoad)
       // Measure both legs before moving the pelvis. The lower foot
       // can run out of reach while the other is already on the ground.
       const minimum=legDrop(i,target,end)
@@ -1312,7 +1320,7 @@ export function bindMotion(model,bones,get,cc){
   const touchdown=[null,null]
   const returningFeet=[{},{}]
   let landingPad=null
-  function rollLanding(i,boot,amount,round){
+  function rollSole(i,boot,amount,angle,liftOnly=false){
     const heel=new V(),pad=new V()
     if(!floorPoints[i].sample(heel,pad))return null
     const line=pad.clone().sub(heel)
@@ -1322,11 +1330,9 @@ export function bindMotion(model,bones,get,cc){
     // Let the existing sole solver handle kerbs and sharp ledges.
     const blend=amount*(1-T.MathUtils.smoothstep(Math.abs(grade),.38,.68))
     if(blend>0){
-      // The rear foot lands on the ball after a turning kick. A front
-      // kick returns with a shallower roll under the leading knee.
       const pitch=Math.atan2(line.y,span)
-      const target=Math.atan(grade)-(round?.214:.134)
-      const delta=T.MathUtils.clamp(target-pitch,-.38,.38)*blend
+      const target=Math.atan(grade)-angle
+      const delta=T.MathUtils.clamp(target-pitch,-.38,liftOnly?0:.38)*blend
       const axis=new V(line.z,0,-line.x).normalize()
       aim(boot,line.clone(),line.applyAxisAngle(axis,-delta))
       floorPoints[i].sample(heel,pad)
@@ -1387,7 +1393,7 @@ export function bindMotion(model,bones,get,cc){
       // Release a stale contact if collision response displaces the rig.
       const mark=touchdown[i]
       const roll=ramp(.811,.926)*(1-ramp(.936,.999))
-      const pad=striking&&(roll>0||landingPad)?rollLanding(i,boot,roll,f.attack.round):null
+      const pad=striking&&(roll>0||landingPad)?rollSole(i,boot,roll,f.attack.round?.214:.134):null
       if(mark&&Math.hypot(mark.x-at.x,mark.z-at.z)<.19){
         if(pad&&landingPad&&Math.hypot(landingPad.x-pad.x,landingPad.z-pad.z)<.19){
           at.x+=landingPad.x-pad.x
