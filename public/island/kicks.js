@@ -73,6 +73,21 @@ export function kickClip(guard,round,rib=false,miss=false,capture=null){
     let roll=round?bankIn*bankOut*(1.245-.413*snap):0
     if(capture){
       const sample=capture(t)
+      // Follow the performer's counterbalance without rotating the
+      // pelvis, the kick target or the planted leg. Ease back into the
+      // authored follow-through on a miss. Mirror with the legs below.
+      if(sample.torso?.y>.42){
+        const axis=new Vector3()
+        for(const segment of [pose.spine_01,pose.spine_02,pose.spine_03])
+          axis.add(new Vector3(0,1,0).applyQuaternion(segment))
+        const tilt=new Quaternion().setFromUnitVectors(axis.normalize(),sample.torso)
+        const angle=2*Math.acos(MathUtils.clamp(tilt.w,-1,1))
+        const followThrough=miss?1-.67*ramp(.575,.7):1
+        const blend=ramp(.04,.23)*(1-ramp(.75,.956))*followThrough*
+          MathUtils.smoothstep(sample.torso.y,.42,.65)*Math.min(.69,.215/Math.max(.001,angle))
+        for(const [key,share] of [['spine_01',.52],['spine_02',.93],['spine_03',1],['Head',.24]])
+          pose[key].premultiply(new Quaternion().slerp(tilt,blend*share))
+      }
       // Keep target alignment authoritative through the contact window.
       // Preserve the longer follow-through when a strike misses.
       const strength=.86*ramp(.065,.19)*(1-ramp(.78,.952))*
