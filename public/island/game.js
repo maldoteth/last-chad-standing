@@ -806,7 +806,7 @@ function resolve(f,a,tip,contact){
   if(mix&&!muted){
     const source=contact??tip??b.p
     const gain=personal?1:.48*(1-T.MathUtils.smoothstep(source.distanceTo(me.p),1.8,11))
-    if(gain>.025)mix.hit(a.kind,guard,a.kind!=='j'||a.hook,soundPan(source),gain)
+    if(gain>.025)mix.hit(a,guard,soundPan(source),gain)
   }
   if(personal){
     if(a.kind!=='f'&&(!guard||contact))spray.hit(b,direction,a,tip,guard?contact:null)
@@ -992,16 +992,6 @@ function update(dt){
     if(f.attack){
       const a=f.attack;a.age+=dt
       const u=a.age/a.duration
-      if(!a.swung&&a.kind!=='f'&&u>=(a.kind==='k'?.33:.24)){
-        a.swung=true
-        if(mix&&!muted&&f.p.distanceToSquared(me.p)<36){
-          const kick=a.kind==='k'
-          const joint=kick?f.targets.legs[a.round?1:0][2]:f.targets.arms[a.cross?1:0][2]
-          const source=joint.getWorldPosition(new V())
-          const gain=f===me?1:1-T.MathUtils.smoothstep(source.distanceTo(me.p),1.6,5)
-          if(gain>.025)mix.swing(kick,soundPan(source),gain)
-        }
-      }
       if(u<.28&&a.target.hp>0){
         const spacing=a.target.p.clone().sub(f.p)
         spacing.y=0
@@ -1170,6 +1160,13 @@ function impactFrame(){
     // Sample the aligned motion before contact. Keep enough history
     // for a direction even when a frame ends exactly at extension.
     if(u+1e-7<contactStart(a)){
+      if(mix&&!muted&&f.p.distanceToSquared(me.p)<36){
+        const gain=f===me?1:1-T.MathUtils.smoothstep(tip.distanceTo(me.p),1.6,5)
+        const dt=a.age-a.approachAge
+        const speed=dt>.002&&dt<.14?tip.distanceTo(a.approachTip)/dt:null
+        const remaining=(contactStart(a)-u)*a.duration
+        if(gain>.025)mix.swing(a,soundPan(tip),gain,speed,remaining)
+      }
       if(!a.approachTip||a.age-a.approachAge>.036){
         a.approachTip=tip
         a.approachAge=a.age

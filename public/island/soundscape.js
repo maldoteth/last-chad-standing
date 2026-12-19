@@ -116,6 +116,7 @@ export function soundscape(ctx){
     engine.level.gain.setTargetAtTime(.042+.024*Math.min(1,v/9)+.041*push,t,.046)
     engine.road.gain.setTargetAtTime(Math.min(1.7,v*.075),t,.14)
   }
+  const sweeps=new WeakMap()
   let quiet=false,under=false,lastMix=-1
   function layer(src,node,level,attack,length,delay,pan){
     const t=ctx.currentTime+delay
@@ -211,11 +212,47 @@ export function soundscape(ctx){
         if(leaves)for(let i=0;i<3;i++)burst(3250+random()*2300,.048*level,.084,.028+i*.03,pan)
       }
     },
-    swing(kick,pan,gain=1){
-      if(!quiet)burst(kick?590:920,(kick?.29:.16)*gain,kick?.235:.138,0,pan,kick?.084:.054,2400)
-    },
-    hit(kind,guard,heavy,pan=0,gain=1){
+    swing(action,pan,gain,speed,remaining){
       if(quiet)return
+      const kick=action.kind==='k',t=ctx.currentTime
+      const power=speed==null ? .46 : 1-fade(speed,1.3,kick?10:7.5)
+      const centre=(kick?510:action.hook?680:860)*(1+1.52*power)
+      const level=gain*(kick?.32:action.hook?.23:.17)*(.22+.78*power)
+      const sweep=sweeps.get(action)
+      if(sweep){
+        sweep.side.pan.setTargetAtTime(pan,t,.009)
+        if(speed==null)return
+        sweep.filter.frequency.setTargetAtTime(centre,t,.013)
+        sweep.drive.gain.setTargetAtTime(level,t,.012)
+        return
+      }
+      if(remaining>(kick?.136:action.hook?.116:.086)||remaining<.009)return
+      // One moving air sound per strike. The envelope expires even
+      // when the action is interrupted and no more poses arrive.
+      const {src,filter}=noise('bandpass',centre,.68)
+      const drive=ctx.createGain(),side=ctx.createStereoPanner()
+      drive.gain.value=level
+      side.pan.value=pan
+      filter.connect(drive);drive.connect(side)
+      const end=t+remaining+(kick?.104:.067)
+      const env=ctx.createGain()
+      env.gain.setValueAtTime(.001,t)
+      env.gain.linearRampToValueAtTime(1,t+remaining*.78)
+      env.gain.exponentialRampToValueAtTime(.001,end)
+      side.connect(env);env.connect(effects)
+      src.start(t,random()*3);src.stop(end+.01)
+      sweeps.set(action,{filter,side,drive})
+    },
+    hit(action,guard,pan=0,gain=1){
+      if(quiet)return
+      const kind=action.kind,heavy=kind!=='j'||action.hook
+      // A catch arrests the sweep. A miss keeps its natural tail.
+      const sweep=sweeps.get(action)
+      if(sweep){
+        sweep.side.pan.setTargetAtTime(pan,ctx.currentTime,.004)
+        sweep.drive.gain.setTargetAtTime(0,ctx.currentTime,guard?.004:.009)
+        sweeps.delete(action)
+      }
       const kick=kind==='k',level=(guard?.61:heavy?1:.77)*gain,pitch=.88+random()*.24
       const thud=kind==='f'?136:kick?192:heavy?232:306
       const tail=kind==='f'?.36:kick?.26:heavy?.21:.14
