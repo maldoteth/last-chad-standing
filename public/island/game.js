@@ -318,6 +318,7 @@ function note(freq){
 function message(text){$('notice').textContent=text;notice=1.7}
 const normals=Array.from({length:8},(_,i)=>new V(sin(i*PI/4),0,cos(i*PI/4)))
 const {fence,update:drawFence}=boundary(scene,normals)
+let waitingCar=null
 const startCars=document.createElement('div')
 startCars.id='garage'
 const carName=sport=>sport==='buggy'?'BUGGY':sport?'SPORTS CAR':'SUV'
@@ -325,6 +326,17 @@ function carStatus(sport,status){
   const button=startCars.children[Number(sport)]
   button.disabled=status==='loading'
   button.textContent=(status==='loading'?'LOADING ':status==='ready'?'DRIVE ':'RETRY ')+carName(sport)
+  if(status==='loading'||waitingCar?.sport!==sport)return
+  const request=waitingCar
+  waitingCar=null
+  vehicleControls()
+  if(state!=='fight'||ride.active)return
+  if(status!=='ready'){message(low?'Car unavailable • Tap Drive to retry':'Car unavailable • G for buggy');return}
+  if(request.site.distanceToSquared(me.p)>1||elapsed-request.at>6){
+    message(low?'Car ready • Tap Drive':'Car ready • Press '+(sport?'R':'E'))
+    return
+  }
+  drive(sport)
 }
 const ride=garage(scene,free,normals,carStatus,(speed,front)=>mix?.joint?.(speed,front))
 $('go').parentElement.after(startCars)
@@ -347,7 +359,7 @@ const touchKeys=Array.from(document.querySelectorAll('#touch [data-key]'))
 const labels=touchKeys.map(b=>b.textContent)
 let parking=false
 function vehicleControls(){
-  driveButton.textContent=parking?'Cancel stop':ride.active?'Exit car':'Drive'
+  driveButton.textContent=waitingCar?'Cancel drive':parking?'Cancel stop':ride.active?'Exit car':'Drive'
   touchKeys.forEach((b,i)=>{
     b.hidden=ride.active&&i===1
     b.textContent=ride.active?[ride.guided?'MANUAL':'ASSIST','','LOOK BACK','REVERSE','BRAKE','GAS'][i]:labels[i]
@@ -394,6 +406,12 @@ function dismount(park=false){
   mix?.motor?.(null)
 }
 function drive(sport){
+  if(waitingCar){
+    const cancel=waitingCar.sport===sport||!sport
+    waitingCar=null
+    vehicleControls()
+    if(cancel){message('Drive cancelled');return}
+  }
   if(ride.active){
     if(parking){
       parking=false
@@ -406,10 +424,20 @@ function drive(sport){
     }else dismount(true)
     return
   }
-  if(me.attack||me.fall>0||me.evade>0||me.stun>0||me.heldBy||me.hp<=0)return
+  if(me.hp<=0)return
+  if(me.attack||me.fall>0||me.evade>0||me.stun>0||me.heldBy){
+    message('Finish the move before driving');return
+  }
   const parked=ride.nearby?.(me.p,sport)?ride.parkedAt:null
   if(alive.some(f=>f!==me&&(f.p.distanceToSquared(me.p)<16||parked&&f.p.distanceToSquared(parked)<16))){
     message('Move clear of the fight to drive');return
+  }
+  if(!parked&&!ride.ready(sport)){
+    waitingCar={sport,site:me.p.clone(),at:elapsed}
+    vehicleControls()
+    message('Loading '+carName(sport)+' • Stay close')
+    ride.preload(sport)
+    return
   }
   const reason=ride.enter(me.p,yaw,radius,sport)
   if(reason){message(reason);return}
@@ -513,12 +541,20 @@ function reset(){
   finish=null
   elapsed=0;radius=initialWall;ko=0;yaw=.36;pitch=.24;cool=ttl=impactTime=0;impactAt=-1
   footfalls.clear()
+  let launch=null
   if(drop?.route==='circuit'){
     const [,x,z]=drop.zone
-    const start=circuitStart(x,z,(p,aim)=>ride.canStart(p,aim,radius))
-    if(start)Object.assign(drop,start)
+    launch=circuitStart(x,z,(p,aim)=>ride.canStart(p,aim,radius))
+  }else if(drop?.route==='drive'){
+    for(const z of [-263,-274,-286,-300,-312,-326,-348,-363]){
+      const spawn=[0,z],aim=[0,z-16]
+      if(ride.canStart(spawn,aim,radius)){launch={spawn,aim};break}
+    }
   }
-  place(me,...(drop?safePoint(...drop.spawn):[-78,130]))
+  // A pedestrian search at sea level can move a validated bridge
+  // launch off the lane. Keep the tested position and heading paired.
+  if(launch)Object.assign(drop,launch)
+  place(me,...(launch?launch.spawn:drop?safePoint(...drop.spawn):[-78,130]))
   if(drop){
     const [tx,tz]=drop.aim||drop.zone.slice(1)
     yaw=Math.atan2(tx-me.p.x,me.p.z-tz)
@@ -589,6 +625,7 @@ function reset(){
   }
 }
 function cover(title,body,button){
+  if(waitingCar){waitingCar=null;vehicleControls()}
   startCars.hidden=true
   $('leave').hidden=false
   $('leave').textContent=state==='over'?'CHANGE DROP':'LEAVE MATCH'
@@ -921,6 +958,14 @@ function pressure(f,target,dist,dt,walk){
 }
 function update(dt){
   elapsed+=dt
+  // A move away or a new exchange cancels entry, even if the player
+  // returns to the same patch of ground before the download finishes.
+  if(waitingCar&&(elapsed-waitingCar.at>6||waitingCar.site.distanceToSquared(me.p)>1||
+      me.attack||me.fall>0||me.evade>0||me.stun>0||me.heldBy||me.block)){
+    waitingCar=null
+    vehicleControls()
+    message('Drive cancelled')
+  }
   const old=radius
   radius=initialWall-(initialWall-5.5)*clamp((elapsed-warning)/closing)
   if(old>5.5&&radius<=5.5){message('Final octagon');note(920)}

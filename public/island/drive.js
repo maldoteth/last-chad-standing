@@ -170,7 +170,17 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
     },
     ready(sport){return sport==='buggy'||cars.has(sport?'sedan-sports':'suv')},
     canStart([x,z],[tx,tz],radius){
-      return fits(x,land(x,z),z,Math.atan2(tx-x,z-tz),radius)
+      // Check the whole chassis through the first two car lengths,
+      // including the same grade limit as the moving vehicle.
+      const heading=Math.atan2(tx-x,z-tz)
+      let prior=land(x,z)
+      for(let i=0;i<=16;i++){
+        const px=x+.5*i*sin(heading),pz=z-.5*i*cos(heading)
+        const floor=land(px,pz)
+        if(!fits(px,floor,pz,heading,radius)||abs(floor-prior)>.11+.5*.63)return false
+        prior=floor
+      }
+      return true
     },
     get active(){return !!car},
     // Transform camera-space foliage rays into the pitched and banked
