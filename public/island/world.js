@@ -1561,8 +1561,17 @@ function ocean(scene,low,reefs,outer,mooring,washMap){
         bowFoam=crest*smoothstep(.22,.71,.64*froth+.36*chop);
       }
       float edge=depth+.46*h+.026*(roll-.5)+.054*(chop-.5);
-      float breaker=1.-smoothstep(.008,.054,abs(edge-.074-.042*sin(t*1.42+roll)));
-      float wash=(1.-smoothstep(.028,.41,edge))*smoothstep(.34,.84,.58*chop+.42*froth+.12*roll);
+      // Shoaling waves travel towards decreasing depth. Vary their
+      // arrival along the coast and let old foam fragment behind them.
+      float phase=edge*10.8+t*1.44+3.7*roll+.49*chop;
+      float surf=(1.-smoothstep(.18,.72,depth))*(1.-smoothstep(.06,.32,footprint));
+      float lip=smoothstep(.62,.985,cos(phase));
+      float laceMask=smoothstep(.24,.76,.53*chop+.47*froth+.12*(roll-.5));
+      float breaker=surf*lip*(.16+.84*laceMask);
+      float spentWave=.5+.5*sin(phase);
+      float wash=surf*smoothstep(.35,.8,.42*chop+.39*froth+.29*spentWave);
+      wash=max(wash,.46*(1.-smoothstep(.01,.12,edge))*laceMask);
+      N=normalize(N+vec3(.11,0.,.08)*surf*sin(phase)*laceMask);
       vec3 sky=vec3(.55,.74,.86);
       vec3 col=mix(vec3(.034,.265,.209),vec3(.006,.046,.087),smoothstep(.08,1.82,depth+.24*roll));
       float shallows=smoothstep(.05,.4,depth)*(1.-smoothstep(.56,2.1,depth));
