@@ -1753,9 +1753,29 @@ function render(now){
         right=Math.max(right,center+radius)
       }
       if(left<=right){
+        // Follow faces through a combination. Let a wide hook use the
+        // spare space first, then pan only enough to clear the glove.
+        const faces=(left+right)*.5
+        if(hands>0){
+          const glove=new V()
+          let outerLeft=left,outerRight=right
+          for(const actor of [me,rival])for(const knuckle of actor.targets.knuckles??[]){
+            knuckle.getWorldPosition(glove).sub(cam.position).applyQuaternion(inverse)
+            if(glove.z>=-.28)continue
+            const centre=Math.atan2(glove.x,-glove.z)
+            const angle=Math.asin(.104/Math.hypot(glove.x,glove.z))
+            outerLeft=Math.min(outerLeft,centre-angle)
+            outerRight=Math.max(outerRight,centre+angle)
+          }
+          const weight=T.MathUtils.smoothstep(hands,0,.62)
+          // Limit the correction to three degrees. Leave a larger
+          // excursion to the lens fit instead of whipping the horizon.
+          left-=Math.min(.052,left-outerLeft)*weight
+          right+=Math.min(.052,outerRight-right)*weight
+        }
         const mid=(left+right)*.5
         const slack=Math.max(0,sideEdge-(right-left)*.5)
-        const follow=T.MathUtils.lerp(facePan,mid*.68,1-Math.exp(-poseDt*10))
+        const follow=T.MathUtils.lerp(facePan,faces*.68,1-Math.exp(-poseDt*10))
         facePan=T.MathUtils.clamp(T.MathUtils.clamp(follow,mid-slack,mid+slack),-.38,.38)
         cam.rotateY(-facePan*blend)
         inverse.copy(cam.quaternion).invert()
@@ -1844,6 +1864,9 @@ function render(now){
           if(upper>0)reserve(actor.targets.chest.getWorldPosition(joint),.18,upper)
           // The rear glove can be the widest point in a counter-swing.
           for(const arm of actor.targets.arms)reserve(arm[2].getWorldPosition(joint),.155,blend)
+          if(hands>0)for(const knuckle of actor.targets.knuckles??[]){
+            reserve(knuckle.getWorldPosition(joint),.104,blend*T.MathUtils.smoothstep(hands,0,.62))
+          }
           if(full>0)for(const foot of actor.targets.feet){
             if(!foot.valid)continue
             // A turned sole can face the camera with the ankle above

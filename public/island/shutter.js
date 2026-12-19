@@ -27,18 +27,19 @@ export function shutter(camera){
       const chain=kick?fighter.targets.legs[action.round?1:0]:fighter.targets.arms[action.cross?1:0]
       chain[1].getWorldPosition(start)
       chain[2].getWorldPosition(end)
-      // Reuse the aligned forefoot. The toe joint stops short of the
-      // striking surface, especially with a pointed ankle.
+      // The second segment follows either the forefoot or the fist.
+      // A turning glove can still sweep across the shot as the wrist
+      // slows down. Keep the actual contact on the shorter exposure.
       const pad=kick&&fighter.targets.feet?.[action.round?1:0]
       if(pad?.skinned)toe.copy(pad.front)
       else{
-        const joint=kick&&chain[2].children.find(b=>b.isBone)
+        const joint=kick?chain[2].children.find(b=>b.isBone):fighter.targets.knuckles?.[action.cross?1:0]
         if(joint)joint.getWorldPosition(toe)
         else toe.copy(end)
       }
       const reach=toe.distanceTo(end)
-      const boot=reach>.044&&reach<.32
-      if(!boot)toe.copy(end)
+      const hasTip=reach>.044&&reach<(kick?.32:.18)
+      if(!hasTip)toe.copy(end)
       const prev=history.get(action)
       if(prev&&prev.frame===frame-1&&dt>.001&&dt<.09&&count<2){
         // A late block can land after the nominal extension frame.
@@ -50,7 +51,7 @@ export function shutter(camera){
         const exposure=(minimum+(2-minimum)*span*span*(3-2*span))/110
         project(start,prev.start,deltaA,dt,exposure)
         project(end,prev.end,deltaB,dt,exposure)
-        if(boot)project(toe,prev.toe,deltaToe,dt,exposure)
+        if(hasTip)project(toe,prev.toe,deltaToe,dt,exposure)
         else deltaToe.copy(deltaB)
         if(Math.max(deltaB.lengthSq(),deltaA.lengthSq(),deltaToe.lengthSq())>.000012){
           const s=segments[count++]
