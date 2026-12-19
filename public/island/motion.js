@@ -1,7 +1,7 @@
 import {intercept,bootGuard} from './guard.js'
 import {footprints} from './soles.js'
 import {land as ground} from './field.js'
-import {kickClip,kickPlant} from './kicks.js'
+import {kickClip,kickPlant,kickSettle} from './kicks.js'
 import {kickSources} from './kickSources.js'
 import * as T from 'three'
 
@@ -2156,7 +2156,7 @@ export function bindMotion(model,bones,get,cc){
         landingSide=f.attack.round?-1:1
       }else landingAge+=dt
       let sink=0,transfer=0,landingLoad=0
-      if(landingAge<.196){
+      if(landingAge<kickSettle){
         const pulse=(rise,peak,end)=>T.MathUtils.smoothstep(landingAge,rise,peak)*
           (1-T.MathUtils.smoothstep(landingAge,peak,end))
         const follow=f.attack&&(!kicking||phase<.862)?1-ramp(0,.15):1
@@ -2164,8 +2164,8 @@ export function bindMotion(model,bones,get,cc){
         landingLoad=.74*pulse(-.043,.044,.177)*follow
         // Roll the hips onto the returning leg a beat after the knees
         // compress. The torso counterbalances until both feet settle.
-        transfer=landingSide*supportLength*landingDepth*pulse(-.022,.079,.196)*follow
-        const settle=landingDepth*pulse(-.018,.066,.196)*follow
+        transfer=landingSide*supportLength*landingDepth*pulse(-.022,.079,kickSettle)*follow
+        const settle=landingDepth*pulse(-.018,.066,kickSettle)*follow
         waist.quaternion.premultiply(new Q().setFromAxisAngle(hinge,settle*1.1))
         waist.quaternion.premultiply(new Q().setFromAxisAngle(swivel,landingSide*settle*.86))
         if(!anchor){
