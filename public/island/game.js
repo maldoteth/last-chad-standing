@@ -1467,6 +1467,7 @@ function render(now){
   // Keep droplets in the same time domain as the fighters on impact.
   spray.update(dt-.84*Math.min(dt,impactTime),state==='fight')
   scree.update(dt-.84*Math.min(dt,impactTime),state==='fight'||state==='finish')
+  ride.updateDust?.(dt,state==='fight'||state==='finish')
   time+=dt
   opponentSight.value.w=0
   let sightRival=null
