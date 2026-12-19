@@ -123,6 +123,37 @@ export function bindMotion(model,bones,get,cc){
       torso:new V(0,0,1).applyQuaternion(waist.parent.getWorldQuaternion(new Q()).invert())}
   }
   const sampled=new Q(),offset=new V(),current=new V()
+  // Carry the chin behind the advancing shoulder, then roll under the
+  // returning glove. Measure the lean already present in each clip so
+  // a tall rig and a compact rig don't both get the same extra tilt.
+  function punchSlip(f,u){
+    const a=f.attack
+    const ramp=(lo,hi)=>T.MathUtils.smoothstep(u,lo,hi)
+    const reach=ramp(.025,.405)*(1-ramp(.49,.81))
+    const roll=ramp(.475,.706)*(1-ramp(.706,.994))
+    const gather=ramp(.015,.232)*(1-ramp(.232,.493))
+    if(reach+roll+gather<.001)return
+    const side=a.cross?-1:1
+    const right=new V(1,0,0).applyQuaternion(f.root.quaternion)
+    const forward=new V(0,0,1).applyQuaternion(f.root.quaternion)
+    const spine=neck.head.getWorldPosition(new V()).sub(waist.getWorldPosition(new V()))
+    const rise=Math.max(.24,spine.y)
+    const span=arms[0][0].getWorldPosition(new V()).distanceTo(arms[1][0].getWorldPosition(new V()))
+    const width=T.MathUtils.clamp(span,.26*height,.49*height)
+    const aim=side*width*((a.hook?.21:a.cross?.26:.17)*reach-.135*roll)
+    const blend=Math.max(reach,roll)
+    const lean=T.MathUtils.clamp((spine.dot(right)*blend-aim)/rise,-.22,.22)
+    const tuck=(a.hook?.167:.043)*gather+(a.hook?.136:.076)*roll
+    const gaze=neck.head.getWorldQuaternion(new Q())
+    const local=waist.parent.getWorldQuaternion(new Q()).invert()
+    waist.quaternion.premultiply(new Q().setFromAxisAngle(forward.applyQuaternion(local),lean))
+    waist.quaternion.premultiply(new Q().setFromAxisAngle(right.applyQuaternion(local),tuck))
+    // Let the neck take up most of the turn while retaining the
+    // performer's head direction. The wrist solve follows this pose.
+    gaze.premultiply(neck.head.parent.getWorldQuaternion(new Q()).invert())
+    neck.head.quaternion.slerp(gaze,.73)
+    model.position.y-=supportLength*((a.hook?.062:.014)*gather+.034*roll)
+  }
   // The wrist gives first. Keep the attacking ankle and the blocking
   // forearm on the same timing when the kick lands below the shoulder.
   function wristGive(f){
@@ -1824,6 +1855,7 @@ export function bindMotion(model,bones,get,cc){
         waist.quaternion.premultiply(new Q().setFromAxisAngle(hinge,.063*Math.abs(wind)))
         neck.head.quaternion.premultiply(new Q().setFromAxisAngle(neck.turn,-.115*wind))
       }
+      if(f.attack?.kind==='j'&&f.down==null&&!f.heldBy&&f.stun<=0)punchSlip(f,progress)
       if(heave>0){
         model.position.y+=.178*heave
         model.rotation.z+=.092*carry
