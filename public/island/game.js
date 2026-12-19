@@ -171,7 +171,8 @@ const roster=models.map((model,id)=>fighter(scene,id,model))
 performance.mark('island-rigs')
 let me=roster[0],selection=0,crowd=0,duel=0,manualUntil=0,kickView=0,kickRate=0,wideUntil=0,handView=0
 let punchPartner=null,punchUntil=0,kickAngle=0
-const shot=new V()
+const shot=new V(),bridgeAim=new V()
+let bridgeShoulder=0
 const portraits=['Luchador','BMF Fighter','Dave','John','BMF Blue','Malik','Mike']
 function select(step){
   selection=(selection+step+portraits.length)%portraits.length
@@ -294,6 +295,7 @@ function reset(){
   punchPartner=null;punchUntil=0
   const spawns=[[-76.96,127.3],[-212,83],[-136,-110],[-97,-202],[137,-20],[199,113],[104,250]]
   craterView=spanView=gateView=kickRate=kickAngle=0
+  bridgeShoulder=0;bridgeAim.setScalar(0)
   scree.clear()
   const others=roster.filter(f=>f!==me)
   const pair=drop?.pair
@@ -1337,30 +1339,53 @@ function render(now){
     }
     // Swing the lens out past the lip, then come back to the shoulder
     // before contact. Keep aim on the route rather than the lake.
-    spanView=Math.abs(me.p.x)>68||throat<0||throat>300?0:mixShot(spanView,span,dt)
+    // Keep the wide reveal down once an opponent is close. Fading
+    // the shoulder out at the end must not extend the boom again.
+    const furnace=drop?.route==='furnace'
+    if(furnace)span*=T.MathUtils.smoothstep(range,28,52)
+    const offSpan=Math.abs(me.p.x)>68||throat<0||throat>300
+    spanView=offSpan?0:mixShot(spanView,span,dt)
     // Lower from the chasm reveal to a shoulder view as the runner
     // approaches. Leave space between the two silhouettes and return
     // to the normal boom before the close combat camera takes over.
     let meeting=0
-    if(drop?.route==='furnace'&&automatic&&!reducedCamera.matches&&!falling&&
+    if(furnace&&automatic&&!reducedCamera.matches&&!falling&&
       throat>30&&throat<245&&range<52&&Math.abs(me.p.x)<6.01&&Math.abs(rival.p.y-me.p.y)<.2){
       const view=rival.p.clone().sub(me.p).normalize().dot(facing())
-      meeting=T.MathUtils.smoothstep(view,.8,.98)*T.MathUtils.smoothstep(range,4,10)*
+      meeting=T.MathUtils.smoothstep(view,.8,.98)*
         (1-T.MathUtils.smoothstep(range,28,52))*(1-crowd)*
         T.MathUtils.smoothstep(throat,30,46)*(1-T.MathUtils.smoothstep(throat,216,245))
     }
-    const ledge=spanView*approachSpace*(1-meeting)
+    // Smooth the actual aim offset as well as the shoulder angle.
+    // A changed target or the end of manual orbit can otherwise
+    // jump the horizon even when the camera distance is steady.
+    const release=T.MathUtils.smoothstep(range,4,10)*(1-duel)
+    if(!furnace||offSpan||reducedCamera.matches||release===0){
+      bridgeShoulder=0
+      bridgeAim.setScalar(0)
+    }else{
+      const blend=mixShot(0,1,dt)
+      bridgeShoulder=T.MathUtils.lerp(bridgeShoulder,meeting,blend)
+      bridgeAim.multiplyScalar(1-blend)
+      if(meeting>0){
+        const offset=rival.p.clone().sub(aim)
+        offset.y+=1.18
+        bridgeAim.addScaledVector(offset,blend*meeting*Math.min(.48,4/range))
+      }
+    }
+    const ledge=spanView*approachSpace
     if(ledge>.001){
       back.addScaledVector(new V(cos(yaw),0,sin(yaw)),ledge*1.52)
       back.y+=ledge*1.06
       back.normalize()
       aim.y-=ledge*.57
     }
-    if(meeting>0){
-      back.addScaledVector(new V(cos(yaw),0,sin(yaw)),meeting*(cam.aspect<1?.26:.48))
-      back.y=T.MathUtils.lerp(back.y,.095,meeting)
+    const shoulderWeight=bridgeShoulder*release
+    if(shoulderWeight>.001){
+      back.addScaledVector(new V(cos(yaw),0,sin(yaw)),shoulderWeight*(cam.aspect<1?.26:.48))
+      back.y=T.MathUtils.lerp(back.y,.095,shoulderWeight)
       back.normalize()
-      aim.lerp(rival.p.clone().add(new V(0,1.18,0)),meeting*Math.min(.48,4/range))
+      aim.addScaledVector(bridgeAim,release)
     }
     // Let the tunnel frame the falls first. Rise above the exposed
     // span, then return to shoulder height on the central shelf.
