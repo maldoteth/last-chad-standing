@@ -1,5 +1,22 @@
 import * as T from 'three'
 
+// Both decks meet the feeders 26 m from their survey origin. Keep
+// tyre wear, paint widths and the nine metre stripe cycle in metres.
+export const laneFinish=`
+  vec3 finishAsphalt(vec3 tar,float grit,float lateral,float travel,float footprint,float junction){
+    float tracks=min(abs(lateral-1.11),abs(lateral-2.85));
+    float tyre=1.-smoothstep(.06,.43,tracks);
+    vec3 lane=tar*(.51+.27*grit-.09*tyre);
+    float margin=1.-smoothstep(.05,.12+footprint*.43,abs(lateral-3.98));
+    float dash=1.-smoothstep(1.52,1.71+footprint,abs(mod(travel,9.)-4.5));
+    float centre=(1.-smoothstep(.06,.12+footprint*.44,lateral))*dash;
+    float paint=smoothstep(.04,.31,grit+.38*tar.g)*junction;
+    paint*=1.-smoothstep(.13,.96,footprint);
+    lane=mix(lane,vec3(.69,.66,.54),.77*margin*paint);
+    return mix(lane,vec3(.82,.51,.17),.83*centre*paint);
+  }
+`
+
 // The two feeders join the outer circuit at the saddle and cape.
 // Coordinates are metres, shared by the grading pass and the radar.
 const routes=[

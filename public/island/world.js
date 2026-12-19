@@ -1211,8 +1211,12 @@ export function build(scene,low){
     updateWatch(t,eye,tour)
     drift(t,strideTime,eye,fighters)
     portrait.intensity=menu?7:0
-    const anchor=tour?.centre??eye
-    const span=tour?.span??(eye.y>11?29:16)
+    // Keep the trusses ahead of a chase camera in the shadow map.
+    // Retain the tighter texel spacing for fighters on the same road.
+    const crossing=!tour&&!menu&&player?.root.visible===false&&
+      Math.abs(eye.x)<21&&Math.abs(Math.abs(eye.z)-286)<82
+    const anchor=tour?.centre??(crossing?player.p:eye)
+    const span=tour?.span??(crossing?38:eye.y>11?29:16)
     const depth=tour?Math.max(105,span+48):80
     const step=2*span/key.shadow.mapSize.x
     if(key.shadow.camera.right!==span){
