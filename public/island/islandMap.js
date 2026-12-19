@@ -28,6 +28,71 @@ function approachRail(reach){
   return {path,duration:stations.length-1}
 }
 const rails=[approachRail(1),approachRail(1.32)]
+// Film the outer ring from the water side. The two splines keep the
+// horizon turning inland while the eye sweeps past each headland.
+function coastRail(){
+  const eyes=[],aims=[],stops=[],times=[]
+  let seconds=0
+  function station(x,z,dx,dz,rise,focus,zone){
+    const floor=height(x,z)
+    const eye=new V(x+dx,Math.max(floor+rise,height(x+dx,z+dz)+105),z+dz)
+    if(eyes.length)seconds+=MathUtils.clamp(eye.distanceTo(eyes.at(-1))/167,2.9,6.8)
+    if(zone!=null)stops.push({zone,seconds})
+    times.push(seconds)
+    eyes.push(eye)
+    aims.push(new V(x,floor+focus,z))
+  }
+  function stop(i,...pose){
+    const [,x,z]=regions[i]
+    station(x,z,...pose,i)
+  }
+  stop(2,-565,-56,244,141)
+  station(-1870,-1185,-594,-146,344,26)
+  stop(3,-428,-91,199,26)
+  station(-2480,462,-463,48,272,18)
+  station(-2130,1190,-388,172,248,25)
+  stop(4,-259,244,154,38)
+  station(-1120,2250,-278,444,311,44)
+  station(-485,2740,-85,561,264,16)
+  stop(5,32,556,101,28)
+  station(715,2640,186,535,238,29)
+  station(1380,2110,351,398,327,38)
+  stop(6,403,317,251,12)
+  station(2390,1070,352,233,272,27)
+  station(2630,482,472,91,254,26)
+  stop(7,344,52,136,31)
+  station(2490,-776,531,-154,251,38)
+  station(2080,-1360,515,-124,336,83)
+  stop(8,462,77,215,164)
+  const path=new CatmullRomCurve3(eyes),look=new CatmullRomCurve3(aims)
+  const target=new V()
+  return {age:0,last:null,paused:false,frame(cam,scene,shadow,narrow){
+    // Ease just the ends. Preserve a continuous speed through the stops
+    // by interpolating station time with shared endpoint tangents.
+    const t=Math.min(seconds,this.age)
+    let i=0
+    while(i<times.length-2&&t>times[i+1])i++
+    const dt=times[i+1]-times[i],f=(t-times[i])/dt
+    const a=i===0?0:2*dt/(times[i+1]-times[i-1])
+    const b=i===times.length-2?0:2*dt/(times[i+2]-times[i])
+    const u=(i+f*f*(3-2*f)+f*(1-f)*(a*(1-f)-b*f))/(times.length-1)
+    path.getPoint(u,cam.position)
+    look.getPoint(u,target)
+    clearRidge(path,u,.009,cam.position,86)
+    if(narrow){
+      cam.position.lerp(target,-.28)
+      cam.position.y=Math.max(cam.position.y,height(cam.position.x,cam.position.z)+86)
+    }
+    cam.lookAt(target)
+    cam.near=3
+    shadow.centre.copy(target)
+    shadow.span=660
+    scene.fog.density=.00043
+    let nearest=stops[0]
+    for(const next of stops)if(t>=(nearest.seconds+next.seconds)*.5)nearest=next
+    return {zone:nearest.zone,done:t>=seconds}
+  }}
+}
 // Continue from the last district orbit. Share the bridge spline so
 // the dive onto the road and the run beneath the steelwork join smoothly.
 function resortRail(cam,shadow){
@@ -524,10 +589,23 @@ export function islandMap(scene,cam,open,back,start){
     passage.textContent='Skip to bridge'
   }
   const extent=document.createElement('button')
+  const coastline=document.createElement('button')
+  let coast=null
+  coastline.textContent='Fly around the coast ↗'
+  coastline.onclick=()=>{
+    if(reduced.matches)return
+    coast=coastRail()
+    pick(inner+2,true)
+  }
   const fly=document.createElement('button')
   let tour=null
   fly.textContent='Fly through volcano ↗'
   fly.onclick=()=>{
+    if(coast&&!coast.done){
+      coast.paused=!coast.paused
+      fly.textContent=coast.paused?'Resume flight ↗':'Pause flight'
+      return
+    }
     if(tour){
       tour.paused=!tour.paused
       fly.textContent=tour.paused?'Resume flight ↗':'Pause flight'
@@ -563,7 +641,7 @@ export function islandMap(scene,cam,open,back,start){
     passage.textContent='Skip to bridge'
   }
   extent.onclick=()=>atlas(!wide)
-  el('starts').before(route,summit,passage,fly,extent)
+  el('starts').before(route,summit,passage,fly,coastline,extent)
   route.onclick=()=>{
     const [,x,z,tx,tz]=routes[current]
     exit();start([x,z],zones[current],[tx,tz],false,current===inner+1?'furnace':true)
@@ -571,7 +649,8 @@ export function islandMap(scene,cam,open,back,start){
   let current=-1,overview=true,resortReady=false
   function pick(i,flying=false){
     resortReady=false
-    if(!flying)tour=null
+    if(!flying){tour=null;coast=null}
+    coastline.hidden=true
     flight=null
     arrival=null
     passage.hidden=i!==inner&&i!==inner+1
@@ -592,7 +671,7 @@ export function islandMap(scene,cam,open,back,start){
     el('confirm').disabled=el('faceoff').disabled=false
     el('island').classList.add('tour')
     buttons.forEach((b,j)=>b.setAttribute('aria-pressed',String(i===j)))
-    if(!passage.hidden)buttons[i].scrollIntoView({block:'nearest'})
+    if(!passage.hidden||coast)buttons[i].scrollIntoView({block:'nearest'})
   }
   zones.forEach(([label],i)=>{
     const row=document.createElement('button'),pin=document.createElement('button')
@@ -620,6 +699,8 @@ export function islandMap(scene,cam,open,back,start){
   })
   function atlas(full=true){
     resortReady=false
+    coast=null
+    coastline.hidden=!full||reduced.matches
     tour=null
     wide=full
     fly.textContent=wide?'Fly through volcano ↗':'Fly over 12 districts ↗'
@@ -636,6 +717,7 @@ export function islandMap(scene,cam,open,back,start){
     el('confirm').disabled=el('faceoff').disabled=true
   }
   function exit(){
+    coast=null
     tour=null
     el('island').hidden=true
     scene.fog.density=fog
@@ -761,7 +843,17 @@ export function islandMap(scene,cam,open,back,start){
       const crown=current===inner,inside=current===inner+1
       const overlook=current===inner+2||current===inner+8
       cam.up.set(0,1,0)
-      if(inside){
+      if(coast&&reduced.matches)pick(current)
+      if(coast){
+        if(!coast.paused&&coast.last!=null)coast.age+=Math.max(0,time-coast.last)
+        coast.last=time
+        const {zone,done}=coast.frame(cam,scene,shadow,narrow)
+        if(current!==inner+zone)pick(inner+zone,true)
+        if(done&&!coast.done){
+          coast.done=true
+          fly.textContent='Fly to the south gate ↗'
+        }
+      }else if(inside){
         crossing(time,narrow)
         landingLabel()
       }
