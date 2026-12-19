@@ -1,4 +1,5 @@
 import {ridgePoint} from './rimTrail.js'
+import {bridgeCeiling} from './viaduct.js'
 import {CatmullRomCurve3,MathUtils} from 'three'
 import {regions,summitZ} from './highlands.js'
 import {saltX,saltZ} from './saltSteps.js'
@@ -152,6 +153,10 @@ function approach(seconds,narrow,cam,scene,shadow,flank,resort){
     clearRidge(path,station/stations,.21/stations,p,2.25+rise*18)
     p.y=MathUtils.lerp(Math.max(y,floor+2.25),p.y,weight)
   }else p.y=Math.max(p.y,floor+2.25)
+  if(!flank&&t>=0&&t<5){
+    const roof=bridgeCeiling(p.x,p.z)
+    p.y=Math.min(p.y,roof-1.38)
+  }
   path.getPoint(Math.min(1,(station+1.6)/stations),look)
   const sweep=flank?1-ease(t,8,11):0
   if(sweep>0)probe.copy(look).sub(p).normalize()

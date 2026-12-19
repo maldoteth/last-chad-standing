@@ -3,6 +3,26 @@ import {laneFinish} from './roads.js'
 
 const start=246,end=326,half=5.6,bays=20
 const level=t=>1.12-.26*t+16*t*(1-t)
+const rise=i=>.52+14*Math.sin(Math.PI*i/bays)
+const braceDrop=2.37,galleryBeam=8.78
+let galleryFloor=Infinity
+// Clearance under the frames and gallery, including a gentle approach
+// on either side. Use the same dimensions as the steelwork below.
+export function bridgeCeiling(x,z){
+  const across=Math.abs(x),r=Math.abs(z)
+  if(across>8||r<240||r>364)return Infinity
+  const ramp=gap=>.058*Math.max(0,gap)**2
+  let ceiling=z<0?galleryFloor+galleryBeam-.24+ramp(Math.abs(r-340)-2.1):Infinity
+  if(r<332&&across<6.4){
+    const brace=z<0?braceDrop*T.MathUtils.clamp((across+.42-half*.55)/(half*.45),0,1):0
+    for(let i=4;i<=16;i++){
+      const shoulder=i%4===0?brace:0
+      const bottom=level(i/bays)+rise(i)-shoulder-.37
+      ceiling=Math.min(ceiling,bottom+ramp(Math.abs(r-start-4*i)-.48))
+    }
+  }
+  return ceiling
+}
 export function spanHeight(x,z){
   const r=Math.abs(z)
   if(Math.abs(x)>half||r<start||r>end)return null
@@ -81,7 +101,6 @@ export function viaducts(scene,blocks,asphalt,normal,patina,ground){
     }
     const rust=0x8c4830,iron=0x372d29,lip=0xb46943
     const point=(x,i,h=0)=>new T.Vector3(x,level(i/bays)+h,sign*(start+4*i))
-    const rise=i=>.52+14*Math.sin(Math.PI*i/bays)
     for(let i=0;i<=bays;i++){
       for(const side of [-1,1]){
         const x=side*half,p=point(x,i)
@@ -150,8 +169,8 @@ export function viaducts(scene,blocks,asphalt,normal,patina,ground){
         for(const side of [-1,1]){
           const x=side*half
           beam(point(x,i,0),point(x,i,h),.34,.36,rust)
-          beam(point(x,i,h-2.37),point(x*.55,i,h),.285,.31,lip)
-          for(const y of [1.32,h-2.37,h]){
+          beam(point(x,i,h-braceDrop),point(x*.55,i,h),.285,.31,lip)
+          for(const y of [1.32,h-braceDrop,h]){
             beam(point(x,i,y-.14),point(x,i,y+.14),.54,.56,iron)
           }
         }
@@ -233,6 +252,7 @@ export function viaducts(scene,blocks,asphalt,normal,patina,ground){
         // The transfer gallery crosses above the chase camera. Both
         // towers sit behind the crash rails, short of the turn at 351.
         const datum=Math.max(ground(-10,-340),ground(10,-340),ground(0,-340))
+        galleryFloor=datum
         const bay=(x,y,z)=>new T.Vector3(x,datum+y,z-340)
         const panel=(x,y,z,w,h,d,c,batch)=>beam(bay(x,y-h/2,z),bay(x,y+h/2,z),w,d,c,batch)
         const zinc=0x788282,sand=0xc39963,coal=0x242425
@@ -276,7 +296,7 @@ export function viaducts(scene,blocks,asphalt,normal,patina,ground){
         panel(0,11.72,0,15.46,.16,3.98,rust)
         for(const s of [-1,1]){
           const z=s*1.73
-          for(const y of [8.78,11.51]){
+          for(const y of [galleryBeam,11.51]){
             panel(0,y,z,15.46,.32,.14,iron)
             for(const h of [-.16,.16])panel(0,y+h,z,15.46,.06,.36,lip)
           }
