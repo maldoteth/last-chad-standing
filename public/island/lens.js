@@ -543,6 +543,7 @@ export function lens(renderer,camera,low,branchMask,weather){
             float sun=max(smoothstep(.543,.652,shade+(.047-.034*woodlandFocus)*opening),
               beam*opening*(1.-.38*woodlandFocus))*(1.-.91*rim);
             float directGap=0.;
+            float skyWindow=1.;
             // Distance above the clearing belongs to the surface.
             // Orbiting over a shoulder must not move the light up a leg.
             float groundY=world.x<0.?${clearings[0][2].toFixed(2)}:${clearings[1][2].toFixed(2)};
@@ -568,6 +569,10 @@ export function lens(renderer,camera,low,branchMask,weather){
               upper.x+=.057*sin(.91*clock+upper.y*.72);
               float higher=leafShadow(upper*.319+vec2(.67,.14),3.49+penumbra+.71*shoulderZone);
               float shadeLine=1.-(1.-.86*lower)*(1.-.68*higher);
+              // Sky fill comes from a wider cone than the sun. Let
+              // the high crown block it over a whole shoulder without
+              // stamping individual leaf silhouettes into the shade.
+              skyWindow=smoothstep(.22,.74,.58*crown+.42*(1.-higher));
               // A long split between the crowns crosses the clearing
               // at shoulder height. Project the same strip down onto
               // the ground so the light stays put during an orbit.
@@ -634,13 +639,19 @@ export function lens(renderer,camera,low,branchMask,weather){
             // A turning shoulder changes incidence, not the size of
             // the canopy opening. Shape the light after the nonlinear
             // gap response so a half-lit cheek doesn't lose the key twice.
-            float exposure=mix(1.,.38+.78*wrap,shaping);
+            float exposure=mix(1.,.25+1.12*wrap,shaping);
             float openSun=smoothstep(.33,.86,sun);
             float keyLight=mix(sun,sun*(.48+.85*openSun),closeLight);
             vec3 skylit=vec3(.183,.217,.224)+vec3(.125,.145,.164)*fill;
             // Diffuse sky reaches around the guard below the narrow
             // sunbeam. Retain the contact shadow at the planted sole.
             skylit+=vec3(.081,.098,.123)*nearClearing*smoothstep(.03,.44,world.y-groundY);
+            // The dark tree line cuts the horizontal sky on both
+            // sides of the trail. Keep the top of a bent knee and
+            // upturned forearm lit as they rotate through the guard.
+            float up=plane.y*inversesqrt(max(1.e-20,area2));
+            float skyView=smoothstep(-.35,.86,up);
+            skylit*=mix(1.,.38+.35*skyView+.29*skyWindow,shaping);
             float albedoLight=dot(c,vec3(.2126,.7152,.0722));
             skylit*=1.-.34*closeLight*smoothstep(.045,.31,albedoLight);
             vec3 directSun=vec3(2.66,2.61,2.31)*keyLight;
@@ -649,8 +660,8 @@ export function lens(renderer,camera,low,branchMask,weather){
             // the gap. A raised arm also picks up warm ground bounce
             // on its underside, strongest just below the direct beam.
             float skyLoss=sun*min(1.,exposure);
-            float underside=1.-smoothstep(-.74,.19,plane.y*inversesqrt(max(1.e-20,area2)));
-            vec3 reflected=vec3(.132,.088,.054)*shaping*underside*(1.-skyLoss);
+            float underside=1.-smoothstep(-.74,.19,up);
+            vec3 reflected=vec3(.092,.066,.042)*shaping*underside*(1.-skyLoss);
             #ifdef LIGHT_SCATTER
             if(shaping>.01&&guardCount>0){
               vec3 surfaceDir=plane*inversesqrt(max(1.e-20,area2));
