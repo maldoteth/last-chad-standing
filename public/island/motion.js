@@ -1025,7 +1025,8 @@ export function bindMotion(model,bones,get,cc){
         pivotBoot(i,f.root.rotation.y,0)
         guardFoot(i,anchor,surface,0,weight,null,true)
         const slope=T.MathUtils.smoothstep(Math.abs(surface-f.p.y),.008,.06)
-        if(slope)drop=Math.max(drop,slope*legDrop(i,anchor,p))
+        const reachWeight=Math.max(slope,stanceShift)
+        if(reachWeight)drop=Math.max(drop,reachWeight*legDrop(i,anchor,p))
       }
     }
     model.position.y-=Math.min(drop,.1)*weight
@@ -1039,7 +1040,7 @@ export function bindMotion(model,bones,get,cc){
     }
   }
   const ankle=side=>model.parent.worldToLocal(legs[side][2].getWorldPosition(new V()))
-  let guardPhase=0
+  let guardPhase=0,stanceShift=0
   let last=-1,anchor=null,cycle=null,plant=null,ball=null,forefoot=null
   // The boot turns around the metatarsals. Use the rig's toe offset
   // so a long wrestling boot and a bare foot can share the same pivot.
@@ -1552,6 +1553,22 @@ export function bindMotion(model,bones,get,cc){
       if(recover)offset.lerp(new V().fromArray(clips.Punch_Jab.root[0]).multiplyScalar(height),recover)
       offset.z+=drive
       if(f.down==null&&moving<.05)offset.y+=.008*Math.sin(t*3.6+f.id)
+      // Lead the shoulder roll with the pelvis. Work along the planted
+      // stance, even when the feet straddle a slope or a change of yaw.
+      const rhythm=t*(4.18+.19*(f.id%4))+f.id*2.19
+      const beat=rhythm+.54*Math.sin(t*1.87+f.id)
+      const balanced=stancePose&&!f.attack&&moving<.05&&f.evade<=0&&soles[0]&&soles[1]
+      stanceShift=balanced?T.MathUtils.lerp(f.alertness,1,guard)*plantWeight:0
+      if(stanceShift>0){
+        const line=new V().subVectors(soles[0],soles[1])
+        line.y=0
+        line.applyQuaternion(f.root.quaternion.clone().invert()).clampLength(0,.82)
+        const rock=Math.sin(beat+.39)
+        offset.addScaledVector(line,.092*rock*stanceShift)
+        // Flex through the middle of the transfer, then settle over
+        // the receiving foot. Blend out with the base clip on attack.
+        offset.y-=supportLength*(.012+.023*(1-rock*rock))*stanceShift
+      }
       current.lerp(model.position.lerp(offset,weight),blend)
       model.position.copy(current)
       if(f.evade>0){
@@ -1658,8 +1675,7 @@ export function bindMotion(model,bones,get,cc){
       const cover=ready||approach?T.MathUtils.lerp(f.alertness,1,guard)*(1-active):0
       // The chest rolls under the guard while the head counter-turns.
       // Offset the rhythms so two idle fighters don't bob in lockstep.
-      const rhythm=t*(4.18+.19*(f.id%4))+f.id*2.19
-      const lead=Math.sin(rhythm+.54*Math.sin(t*1.87+f.id))
+      const lead=Math.sin(beat)
       if(cover){
         waist.quaternion.premultiply(new Q().setFromAxisAngle(swivel,.108*cover*lead))
         waist.quaternion.premultiply(new Q().setFromAxisAngle(hinge,cover*(.042-.046*lead)))
@@ -1714,12 +1730,12 @@ export function bindMotion(model,bones,get,cc){
         neck.head.quaternion.premultiply(new Q().setFromAxisAngle(neck.pitch,.076*tuck))
       }
       if(ready){
-        const beat=t*4.4+f.id,breath=(1-active)*(1-.64*guard)
-        model.position.y+=.021*breath*Math.sin(beat*2)
-        model.position.x+=.039*breath*Math.cos(beat)
-        model.position.z+=.031*breath*Math.sin(beat)
-        model.rotation.y+=.086*breath*Math.sin(beat)
-        model.rotation.z+=.042*breath*Math.cos(beat)
+        const idle=t*4.4+f.id,breath=(1-active)*(1-.64*guard)*(1-stanceShift)
+        model.position.y+=.021*breath*Math.sin(idle*2)
+        model.position.x+=.039*breath*Math.cos(idle)
+        model.position.z+=.031*breath*Math.sin(idle)
+        model.rotation.y+=.086*breath*Math.sin(idle)
+        model.rotation.z+=.042*breath*Math.cos(idle)
       }
       // Wind the next shoulder while the previous glove retracts.
       // A rear cross loads over the rear hip, a hook over the lead.
