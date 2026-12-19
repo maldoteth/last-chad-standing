@@ -11,6 +11,10 @@ export function palmOrbit(blocks){
       {point:new Vector3(tree.x+dx*height,base+height,tree.z+dz*height),radius}
     ]
     const sections=[]
+    let trunkReach=0
+    for(const ring of path){
+      trunkReach=Math.max(trunkReach,Math.hypot(ring.point.x-tree.x,ring.point.z-tree.z)+ring.radius)
+    }
     for(let i=1;i<path.length;i++){
       const {point:a,radius:r}=path[i-1],{point:b,radius:s}=path[i]
       const dy=b.y-a.y
@@ -22,14 +26,27 @@ export function palmOrbit(blocks){
       spread=Math.max(spread,Math.hypot(point.x-tree.x,point.z-tree.z)+radius)
       lowest=Math.min(lowest,point.y-radius)
     }
-    return {x:tree.x,z:tree.z,sections,fans,spread,lowest}
+    return {x:tree.x,z:tree.z,sections,fans,spread,lowest,trunkReach}
   })
   const up=new Vector3(0,1,0),eye=new Vector3(),ray=new Vector3()
   const nearby=[],previous=new Vector3(),travel=new Vector3(),ahead=new Vector3()
+  const lastRival=new Vector3(),rivalTravel=new Vector3(),rivalAhead=new Vector3()
+  const eyeTravel=new Vector3()
   const exchange=[new Vector3(),new Vector3(),new Vector3()]
-  let tracking=false
+  let trackedPlayer=null,trackedRival=null
   let angle=0
+  function predict(point,last,delta,same,dt){
+    delta.subVectors(point,last)
+    last.copy(point)
+    if(!same||dt<=0||dt>.16||delta.lengthSq()>(8*dt)**2)delta.setScalar(0)
+    else delta.multiplyScalar(.115/dt).clampLength(0,.54)
+  }
   function cover(actor,tree,lift,width){
+    // Reject rays outside the full bent stem before walking its rings.
+    const ax=actor.x-tree.x,az=actor.z-tree.z
+    const rx=eye.x-actor.x,rz=eye.z-actor.z
+    const u=MathUtils.clamp(-(ax*rx+az*rz)/Math.max(.000001,rx*rx+rz*rz),0,1)
+    if((ax+rx*u)**2+(az+rz*u)**2>(tree.trunkReach+width+.19)**2)return 0
     const y=actor.y+lift,vy=eye.y-y
     const floor=Math.min(y,eye.y),top=Math.max(y,eye.y)
     let worst=0
@@ -74,16 +91,22 @@ export function palmOrbit(blocks){
     return .72*foliage
   }
   return (head,back,distance,player,rival,weight,dt,clear,pair=1)=>{
-    if(weight<=0){angle=0;tracking=false;return}
-    // Predict the next fraction of a stride from actual displacement.
-    // Ignore drops and teleports, and stop leading as the duel takes over.
-    travel.subVectors(player,previous)
-    previous.copy(player)
-    if(!tracking||dt<=0||travel.lengthSq()>(8*dt)**2)travel.setScalar(0)
-    else travel.multiplyScalar(.115*(1-pair)/dt).clampLength(0,.54)
-    tracking=true
+    if(weight<=0){angle=0;trackedPlayer=trackedRival=null;return}
+    // The boom follows the midpoint in a duel. When one fighter
+    // sidesteps, their two sightlines can move in opposite directions
+    // even while the centre of the shot barely moves.
+    predict(player,previous,travel,player===trackedPlayer,dt)
+    if(rival&&pair>0){
+      predict(rival,lastRival,rivalTravel,player===trackedPlayer&&rival===trackedRival,dt)
+      rivalAhead.copy(rival).add(rivalTravel)
+    }else rivalTravel.setScalar(0)
+    trackedPlayer=player
+    trackedRival=pair>0?rival:null
+    eyeTravel.copy(travel).lerp(rivalTravel,rival?pair*.5:0)
     ahead.copy(player).add(travel)
-    const lead=MathUtils.smoothstep(travel.lengthSq(),.001,.036)
+    const lead=.72*MathUtils.smoothstep(Math.max(travel.lengthSq(),eyeTravel.lengthSq()),.001,.036)
+    const otherLead=rival&&pair>0?
+      .72*pair*MathUtils.smoothstep(Math.max(rivalTravel.lengthSq(),eyeTravel.lengthSq()),.001,.036):0
     // At profile a trunk can sit entirely between two clear silhouettes
     // and hide the instant a glove or instep crosses the guard. Reserve
     // the space between them before the strike starts, even at rest.
@@ -92,7 +115,7 @@ export function palmOrbit(blocks){
       exchange[i].lerpVectors(player,rival,(i+1)*.25)
     nearby.length=0
     for(const tree of palms){
-      const reach=distance+Math.max(2.6,tree.spread+1.1)
+      const reach=distance+Math.max(2.6,tree.spread+1.1,tree.trunkReach+1.13)
       if((tree.x-head.x)**2+(tree.z-head.z)**2<reach*reach)nearby.push(tree)
     }
     function obstructionAt(turn){
@@ -100,15 +123,14 @@ export function palmOrbit(blocks){
       eye.copy(head).addScaledVector(ray,distance)
       let cost=0
       for(const tree of nearby){
-        const now=obstruction(player,tree)
-        let future=0
-        if(lead>0){
-          eye.add(travel)
-          future=obstruction(ahead,tree)
-          eye.sub(travel)
+        let first=obstruction(player,tree)
+        let second=rival&&pair>0?pair*obstruction(rival,tree):0
+        if(first<lead||second<otherLead){
+          eye.add(eyeTravel)
+          if(first<lead)first=Math.max(first,lead*obstruction(ahead,tree))
+          if(second<otherLead)second=Math.max(second,otherLead*obstruction(rivalAhead,tree))
+          eye.sub(eyeTravel)
         }
-        const first=Math.max(now,.72*lead*future)
-        const second=rival&&pair>0?pair*obstruction(rival,tree):0
         let middle=0
         if(crossing>0&&Math.max(first,second)<.8){
           for(const spot of exchange){
