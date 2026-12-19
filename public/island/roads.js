@@ -55,6 +55,19 @@ export function northAxis(z){
   }
   return T.MathUtils.lerp(path[a].x,path[b].x,(z-path[a].z)/(path[b].z-path[a].z))
 }
+// Leave space for both doors between the last truss and the canopy.
+export const foundryStop=-216
+export function foundryGuide(p,angle,speed){
+  if(p.x> -106||p.x<foundryStop-1||Math.abs(p.z-92)>4||speed<-.1)return null
+  const lead=5.8+.54*Math.max(0,speed)
+  const cross=92-p.z
+  const forward=-lead*Math.sin(angle)-cross*Math.cos(angle)
+  if(forward<.74*Math.hypot(lead,cross))return null
+  const side=-lead*Math.cos(angle)+cross*Math.sin(angle)
+  const curvature=2*side/(lead*lead+cross*cross)
+  return {curvature,limit:Math.min(18,Math.sqrt(8/Math.max(.001,Math.abs(curvature)))),
+    remaining:p.x-foundryStop}
+}
 export function furnaceGuide(p,angle,speed){
   if(p.z> -246||p.z< -2028||speed<-.1||Math.abs(p.x-northAxis(p.z))>5.5)return null
   const lead=5.8+.54*Math.max(0,speed)

@@ -6,7 +6,7 @@ import {catchFirelight} from './ventLight.js'
 import {land} from './field.js'
 import {coast,molten,bay} from './scale.js'
 import {inLake,summitZ,crownPitch} from './highlands.js'
-import {furnaceGuide,northAxis,circuitGuide} from './roads.js'
+import {furnaceGuide,northAxis,circuitGuide,foundryGuide} from './roads.js'
 import {bridgeCeiling} from './viaduct.js'
 import {wheelDust,tyreSurface,hardSurface} from './wheelDust.js'
 
@@ -204,8 +204,10 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
     get engineType(){return car?.sport?'sport':car?.suspension?'buggy':'suv'},
     get guided(){return !!guide},
     get circling(){return guide===circuitGuide},
+    get toFoundry(){return guide===foundryGuide},
     toggleGuide(p){
       if(guide)guide=false
+      else if(foundryGuide(p,angle,speed))guide=foundryGuide
       else if(circuitGuide(p,angle,speed))guide=circuitGuide
       else if(furnaceGuide(p,angle,speed))guide=furnaceGuide
       return !!guide
@@ -256,7 +258,7 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
       else{
         // The driver supplies all acceleration. Ease off into bends and
         // bring the vehicle down to a crawl before the far shelf.
-        const remaining=guide===circuitGuide?Infinity:p.z-summitZ-15
+        const remaining=path.remaining??(guide===circuitGuide?Infinity:p.z-summitZ-15)
         const limit=Math.min(path.limit,Math.sqrt(16+20*Math.max(0,remaining-19)),
           Math.sqrt(12*Math.max(0,remaining)))
         if(remaining<.25||speed>limit+.6)brake=true
@@ -289,15 +291,18 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
         pose(p,dt)
         return abs(prior)>3
       }
-      // The steel joints lie 20 m apart on both decks. Trigger each
-      // axle separately, including when reversing across the same strip.
-      if(abs(x)<5.6&&abs(z)>243&&abs(z)<309&&abs(speed)>1.4){
+      // Pick out the expansion joints at the ends and midpoints of
+      // both foundry arches. Trigger each axle separately in reverse too.
+      const west=abs(z-92)<5.2&&x< -119&&x> -205
+      if((west||abs(x)<5.6&&abs(z)>243&&abs(z)<309)&&abs(speed)>1.4){
         for(const wheel of car.wheels){
           if(wheel.position.x<=0)continue
           const axle=wheel.position.z*car.model.scale.x
-          const from=abs(p.z-cos(angle)*axle),to=abs(z-cos(next)*axle)
-          const strip=Math.floor((Math.min(from,to)-246)/20)+1
-          if(strip>=0&&strip<4&&Math.max(from,to)>=246+20*strip)
+          const from=west?-p.x-sin(angle)*axle:abs(p.z-cos(angle)*axle)
+          const to=west?-x-sin(next)*axle:abs(z-cos(next)*axle)
+          const first=west?122:246
+          const strip=Math.floor((Math.min(from,to)-first)/20)+1
+          if(strip>=0&&strip<(west?5:4)&&Math.max(from,to)>=first+20*strip)
             onJoint(abs(speed),axle>0)
         }
       }
