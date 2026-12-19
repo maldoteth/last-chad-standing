@@ -79,7 +79,9 @@ function fitShorts(scene){
         const amount=ease(u,0,.145)*(1-ease(u,.72,.93))
         const thigh=1-ease(u,.23,.58)
         const centre=Math.sign(point.x)*.097*thigh
-        const scale=amount*(.24+.19*thigh)
+        // Leave the thigh full at the opening. The deepest clearance
+        // belongs inside the fabric, away from the visible leg.
+        const scale=amount*(.24+.19*thigh)*mix(.34,1,ease(u,.075,.36))
         point.x+=(centre-point.x)*scale
         point.z+=(-.014-point.z)*scale
       }
@@ -492,7 +494,40 @@ function soleShadows(model,root){
     }
   }
 }
+// Blending rotations as matrices shortens the radius of a flexed
+// joint. Measure the loss around the nearer bind-pose knee, and
+// restore part of it on the skin only. A single bone needs no lift.
+function kneeVolume(targets){
+  const centres=targets.legs.map(([,joint])=>joint.getWorldPosition(new V()))
+  const prepare=shader=>{
+    shader.uniforms.kneeCentres={value:centres}
+    shader.vertexShader='uniform vec3 kneeCentres[2];\n'+shader.vertexShader.replace(
+      '#include <skinning_vertex>',`
+        #include <skinning_vertex>
+        #ifdef USE_SKINNING
+          vec3 fromLeft=skinVertex.xyz-kneeCentres[0];
+          vec3 fromRight=skinVertex.xyz-kneeCentres[1];
+          vec3 radial=dot(fromLeft,fromLeft)<dot(fromRight,fromRight)?fromLeft:fromRight;
+          float restRadius=length(radial);
+          if(restRadius<.195 && dot(skinWeight,skinWeight)<.9999){
+            mat3 blendRotation=mat3(boneMatX)*skinWeight.x+mat3(boneMatY)*skinWeight.y+
+              mat3(boneMatZ)*skinWeight.z+mat3(boneMatW)*skinWeight.w;
+            vec3 bent=blendRotation*radial;
+            float radiusNow=length(bent);
+            float loss=clamp(restRadius-radiusNow,0.,.031);
+            float recover=.78*(1.-smoothstep(.096,.195,restRadius));
+            transformed+=mat3(bindMatrixInverse)*bent*(loss*recover/max(.018,radiusNow));
+          }
+        #endif
+      `)
+  }
+  const depth=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking})
+  depth.onBeforeCompile=prepare
+  depth.customProgramCacheKey=()=>'knee-volume-depth'
+  return {prepare,depth}
+}
 function guardLighting(model,targets){
+  const knees=kneeVolume(targets)
   const points=Array.from({length:6},()=>new V())
   const incoming=[new T.Vector4(),new T.Vector4()]
   const from=new V(),tip=new V()
@@ -501,16 +536,18 @@ function guardLighting(model,targets){
   const materials=new Map()
   model.traverse(o=>{
     if(!o.isMesh||!/Skin|Body/.test(o.material.name))return
+    if(o.isSkinnedMesh&&!o.customDepthMaterial)o.customDepthMaterial=knees.depth
     const source=o.material
     if(!materials.has(source)){
       const local=source.clone()
       local.defines={...source.defines}
       local.onBeforeCompile=(shader,renderer)=>{
         source.onBeforeCompile(shader,renderer)
+        knees.prepare(shader)
         shader.uniforms.guardPoints={value:points}
         shader.uniforms.incoming={value:incoming}
       }
-      local.customProgramCacheKey=()=>source.customProgramCacheKey()
+      local.customProgramCacheKey=()=>source.customProgramCacheKey()+'-knee-volume'
       materials.set(source,local)
     }
     o.material=materials.get(source)
