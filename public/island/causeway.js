@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {catchFirelight} from './ventLight.js'
 import {lips} from './magma.js'
+import {reflectedFire} from './crossingFires.js'
 import {shelfRadius,shelfSegments,craterFloor,furnaceFloor} from './scale.js'
 
 // Project the final posed joints away from the broad western fall.
@@ -126,6 +127,7 @@ export function causeway(root,stone,clock,vault=false){
       uniform vec3 shelfOrigin;
       uniform vec4 shelfSize;
       uniform vec4 shelfJoints[26];
+      ${reflectedFire}
       float limbShade(vec2 site,vec3 a,vec3 b,float width){
         vec2 axis=b.xy-a.xy;
         float u=clamp(dot(site-a.xy,axis)/max(.00001,dot(axis,axis)),0.,1.);
@@ -188,6 +190,7 @@ export function causeway(root,stone,clock,vault=false){
       if(p.y>0.)lip=max(lip,shelfSize.y-abs(p.x));
       vec2 warp=texture2D(map,p*.071).rg-.18;
       float grain=texture2D(map,p*.92).r;
+      if(shelfSize.x>16.)totalEmissiveRadiance+=bridgeFire(site,craterTime)*(.43+grain);
       mat2 columnBasis=mat2(.61,.29,-.26,.84);
       // Slow folds group the columns into plates. Use the same cooling
       // field across both banks so a hot seam doesn't blink at its centre.
