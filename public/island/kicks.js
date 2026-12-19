@@ -73,6 +73,33 @@ export function kickClip(guard,round,rib=false,miss=false,capture=null){
     let roll=round?bankIn*bankOut*(1.245-.413*snap):0
     if(capture){
       const sample=capture(t)
+      // The supporting foot is measured in the same frame as the
+      // strike. Follow its horizontal heading through the pivot,
+      // fading out if the toe points down or the performer steps away.
+      if(sample.sole){
+        const {x,z}=sample.sole
+        const heading=.18+pivot
+        const delta=Math.atan2(x,z)-heading
+        const angle=Math.atan2(Math.sin(delta),Math.cos(delta))
+        const trust=MathUtils.smoothstep(Math.hypot(x,z),.38,.8)*
+          (1-MathUtils.smoothstep(Math.abs(angle),.94,1.64))
+        const plant=ramp(.125,.322)*(1-ramp(miss?.552:.643,.842))
+        const yaw=heading+plant*trust*MathUtils.clamp(angle,-.48,.57)
+        pose.foot_l=turn(0,yaw,0)
+        // Rotate the bend around the equal-length clip's leg axis.
+        // The live rig pins the ankle using its own segment lengths.
+        const upper=down.clone().applyQuaternion(pose.thigh_l)
+        const lower=down.clone().applyQuaternion(pose.calf_l)
+        const axis=upper.clone().add(lower).normalize()
+        const bend=upper.clone().projectOnPlane(axis).normalize()
+        const toe=new Vector3(Math.sin(yaw),0,Math.cos(yaw)).projectOnPlane(axis).normalize()
+        const sweep=Math.atan2(axis.dot(bend.clone().cross(toe)),bend.dot(toe))
+        const steer=new Quaternion().setFromAxisAngle(axis,plant*.58*sweep)
+        for(const [segment,dir] of [[pose.thigh_l,upper],[pose.calf_l,lower]]){
+          const target=dir.clone().applyQuaternion(steer)
+          segment.premultiply(new Quaternion().setFromUnitVectors(dir,target))
+        }
+      }
       // Follow the performer's counterbalance without rotating the
       // pelvis, the kick target or the planted leg. Ease back into the
       // authored follow-through on a miss. Mirror with the legs below.
