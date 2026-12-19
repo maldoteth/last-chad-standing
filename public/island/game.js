@@ -207,6 +207,7 @@ function place(f,x,z){
   f.reading=null
   f.guardTime=0
   f.guardImpact=null
+  f.holdCrossing=false
   f.lastMove=null
   f.resetUntil=0
   Object.assign(f,{hp:100,en:100,cd:0,evade:0,stun:0,fall:0,flinch:0,down:null,heldBy:null,round:false,lastRoundLow:false,previousRound:false,alertness:0,lookYaw:0,lookLift:0,combo:0,attack:null,block:false})
@@ -314,6 +315,18 @@ function reset(){
       if(drop&&Math.hypot(x-me.p.x,z-me.p.z)<5){x=-x;z=-z}
       place(others[i],...safePoint(x,z))
     })
+    // On the long approach, let the player see the bridge before the
+    // first exchange. Use an existing entrant, even on a mid-flight drop.
+    if(drop?.route==='furnace'&&others.length){
+      const station=Math.min(153,me.p.z-summitZ-68)
+      const z=summitZ+station
+      const start=new V(0,height(0,z),z)
+      if(station>=36&&free(start,.85)&&!inLake(0,z)){
+        const entrant=others.reduce((a,b)=>a.p.distanceToSquared(me.p)>b.p.distanceToSquared(me.p)?a:b)
+        place(entrant,0,z)
+        entrant.holdCrossing=true
+      }
+    }
     // Remote drops can leave a lone fighter waiting for the cage.
     // Redirect a distant entrant to an open lane near that start.
     if(drop&&!drop.route&&others.every(f=>f.p.distanceTo(me.p)>8)){
@@ -331,7 +344,7 @@ function reset(){
   }
   alive=lineup.slice();portal.gate.visible=false
   for(const f of lineup){
-    f.root.rotation.y=f===me?PI-yaw:pair?-yaw:Math.atan2(-f.p.x,-f.p.z)
+    f.root.rotation.y=f===me?PI-yaw:pair?-yaw:f.holdCrossing?0:Math.atan2(-f.p.x,-f.p.z)
     f.pose(0,0,cam)
   }
 }
@@ -672,9 +685,13 @@ function update(dt){
       for(const k of ['j','k','f'])if(input.has(k))act(f,k)
       if(input.has('shift')&&f.en>2&&walk.lengthSq()>.1){walk.multiplyScalar(1.52);f.en-=dt*14}
     }else{
+      // Release once. Backing away during the encounter must never
+      // freeze the rival, and the closing cage takes priority.
+      if(f.holdCrossing&&(dist<52||radius<Math.hypot(f.p.x,f.p.z)+160||me.hp<=0))f.holdCrossing=false
       if(Math.hypot(f.p.x,f.p.z)>radius-2)walk.copy(f.p).negate()
       else if(dist>(target.attack?.kind==='k'?1.24:1.04))walk.copy(target.p).sub(f.p)
-      if(dist>2)crossingWalk(walk,f.p,target.p,Math.hypot(f.p.x,f.p.z)>radius-2)
+      if(f.holdCrossing)walk.setScalar(0)
+      else if(dist>2)crossingWalk(walk,f.p,target.p,Math.hypot(f.p.x,f.p.z)>radius-2)
       if(dist>4&&Math.abs(f.p.x-130)<9&&f.p.z< -154&&f.p.z> -231){
         const out=target.p.z> -154||f.p.length()>radius-2
         if(out||target.p.z< -188||f.p.z< -188)walk.set(130-f.p.x,0,out?5:target.p.z-f.p.z)
@@ -1321,12 +1338,29 @@ function render(now){
     // Swing the lens out past the lip, then come back to the shoulder
     // before contact. Keep aim on the route rather than the lake.
     spanView=Math.abs(me.p.x)>68||throat<0||throat>300?0:mixShot(spanView,span,dt)
-    const ledge=spanView*approachSpace
+    // Lower from the chasm reveal to a shoulder view as the runner
+    // approaches. Leave space between the two silhouettes and return
+    // to the normal boom before the close combat camera takes over.
+    let meeting=0
+    if(drop?.route==='furnace'&&automatic&&!reducedCamera.matches&&!falling&&
+      throat>30&&throat<245&&range<52&&Math.abs(me.p.x)<6.01&&Math.abs(rival.p.y-me.p.y)<.2){
+      const view=rival.p.clone().sub(me.p).normalize().dot(facing())
+      meeting=T.MathUtils.smoothstep(view,.8,.98)*T.MathUtils.smoothstep(range,4,10)*
+        (1-T.MathUtils.smoothstep(range,28,52))*(1-crowd)*
+        T.MathUtils.smoothstep(throat,30,46)*(1-T.MathUtils.smoothstep(throat,216,245))
+    }
+    const ledge=spanView*approachSpace*(1-meeting)
     if(ledge>.001){
       back.addScaledVector(new V(cos(yaw),0,sin(yaw)),ledge*1.52)
       back.y+=ledge*1.06
       back.normalize()
       aim.y-=ledge*.57
+    }
+    if(meeting>0){
+      back.addScaledVector(new V(cos(yaw),0,sin(yaw)),meeting*(cam.aspect<1?.26:.48))
+      back.y=T.MathUtils.lerp(back.y,.095,meeting)
+      back.normalize()
+      aim.lerp(rival.p.clone().add(new V(0,1.18,0)),meeting*Math.min(.48,4/range))
     }
     // Let the tunnel frame the falls first. Rise above the exposed
     // span, then return to shoulder height on the central shelf.
