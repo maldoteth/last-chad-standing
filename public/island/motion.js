@@ -1025,6 +1025,20 @@ export function bindMotion(model,bones,get,cc){
     const y=f.p.y+T.MathUtils.clamp(ground(target.x,target.z)-f.p.y,-.26,.26)
     target.y=T.MathUtils.lerp(ankle.y,y+sole+(lever.length()+.081)*Math.sin(lift),amount)
     if(target.distanceToSquared(ankle)>.04)return
+    // Keep the standing leg loaded as the other knee opens. Use the
+    // performer's flexion as a reach limit, leaving a deeper crouch
+    // from a block or a slope intact. Never stretch a bone to fit.
+    const capture=f.attack.round?(f.attack.rib?bodyKick:high):push
+    if(capture?.supportBend&&amount>0){
+      const socket=hip.getWorldPosition(new V()),joint=knee.getWorldPosition(new V())
+      const a=socket.distanceTo(joint),b=joint.distanceTo(ankle)
+      const flex=T.MathUtils.clamp(capture.supportBend(phase),.24,.79)
+      const reachSq=a*a+b*b+2*a*b*Math.cos(flex)
+      const lateral=(socket.x-target.x)**2+(socket.z-target.z)**2
+      const rise=Math.sqrt(Math.max(0,reachSq-lateral))
+      const drop=socket.y-target.y-rise
+      model.position.y-=amount*T.MathUtils.clamp(drop,0,.048*supportLength)
+    }
     // Axial bone roll alone turns the boot but leaves the knee pointing
     // straight ahead. Steer the bend around the hip-to-ankle axis using
     // the actual toe direction, including mirrored lead-leg kicks.
