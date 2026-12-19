@@ -520,6 +520,13 @@ function resolve(f,a,tip,contact){
   if(guard){
     a.guarded=true;b.en-=7;b.flinch=.18;b.guardArm=a.guardArm
     a.blockedAt=a.age
+    // Measure the opposing moment about the attacker's planted foot
+    // before the guard separates. A square catch has little twist.
+    if(a.kind==='k'&&contact){
+      const pivot=f.targets.legs[a.round?0:1][2].getWorldPosition(new V())
+      const torque=(contact.x-pivot.x)*impulse.z-(contact.z-pivot.z)*impulse.x
+      a.blockTurn=T.MathUtils.clamp(torque/.64,-1,1)
+    }
     b.guardKick=a.kind==='k'
     b.guardLow=body
     const chest=b.targets.chest.getWorldPosition(new V())
