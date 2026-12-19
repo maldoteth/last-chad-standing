@@ -4,6 +4,16 @@ const {sin,cos,abs}=Math
 const brokenZ=406,archRadius=37,archStep=Math.PI/31
 const lastRight=4,firstLeft=24
 
+// Fallen portions of the third arch. Each vec4 records the centre
+// on the channel, half the surviving depth and exposed radial height.
+// Keep the plunge at 416 open for the pieces still falling from above.
+export const fallenArch=[
+  new T.Vector4(-26.9,brokenZ-12,3.8,5.3),
+  new T.Vector4(-25.4,brokenZ-2,2.1,2.3),
+  new T.Vector4(26.4,brokenZ-5,4.3,6.1),
+  new T.Vector4(25.7,brokenZ+2,1.8,1.6)
+]
+
 // Inner corners of the surviving wedges on the approach side.
 export function brokenCorner(side,floor){
   const a=(side<0?firstLeft:lastRight+1)*archStep
@@ -56,6 +66,17 @@ export function gateArches(root,material,ground){
       place(wedges,radius*cos(a),spring+radius*sin(a),z+.14*cos(seed*2.7),
         1,1,i===15?13.4:9.8+.65*sin(4*seed),a,seed)
     }
+  }
+  // Stand the sheared wedges on their narrow ends. Sink the lower
+  // portion below the stream, even on the downhill side of the block.
+  for(const [i,stone] of fallenArch.entries()){
+    const {x,y:z,z:half,w:rise}=stone
+    const top=ground(0,z)-.905+rise
+    block.position.set(x,top-4.775,z)
+    block.rotation.set(.16*sin(i*3.7+.8),.085*cos(i*4.2),Math.PI*.5+.09*sin(i+1),'YXZ')
+    block.scale.set(1,1,half*2)
+    block.updateMatrix()
+    wedges.push([block.matrix.clone(),new T.Color(0x9b8278)])
   }
   for(const batch of [courses,wedges]){
     const geo=new T.BoxGeometry(1,1,1,3,3,3).toNonIndexed()
