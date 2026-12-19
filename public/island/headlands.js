@@ -2,7 +2,7 @@ import * as T from 'three'
 import {mountainAir} from './highlands.js'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 
-const {sin,cos,PI,hypot}=Math
+const {sin,cos,PI,hypot,abs}=Math
 const banks=[]
 export function reefHeight(x,z){
   let floor=-Infinity
@@ -19,7 +19,15 @@ export function headlands(scene,low,sun,stone){
     [89,46,22,14,22,.69],[73,58,6,5,9,.3],[91,-31,14,8,12,.36],
     [23,-106,34,16,15,-.24],[-63,-87,28,10,11,.57],[-98,-39,17,12,17,-.7]
   ]
-  const res=low?32:56
+  // The channels between the two inner banks stay open. Each broken
+  // ridge has a low apron toward the beach and a higher seaward tooth.
+  const outerCount=stacks.length
+  stacks.push(
+    [-59.1,-5.7,3.8,2.1,5.9,.61],[-56.4,-3.45,1.36,.98,2.31,.84],
+    [-59.7,6.8,2.76,1.54,3.94,-.7],[-58.16,4.87,1.12,.72,1.53,-.89],
+    [58.3,-13.7,3.31,1.87,5.03,.82],[56.53,-16.3,1.51,.91,2.62,.65],
+    [57.2,17.4,3.82,1.42,3.56,-.44],[54.2,18.19,1.44,.81,1.96,-.64]
+  )
   const maskSize=low?256:512
   const mask=new Uint8Array(maskSize*maskSize)
   const clamp=x=>T.MathUtils.clamp(x,0,1)
@@ -75,8 +83,26 @@ export function headlands(scene,low,sun,stone){
   })
   stacks.forEach(([x,z,rx,rz,h,angle],i)=>{
     const ca=cos(angle),sa=sin(angle)
+    const inner=i>=outerCount
+    const res=inner?(low?20:36):(low?32:56)
     function level(u,v){
       const rough=.078*sin(7*u+i)*cos(8*v+2*u)+.048*sin(16*v+5*u+i)+.037*cos(21*u-13*v)
+      if(inner){
+        // Shear the bedding in the direction of the ridge. A tidal
+        // cleft separates the blocks but stops at a common low shelf.
+        const run=u*Math.sign(x),across=v+.13*sin(4*run+i)
+        const edge=hypot(run,across)+rough
+        const foot=1-smooth(edge,.69,1.09)
+        const crest=1-smooth(edge,.39,.79)
+        const split=abs(run+.31*across+.064*sin(7*across)-.07*cos(i))
+        const notch=1-smooth(split,.035,.23)
+        const lid=.69+.23*run+.13*sin(4*across+i)+.56*rough
+        const bed=crest*lid*(1-.79*notch)
+        const layer=bed*5+.43*run-.18*across
+        const phase=layer-Math.floor(layer)
+        const step=.084*crest*(smooth(phase,.32,.61)-phase)
+        return -1.23+foot*1.52+h*(bed+step+.046*foot*sin(19*run+4*across))
+      }
       const r=hypot(u+.14*sin(v*4+i),v+.09*sin(u*6))+rough
       const spine=.79+.19*sin(u*4+i)+.12*cos(5*v+i*.74)+rough
       const shelf=1-smooth(r,.48,1.01)
@@ -104,7 +130,9 @@ export function headlands(scene,low,sun,stone){
     g.computeVertexNormals()
     // The old distant silhouettes are now reachable across the sound.
     // Undo the island rotation and sample the displaced mesh triangle.
+    const halfX=1.42*(abs(ca)*rx+abs(sa)*rz),halfZ=1.42*(abs(sa)*rx+abs(ca)*rz)
     banks.push((px,pz)=>{
+      if(abs(px-x)>halfX||abs(pz-z)>halfZ)return -Infinity
       const u=((px-x)*ca+(pz-z)*sa)/rx
       const v=(-(px-x)*sa+(pz-z)*ca)/rz
       const a=(u/2.84+.5)*res,b=(v/2.84+.5)*res
@@ -125,8 +153,15 @@ export function headlands(scene,low,sun,stone){
       colour.toArray(colors,j*3)
     }
     g.setAttribute('tint',new T.BufferAttribute(colors,3))
+    // The shader scales survey coordinates directly. Give the camera
+    // the same world-space bounds so a reef cannot vanish during a turn.
+    g.computeBoundingBox()
+    const metres=new T.Vector3(6.5,3,6.5)
+    g.boundingBox.min.multiply(metres)
+    g.boundingBox.max.multiply(metres)
+    g.boundingSphere=g.boundingBox.getBoundingSphere(new T.Sphere())
     const ridge=new T.Mesh(g,material)
-    ridge.frustumCulled=false;ridge.name='Outer reef '+i;scene.add(ridge)
+    ridge.name=(inner?'Inlet reef ':'Outer reef ')+i;scene.add(ridge)
     const extent=Math.ceil(Math.max(rx,rz)*1.49)
     const scale=maskSize/288
     for(let row=Math.max(0,Math.floor((z+144-extent)*scale));row<Math.min(maskSize,(z+144+extent)*scale);row++){
