@@ -1,6 +1,10 @@
 import * as T from 'three'
 import {catchFirelight} from './ventLight.js'
 
+// Bearing, wall height and catenary scale in chamber metres.
+export const chainStations=[[-2.86,278,224],[2.54,237,196],[-.96,254,218],[1.14,292,231]]
+export const socketHeight=104
+
 // The chain lies in a vertical plane. Space the alternating eyes by
 // length along the hanging curve, including on the steep wall climbs.
 export function shelfChains(root,ledge,low){
@@ -26,9 +30,9 @@ export function shelfChains(root,ledge,low){
   link.computeBoundingSphere()
   const eyes=[],anchors=[],piece=new T.Object3D()
   const {sinh,cosh,asinh,atan2,sin,cos}=Math
-  for(const [angle,top,tension] of [[-2.86,278,224],[2.54,237,196],[-.96,254,218],[1.14,292,231]]){
+  for(const [angle,top,tension] of chainStations){
     const dx=sin(angle),dz=cos(angle)
-    const start=ledge(angle)-5,run=350-start,base=104
+    const start=ledge(angle)-5,run=350-start,base=socketHeight
     const origin=run/2-tension*asinh((top-base)/(2*tension*sinh(run/(2*tension))))
     const offset=tension*sinh(origin/tension)
     const floor=base-tension*cosh(origin/tension)
