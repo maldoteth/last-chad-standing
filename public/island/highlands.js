@@ -125,7 +125,7 @@ export const inletRadius=angle=>408+37*sin(angle*7)+17*sin(angle*21)
 // A broken escarpment above the western sound. Each spur climbs
 // gently from inland and drops sharply towards the water. Overlap
 // the shoulders without adding their heights at the saddle.
-function soundRidge(x,z){
+function soundRidge(x,z,base){
   if(x<=-1530||x>=-686||abs(z)>=690)return 0
   const edge=smooth(x,-1530,-1370)*(1-smooth(x,-810,-686))*(1-smooth(abs(z),520,690))
   const fold=11*sin(z*.024+x*.009)+5*sin(z*.064-x*.018)
@@ -164,34 +164,40 @@ function soundRidge(x,z){
   const cleft=abs(z+63-.33*(x+1030)+.46*fold)
   const notch=(1-smooth(cleft,4,36))*(1-smooth(abs(x+1010),38,142))
   crest+=caps-32*notch*smooth(crest,24,86)
-  // The hard layer on the western skyline breaks along two faults.
-  // Broad tilted tops end abruptly on the water side. The longer
-  // backs fall inland, leaving a pass between the two central beds.
-  function escarpment(cx,cz,span,lean,height,dip){
-    const along=(z-cz+.22*fold)/span
-    const across=x-cx-lean*(z-cz)-fold
-    const lip=1+dip*along-.0021*across
-    const wall=Math.min(1.34-across/34,1.27+across/138)
-    const end=Math.min(1.6+1.62*along,1.87-1.91*along)
-    return height*max(0,Math.min(lip,wall,end))
+  // Cut the exposed beds at a common elevation. Adding their heights
+  // to the rolling watershed repeats every underlying peak at the rim.
+  // The scarp faces the sea. The inland side has a long dip slope.
+  function bed(cx,cz,lean,span,height,dip,north,south){
+    const u=z-cz+.19*fold
+    const v=x-cx-lean*u-.67*fold
+    const roof=height+dip*u+.12*v+3.4*sin(.047*u+.021*v)+.14*fold
+    const wall=height+Math.min(54-1.63*v,71+.61*v)
+    const ends=height+Math.min(north*(span+u),south*(span-u))
+    return Math.min(roof,wall,ends)
   }
-  const rampart=max(escarpment(-1132,-317,116,.19,57,-.32),
-    escarpment(-1031,-111,89,-.29,36,.28),
-    escarpment(-1064,6,58,.38,67,-.39),
-    escarpment(-1108,122,84,.34,31,.16),
-    escarpment(-976,321,135,-.46,71,.34))
-  const split=abs(z+53-.46*(x+1030)+.29*fold)
-  const pass=(1-smooth(split,7,48))*(1-smooth(abs(x+1040),48,184))
-  // Cut back the shoulders as the cap rises so the central summit
-  // stays inside the beach camera's frame.
-  crest+=rampart*(1-pass)-41*pass*smooth(crest,38,92)-.52*caps
+  const skyline=max(
+    bed(-1140,-347,.25,117,185,-.19,.76,1.27),
+    bed(-1044,-139,-.29,76,237,.33,1.24,2.4),
+    bed(-1088,112,.14,132,212,-.23,1.92,.64),
+    bed(-975,333,-.42,83,164,.09,.76,1.42))
+  const split=abs(z+43-.37*(x+1040)+.26*fold)
+  const pass=(1-smooth(split,6,54))*(1-smooth(abs(x+1040),62,194))
+  const ledge=skyline-51*pass
+  // Join the broken foothills below the cap. Keep the pass above
+  // the local watershed and carry the same surface into road grading.
+  const upper=smooth(crest,29,111)
+  const cap=ledge-base
+  const relief=cap>52?cap:52*Math.exp((cap-52)/52)
+  crest=T.MathUtils.lerp(crest,relief,upper)
   // Carry fluted gullies down the water-facing scarps. Vary their
   // depth along the slope and keep a continuous shoulder at the top.
   const gully=abs(sin(.039*z+.012*x+.55*sin(.019*x-.031*z)))
   const cut=(1-smooth(gully,.04,.74))*smooth(crest,9,47)*(1-smooth(crest,130,220))
   const fluting=abs(sin(.067*z-.021*x+.028*fold))
   const chimney=(1-smooth(fluting,.06,.71))*smooth(crest,62,132)*smooth(x,-1170,-995)
-  return edge*(crest-(18+11*smooth(crest,40,120))*cut-16*chimney)
+  const exposed=1-smooth(base+crest-ledge,-62,-6)
+  const gullies=(18+11*smooth(crest,40,120))*cut+16*chimney
+  return edge*max(0,crest-gullies*(.19+.81*exposed))
 }
 // At radius 39 the Tidy Mountain shell rises above 32 m even at the
 // lowest gully. Allow for both vertices of a terrain cell on either
@@ -246,7 +252,8 @@ function ridge(x,z,uncut=false){
     const feeder=(1-smooth(branch,.03,.48))*(1-smooth(offset,.31,.52))
     erosion=flank*(24+8*seam+6*spur)*max(gorge,.63*feeder)
   }
-  const land=2+max(0,plateau-erosion)*smooth(r,inlet,1280)*(1-smooth(r,2510,shore))+soundRidge(x,z)
+  const base=2+max(0,plateau-erosion)*smooth(r,inlet,1280)*(1-smooth(r,2510,shore))
+  const land=base+soundRidge(x,z,base)
   const shelf=T.MathUtils.lerp(-.28+1.12*ford,land,smooth(r,inlet-54,inlet))+inletBank(x,z,r,inlet,ford)
   const outer=valleyFloor(x,z,T.MathUtils.lerp(-3,shelf,smooth(r,260,295))-7*smooth(r,shore,shore+82))
   const v=z-summitZ,d=hypot(x,v)
