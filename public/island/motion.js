@@ -1927,15 +1927,25 @@ export function bindMotion(model,bones,get,cc){
     const twist=.32*pace*Math.sin(beat+.31)*w
     model.rotation.x+=lean
     model.rotation.z+=roll
+    // Fit one water plane to the torso and all four stroke targets.
+    // Fade it in as the feet unload and keep treading more upright.
+    const inverseRoot=f.root.quaternion.clone().invert()
+    const slope=f.waveSlope.clone().applyQuaternion(inverseRoot).clampLength(0,.19)
+    const normal=new V(-slope.x,1,-slope.z).normalize()
+    const floatTurn=new Q().setFromUnitVectors(new V(0,1,0),normal)
+    floatTurn.slerp(new Q(),1-w*(.32+.68*pace))
+    model.quaternion.premultiply(floatTurn)
+    const strokeFrame=f.root.quaternion.clone().multiply(floatTurn)
     waist.quaternion.premultiply(new Q().setFromAxisAngle(swivel,twist))
     const breath=T.MathUtils.smoothstep(Math.sin(beat+.45),.25,.98)*pace*w
     neck.head.quaternion.premultiply(new Q().setFromAxisAngle(neck.turn,.51*breath-twist))
     neck.head.quaternion.premultiply(new Q().setFromAxisAngle(neck.pitch,-.82*lean))
     const head=targets.head.getWorldPosition(new V())
-    const shift=head.clone().sub(f.p).applyQuaternion(f.root.quaternion.clone().invert())
+    const shift=head.clone().sub(f.p).applyQuaternion(inverseRoot)
     model.position.z+=w*(.47*pace-shift.z)
-    model.position.y+=w*(f.surfaceY+.245-.075*pace+.045*breath+.027*Math.cos(2*beat)-head.y)
-    const local=(x,y,z)=>new V(x,y,z).applyQuaternion(f.root.quaternion)
+    const waterline=f.surfaceY+slope.x*shift.x+slope.z*.47*pace
+    model.position.y+=w*(waterline+.245-.075*pace+.045*breath+.027*Math.cos(2*beat)-head.y)
+    const local=(x,y,z)=>new V(x,y,z).applyQuaternion(strokeFrame)
     for(let i=0;i<2;i++){
       const side=i?-1:1,a=beat+i*Math.PI
       const swing=Math.sin(a),sweep=Math.cos(a)
