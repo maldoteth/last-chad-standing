@@ -300,7 +300,7 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
       const spin=w.userData.rollAngle=(w.userData.rollAngle+arc/.429)%(Math.PI*2)
       w.rotation.set(spin,-Math.atan2(side,along),0,'YXZ')
     }
-    car.suspension?.(braking)
+    car.suspension?.(braking,steerAngle,bankLoad,dive)
   }
   return {
     preload(sport){

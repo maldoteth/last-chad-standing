@@ -80,20 +80,59 @@ export function duneBuggy(){
   part(plates,bronze,0,.76,1.08,.64,.065,.82,.42)
   part(plates,iron,0,.71,1.08,.69,.085,.86,.42)
   part(plates,black,0,.9,-.26,.55,.69,.15,-.14)
-  batch(driver,tube,steel,sleeves)
+  const suit=new T.MeshStandardMaterial({roughness:.82,metalness:.04})
+  const arms=batch(driver,tube,suit,sleeves)
+  arms.instanceMatrix.setUsage(T.DynamicDrawUsage)
+  arms.frustumCulled=false
   const torso=[]
   part(torso,iron,0,.91,-.028,.413,.48,.26,-.13)
-  batch(driver,box,steel,torso)
+  batch(driver,box,suit,torso)
   const dark=new T.MeshStandardMaterial({color:iron,metalness:.56,roughness:.46})
-  const helmet=mesh(driver,new T.SphereGeometry(.19,20,14),dark,0,1.32,-.06)
+  const head=new T.Group()
+  head.position.set(0,1.15,-.06)
+  driver.add(head)
+  const helmet=mesh(head,new T.SphereGeometry(.19,20,14),dark,0,.17,0)
   helmet.scale.set(.88,1,1.08)
-  mesh(driver,new T.SphereGeometry(.155,16,10),new T.MeshStandardMaterial({
+  mesh(head,new T.SphereGeometry(.155,16,10),new T.MeshStandardMaterial({
     color:0x151d27,roughness:.12,metalness:.47
-  }),0,1.33,.059).scale.set(.98,.44,.7)
+  }),0,.18,.119).scale.set(.98,.44,.7)
   const wheel=mesh(model,new T.TorusGeometry(.164,.019,8,24),dark,0,1.01,.398)
   wheel.rotation.x=-.31
   bar([0,1.01,.398],[0,.91,.72],.028)
-  bar([-.16,1.01,.398],[.16,1.01,.398],.016,alloy)
+  const spokes=[]
+  bar([-.16,0,0],[.16,0,0],.016,alloy,spokes)
+  bar([0,0,0],[0,-.16,0],.014,alloy,spokes)
+  bar([0,0,-.026],[0,0,.02],.046,black,spokes)
+  bar([0,.164,-.016],[0,.164,.016],.021,bronze,spokes)
+  batch(wheel,tube,steel,spokes)
+  const glove=new T.SphereGeometry(.059,12,8)
+  const leather=new T.MeshStandardMaterial({color:0x372b24,roughness:.62})
+  const hands=[-1,1].map(s=>mesh(driver,glove,leather,s*.16,1.04,.39))
+  const shoulder=new V(),reach=new V(),elbow=new V()
+  function steerDriver(steer,bank,dive){
+    wheel.rotation.z=T.MathUtils.clamp(steer*2.35,-1.03,1.03)
+    if(!driver.visible)return
+    head.rotation.set(-dive*.68,-steer*.71,bank*.92,'YXZ')
+    for(let i=0;i<2;i++){
+      const s=i?1:-1,hand=hands[i]
+      hand.position.set(s*.16,.036,0).applyQuaternion(wheel.quaternion).add(wheel.position)
+      hand.quaternion.copy(wheel.quaternion)
+      hand.scale.set(.85,1.18,.92)
+      shoulder.set(s*.19,1.09,-.09)
+      // Swing the elbow below the shoulder-to-grip line with fixed
+      // upper arm and forearm lengths throughout the steering arc.
+      reach.subVectors(hand.position,shoulder)
+      const span=reach.length()
+      reach.normalize()
+      const along=(.30**2-.28**2+span*span)/(2*span)
+      elbow.set(s*.46,-1,-.12).projectOnPlane(reach).normalize()
+        .multiplyScalar(Math.sqrt(Math.max(0,.30**2-along*along)))
+        .add(shoulder).addScaledVector(reach,along)
+      arms.setMatrixAt(3*i+1,link(shoulder,elbow,.074))
+      arms.setMatrixAt(3*i+2,link(elbow,hand.position,.057))
+    }
+    arms.instanceMatrix.needsUpdate=true
+  }
   batch(model,tube,steel,frame)
   batch(model,box,steel,plates)
 
@@ -138,7 +177,8 @@ export function duneBuggy(){
   model.add(links)
   const a=new V(),b=new V(),c=new V()
   for(let i=0;i<24;i++)links.setColorAt(i,new T.Color(i%6===5?bronze:i%6===4?alloy:iron))
-  function suspension(braking){
+  function suspension(braking,steer=0,bank=0,dive=0){
+    steerDriver(steer,bank,dive)
     brake.emissiveIntensity=braking?3.5:.22
     let i=0
     for(const w of wheels){
