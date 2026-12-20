@@ -264,6 +264,7 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
       return fits(x,land(x,z),z,heading,radius)&&clearance(x,z,heading,radius,16)===16
     },
     get active(){return !!car},
+    get parking(){return fleet},
     // Transform camera-space foliage rays into the pitched and banked
     // chassis frame. Dimensions here are in metres after model scaling.
     sightline(cam,viewToCar,bounds){

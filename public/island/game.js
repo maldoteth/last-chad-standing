@@ -1733,7 +1733,10 @@ function hud(){
   const mapScale=124/Math.max(300,Math.min(radius,coast))
   if(ride.active){
     $('power').textContent=(ride.speed<0?'R  ':'')+Math.round(Math.abs(ride.speed)*3.6)+' km/h'+(ride.guided?' · ASSIST':'')
-    drawIsland(ctx,mapScale,{p:me.p,yaw:ride.angle,speed:ride.speed,radius,alive,me})
+  }
+  if(ride.active||exploring){
+    drawIsland(ctx,mapScale,{p:me.p,yaw:ride.active?ride.angle:yaw,speed:ride.active?ride.speed:0,
+      radius,alive,me,exploring,parked:ride.parking,gate:portal.gate.visible?portal.destination:null})
     return
   }
   drawIsland(ctx,mapScale)
@@ -1757,7 +1760,7 @@ $('leave').onclick=()=>{
   const exploring=drop?.route==='roam'
   drop=null;state='menu'
   roam.hidden=false
-  reset();select(exploring?selection:0)
+  reset();select(0)
   startCars.hidden=false
   $('leave').hidden=true
   $('title').innerHTML=initialTitle
