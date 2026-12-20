@@ -666,10 +666,14 @@ export function lens(renderer,camera,low,branchMask,weather){
               // A shorter distance to the receiver sharpens its edge.
               vec2 closeSpray=mat2(.8,-.6,.6,.8)*spray;
               closeSpray.y+=.045*sin(1.47*clock+closeSpray.x*2.1);
-              float lowLeaves=leafShadow(closeSpray*.68+vec2(.34,.58),
-                2.95+penumbra-.82*aboveFloor);
-              sprayCover=smoothstep(.08,.81,lowLeaves)*
-                opening*woodlandFocus*(1.-blur);
+              // Average coverage across the sun disc. At 1024 texels
+              // per spray the shoulder receives a roughly 2 cm filter.
+              // Feather the tips without tracing a square around the card.
+              vec2 bladeUV=closeSpray*.68+vec2(.34,.58);
+              float lowLeaves=textureLod(branchMask,bladeUV,4.76+penumbra-.94*aboveFloor).a;
+              vec2 card=abs(fract(bladeUV)-.5);
+              float tips=1.-smoothstep(.34,.54,length(card*card)*2.);
+              sprayCover=lowLeaves*tips*opening*woodlandFocus*(1.-blur);
               float cluster=pattern(mat2(.67,-.74,.74,.67)*bough*vec2(4.3,6.1));
               float windowLight=smoothstep(.43,.71,.64*cluster+.29*leaves+.07*detail);
               lower*=1.-.84*windowLight;
@@ -756,7 +760,8 @@ export function lens(renderer,camera,low,branchMask,weather){
             sun=max(sun,crownBreak*sunward);
             // A solid limb occludes every opening in the upper crown.
             // Keep sky and ground bounce in the shaded strip.
-            float transmission=(1.-.96*branchCover)*(1.-.92*sprayCover);
+            float transmission=1.-.96*branchCover;
+            float leafPass=1.-.84*sprayCover;
             sun*=transmission;
             directGap*=transmission;
             crownBreak*=transmission;
@@ -792,14 +797,14 @@ export function lens(renderer,camera,low,branchMask,weather){
             directSun*=mix(1.,.52+1.23*keySide,litSide);
             // Hold the cool sky fill under the leaves while the open
             // parts of the beam reach the pale shoulder of the film curve.
-            float clearBeam=litSide*openSun*sunward;
-            directSun*=1.+.87*clearBeam;
+            float clearBeam=litSide*openSun*sunward*leafPass;
+            directSun*=1.+.62*clearBeam;
             skylit*=1.-.26*litSide*(1.-keySide);
             skylit*=1.-.19*shaping*(1.-sunward)*(1.-skyWindow);
             // Keep cool diffuse light on the side turned away from
             // the gap. A raised arm also picks up warm ground bounce
             // on its underside, strongest just below the direct beam.
-            float skyLoss=sun*min(1.,exposure);
+            float skyLoss=sun*leafPass*min(1.,exposure);
             float underside=1.-smoothstep(-.74,.19,up);
             vec3 reflected=vec3(.092,.066,.042)*shaping*underside*(1.-skyLoss);
             #ifdef LIGHT_SCATTER
@@ -829,14 +834,16 @@ export function lens(renderer,camera,low,branchMask,weather){
               reflected*=1.-.43*blocked*shaping;
             }
             #endif
-            vec3 shafts=skylit*(1.-skyLoss)+directSun*exposure+reflected;
+            // Apply the low spray once, after combining the openings.
+            // Squaring its shadow inside each beam crushes the midtones.
+            vec3 shafts=skylit*(1.-skyLoss)+directSun*exposure*leafPass+reflected;
             vec3 forest=mix(shafts,vec3(.32,.397,.315),smoothstep(4.,13.,z));
             vec3 lit=c*forest;
             float energy=dot(lit,vec3(.2126,.7152,.0722));
             // Preserve mask colour and skin texture in the hottest gaps.
             // Roll the three channels off together ahead of the film curve.
             float excess=max(energy-.36,0.);
-            float brightGap=closeLight*openSun*smoothstep(.23,.89,energy);
+            float brightGap=closeLight*openSun*leafPass*smoothstep(.23,.89,energy);
             // Let the open sun read as a pale highlight on a turning
             // shoulder. Leave the mask and shaded planes in colour.
             // Use the surface response only where depth is continuous.
