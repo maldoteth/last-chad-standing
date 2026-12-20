@@ -50,11 +50,12 @@ export function caldera(scene,stone,low){
       diffuseColor.rgb*=vec3(.51)+shale*2.7;
       diffuseColor.rgb*=.74+.26*smoothstep(-1.,-.7,seam);
       float heat=(1.-smoothstep(3.,21.,p.y))*(1.-smoothstep(21.,41.,length(p.xz)));
-      totalEmissiveRadiance+=vec3(1.,.086,.008)*heat*heat*(.15+.85*diffuseColor.r);
+      vec3 face=normal*mat3(viewMatrix);
+      float recess=.61+.39*smoothstep(-1.,-.68,seam);
+      totalEmissiveRadiance+=vec3(1.,.086,.008)*heat*heat*(.15+.85*diffuseColor.r)*(.7-.51*face.y)*recess;
       // Integrate the nearby luminous sheet along the height of the
       // wall. Use its actual bend and width to shade the basalt faces.
       float bounce=0.;
-      vec3 face=normalize(cross(dFdx(p),dFdy(p)));
       for(int i=0;i<${falls.length};i++){
         vec4 lip=falls[i];
         float v=clamp((p.y-3.15)/lip.w,0.,1.);
@@ -62,11 +63,11 @@ export function caldera(scene,stone,low){
         vec2 loc=lip.xy*radius;
         vec3 ray=vec3(loc.x,3.15+lip.w*v,loc.y)-p;
         float d2=dot(ray,ray);
-        float exposure=.21+.79*max(0.,dot(face,ray*inversesqrt(d2+.001)));
+        float exposure=.12+1.03*max(0.,dot(face,ray*inversesqrt(d2+.001)));
         float pulse=.89+.11*sin(lavaPhase((1.-v)*lip.w,lip.w,fallTime));
         bounce+=exposure*pulse*lip.z/(4.6+d2);
       }
-      totalEmissiveRadiance+=bounce*vec3(.84,.113,.018)*(.35+1.87*shale.r);
+      totalEmissiveRadiance+=bounce*vec3(.84,.113,.018)*(.35+1.87*shale.r)*recess;
       // Narrow vents follow faults in the south passage. Their light
       // falls off up the wall and dies out before the central crossing.
       if(p.z>28.&&p.z<67.&&abs(p.x)<9.){
