@@ -294,9 +294,18 @@ export function build(scene,low){
       float rowEdge=abs(plot.x-7.6-3.47*rowIndex)-.81;
       float furrow=max(rowEdge,abs(plot.y-20.55+13.7*bayIndex)-5.18);
       if(metres.x>-234.&&bayIndex<2.&&rowIndex>=bayIndex+2.)furrow=4.;
+      float trackDist=min(abs(metres.y-2.5),abs(metres.y+40.));
+      furrow=max(furrow,2.1-trackDist);
       float soil=1.-smoothstep(.05,.98,furrow+.24*(grit-.36));
       vec3 groundCover=mix(grassland*vec3(.55,.78,.39),earth*vec3(.87,.72,.57),
         max(worn,smoothstep(-.56,.69,.72*variation+grit)));
+      // Wheel ruts run beneath the flowering arches and through the
+      // open barn. Keep an uneven strip of grass between the wheels.
+      float wheelLine=abs(trackDist-.79+.08*variation+.052*(grit-.5));
+      float cartRut=1.-smoothstep(.096,.29,wheelLine);
+      float track=1.-smoothstep(1.19,2.09,trackDist+.19*variation);
+      groundCover=mix(groundCover,earth*mix(vec3(.91,.75,.54),vec3(.43,.32,.24),cartRut),
+        track*(.42+.58*cartRut));
       diffuseColor.rgb=mix(diffuseColor.rgb,mix(groundCover,earth*vec3(.42,.33,.25),soil),farm);
       vec2 groveEdge=abs(metres+vec2(266.,21.))-vec2(6.3,30.);
       float orchard=1.-smoothstep(-1.,4.,max(groveEdge.x,groveEdge.y)+variation*1.7+grit);
