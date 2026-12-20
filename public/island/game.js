@@ -7,6 +7,7 @@ import {waterLevel,driftRiver} from './current.js'
 import {islandRadar} from './islandRadar.js'
 import {gateDistance,circuitStart,foundryStop} from './roads.js'
 import {followRim} from './rimTrail.js'
+import {cameraDamper} from './cameraDamping.js'
 import {boundary} from './boundary.js'
 import {garden as inGarden,plant as underTruss,bay as passage,bayLevel as section,coast,initialWall,warning,closing,pier,molten} from './scale.js'
 import {land as height,location as district,terrainLevel,earth,groundBelowSpan,riverUnderpass} from './field.js'
@@ -603,6 +604,8 @@ function approach(distances){
 }
 
 let boom=Infinity,railLift=0,headroom=0,facePan=0,faceTilt=0,craterView=0,spanView=0,gateView=0
+const restoreBoom=cameraDamper(.091,32)
+const frameGate=cameraDamper(.21),frameSpan=cameraDamper(.19),frameCrater=cameraDamper(.18)
 function shotZoom(value){
   if(cam.zoom===value)return
   cam.zoom=value
@@ -648,6 +651,9 @@ function reset(){
   punchPartner=null;punchUntil=0
   const spawns=[[-76.96,127.3],[-212,83],[-136,-110],[-97,-202],[137,-20],[199,113],[104,250]]
   craterView=spanView=gateView=kickRate=kickAngle=0
+  frameGate(0,0,0,true)
+  frameSpan(0,0,0,true)
+  frameCrater(0,0,0,true)
   landingPartner=null;landingUntil=0
   bridgeShoulder=0;bridgeAim.setScalar(0)
   scree.clear()
@@ -2150,7 +2156,8 @@ function render(now){
     // The south road opens onto the arch 617 m from the crater centre.
     // Let the ridge fill the sky, then settle below the roof. Damp the
     // return from manual orbit so the horizon doesn't jump after a drag.
-    gateView=throat<260||throat>1000||Math.abs(me.p.x)>85?0:mixShot(gateView,gate,dt)
+    const outsideGate=throat<260||throat>1000||Math.abs(me.p.x)>85
+    gateView=frameGate(gateView,outsideGate?0:gate,dt,outsideGate)
     const vault=gateView*approachSpace
     const exterior=vault*T.MathUtils.smoothstep(throat,556,715)
     if(vault>.001){
@@ -2165,7 +2172,7 @@ function render(now){
     const furnace=drop?.route==='furnace'||drop?.route==='drive'
     if(furnace)span*=T.MathUtils.smoothstep(range,28,52)
     const offSpan=Math.abs(me.p.x)>68||throat<0||throat>300
-    spanView=offSpan?0:mixShot(spanView,span,dt)
+    spanView=frameSpan(spanView,offSpan?0:span,dt,offSpan)
     // Lower from the chasm reveal to a shoulder view as the runner
     // approaches. Leave space between the two silhouettes and return
     // to the normal boom before the close combat camera takes over.
@@ -2214,7 +2221,7 @@ function render(now){
     const reveal=elapsed>manualUntil&&!reducedCamera.matches&&!falling&&Math.abs(me.p.y-12)<.32
       ?(1-T.MathUtils.smoothstep(Math.abs(me.p.x-130),2.65,3.8))*
         T.MathUtils.smoothstep(crossing,4,13)*(1-T.MathUtils.smoothstep(crossing,16,24)):0
-    craterView=mixShot(craterView,reveal,dt)
+    craterView=frameCrater(craterView,reveal,dt)
     const sweep=craterView*(1-duel)**2*(1-crowd)
     if(sweep>.001){
       back.addScaledVector(new V(cos(yaw),0,sin(yaw)),.47*sweep)
@@ -2321,7 +2328,7 @@ function render(now){
       break
     }
     // Retract immediately at a wall. Dampen the return after passing it.
-    boom=room<=boom?room:T.MathUtils.lerp(boom,room,1-Math.exp(-(close?poseDt:dt)*14))
+    boom=restoreBoom(boom,room,close?poseDt:dt,room<=boom)
     clearAt(boom)
     cam.position.copy(test)
     const soffit=spanUnderside(test.x,test.z,.22)
