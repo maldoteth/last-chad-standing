@@ -14,7 +14,7 @@ import {headlands} from './headlands.js'
 import {viaducts} from './viaduct.js'
 import {harbourTug} from './harbourTug.js'
 import {duneTuft,duneWind} from './dunes.js'
-import {sandTracks} from './sandTracks.js'
+import {sandTracks,recedingSurf} from './sandTracks.js'
 import {pineWoods} from './pines.js'
 import {highlands,summitZ,outerHeight,regions} from './highlands.js'
 import {archRadius,archStations,fallenArch} from './gateArches.js'
@@ -230,7 +230,7 @@ export function build(scene,low){
     s.uniforms.lavaRock={value:rock.map};s.uniforms.basalt={value:rock.normalMap};s.uniforms.swell=wind
     s.uniforms.litter={value:litter};s.uniforms.litterN={value:litterN}
     s.uniforms.lawn={value:grass};s.uniforms.lawnN={value:grassNormal}
-    s.fragmentShader=lightSites+runup+`float pathDistance(vec2 p,vec2 a,vec2 b){
+    s.fragmentShader=lightSites+runup+recedingSurf+`float pathDistance(vec2 p,vec2 a,vec2 b){
       vec2 d=b-a;return length(p-a-d*clamp(dot(p-a,d)/dot(d,d),0.,1.));
     }
     vec2 plateSeed(vec2 cell){
@@ -316,15 +316,26 @@ export function build(scene,low){
       float tideGloss=(1.-smoothstep(.07,.29,strand))*(1.-ash);
       diffuseColor.rgb*=mix(vec3(1.),vec3(.43,.51,.54),damp);
       float shorePixel=clamp(fwidth(altitude),.008,.09);
+      float surfaceFilm=0.;
       if(radius>39.&&altitude<1.12&&ash<.99){
         float beach=smoothstep(39.,42.,radius)*(1.-ash)*(1.-worn)*rockAxis.y;
         float reach=swashHeight(metres,swell);
         float waveline=altitude-reach+.051*(grit-.36)+.019*variation;
         float sheet=1.-smoothstep(-shorePixel,shorePixel,waveline);
         float lace=1.-smoothstep(.006,.026+shorePixel,abs(waveline));
-        float bubbles=smoothstep(.22,.58,pebbles.g+.22*variation+.19*fallenLeaves.r);
-        float residue=1.-smoothstep(.035,.18,waveline);
+        float flecks=pebbles.g+.22*variation+.19*fallenLeaves.r;
+        float bubbles=smoothstep(.22,.58,flecks);
+        vec2 drain=vec2(0.);
+        if(waveline<.39&&beach>.01)
+          drain=drainedFilm(metres,swell,waveline,reach,shorePixel,flecks);
+        // A thin layer bridges individual grains as the wave drains.
+        // Break up the old crest before the next sheet reaches it.
+        lace*=mix(.42,1.,smoothstep(.012,.086,reach));
+        float residue=max(drain.x,1.-smoothstep(.018,.116,waveline));
+        surfaceFilm=beach*max(sheet,drain.x)*(1.-.72*lace);
         vec3 shallows=mix(diffuseColor.rgb,vec3(.092,.235,.213),.56*sheet);
+        shallows*=mix(vec3(1.),vec3(.61,.77,.84),drain.x);
+        shallows=mix(shallows,vec3(.69,.85,.82),.46*drain.y);
         shallows=mix(shallows,vec3(.79,.94,.93),(.31+.63*bubbles)*lace+.05*sheet);
         diffuseColor.rgb=mix(diffuseColor.rgb,shallows,beach);
         tideGloss=max(tideGloss,beach*residue);
@@ -454,9 +465,12 @@ export function build(scene,low){
     `).replace('#include <emissivemap_fragment>',`
       #include <emissivemap_fragment>
       normal=normalize(normal-mat3(viewMatrix)*vec3(sandSlope.x,0.,sandSlope.y));
+      if(surfaceFilm>.001)
+        normal=normalize(mix(normal,mat3(viewMatrix)*vec3(0.,1.,0.),.65*surfaceFilm));
     `).replace('#include <roughnessmap_fragment>',`
       #include <roughnessmap_fragment>
       roughnessFactor=mix(roughnessFactor,.31,tideGloss*(1.-max(paved,concrete)));
+      roughnessFactor=mix(roughnessFactor,.155,surfaceFilm*(1.-max(paved,concrete)));
     `).replace('#include <normal_fragment_maps>',T.ShaderChunk.normal_fragment_maps.replace('texture2D( normalMap, vNormalMapUv ).xyz','mix(mix(mix(mix(mix(texture2D(normalMap,vNormalMapUv*6.5).xyz,texture2D(lawnN,vMapUv*5.85).xyz,inland),texture2D(litterN,vMapUv*15.5).xyz,woods),texture2D(normalMap,vNormalMapUv*1.37).xyz,worn),texture2D(roadN,site*1.02).xyz,max(paved,concrete)),texture2D(basalt,site*1.27).xyz,ash)'))
   }
   const ground=new T.PlaneGeometry(110,110,240,240).rotateX(-PI/2)
@@ -797,7 +811,7 @@ export function build(scene,low){
     shader.uniforms.reefTime=wind
     shader.uniforms.beachBed={value:beachBed}
     shader.uniforms.duneSand={value:sand.map}
-    shader.fragmentShader=runup+'uniform float reefTime; uniform sampler2D beachBed,duneSand;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+    shader.fragmentShader=runup+recedingSurf+'uniform float reefTime; uniform sampler2D beachBed,duneSand;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
       vec3 site=(vec4(-vViewPosition,0.)*viewMatrix).xyz+cameraPosition;
       vec3 face=normalize((vec4(normalize(vNormal),0.)*viewMatrix).xyz);
       vec3 weights=pow(abs(face),vec3(4.));
@@ -809,8 +823,15 @@ export function build(scene,low){
       float bed=site.y+.17*site.x-.066*site.z+.13*grain.g+.047*sin(site.x*2.4);
       float strata=bed*2.4+.22*sin(bed*3.1+grain.g);
       float vein=(1.-smoothstep(.015,.091,abs(fract(strata)-.5)))*(1.-smoothstep(.07,.46,fwidth(strata)));
-        float waterline=site.y-swashHeight(site.xz,reefTime)+.12*(grain.g-.32);
+        float reefReach=swashHeight(site.xz,reefTime);
+        float waterline=site.y-reefReach+.12*(grain.g-.32);
+        float reefPixel=clamp(fwidth(site.y),.008,.09);
         float wash=1.-smoothstep(.018,.19,waterline);
+        vec2 runoff=vec2(0.);
+        if(waterline<.39&&waterline>-.1&&length(site.xz)>250.){
+          runoff=drainedFilm(site.xz,reefTime,waterline,reefReach,reefPixel,grain.g+.23*stone.r);
+          wash=max(wash,runoff.x);
+        }
         float wet=max(wash,.82*(1.-smoothstep(.16,.83,site.y+.21*grain.g)));
       float moss=smoothstep(.23,.62,grain.g+.18*stone.g)*smoothstep(.21,.82,face.y);
       vec3 base=stone*(.91+1.31*grain.g)*vec3(1.19,1.28,1.36);
@@ -863,6 +884,7 @@ export function build(scene,low){
       sandCoat*=mix(vec3(1.),vec3(.43,.51,.54),1.-smoothstep(.15,.65,site.y));
       diffuseColor.rgb=mix(diffuseColor.rgb,sandCoat,dust);
       diffuseColor.rgb*=1.-.24*dust*(1.-smoothstep(.0,.11,exposureY));
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.69,.85,.82),.38*runoff.y*ledge);
     `).replace('#include <normal_fragment_maps>',`
       // Match the colour projections. Object UVs stretch across the
       // largest shelves and put a seam through the exposed cliff face.
