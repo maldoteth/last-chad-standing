@@ -538,6 +538,38 @@ function free(p,pad=.65,overRail=false,camera=false,contact=null){
   return !pineContact(p,pad)&&!world.blocks.some(b=>!(camera&&b.palm)&&!(overRail&&b.rail)&&(!b.deck||p.y<4.59)&&
     boxContact(p.x-b.x,p.z-b.z,b.w,b.d,pad,contact)&&!(camera&&b.span&&p.y+pad<spanUnderside(p.x,p.z,pad)))
 }
+// A steep bank can cut across both map axes. Keep the component of
+// the step along its contour without adding speed or crossing lava.
+function followBank(p,x,z,clear){
+  if(clear(p.x,p.z))return
+  const dx=p.x-x,dz=p.z-z
+  const run=Math.hypot(dx,dz)
+  p.x=x;p.z=z
+  if(run<1e-6)return
+  const reach=T.MathUtils.clamp(run,.065,.42)
+  const gx=height(x+reach,z)-height(x-reach,z)
+  const gz=height(x,z+reach)-height(x,z-reach)
+  const slope=gx*gx+gz*gz
+  let best=0
+  function tryStep(u,v){
+    const progress=u*dx+v*dz
+    if(progress<=best||!clear(x+u,z+v))return
+    // The projected step can reach a different rock or parked car
+    // than the original movement tested before the slope check.
+    const end=new V(x+u,p.y,z+v)
+    if(!free(end,.4))return
+    best=progress
+    p.x=end.x;p.z=end.z
+  }
+  if(slope>1e-9){
+    const along=(dx*gz-dz*gx)/slope
+    tryStep(gz*along,-gx*along)
+  }
+  // Flat shelf edges and bridge corners may have no usable gradient.
+  tryStep(0,dz)
+  tryStep(dx,0)
+}
+
 // Stay on the surface approached by the player. A swimmer entering
 // from the side must never snap up onto the road near an abutment.
 function channelClear(x,z){
@@ -1457,20 +1489,12 @@ function update(dt){
       tunnelContact(f.p,.4,wallContact,true)
       const clear=(x,z)=>!molten(x,z)&&
         Math.abs(height(x,z)-lastFloor)<.008+Math.hypot(x-oldX,z-oldZ)*1.09
-      if(!clear(f.p.x,f.p.z)){
-        if(clear(oldX,f.p.z))f.p.x=oldX
-        else if(clear(f.p.x,oldZ))f.p.z=oldZ
-        else {f.p.x=oldX;f.p.z=oldZ}
-      }
+      followBank(f.p,oldX,oldZ,clear)
     }
     if(Math.abs(oldX)<940&&Math.abs(oldZ-summitZ)<950){
       const clear=(x,z)=>!inLake(x,z)&&!inRampFlow(x,z,.4)&&
         Math.abs(height(x,z)-lastFloor)<.045+Math.hypot(x-oldX,z-oldZ)*1.08
-      if(!clear(f.p.x,f.p.z)){
-        if(clear(oldX,f.p.z))f.p.x=oldX
-        else if(clear(f.p.x,oldZ))f.p.z=oldZ
-        else {f.p.x=oldX;f.p.z=oldZ}
-      }
+      followBank(f.p,oldX,oldZ,clear)
     }
     const r=Math.hypot(f.p.x,f.p.z)
     const onPier=pier(f.p.x,f.p.z)
