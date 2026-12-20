@@ -155,7 +155,11 @@ export function duneBuggy(){
     }
   }
   const ring=new T.TorusGeometry(.216,.021,8,32).rotateY(Math.PI/2)
-  const rim=new T.CylinderGeometry(.217,.217,.263,32).rotateZ(Math.PI/2)
+  // Open the barrel behind the spokes. The recessed rotor turns
+  // with the hub, leaving daylight around its outer edge.
+  const rim=new T.CylinderGeometry(.217,.217,.263,32,1,true).rotateZ(Math.PI/2)
+  const rotor=new T.CylinderGeometry(.145,.145,.018,28).rotateZ(Math.PI/2)
+  const disc=new T.MeshStandardMaterial({color:0x64605a,metalness:.78,roughness:.36})
   const hub=new T.CylinderGeometry(.081,.081,.345,16).rotateZ(Math.PI/2)
   for(const z of [-1.06,1.06])for(const s of [-1,1]){
     const w=new T.Group()
@@ -163,6 +167,7 @@ export function duneBuggy(){
     w.position.set(s*.86,.429,z)
     mesh(w,tyre,tread,0,0,0)
     mesh(w,rim,dark,0,0,0)
+    mesh(w,rotor,disc,s*.071,0,0)
     mesh(w,ring,steel,s*.146,0,0)
     mesh(w,hub,dark,0,0,0)
     batch(w,box,rubber,blocks)
@@ -172,9 +177,25 @@ export function duneBuggy(){
   }
   const links=new T.InstancedMesh(tube,steel,24)
   links.instanceMatrix.setUsage(T.DynamicDrawUsage)
-  links.frustumCulled=false
+  links.boundingSphere=new T.Sphere(new V(0,.64,0),1.65)
   links.castShadow=links.receiveShadow=true
   model.add(links)
+  // A single helix around each damper. Scale the pitch between the
+  // spring seats while keeping the diameter constant through travel.
+  const turns=[]
+  for(let j=0;j<=84;j++){
+    const u=j/84,angle=u*14*Math.PI
+    turns.push(new V(.068*Math.cos(angle),.62*(u-.5),.068*Math.sin(angle)))
+  }
+  const coil=new T.TubeGeometry(new T.CatmullRomCurve3(turns),84,.011,5,false)
+  coil.scale(1,1/.62,1)
+  const springs=new T.InstancedMesh(coil,steel,4)
+  springs.instanceMatrix.setUsage(T.DynamicDrawUsage)
+  springs.castShadow=springs.receiveShadow=true
+  springs.boundingSphere=links.boundingSphere.clone()
+  for(let j=0;j<4;j++)springs.setColorAt(j,new T.Color(0xcf7134))
+  model.add(springs)
+  const upperSeat=new V(),lowerSeat=new V()
   const a=new V(),b=new V(),c=new V()
   for(let i=0;i<24;i++)links.setColorAt(i,new T.Color(i%6===5?bronze:i%6===4?alloy:iron))
   function suspension(braking,steer=0,bank=0,dive=0){
@@ -190,11 +211,15 @@ export function duneBuggy(){
       }
       a.set(x*.49,.96,z*.57)
       b.set(x*.81,y,z)
-      c.lerpVectors(a,b,.61)
+      c.lerpVectors(a,b,.39/a.distanceTo(b))
       links.setMatrixAt(i++,link(a,b,.025))
       links.setMatrixAt(i++,link(a,c,.052))
+      upperSeat.lerpVectors(a,b,.09)
+      lowerSeat.lerpVectors(a,b,.86)
+      springs.setMatrixAt(i/6-1,link(upperSeat,lowerSeat,1))
     }
     links.instanceMatrix.needsUpdate=true
+    springs.instanceMatrix.needsUpdate=true
   }
   return {model,wheels,suspension,driver,sport:false}
 }

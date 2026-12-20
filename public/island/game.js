@@ -801,7 +801,7 @@ function pause(){
 }
 function streetParking(){
   const sites=[
-    [-76,121,0],[-104.54,104,PI,true],[-238,88.28,1.72,true],[-214.8,88.55,1.74,true],
+    [-76,121,0],[-104.54,104,PI,true],[-238,88.28,1.72,true,'foundry'],[-214.8,88.55,1.74,true,'foundry'],
     [-183,78,-1.56],[-136,-110,0],[-97,-202,1.6],
     [137,-20,3.14],[199,113,0],[104,250,-1.55],[-234,-20,1.55],[-156,173,0],
     [10,6,0],[221,-91,3.14],[-104,200,0],[-136,-124,3.14],[7,-1495,0]
@@ -812,7 +812,7 @@ function streetParking(){
     const {spawn:[px,pz],aim:[tx,tz]}=start
     const heading=Math.atan2(tx-px,pz-tz)
     const shoulder=Math.random()<.5?-6:6
-    sites.push([px+cos(heading)*shoulder+sin(heading)*9,pz+sin(heading)*shoulder-cos(heading)*9,heading])
+    sites.push([px+cos(heading)*shoulder+sin(heading)*9,pz+sin(heading)*shoulder-cos(heading)*9,heading,false,'circuit'])
   }
   ride.scatter?.(sites,radius,alive)
 }
