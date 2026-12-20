@@ -59,6 +59,19 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
   let selected=null,generation=0
   let backOut=false
   const contacts=[]
+  const frontSpring={height:0,velocity:0},rearSpring={height:0,velocity:0}
+  function settleAxle(axle,target,dt,rate,limit){
+    // Closed-form damped spring. Keep the rebound independent of the
+    // frame interval, including a long frame at a bridge entrance.
+    const offset=axle.height-target
+    const drag=.64*rate,omega=Math.sqrt(rate*rate-drag*drag)
+    const fade=exp(-drag*dt),c=cos(omega*dt),s=sin(omega*dt)/omega
+    const next=target+fade*(offset*c+(axle.velocity+drag*offset)*s)
+    axle.velocity=fade*(axle.velocity*c-(drag*axle.velocity+rate*rate*offset)*s)
+    axle.height=clamp(next,-limit,limit)
+    if(next!==axle.height&&next*axle.velocity>0)axle.velocity=0
+    return axle.height
+  }
   // Sample the posed wheels at the audio cadence, independent of the
   // dust display setting. Banked turns load the outside tyres first.
   function tyreContacts(camera){
@@ -234,13 +247,30 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
     const dx=sin(angle),dz=-cos(angle)
     const floor=(a,b)=>land(p.x+dx*a-dz*b,p.z+dz*a+dx*b)
     const {rear,wheelbase}=car
-    const slope=Math.atan2(floor(rear+wheelbase,0)-floor(rear,0),wheelbase)
-    const roll=Math.atan2(floor(0,-.8)-floor(0,.8),1.6)
+    const track=car.suspension?.86:.79
+    const frontStation=rear+wheelbase
+    const fl=floor(frontStation,-track),fr=floor(frontStation,track)
+    const rl=floor(rear,-track),rr=floor(rear,track)
+    const nose=(fl+fr)*.5,tail=(rl+rr)*.5
+    const slope=Math.atan2(nose-tail,wheelbase)
+    const roll=Math.atan2((fl-fr+rl-rr)*.5,2*track)
     const ease=dt?1-exp(-dt*13):1
     chassis.position.copy(p)
     const curve=Math.tan(steerAngle)/wheelbase
     const travelGain=reduced.matches?0:car.sport?.68:car.suspension?1.18:1
-    const dive=-clamp(acceleration,-23,16)*.0021*travelGain
+    let dive=0
+    if(dt&&travelGain){
+      // Measure the road under both axles relative to the centre.
+      // A constant grade should pitch the car without compressing it.
+      const height=clamp(lerp(tail,nose,-rear/wheelbase)-p.y,-.055,.055)
+      const load=clamp(acceleration,-23,16)*.0021*travelGain
+      const rate=car.sport?17:car.suspension?11:13
+      const limit=car.suspension?.13:.084
+      const front=settleAxle(frontSpring,height+frontStation*load,dt,rate,limit)
+      const back=settleAxle(rearSpring,height+rear*load,dt,rate*1.08,limit)
+      chassis.position.y+=lerp(back,front,-rear/wheelbase)
+      dive=Math.atan2(back-front,wheelbase)
+    }
     const bankLoad=clamp(speed*speed*curve,-12,12)*.0042*travelGain
     chassis.rotation.set(lerp(chassis.rotation.x,-slope+dive,ease),
       Math.PI-angle,lerp(chassis.rotation.z,roll-bankLoad,ease),'YXZ')
@@ -251,8 +281,8 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
       const scale=car.model.scale.x
       const a=w.position.z*scale,b=car.suspension?-w.position.x:w.position.x>0?-.79:.79
       const pitch=chassis.rotation.x,bank=chassis.rotation.z
-      const ground=floor(a,b)
-      const travel=ground-p.y+a*sin(pitch)+b*sin(bank)*cos(pitch)
+      const ground=a===(front?frontStation:rear)?(front?(b<0?fl:fr):(b<0?rl:rr)):floor(a,b)
+      const travel=ground-chassis.position.y+a*sin(pitch)+b*sin(bank)*cos(pitch)
       const lift=(.429+travel)/Math.max(.75,cos(bank)*cos(pitch))-.429
       const limit=car.suspension?.19:.118
       w.position.y=(.429+clamp(lift,-limit,limit))/scale
@@ -381,6 +411,7 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
     get reverseExit(){return backOut},
     enter(p,yaw,radius,sport,traffic){
       backOut=false
+      frontSpring.height=rearSpring.height=frontSpring.velocity=rearSpring.velocity=0
       scrubLeft=scrubRight=0
       if(this.nearby(p,sport)){
         if(normals.some(n=>selected.group.position.dot(n)>radius-2.5))return 'Move clear of the cage'
@@ -439,7 +470,11 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
       dust?.split?.()
       if(car&&keep){
         if(car.driver)car.driver.visible=false
-        car.suspension?.(false)
+        // Settle onto the local grade before storing the parked car.
+        const rest=chassis.position.clone()
+        rest.y=land(rest.x,rest.z)
+        braking=false
+        pose(rest,0)
         storeCar(car,angle,chassis.position,chassis.rotation)
       }else if(car)chassis.remove(car.model)
       car=null;speed=rearSlip=0;guide=false
@@ -535,8 +570,13 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
           const to=west?-x-sin(next)*axle:abs(z-cos(next)*axle)
           const first=west?122:246
           const strip=Math.floor((Math.min(from,to)-first)/20)+1
-          if(strip>=0&&strip<(west?5:4)&&Math.max(from,to)>=first+20*strip)
+          if(strip>=0&&strip<(west?5:4)&&Math.max(from,to)>=first+20*strip){
+            if(!reduced.matches){
+              const spring=axle>0?frontSpring:rearSpring
+              spring.velocity+=Math.min(.62,.037*abs(speed))*(car.sport?.68:1)
+            }
             onJoint(abs(speed),axle>0)
+          }
         }
       }
       p.set(x,y,z);angle=next
