@@ -22,7 +22,7 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
   scene.add(chassis)
   let car=null,speed=0,angle=0,steer=0,boom=6,braking=false
   let orbit=0,elevation=0,hold=0,follow=0,grade=0,reveal=0,truss=0,bend=0
-  let approach=0
+  let approach=0,pickup=null
   const reduced=matchMedia('(prefers-reduced-motion: reduce)')
   let dust=null
   let loadFactor=0,guide=false
@@ -409,7 +409,7 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
     },
     get angle(){return angle},
     get reverseExit(){return backOut},
-    enter(p,yaw,radius,sport,traffic){
+    enter(p,yaw,radius,sport,traffic,cam){
       backOut=false
       frontSpring.height=rearSpring.height=frontSpring.velocity=rearSpring.velocity=0
       scrubLeft=scrubRight=0
@@ -418,6 +418,18 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
         p.copy(selected.group.position)
         car=selected.vehicle
         angle=selected.heading
+        // Continue from the on-foot view when entering a parked car.
+        // Interpolate an arc around the roof, never a chord through it.
+        pickup=null
+        if(cam&&!reduced.matches){
+          const x=p.x-cam.position.x,z=cam.position.z-p.z
+          const range=hypot(x,z)
+          const delta=Math.atan2(x,z)-angle
+          const turn=Math.atan2(sin(delta),cos(delta))
+          if(range>1.6&&range<9&&abs(turn)<1.92){
+            pickup={turn,range,age:0,slope:clamp((cam.position.y-p.y-1.85)/range,.025,.59)}
+          }
+        }
         chassis.add(car.model)
         remove(selected)
         // A parked vehicle must keep its orientation. Test after
@@ -467,6 +479,7 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
       return 'Move onto open, level ground'
     },
     leave(keep=false){
+      pickup=null
       dust?.split?.()
       if(car&&keep){
         if(car.driver)car.driver.visible=false
@@ -589,6 +602,12 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
       return false
     },
     look(dx,dy){
+      if(pickup){
+        const remaining=1-T.MathUtils.smoothstep(pickup.age,0,.72)
+        orbit+=pickup.turn*remaining
+        elevation+=(pickup.slope-.31)*remaining
+        pickup=null
+      }
       orbit+=dx*.006
       orbit=Math.atan2(sin(orbit),cos(orbit))
       elevation=clamp(elevation+dy*.004,-.24,.68)
@@ -603,7 +622,14 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
       }
       const gap=Math.atan2(sin(angle-follow),cos(angle-follow))
       follow=reduced.matches?angle:follow+gap*(1-exp(-dt*8))
-      const view=rear?angle+Math.PI:follow+orbit,dx=sin(view),dz=-cos(view)
+      let entry=0
+      if(pickup){
+        pickup.age+=dt
+        if(rear||reduced.matches||pickup.age>=.72)pickup=null
+        else entry=1-T.MathUtils.smoothstep(pickup.age,0,.72)
+      }
+      const view=rear?angle+Math.PI:follow+orbit+entry*(pickup?.turn??0)
+      const dx=sin(view),dz=-cos(view)
       // Look along the next stretch of road rather than at a fixed
       // height. Limit the response to cliffs and bridge edges.
       const run=4+abs(speed)*.22
@@ -649,8 +675,12 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
         (1-smooth(abs(bend),.07,.26))
       const frame=manual||rear||speed<0?0:straight*(1-smooth(abs(orbit),.045,.35))
       approach=rear||reduced.matches?0:lerp(approach,frame,1-exp(-dt*(manual?10:3.1)))
-      const far=(cam.aspect<1?7.4:5.7)+abs(speed)*.061+reveal*3.1+approach*1.52
+      let far=(cam.aspect<1?7.4:5.7)+abs(speed)*.061+reveal*3.1+approach*1.52
       let slope=.31+elevation-grade*.68+reveal*.52-truss*.115
+      if(pickup){
+        far=lerp(far,Math.max(2.65,pickup.range),entry)
+        slope=lerp(slope,pickup.slope,entry)
+      }
       // A low eye behind the SUV can hide the road completely. Keep
       // sight of the lane ahead over the front edge of the roof.
       const horizonRun=14+abs(speed)*.32
@@ -685,11 +715,11 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
       const lift=Math.max(0,3.8-boom)*.43
       cam.position.set(p.x-dx*boom,p.y+1.85+boom*slope+lift,p.z-dz*boom)
       if(hotelArcade(cam.position.x,cam.position.z))cam.position.y=Math.min(3.77,cam.position.y)
-      const lead=Math.min(3,boom*.55)*(rear?1:Math.max(0,cos(orbit)))
+      const lead=Math.min(3,boom*.55)*(rear?1:Math.max(0,cos(orbit)))*(1-entry)
       const preview=smooth(boom,2.4,5.6)*clamp(cam.aspect,.52,1)
       const aimX=p.x+lerp(dx,aheadX,preview)*lead
       const aimZ=p.z+lerp(dz,aheadZ,preview)*lead
-      let aimY=p.y+.88+grade*lead+.34*truss*smooth(boom,3.8,5.6)
+      let aimY=p.y+.88+.37*entry+grade*lead+.34*truss*smooth(boom,3.8,5.6)
       if(approach>.001&&boom>4){
         const eye=cam.position
         const distance=hypot(aimX-eye.x,aimZ-eye.z)

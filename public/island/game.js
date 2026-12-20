@@ -436,17 +436,33 @@ let arrival=null
 function dismount(park=false){
   parking=false
   let exit=null
-  if(park&&ride.obstruction&&Math.abs(ride.speed)<2.8&&
-     alive.every(f=>f===me||f.p.distanceToSquared(me.p)>16)){
-    // Try both doors, then the back of each door if a post blocks it.
-    for(const [side,back] of [[-1,0],[1,0],[-1,.9],[1,.9]]){
-      const step=me.p.clone().addScaledVector(new V(cos(yaw),0,sin(yaw)),side*1.86)
-        .addScaledVector(facing(),-back)
+  if(park){
+    // Test the path from the sill as well as the landing. A thin rail
+    // or a gap beside a bridge must not let the driver exit through it.
+    const right=new V(cos(ride.angle),0,sin(ride.angle))
+    const ahead=new V(right.z,0,-right.x)
+    const step=new V()
+    function doorClear(side,along,across,pad){
+      step.copy(me.p).addScaledVector(right,side*across).addScaledVector(ahead,along)
       step.y=height(step.x,step.z)
-      if(Math.abs(step.y-me.p.y)>.39||step.y<.13||!free(step,.59)||molten(step.x,step.z)||
-        inLake(step.x,step.z)||normals.some(n=>step.dot(n)>radius-1))continue
-      exit=step
-      break
+      return step.y>=.13&&Math.abs(step.y-me.p.y)<=.39&&free(step,pad)&&
+        !molten(step.x,step.z)&&!inLake(step.x,step.z)&&
+        !normals.some(n=>step.dot(n)>radius-1)&&
+        !alive.some(f=>f!==me&&f.p.distanceToSquared(step)<2.56)
+    }
+    doors: for(const along of [0,-.9,.76,-.46,.38]){
+      for(const side of [-1,1]){
+        if(!doorClear(side,along,1.31,.34))continue
+        if(doorClear(side,along,1.86,.59)||doorClear(side,along,1.62,.45)){
+          exit=step
+          break doors
+        }
+      }
+    }
+    if(!exit){
+      vehicleControls()
+      message('Both doors blocked • Move the car and try again')
+      return
     }
   }
   ride.leave(!!exit)
@@ -506,9 +522,10 @@ function drive(sport){
   // Avoid choosing a lane that would immediately force a dismount.
   const traffic=(x,y,z)=>alive.some(f=>f!==me&&
     (f.p.x-x)**2+(f.p.y-y)**2+(f.p.z-z)**2<7.29)
-  const reason=ride.enter(me.p,yaw,radius,sport,traffic)
+  const reason=ride.enter(me.p,yaw,radius,sport,traffic,cam)
   if(reason){message(reason);return}
   yaw=ride.angle
+  drag=null
   arrival=null
   me.root.visible=false;me.block=false;me.link=null;me.moving=0;me.v.setScalar(0)
   portal.gate.visible=false
