@@ -28,7 +28,7 @@ export function profile(x,z,y){
   const gap=smooth(v,23,28)*(1-smooth(v,76,89))
   return gradeRim(u,v,T.MathUtils.lerp(T.MathUtils.lerp(shell,road,gap),y,smooth(r,74,91)))
 }
-export function caldera(scene,stone,low){
+export function caldera(scene,stone,low,tunnel=[]){
   const root=new T.Group()
   root.name='Tidy Mountain • Inner caldera'
   root.position.set(ridgeX,0,ridgeZ);scene.add(root)
@@ -101,6 +101,16 @@ export function caldera(scene,stone,low){
     const z=28+j*2.07
     for(const s of [-1,1]){
       crag(s*(9.3+rnd()),15.5,z,5.22,9+rnd()*4,3.34,.13*s,.18*s)
+      // The walls lean over the ramp. Follow the lower section of
+      // each buttress and leave the mountain trail above it clear.
+      const base=12-9*smooth(z,48,77)
+      const section=(base+.8-dummy.position.y)/dummy.scale.y
+      const spread=Math.sqrt(Math.max(0,1-section*section))
+      if(spread>0){
+        const centre=new T.Vector3(0,section,0).applyMatrix4(dummy.matrix)
+        const radius=3.1*spread
+        tunnel.push({x:ridgeX+centre.x,z:ridgeZ+centre.z,w:1.88*spread,radius,top:base+6})
+      }
       crag(s*6.48,25.4,z,5.2,8,3.9,.21*s,.51*s)
     }
     crag(0,26+rnd()*2,z,10,5.6,3.41,0,.12*sin(j))
@@ -279,6 +289,8 @@ export function caldera(scene,stone,low){
       dummy.scale.set(r,size+1,r*1.16)
       dummy.updateMatrix()
       pipes.push([dummy.matrix.clone(),new T.Color(0x706463).multiplyScalar(.48+.48*rnd())])
+      const base=new T.Vector3(0,-.5+.55/(size+1),0).applyMatrix4(dummy.matrix)
+      tunnel.push({x:ridgeX+base.x,z:ridgeZ+base.z,w:0,radius:r,top:y+size-.52})
     }
   }
   const pipesMesh=new T.InstancedMesh(new T.CylinderGeometry(.83,1,1,6),basalt,pipes.length)

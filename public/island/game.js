@@ -519,7 +519,19 @@ function drive(sport){
   else message(low?'Stick to steer • Assist follows the road':'WASD or arrows • Q road assist • Space brake • E exit')
 }
 const wallContact={x:0,z:0,depth:0}
+function tunnelContact(p,pad,contact,slide=false){
+  if(p.z< -199-pad||p.z> -155+pad||Math.abs(p.x-130)>19+pad||p.y>18)return false
+  for(const b of world.tunnel){
+    if(p.y>=b.top||Math.abs(p.z-b.z)>=b.radius+pad)continue
+    if(!boxContact(p.x-b.x,p.z-b.z,b.w,0,b.radius+pad,contact))continue
+    if(!slide)return true
+    p.x+=contact.x*contact.depth
+    p.z+=contact.z*contact.depth
+  }
+  return false
+}
 function free(p,pad=.65,overRail=false,camera=false,contact=null){
+  if(tunnelContact(p,pad,contact))return false
   if(!camera&&inRampFlow(p.x,p.z,pad))return false
   if(ride.obstruction?.(p,pad,false,0,contact))return false
   if(!camera&&world.coastRocks.blocked(p.x,p.z,pad,terrainLevel))return false
@@ -1442,8 +1454,8 @@ function update(dt){
     const lastFloor=f.swim?height(oldX,oldZ):f.p.y
     const crater=Math.hypot(oldX-130,oldZ+221)
     if(crater<92){
+      tunnelContact(f.p,.4,wallContact,true)
       const clear=(x,z)=>!molten(x,z)&&
-        !(z> -194&&z< -158&&Math.abs(x-130)>3.48&&Math.abs(x-130)<8)&&
         Math.abs(height(x,z)-lastFloor)<.008+Math.hypot(x-oldX,z-oldZ)*1.09
       if(!clear(f.p.x,f.p.z)){
         if(clear(oldX,f.p.z))f.p.x=oldX

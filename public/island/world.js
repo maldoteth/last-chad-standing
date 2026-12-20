@@ -466,7 +466,8 @@ export function build(scene,low){
   ground.computeVertexNormals()
   const beachBed=landscape(scene,sand)
   const outer=highlands(scene,rock,grass,low,sand.map,runup,asphalt)
-  const mountain=caldera(scene,rock,low)
+  const tunnel=[]
+  const mountain=caldera(scene,rock,low,tunnel)
   const reef=new T.IcosahedronGeometry(1,low?2:4)
   const crag=new T.IcosahedronGeometry(1,low?4:8)
   const headwall=new T.IcosahedronGeometry(1,low?7:13)
@@ -1304,7 +1305,7 @@ export function build(scene,low){
   })
   const lightRight=new V().crossVectors(new V(0,1,0),sun).normalize()
   const lightUp=new V().crossVectors(sun,lightRight).normalize()
-  return {blocks,sea,ready,branchMask,weather,onBeach,resortPalms,rockRoom:coastCamera.room,coastRocks:coastCamera,animate(t,dt,eye,menu,player,radius=initialWall,fighters=[],tour=null,strideTime=dt,bagSound=null,strokeSound=null){
+  return {blocks,tunnel,sea,ready,branchMask,weather,onBeach,resortPalms,rockRoom:coastCamera.room,coastRocks:coastCamera,animate(t,dt,eye,menu,player,radius=initialWall,fighters=[],tour=null,strideTime=dt,bagSound=null,strokeSound=null){
     weather.update(t);islands.update(t);mountain(t,eye);outer.update(t,eye,tour)
     mooring(t,eye,tour)
     // Inside Furnace Crown the lake replaces the daylight bouncing off
