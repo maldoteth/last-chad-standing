@@ -119,6 +119,20 @@ export function kickClip(guard,round,rib=false,miss=false,capture=null){
           MathUtils.smoothstep(sample.torso.y,.42,.65)*Math.min(.69,.215/Math.max(.001,angle))
         for(const [key,share] of [['spine_01',.52],['spine_02',.93],['spine_03',1],['Head',.24]])
           pose[key].premultiply(new Quaternion().slerp(tilt,blend*share))
+        // Turn around the tilted spine so the shoulder sweep doesn't
+        // undo the lean. Keep the eyes on target and the hips free to
+        // finish the pivot even as the upper body starts to unwind.
+        if(sample.across){
+          const up=new Vector3(0,1,0).applyQuaternion(pose.spine_03)
+          const lateral=new Vector3(1,0,0).applyQuaternion(pose.spine_03)
+          const measured=sample.across.clone().projectOnPlane(up)
+          const trust=MathUtils.smoothstep(measured.length(),.45,.84)
+          const sine=up.dot(lateral.cross(measured.normalize()))
+          const twist=.43*Math.tanh(2*sine)*trust*followThrough*
+            ramp(.055,.275)*(1-ramp(.66,.935))
+          for(const [key,share] of [['spine_01',.22],['spine_02',.62],['spine_03',1]])
+            pose[key].premultiply(new Quaternion().setFromAxisAngle(up,twist*share))
+        }
       }
       // Keep target alignment authoritative through the contact window.
       // Preserve the longer follow-through when a strike misses.

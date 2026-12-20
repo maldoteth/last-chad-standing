@@ -32,6 +32,14 @@ function extract({skeleton,clip},side){
   const spine=['ToSpine','Spine','Spine1','Neck'].map(name=>
     skeleton.bones.find(b=>b.name===name)?.position)
   const hasSpine=spine.every(Boolean)&&chain.slice(0,4).every(Boolean)
+  // Measure the line between the two upper arm sockets. Each collar
+  // moves independently under Spine1 as the arms counter the kick.
+  const collars=[support,side].map(prefix=>({
+    base:skeleton.bones.find(b=>b.name===prefix+'Shoulder')?.position,
+    socket:skeleton.bones.find(b=>b.name===prefix+'Arm')?.position,
+    rotation:track(prefix+'Shoulder')
+  }))
+  const hasCollars=hasSpine&&collars.every(c=>c.base&&c.socket&&c.rotation)
   const arm=bone('ForeArm')?.position,forearm=bone('Hand')?.position
   const elbow=track(side+'ForeArm')
   const span=arm&&forearm&&arm.length()+forearm.length()
@@ -64,7 +72,7 @@ function extract({skeleton,clip},side){
       hand=wrist.normalize()
       bend=joint.projectOnPlane(hand).divideScalar(span)
     }
-    let torso=null
+    let torso=null,across=null
     if(hasSpine){
       const rot=new Quaternion(),part=new Quaternion()
       torso=new Vector3()
@@ -73,6 +81,11 @@ function extract({skeleton,clip},side){
         torso.add(spine[j].clone().applyQuaternion(rot))
       }
       torso.normalize()
+      if(hasCollars){
+        const [guard,strike]=collars.map(c=>c.socket.clone()
+          .applyQuaternion(part.fromArray(c.rotation.values,i*4)).add(c.base))
+        across=guard.sub(strike).applyQuaternion(rot).normalize()
+      }
     }
     let sole=null,offset=null
     if(hasStance){
@@ -88,14 +101,14 @@ function extract({skeleton,clip},side){
       if(socket&&pivotSpan)offset=Math.hypot(base.x,base.z)/pivotSpan
       sole=supportToe.clone().normalize().applyQuaternion(rot)
     }
-    frames.push({a:a.normalize(),b:b.normalize(),end,flex,ankle,reach,lift,hand,bend,torso,sole,offset})
+    frames.push({a:a.normalize(),b:b.normalize(),end,flex,ankle,reach,lift,hand,bend,torso,across,sole,offset})
   }
   if(best<.68||peak<4||peak>frames.length-5)return null
   const forward=frames[peak].end
   const yaw=-Math.atan2(forward.x,forward.z)
   const up=new Vector3(0,1,0)
   for(const frame of frames){
-    for(const dir of [frame.a,frame.b,frame.torso,frame.sole,frame.hand,frame.bend]){
+    for(const dir of [frame.a,frame.b,frame.torso,frame.across,frame.sole,frame.hand,frame.bend]){
       if(!dir)continue
       dir.applyAxisAngle(up,yaw)
       if(side==='Left')dir.x=-dir.x
@@ -119,7 +132,7 @@ function extract({skeleton,clip},side){
     // plane loses definition and should contribute less to thigh roll.
     return {pitch:Math.acos(MathUtils.clamp(-a.y,-1,1)),arc:Math.atan2(a.x,a.z),
       knee:a.angleTo(b),hinge:a.clone().cross(b),torso:hasSpine?sample('torso'):null,
-      sole:hasStance?sample('sole'):null}
+      across:hasCollars?sample('across'):null,sole:hasStance?sample('sole'):null}
   }
   for(const [key,name] of [['flex','supportBend'],['ankle','anklePitch'],
     ['reach','armReach'],['lift','wristLift'],['offset','supportOffset']]){
