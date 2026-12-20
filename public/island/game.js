@@ -1113,7 +1113,13 @@ function resolve(f,a,tip,contact){
     // shares the load and a staggered one settles onto the back leg.
     const shift=base.clone().multiplyScalar(base.dot(impulse)/Math.max(.09,base.lengthSq()))
     const straight=a.kind==='j'&&!a.hook
-    b.guardImpact={impulse,at:elapsed,turn,shift,response,lift,straight,cross:straight&&a.cross}
+    // Keep only the preceding catch. Its weight may still be on the
+    // rear foot when the opposite glove intercepts the next punch.
+    const prior=b.guardImpact
+    const previous=prior&&elapsed-prior.at<.35?prior:null
+    if(previous)previous.previous=null
+    b.guardImpact={impulse,at:elapsed,turn,shift,response,lift,straight,cross:straight&&a.cross,
+      arm:a.guardArm,kick,low:body,previous}
   }
   else{
     b.guardImpact=null
