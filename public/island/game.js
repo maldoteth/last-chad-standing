@@ -7,7 +7,7 @@ import {boxContact} from './boxContact.js'
 import {waterLevel,driftRiver} from './current.js'
 import {poolInset,poolLevel} from './pools.js'
 import {hotelArcade} from './scale.js'
-import {farmCeiling} from './valley.js'
+import {valleyCeiling} from './valley.js'
 import {pressCeiling} from './west.js'
 import {freightPass} from './southern.js'
 import {freightWalk} from './freightWalk.js'
@@ -1835,7 +1835,7 @@ function finishShot(dt){
   cam.position.lerp(to,1-Math.exp(-dt*7))
   if(freightPass(cam.position.x,cam.position.z,.22))cam.position.y=Math.min(2.77,cam.position.y)
   if(hotelArcade(cam.position.x,cam.position.z))cam.position.y=Math.min(3.77,cam.position.y)
-  cam.position.y=Math.min(cam.position.y,farmCeiling(cam.position),pressCeiling(cam.position.x,cam.position.z))
+  cam.position.y=Math.min(cam.position.y,valleyCeiling(cam.position),pressCeiling(cam.position.x,cam.position.z))
   if(underTruss(cam.position)||inGarden(cam.position))cam.position.y=Math.min(3.95,cam.position.y)
   if(passage(cam.position.x,cam.position.z)){
     cam.position.y=T.MathUtils.clamp(cam.position.y,section(cam.position.z)+.39,section(cam.position.z)+2.18)
@@ -2471,7 +2471,7 @@ function render(now){
       test.copy(head).addScaledVector(ray,s)
       if(freightPass(test.x,test.z,.22+margin))test.y=Math.min(test.y,2.77-margin)
       if(hotelArcade(test.x,test.z))test.y=Math.min(test.y,3.77)
-      test.y=Math.min(test.y,farmCeiling(test)-margin,pressCeiling(test.x,test.z)-margin)
+      test.y=Math.min(test.y,valleyCeiling(test)-margin,pressCeiling(test.x,test.z)-margin)
       if(inRiver&&riverUnderpass(test.x,test.z)){
         const roof=height(test.x,test.z)-.56
         test.y=Math.min(test.y,roof-.15-margin)
@@ -2557,7 +2557,7 @@ function render(now){
     if(poolInset(cam.position.x,cam.position.z)>-.45)cam.position.y=Math.max(cam.position.y,poolLevel+.35)
     if(freightPass(cam.position.x,cam.position.z,.22))cam.position.y=Math.min(2.77,cam.position.y)
     if(hotelArcade(cam.position.x,cam.position.z))cam.position.y=Math.min(3.77,cam.position.y)
-    if(!falling)cam.position.y=Math.min(cam.position.y,farmCeiling(cam.position),pressCeiling(cam.position.x,cam.position.z))
+    if(!falling)cam.position.y=Math.min(cam.position.y,valleyCeiling(cam.position),pressCeiling(cam.position.x,cam.position.z))
     if(inRiver&&riverUnderpass(cam.position.x,cam.position.z)){
       cam.position.y=Math.min(cam.position.y,height(cam.position.x,cam.position.z)-.71)
     }

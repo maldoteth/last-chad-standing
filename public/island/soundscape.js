@@ -55,6 +55,7 @@ export function soundscape(ctx){
   }
   const shore=bed(610,-.46),wash=bed(1590,.54),water=bed(3450,0),cascade=bed(430,0),grove=bed(2070,-.33)
   const furnace=bed(173,0),crackle=bed(1160,.26)
+  const turbines=[bed(236,0),bed(194,0)]
   const jets=vents.map(()=>({hiss:bed(840,0),lastCycle:null}))
   function ventSound(p,right,time,giant,level){
     const width=giant?lavaWidth:1,height=giant?lavaHeight:1
@@ -370,7 +371,14 @@ export function soundscape(ctx){
       const shelter=passage(p.x,p.z)||underTruss(p)
       const mix=playing&&!quiet?1:0
       const gallery=millSound(p,right,time,mix)
-      const enclosed=Math.max(shelter?1:0,fade(pit,39,65),.74*vault,.24*lake)
+      const bay=fade(Math.abs(Math.abs(p.x+136.5)-16),4.8,7)*fade(Math.abs(p.z+139),5,6)*fade(p.y,5,8)
+      for(let i=0;i<2;i++){
+        const dx=-152.5+32*i-p.x,dz=-139-p.z,distance=hypot(dx,dz,3.32-p.y)
+        const pan=.81*(dx*right.x+dz*right.z)/Math.max(1,distance)
+        const phase=(time-distance/343)*(i?1.55:1.72)
+        turbines[i](mix*fade(distance,2,24)*(.17+.034*sin(8*phase)+.019*sin(phase)),pan)
+      }
+      const enclosed=Math.max(shelter?1:0,fade(pit,39,65),.74*vault,.24*lake,.78*bay)
       const early=Math.max(enclosed,.68*gallery)
       under=enclosed>.1
       reflections.gain.setTargetAtTime(early,ctx.currentTime,.11)
