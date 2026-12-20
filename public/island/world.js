@@ -1541,6 +1541,26 @@ function ocean(scene,low,reefs,outer,mooring,washMap){
       if(abs(wp.x+163.)<40.&&abs(wp.z-92.)<25.)bed=2.3;
       float depth=bed;
       if(length(p)>48.)depth=mix(bed,shelfDepth(wp.xz),smoothstep(48.,52.,length(p)));
+      // Recover the depth gradient in metres before branching on surf.
+      // The signed determinant keeps the shore direction fixed when
+      // the camera crosses the break or turns back towards the beach.
+      vec2 dxSea=dFdx(wp.xz),dzSea=dFdy(wp.xz);
+      float areaSea=dxSea.x*dzSea.y-dxSea.y*dzSea.x;
+      vec2 slopeSea=dFdx(depth)*vec2(dzSea.y,-dzSea.x)+dFdy(depth)*vec2(-dxSea.y,dxSea.x);
+      slopeSea*=sign(areaSea)/max(1.e-9,abs(areaSea));
+      // Across the inner sandbar a pixel can cover only a few mm
+      // of the byte depth map. Centre the slope on a whole texel
+      // there to avoid flipping between adjacent quantised samples.
+      if(length(p)<48.&&depth<.72&&footprint<.32){
+        vec2 uvBed=p/110.+.5;
+        vec2 stepBed=vec2(1./float(${shoreSize}),0.);
+        vec2 deltaBed=vec2(
+          textureLod(shoals,uvBed+stepBed,0.).r-textureLod(shoals,uvBed-stepBed,0.).r,
+          textureLod(shoals,uvBed+stepBed.yx,0.).r-textureLod(shoals,uvBed-stepBed.yx,0.).r);
+        slopeSea=mix(deltaBed*(1.25/(715.*stepBed.x)),slopeSea,smoothstep(46.,48.,length(p)));
+      }
+      float gradeSea=length(slopeSea);
+      vec2 onshore=-slopeSea/max(.018,gradeSea);
       float roll=noiseSea(p*.86+vec2(t*.31,t*.16));
       float chop=noiseSea(p*13.7+N.xz*1.36+vec2(-t*.4,t*.66));
       float froth=noiseSea(p*39.7+N.xz*2.6+vec2(t*.93,t*.77));
@@ -1567,6 +1587,25 @@ function ocean(scene,low,reefs,outer,mooring,washMap){
       // arrival along the coast and let old foam fragment behind them.
       float phase=edge*10.8+t*1.44+3.7*roll+.49*chop;
       float surf=(1.-smoothstep(.18,.72,depth))*(1.-smoothstep(.06,.32,footprint));
+      // Let the swell steepen over a beach, but leave the separate
+      // rock wash in charge at a cliff or a sharp change of bed.
+      float beach=surf*smoothstep(.008,.047,gradeSea)*(1.-smoothstep(.36,.86,gradeSea));
+      float pushSea=cos(phase);
+      float resolvedSea=beach*(1.-smoothstep(.012,.076,footprint));
+      if(resolvedSea>.001){
+        // Carry the film with the crest, then draw it back down the
+        // slope. Blend offset samples to keep the foam from stretching
+        // around bends where adjacent current directions diverge.
+        vec2 q1,q2;
+        vec2 velocity=onshore*(.93*pushSea-.19)+.21*N.xz;
+        vec2 filmSite=wp.xz-.41*onshore*sin(phase);
+        float weight=filmFlow(filmSite,t,vec2(.036,-.052),velocity,q1,q2);
+        vec2 gain=filmContrast(length(q2-q1),weight);
+        float web=(mix(noiseSea(q1*2.7),noiseSea(q2*2.7),weight)-.5)*gain.x;
+        float bead=(mix(noiseSea(q1*8.6),noiseSea(q2*8.6),weight)-.5)*gain.y;
+        float film=smoothstep(-.23,.25,web+.43*bead*capillary);
+        froth=mix(froth,film,.82*resolvedSea);
+      }
       float lip=smoothstep(.62,.985,cos(phase));
       float laceMask=smoothstep(.24,.76,.53*chop+.47*froth+.12*(roll-.5));
       float breaker=surf*lip*(.16+.84*laceMask);
@@ -1576,7 +1615,10 @@ function ocean(scene,low,reefs,outer,mooring,washMap){
       float streak=.48*chop+.34*froth+.18*roll;
       float wash=surf*smoothstep(.38,.93,spentWave)*smoothstep(.31,.73,streak);
       wash=max(wash,(.12+.34*spentWave)*(1.-smoothstep(.01,.12,edge))*laceMask);
-      N=normalize(N+vec3(.11,0.,.08)*surf*sin(phase)*laceMask);
+      // On the advancing face the normal tips towards dry land.
+      float steepness=(.11+.095*lip)*beach*mix(.56,1.,laceMask);
+      N.xz-=onshore*steepness*sin(phase);
+      N=normalize(N);
       vec3 sky=vec3(.55,.74,.86);
       vec3 col=mix(vec3(.034,.265,.209),vec3(.006,.046,.087),smoothstep(.08,1.82,depth+.24*roll));
       float shallows=smoothstep(.05,.4,depth)*(1.-smoothstep(.56,2.1,depth));
@@ -1608,7 +1650,10 @@ function ocean(scene,low,reefs,outer,mooring,washMap){
       foam=max(foam,bowFoam);
       col+=vec3(.22,.32,.34)*foam*(1.-smoothstep(.08,.32,footprint));
       col+=vec3(2.63,2.31,1.89)*spec;
-      col=mix(col,vec3(.83,.96,.97),clamp(.42*wash+breaker*(.35+.63*froth),0.,.89));
+      float churn=clamp(.42*wash+breaker*(.35+.63*froth),0.,.89);
+      vec3 foamLight=mix(vec3(.83,.96,.97),vec3(.51,.73,.75),
+        resolvedSea*(1.-smoothstep(.18,.75,froth))*(1.-.7*lip));
+      col=mix(col,foamLight,churn);
       if(depth<.56&&length(p)>39.){
         float run=swashHeight(wp.xz,t);
         float spent=1.-smoothstep(.02,.19,run);
@@ -1696,7 +1741,7 @@ function ocean(scene,low,reefs,outer,mooring,washMap){
       // Short cross-waves still interrupt a reflection after the
       // footprint filter has flattened the long swell at grazing angles.
       float ripple=clamp(dot(N.xz,eye.xz)*1.8+.18*(chop-.5)+.095*(roll-.5),-.25,.25);
-      float whitewater=clamp(wash+breaker*.79+foam,0.,1.);
+      float whitewater=clamp(mix(wash+breaker*.79,churn*1.24,resolvedSea)+foam,0.,1.);
       float seaMask=mix(.35+ripple,1.,smoothstep(.16,.88,max(whitewater,haze)));
       gl_FragColor=vec4(mix(col,vec3(.34,.472,.516),haze),seaMask);
       #include <tonemapping_fragment>
