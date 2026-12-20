@@ -1791,7 +1791,13 @@ function ocean(scene,low,reefs,outer,mooring,washMap){
       // alpha channel of the scene target. Keep the foam nearly opaque.
       // Short cross-waves still interrupt a reflection after the
       // footprint filter has flattened the long swell at grazing angles.
-      float ripple=clamp(dot(N.xz,eye.xz)*1.8+.18*(chop-.5)+.095*(roll-.5),-.25,.25);
+      // Separate the broad wave from the fine chop. Preserve its
+      // reflected elevation even where the small ripples average out.
+      vec3 crestNormal=normalize(vec3(-swellSlope.x,1.,-swellSlope.y));
+      float crestTurn=reflect(-eye,crestNormal).y-eye.y;
+      float fineTurn=dot(N.xz-crestNormal.xz,eye.xz)*1.8+.18*(chop-.5)+.095*(roll-.5);
+      float rayScale=waterRayScale(wp.xz);
+      float ripple=clamp((crestTurn+.21*clamp(fineTurn,-.25,.25))/rayScale,-.25,.25);
       float whitewater=clamp(mix(wash+breaker*.79,churn*1.24,resolvedSea)+foam,0.,1.);
       float seaMask=mix(.35+ripple,1.,smoothstep(.16,.88,max(whitewater,haze)));
       // The stairwell remains dry as the lattice translates over it.

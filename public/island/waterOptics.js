@@ -24,7 +24,14 @@
  * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
  * SOFTWARE.
  */
-export const waterOptics=`
+// The outer coast needs more angular range than the sheltered river.
+// Encode and read the same range through the estuary.
+export const reflectionRange=`
+  float waterRayScale(vec2 metres){
+    return mix(.21,.72,smoothstep(242.,277.,length(metres)));
+  }
+`
+export const waterOptics=reflectionRange+`
   float dielectric(float c){
     float k=sqrt(.4375+.5625*c*c);
     vec2 r=vec2(.75*c-k,c-.75*k)/vec2(.75*c+k,c+.75*k);
