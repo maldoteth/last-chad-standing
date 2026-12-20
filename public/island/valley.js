@@ -12,7 +12,9 @@ export const valleyLane=(x,z)=>x< -200&&x> -268&&z> -56&&z<16||
 
 // Ease the chase camera under the trusses before the lens reaches
 // either side door or the hanging flowers over the southern track.
-export function farmCeiling({x,z}){
+export function valleyCeiling({x,z}){
+  const edge=Math.max(0,abs(x+136.5)-22,abs(z+139)-7.5)
+  if(edge<5)return 4.55+1.6*edge*edge
   const dx=abs(x+234)
   if(dx>12)return Infinity
   const barn=Math.max(0,dx-5.73,abs(z+41)-7.96)
@@ -282,16 +284,66 @@ export function valley(scene,{box,part,post,sign,solid,cargo,wood,cement,tiles,p
   }
   // Twin engine halls share a covered service lane with the pump house.
   const transfer=loadingBridge(scene,{box,part,post,solid,sign,iron,cement,glow,tube})
+  const wheels=[]
+  const rim=[
+    new T.TorusGeometry(1.48,.126,8,48),
+    new T.TorusGeometry(1.22,.043,6,40),
+    new T.CylinderGeometry(.37,.37,.61,20).rotateX(PI/2)
+  ]
+  for(let i=0;i<8;i++){
+    const angle=i*PI/4
+    rim.push(new T.BoxGeometry(.152,1.29,.21).rotateY(.42).rotateZ(.19).translate(0,.86,0).rotateZ(angle))
+    rim.push(new T.CylinderGeometry(.054,.054,.31,6).rotateX(PI/2).translate(0,1.48,0).rotateZ(angle))
+  }
+  const flywheel=mergeGeometries(rim)
+  const bronze=new T.MeshStandardMaterial({color:brass,metalness:.55,roughness:.36})
   for(const s of sides){
     const x=-136.5+16*s
     const wall=x-5.56*s
-    box(plaster,s<0?0x95543c:0x9c9176,x,4.15,-130,11.1,6.74,29)
-    solid(x,-130,11.1,29)
+    const paint=s<0?0x95543c:0x9c9176
+    for(const [a,b] of [[-144.5,-144.18],[-133.82,-115.5]]){
+      box(plaster,paint,x,4.15,(a+b)/2,11.1,6.74,b-a)
+      solid(x,(a+b)/2,11.1,b-a)
+    }
+    box(plaster,paint,x,6.73,-139,11.1,1.58,10.36)
+    box(cement,0x867f70,x,1.022,-139,11.1,.04,10.36)
+    box(cement,0x675e51,x,1.29,-139,5,.52,1.6)
+    solid(x,-139,5,1.6)
+    const wheel=new T.Mesh(flywheel,bronze)
+    wheel.position.set(x,3.32,-139)
+    wheel.castShadow=true
+    scene.add(wheel)
+    wheels.push(wheel)
+    drum(ink,x,3.32,-139,.18,1.54)
+    for(const t of sides){
+      const bearing=-139+t*.58
+      box(iron,green,x,2.4,bearing,.47,1.76,.24)
+      drum(green,x,3.32,bearing,.31,.26)
+      drum(brass,x,3.32,bearing+.14*t,.21,.062)
+      const pipe=x+t*2.08
+      post(iron,green,pipe,3.74,-139,.247,4.46)
+      for(const h of [1.71,2.92,3.21,5.48])post(iron,ink,pipe,h,-139,.32,.11)
+      const jamb=x+t*5.42
+      for(const z of [-144.04,-139,-133.96]){
+        box(iron,ink,jamb,3.5,z,.26,4.95,.28)
+        solid(jamb,z,.26,.28)
+        for(let i=0;i<4;i++)box(iron,brass,jamb,1.28+.32*i,z,.28,.14,.29)
+      }
+      for(const z of [-141.59,-136.41]){
+        box(iron,green,jamb,5.57,z,.52,.71,4.9)
+        box(glow,cream,jamb,5.18,z,.24,.086,3.52)
+        box(iron,ink,x,5.72,z,11,.44,.19)
+        box(glow,cream,x,5.48,z,4.4,.062,.14)
+        box(iron,ink,jamb,1.05,z,.37,.015,4.8)
+        for(let i=-8;i<=8;i++)box(iron,0x757770,jamb,1.063,z+i*.27,.37,.013,.067)
+      }
+      for(const dz of [1,4.78])box(iron,brass,x,1.05,-139+t*dz,10.4,.014,.078)
+    }
     for(const t of sides){
       box(iron,green,x+2.97*t,8.32,-130,6.39,.19,30.95,0,-t*.29)
       for(let j=0;j<30;j++)box(iron,ink,x+2.97*t,8.41,-144.5+j,6.41,.079,.084,0,-t*.29)
     }
-    for(let k=0;k<5;k++){
+    for(let k=2;k<5;k++){
       const z=-142+k*6
       box(iron,ink,wall,3.47,z,.34,4.92,4.52)
       for(let j=0;j<18;j++)box(iron,0x606865,wall-.22*s,1.24+j*.222,z,.18,.168,4.22)
@@ -315,7 +367,7 @@ export function valley(scene,{box,part,post,sign,solid,cargo,wood,cement,tiles,p
       for(let k=0;k<8;k++)drum(ink,px,6.2,-146+3*k,.364,.12)
     }
     for(let i=0;i<4;i++){
-      const z=-128-i*6
+      const z=-127-i*6
       const px=-136.5+s*4.76
       post(iron,ink,px,3.45,z,.17,5.48)
       solid(px,z,.37,.37)
@@ -343,6 +395,8 @@ export function valley(scene,{box,part,post,sign,solid,cargo,wood,cement,tiles,p
     rotor.rotation.z=-time*.41
     drive(rotor.rotation.z)
     transfer(time)
+    wheels[0].rotation.z=time*1.72
+    wheels[1].rotation.z=-time*1.55
   }
 }
 

@@ -10,7 +10,7 @@ import {inLake,summitZ,crownPitch} from './highlands.js'
 import {furnaceGuide,northAxis,circuitGuide,foundryGuide,foundryStop} from './roads.js'
 import {bridgeCeiling} from './viaduct.js'
 import {loadingLane} from './oreLine.js'
-import {farmCeiling} from './valley.js'
+import {valleyCeiling} from './valley.js'
 import {pressCeiling} from './west.js'
 import {boxContact} from './boxContact.js'
 import {wheelDust,tyreSurface,hardSurface} from './wheelDust.js'
@@ -755,13 +755,14 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
         }
       }
       let length=far
-      if(abs(p.x+234)<far+12&&(abs(p.z+19)<far+31||abs(p.z-92)<far+25)){
+      if((abs(p.x+234)<far+12&&(abs(p.z+19)<far+31||abs(p.z-92)<far+25))||
+        (abs(p.x+136.5)<far+27&&abs(p.z+139)<far+13)){
         // Check the whole boom before testing walls so an eye outside
         // the barn cannot look back through a truss or the vine canopy.
         for(let i=1;i<=16;i++){
           const d=far*i/16
           probe.set(p.x-dx*d,0,p.z-dz*d)
-          const roof=Math.min(farmCeiling(probe),pressCeiling(probe.x,probe.z))
+          const roof=Math.min(valleyCeiling(probe),pressCeiling(probe.x,probe.z))
           slope=Math.min(slope,(roof-p.y-1.85)/d)
         }
       }
@@ -782,7 +783,7 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
       const lift=Math.max(0,3.8-boom)*.43
       cam.position.set(p.x-dx*boom,p.y+1.85+boom*slope+lift,p.z-dz*boom)
       if(hotelArcade(cam.position.x,cam.position.z))cam.position.y=Math.min(3.77,cam.position.y)
-      cam.position.y=Math.min(cam.position.y,farmCeiling(cam.position),pressCeiling(cam.position.x,cam.position.z))
+      cam.position.y=Math.min(cam.position.y,valleyCeiling(cam.position),pressCeiling(cam.position.x,cam.position.z))
       const lead=Math.min(3,boom*.55)*(rear?1:Math.max(0,cos(orbit)))*(1-entry)
       const preview=smooth(boom,2.4,5.6)*clamp(cam.aspect,.52,1)
       const aimX=p.x+lerp(dx,aheadX,preview)*lead

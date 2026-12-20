@@ -5,6 +5,7 @@ import {summitZ,causewayHeight} from './highlands.js'
 import {land} from './field.js'
 
 export function tyreSurface(x,y,z){
+  if(Math.abs(x+136.5)<21.55&&Math.abs(z+139)<5.18)return 'stone'
   if(causewayHeight(x,z)!=null)return 'stone'
   if(Math.abs(x)<6&&Math.abs(z)>246&&Math.abs(z)<326)return 'deck'
   // The western arterial and foundry exit are built separately from
