@@ -374,20 +374,73 @@ export function lens(renderer,camera,low,branchMask,weather){
         }
         return cover*(1.-smoothstep(4.,14.,height));
       }
+      // The upper sheets extend well above the ash sphere. Intersect
+      // each tilted veil analytically so thin columns survive long views
+      // across the vault without adding steps to the lake march.
+      vec3 curtainLight(vec3 start,vec3 dir,float nearRay,float reach){
+        float stretch=ashBasin.w>2.?${lavaHeight.toFixed(1)}:1.;
+        float scale=ashBasin.w/stretch;
+        vec3 light=vec3(0.);
+        for(int j=0;j<${lips.length};j++){
+          vec4 mouth=fallMouths[j];
+          vec2 across=vec2(mouth.y,-mouth.x);
+          // Project into the sheet's frame. Follow its outward slope
+          // up to the bend where the stream disappears into the cliff.
+          float v=(start.y*scale+.25)/mouth.w;
+          float dv=dir.y*scale/mouth.w;
+          vec3 radius=vec3(2.1+.63*mouth.z,3.8,.47);
+          vec3 p=vec3(dot(start.xz,across),dot(start.xz,mouth.xy)-17.4-5.4*v,v-.5)/radius;
+          vec3 d=vec3(dot(dir.xz,across),dot(dir.xz,mouth.xy)-5.4*dv,dv)/radius;
+          float a=dot(d,d);
+          float centre=-dot(p,d)/a;
+          vec3 offset=p+d*centre;
+          float margin=1.-dot(offset,offset);
+          if(margin<=0.)continue;
+          float halfPath=sqrt(margin/a);
+          float entry=max(nearRay,centre-halfPath);
+          float exitRay=min(reach,centre+halfPath);
+          if(exitRay<=entry)continue;
+          float mid=.5*(entry+exitRay);
+          float height=v+mid*dv;
+          float metres=mouth.w*stretch;
+          float drop=(1.-height)*metres;
+          float wave=lavaPhase(drop,metres,clock);
+          float span=(exitRay-entry)*abs(dir.y)*ashBasin.w;
+          float blur=3.72*span*inversesqrt(4.+19.62*max(0.,drop));
+          float pulse=1.+.21*sin(wave)*(1.-smoothstep(1.,5.,blur));
+          vec3 site=start+dir*mid;
+          float haze=pattern(vec2(dot(site.xz,across),site.y-clock*.71/sqrt(stretch))*.39);
+          // Integrate a quadratic density over only the visible chord.
+          float lengthRay=exitRay-entry;
+          float shift=mid-centre;
+          float mass=lengthRay*max(0.,margin-a*(shift*shift+lengthRay*lengthRay/12.));
+          light+=vec3(.39,.073,.012)*pulse*(.52+.71*haze)*(1.-exp(-.15*mass));
+        }
+        return light;
+      }
       vec4 lakeAsh(vec3 world,float depthMetres,inout vec2 imageUV){
         const vec4 clearAir=vec4(0.,0.,0.,1.);
         vec3 start=(eyePosition-ashBasin.xyz)/ashBasin.w;
         vec3 ray=(world-eyePosition)/ashBasin.w;
         float reach=length(ray);
-        if(reach<.001)return clearAir;
+        float nearRay=2.4/ashBasin.w;
+        if(reach<=nearRay)return clearAir;
         vec3 dir=ray/reach;
+        vec3 veil=vec3(0.);
+        vec3 endSite=start+ray;
+        if(max(start.y,endSite.y)>0.&&min(start.y,endSite.y)<48.){
+          float nearest=clamp(-dot(start.xz,dir.xz)/max(.000001,dot(dir.xz,dir.xz)),nearRay,reach);
+          vec2 closeSite=start.xz+nearest*dir.xz;
+          if(dot(closeSite,closeSite)<784.&&max(dot(start.xz,start.xz),dot(endSite.xz,endSite.xz))>169.)
+            veil=curtainLight(start,dir,nearRay,reach);
+        }
         float b=dot(start,dir);
         float det=b*b+26.*26.-dot(start,start);
-        if(det<=0.)return clearAir;
+        if(det<=0.)return vec4(veil,1.);
         float chord=sqrt(det);
-        float front=max(2.4/ashBasin.w,-b-chord);
+        float front=max(nearRay,-b-chord);
         float back=min(reach,-b+chord);
-        if(back<=front)return clearAir;
+        if(back<=front)return vec4(veil,1.);
         const int steps=${low?3:6};
         float stride=(back-front)/float(steps);
         vec3 scatter=vec3(0.);
@@ -443,7 +496,7 @@ export function lens(renderer,camera,low,branchMask,weather){
           imageUV=mix(imageUV,sampleSite,1.-smoothstep(.018,.089,jump));
         }
         #endif
-        return vec4(scatter,transmission);
+        return vec4(scatter+veil*transmission,transmission);
       }
       // Project the same moving gaps in the crowns onto solids and air.
       vec2 projected(vec3 p){return p.xz+p.y*vec2(.598,.506);}
