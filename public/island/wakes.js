@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {waterLevel,disturbRiver} from './current.js'
+import {waterLevel,disturbRiver,driftRiver,driftImpacts} from './current.js'
 import {earth,riverUnderpass} from './field.js'
 import {scale} from './scale.js'
 import {swashHeight} from './sandTracks.js'
@@ -7,7 +7,7 @@ import {poolLevel,poolInset} from './pools.js'
 
 // Follow the final pose so a high kick, a missed swing or an idle boot
 // above the water cannot leave a disturbance.
-export function wakes(scene,low,bed,passage,sea,onBeach){
+export function wakes(scene,low,bed,passage,sea,onBeach,bank){
   const {fluid,shoals,waveVertex,swellHeight}=sea
   const clock={value:0}
   const limit=low?8:16,count=low?18:38
@@ -123,6 +123,11 @@ export function wakes(scene,low,bed,passage,sea,onBeach){
   spray.name='Contact spray';spray.frustumCulled=false;spray.visible=false;scene.add(spray)
   // Leave each patch in the water where the swimmer passed. Turning
   // or stopping changes the bow wave but cannot rotate the older wake.
+  function advect(p,dt){
+    if(p.y<=0||p.y===poolLevel)return
+    driftRiver(p,bank(p.x/scale,p.z/scale),dt,clock.value)
+    p.y=waterLevel(p.x,p.z)
+  }
   function trailWake(f,dt){
     if(f?.swim>.55&&f.paddle>.17){
       const dx=f.p.x-lastStroke.x,dz=f.p.z-lastStroke.z
@@ -140,6 +145,7 @@ export function wakes(scene,low,bed,passage,sea,onBeach){
     }else tracking=false
     for(const patch of trail){
       if(patch.age>=1.68)continue
+      if(patch.age>0)advect(patch.p,dt)
       patch.age+=dt
       const age=patch.age
       const fade=T.MathUtils.smoothstep(age,.055,.29)*(1-T.MathUtils.smoothstep(age,.45,1.68))
@@ -148,6 +154,7 @@ export function wakes(scene,low,bed,passage,sea,onBeach){
   }
   return (time,dt,eye,fighters,strokeSound,channelBed,player)=>{
     frame++;clock.value=time
+    if(dt>0)driftImpacts(time,dt,bank)
     rings.count=0;spray.visible=false;rings.visible=false
     if(reduced.matches||!fighters.length){
       tracking=false
@@ -228,7 +235,7 @@ export function wakes(scene,low,bed,passage,sea,onBeach){
             if(!wash)item.p.y=water
             item.power=Math.min(1.19,.49+.064*speed+.047*Math.abs(velocity.y))
             if(stroke&&!entering)item.power*=.66
-            if(stroke&&water>0&&water!==poolLevel)disturbRiver(item.p,time,item.power)
+            if(stroke&&water>0)disturbRiver(item.p,time,item.power)
             item.wash=wash
             if(wash)item.power*=.28+.58*T.MathUtils.smoothstep(depth,0,.15)
             item.v.copy(velocity).multiplyScalar(.105).clampLength(0,1.07)
@@ -261,13 +268,7 @@ export function wakes(scene,low,bed,passage,sea,onBeach){
       item.p.z+=carry*item.v.z
       if(item.p.y===poolLevel){
         if(poolInset(item.p.x,item.p.z)<=.075)item.age=2
-      }else if(item.p.y>.02){
-        const u=Math.max(0,item.p.x/scale+16)
-        const grade=3.045*Math.exp(-.145*u)+.3255*Math.cos(u*.31)
-        const dx=.29*dt/Math.hypot(1,grade)
-        item.p.x+=dx;item.p.z+=grade*dx
-        item.p.y=waterLevel(item.p.x,item.p.z)
-      }
+      }else advect(item.p,dt)
       item.age+=dt
     }
     if(rings.count){

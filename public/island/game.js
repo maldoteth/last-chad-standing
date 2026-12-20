@@ -1414,7 +1414,7 @@ function update(dt){
       const resistance=walk.lengthSq()>.001?5.8:2.65
       f.glide.lerp(walk.clone().multiplyScalar(pace*pull),1-Math.exp(-dt*resistance))
       f.p.addScaledVector(walk,dt*pace*(1-f.swim)).addScaledVector(f.glide,dt*f.swim)
-      if(f.water>0&&f.water!==poolLevel)driftRiver(f.p,bank(oldX/6.5,oldZ/6.5),dt*f.swim)
+      if(f.water>0&&f.water!==poolLevel)driftRiver(f.p,bank(oldX/6.5,oldZ/6.5),dt*f.swim,time)
     }else f.p.addScaledVector(walk,dt*pace)
     f.p.addScaledVector(f.v,dt)
     // Carry momentum until the back touches down, then brake on the ground.
