@@ -627,6 +627,7 @@ function place(f,x,z){
   f.reading=null
   f.guardTime=0
   f.guardImpact=null
+  f.atEase=0
   f.holdCrossing=false
   f.lastMove=null
   f.resetUntil=0
@@ -1295,6 +1296,11 @@ function update(dt){
     const squared=T.MathUtils.smoothstep(ahead/Math.max(.01,dist),.17,.78)
     const close=(1-T.MathUtils.smoothstep(dist,1.85,4.3))*squared
     f.alertness=T.MathUtils.lerp(f.alertness,close,1-Math.exp(-dt*(close>f.alertness?16:7)))
+    // A rival closing from behind should also bring the hands up.
+    // Lower them slowly once the exchange is over, including in free roam.
+    const quiet=f.attack||f.link||f.block||f.stun>0||f.evade>0||f.fall>0||f.heldBy||f.swim>0
+      ?0:T.MathUtils.smoothstep(dist,4.5,8)
+    f.atEase=T.MathUtils.lerp(f.atEase,quiet,1-Math.exp(-dt*(quiet<f.atEase?19:3.6)))
     // Sample both fighters before posing either skeleton. Ease through
     // a change of rival and release the gaze when they pass behind.
     const across=(target.p.x-f.p.x)*cos(bearing)-(target.p.z-f.p.z)*sin(bearing)
