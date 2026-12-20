@@ -1,4 +1,4 @@
-import {guardSurface,bootGuard,prepareBodyCover,intercept} from './guard.js'
+import {guardSurface,gloveSurface,bootGuard,prepareBodyCover,intercept} from './guard.js'
 import {kickPlant,kickSettle} from './kicks.js'
 import {shelfShadows} from './causeway.js'
 import {regions,inLake,inRampFlow,summitZ,crossingWalk} from './highlands.js'
@@ -1582,7 +1582,9 @@ function impactFrame(){
     if(b.block&&b.en>7){
       // A body hit caught by a tucked elbow also needs an arm to
       // absorb the blow. Preserve the existing reach and damage rules.
-      const guard=kick?bootGuard(b.targets.arms,joint,tip):guardSurface(b.targets.arms,tip)
+      const pad=!kick&&!a.hook?gloveSurface(b.targets,f.targets.knuckles[a.cross?1:0]):null
+      const guard=kick?bootGuard(b.targets.arms,joint,tip):
+        pad&&pad.gap<=0?pad:guardSurface(b.targets.arms,tip)
       a.guardArm=guard.arm
       blocked=guard.gap<=0
       if(blocked){

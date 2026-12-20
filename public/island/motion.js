@@ -1,4 +1,4 @@
-import {intercept,bootGuard} from './guard.js'
+import {intercept,bootGuard,gloveSurface} from './guard.js'
 import {footprints} from './soles.js'
 import {land as ground} from './field.js'
 import {kickClip,kickPlant,kickSettle} from './kicks.js'
@@ -394,8 +394,10 @@ export function bindMotion(model,bones,get,cc){
     // compresses. Once the strike rebounds it follows its own arc.
     function guardTravel(surface,limit){
       const [,elbow,wrist]=body.arms[surface.arm]
-      return elbow.getWorldPosition(new V())
-        .lerp(wrist.getWorldPosition(new V()),surface.along)
+      const start=surface.glove?wrist:elbow
+      const end=surface.glove?body.knuckles[surface.arm]:wrist
+      return start.getWorldPosition(new V())
+        .lerp(end.getWorldPosition(new V()),surface.along)
         .sub(surface.point).clampLength(0,limit)
     }
     // Let the striking limb travel with the first few centimetres of
@@ -717,6 +719,24 @@ export function bindMotion(model,bones,get,cc){
       // Transport the elbow plane through extension and keep the
       // glove in line with the redirected forearm on the rebound.
       solve(...arm,goal,weight,pole,true)
+      // Settle the padding at the end of a straight punch. Stay on
+      // the approach line and leave misses and rebound poses alone.
+      if(!attack.hook&&!locked&&target.block&&target.en>7&&phase>.32&&phase<=.525){
+        const pad=gloveSurface(body,knuckles[attack.cross?1:0])
+        if(pad&&pad.gap<.092){
+          const toGuard=pad.point.clone().sub(pad.pad)
+          const depth=toGuard.dot(forward)
+          const sideSq=toGuard.addScaledVector(forward,-depth).lengthSq()
+          const radius=pad.radius-.009
+          if(depth>0&&sideSq<radius*radius){
+            const shift=depth-Math.sqrt(radius*radius-sideSq)
+            const blend=ramp(.32,.45)*(1-T.MathUtils.smoothstep(pad.gap,.05,.092))
+            const wrist=arm[2].getWorldPosition(new V())
+            wrist.addScaledVector(forward,T.MathUtils.clamp(shift,-.054,.067)*blend)
+            solve(...arm,wrist,1,null,true,false)
+          }
+        }
+      }
     }
   }
   const soleRest=get('foot_l','L_Foot').q

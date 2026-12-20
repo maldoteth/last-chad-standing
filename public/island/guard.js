@@ -53,6 +53,33 @@ export function guardSurface(arms,point,padding=0){
   return best
 }
 
+// The wrist is a useful estimate during entry. Once both poses are
+// resolved, measure the striking knuckles against the defender's
+// forearm and glove separately so a bent wrist cannot extend the pad.
+export function gloveSurface(body,knuckle){
+  const pad=knuckle.getWorldPosition(new Vector3())
+  const line=new Line3(),near=new Vector3()
+  let best=null
+  for(let i=0;i<body.arms.length;i++){
+    const [,elbow,wrist]=body.arms[i]
+    elbow.getWorldPosition(line.start)
+    wrist.getWorldPosition(line.end)
+    for(let section=0;section<2;section++){
+      if(section){
+        line.start.copy(line.end)
+        body.knuckles[i].getWorldPosition(line.end)
+      }
+      if(line.start.distanceToSquared(line.end)<.00001)continue
+      const along=line.closestPointToPointParameter(pad,true)
+      line.at(along,near)
+      const radius=section?.151+.015*along:.155-.004*along
+      const gap=near.distanceTo(pad)-radius
+      if(!best||gap<best.gap)best={arm:i,glove:!!section,along,gap,point:near.clone(),pad,radius}
+    }
+  }
+  return best
+}
+
 // The ankle can be well behind the glove at contact. Sample the boot
 // along its animated axis, tapering from the cuff toward the toe box.
 export function bootGuard(arms,boot,ankle){
