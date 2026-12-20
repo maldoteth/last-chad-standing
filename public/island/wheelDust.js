@@ -1,11 +1,15 @@
 import * as T from 'three'
 import {onRoad} from './roads.js'
+import {road as westRoad} from './west.js'
 import {summitZ,causewayHeight} from './highlands.js'
 import {land} from './field.js'
 
 export function tyreSurface(x,y,z){
   if(causewayHeight(x,z)!=null)return 'stone'
   if(Math.abs(x)<6&&Math.abs(z)>246&&Math.abs(z)<326)return 'deck'
+  // The western arterial and foundry exit are built separately from
+  // the island road grid. Only the twenty central panels are suspended.
+  if(westRoad(x,z))return x<=-122&&x>=-202?'deck':'asphalt'
   if(onRoad(x,z))return 'asphalt'
   if(Math.hypot(x,z-summitZ)<820)return 'ash'
   return y<4?'sand':'earth'
