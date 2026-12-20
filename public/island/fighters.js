@@ -731,7 +731,7 @@ export function fighter(scene,id,model){
   f.lightGuard=lightGuard
   f.align=cam=>{
     model.userData.contactRig.align(f)
-    if(f.down==null&&f.fall<=0)model.userData.contactRig.settleKnees?.()
+    if(f.down==null&&f.fall<=0)model.userData.contactRig.settleKnees?.(f.attack)
     groundFeet(f,cam)
   }
   f.pose=(t,moving,cam,willAlign=false)=>{
@@ -740,7 +740,7 @@ export function fighter(scene,id,model){
     pose(f,t,moving)
     groundBody(cam)
     if(!willAlign){
-      if(f.down==null&&f.fall<=0)model.userData.contactRig.settleKnees?.()
+      if(f.down==null&&f.fall<=0)model.userData.contactRig.settleKnees?.(f.attack)
       lightGuard();groundFeet(f,cam)
     }
   }

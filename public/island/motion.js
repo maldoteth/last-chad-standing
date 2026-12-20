@@ -717,7 +717,12 @@ export function bindMotion(model,bones,get,cc){
     const inv=bind.q.clone().invert()
     hinges.set(bone,{front:down.clone().cross(right).applyQuaternion(inv),right:right.applyQuaternion(inv)})
   }
-  function settleKnees(){
+  const bootSides=legs.map(([,,boot])=>
+    new V(1,0,0).applyQuaternion(bones.get(boot.name).q.clone().invert()))
+  function settleKnees(attack){
+    const support=attack?.kind==='k'?(attack.round?0:1):-1
+    const phase=support>=0?attack.age/attack.duration:0
+    const plantedTurn=T.MathUtils.smoothstep(phase,.19,.32)*(1-T.MathUtils.smoothstep(phase,.69,.874))
     for(const [hip,knee,ankle] of legs){
       const joint=knee.getWorldPosition(new V())
       const upper=joint.clone().sub(hip.getWorldPosition(new V())).normalize()
@@ -730,6 +735,20 @@ export function bindMotion(model,bones,get,cc){
         T.MathUtils.smoothstep(Math.abs(axis.dot(lateral)),0,.16)
       if(axis.dot(lateral)<0)axis.negate()
       const shared=lateral.lerp(axis.normalize(),flex).normalize()
+      // As the knee straightens its bend plane becomes ambiguous.
+      // Share the boot's turn across the thigh and shin, keeping
+      // the planted sole fixed. Use the rig's own neutral boot roll.
+      if(plantedTurn>0&&ankle===legs[support][2]&&flex<1){
+        const line=upper.clone().add(lower).normalize()
+        const across=bootSides[support].clone().applyQuaternion(sole).projectOnPlane(line)
+        const side=shared.clone().projectOnPlane(line)
+        if(across.lengthSq()>.25&&side.lengthSq()>.25){
+          const twist=Math.atan2(line.dot(side.clone().cross(across)),side.dot(across))
+          const trust=1-T.MathUtils.smoothstep(Math.abs(twist),1.75,2.65)
+          const share=.58*plantedTurn*(1-flex)*trust
+          shared.applyAxisAngle(line,T.MathUtils.clamp(twist,-.94,.94)*share)
+        }
+      }
       for(const [bone,dir,rotation] of [[hip,upper,thighQ],[knee,lower,shinQ]]){
         const side=hinges.get(bone).right.clone().applyQuaternion(rotation)
         const want=shared.clone().projectOnPlane(dir).normalize()
