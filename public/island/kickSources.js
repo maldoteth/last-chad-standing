@@ -90,7 +90,7 @@ function extract({skeleton,clip},side){
         across=guard.sub(strike).applyQuaternion(rot).normalize()
       }
     }
-    let sole=null,offset=null,clearance=null
+    let sole=null,offset=null,clearance=null,stanceVector=null
     if(hasStance){
       const rot=new Quaternion(),part=new Quaternion()
       // Reconstruct the supporting ankle relative to the pelvis. Its
@@ -101,7 +101,10 @@ function extract({skeleton,clip},side){
         rot.multiply(part.fromArray(joint.values,i*4))
         if(segments[j])base.add(segments[j].clone().applyQuaternion(rot))
       }
-      if(socket&&pivotSpan)offset=Math.hypot(base.x,base.z)/pivotSpan
+      if(socket&&pivotSpan){
+        offset=Math.hypot(base.x,base.z)/pivotSpan
+        stanceVector=base.clone().divideScalar(pivotSpan)
+      }
       sole=supportToe.clone().applyQuaternion(rot)
       if(strikeSocket&&socket&&pivotSpan&&toe&&foot){
         // Compare both soles in the same pelvis-relative frame. A tilted
@@ -113,13 +116,16 @@ function extract({skeleton,clip},side){
       }
       sole.normalize()
     }
-    frames.push({a:a.normalize(),b:b.normalize(),end,flex,ankle,reach,lift,hand,bend,torso,across,sole,offset,clearance})
+    frames.push({a:a.normalize(),b:b.normalize(),end,flex,ankle,reach,lift,hand,bend,torso,across,sole,offset,clearance,stanceVector})
   }
   if(best<.68||peak<4||peak>frames.length-5)return null
   const forward=frames[peak].end
   const yaw=-Math.atan2(forward.x,forward.z)
   const up=new Vector3(0,1,0)
   for(const frame of frames){
+    // The runtime plants the original support leg. Preserve its signed
+    // position before reflecting the left kick into the clip template.
+    if(frame.stanceVector)frame.lateral=frame.stanceVector.applyAxisAngle(up,yaw).x
     for(const dir of [frame.a,frame.b,frame.torso,frame.across,frame.sole,frame.hand,frame.bend]){
       if(!dir)continue
       dir.applyAxisAngle(up,yaw)
@@ -159,7 +165,7 @@ function extract({skeleton,clip},side){
       across:hasCollars?sample('across'):null,sole:hasStance?sample('sole'):null}
   }
   for(const [key,name] of [['flex','supportBend'],['ankle','anklePitch'],
-    ['reach','armReach'],['lift','wristLift'],['offset','supportOffset']]){
+    ['reach','armReach'],['lift','wristLift'],['offset','supportOffset'],['lateral','supportSide']]){
     if(!frames.every(frame=>Number.isFinite(frame[key])))continue
     const smooth=frames.map((frame,i)=>
       .5*frame[key]+.25*(frames[Math.max(0,i-1)][key]+frames[Math.min(frames.length-1,i+1)][key]))
