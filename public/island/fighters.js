@@ -621,6 +621,20 @@ function kneeVolume(targets){
             anterior*=inversesqrt(max(.001,dot(anterior,anterior)));
             float front=smoothstep(-.073,.037,dot(spoke,anterior));
             float recover=mix(.31,.91,front)*shaftMask*(1.-smoothstep(.14,.20,length(spoke)));
+            // Shift the centre of rotation to the ankle as the calf
+            // narrows. Protect the heel, sole and forefoot sampled by
+            // the contact solver. Each rig supplies its own shin length.
+            float ankleMask=0.;
+            if(!thighSide){
+              vec3 ankleDelta=radial-shaft;
+              float aboveAnkle=-dot(ankleDelta,normalize(shaft));
+              float collar=smoothstep(.53,.86,along);
+              vec3 ankleSpoke=ankleDelta+normalize(shaft)*max(0.,aboveAnkle-.028);
+              ankleMask=collar*smoothstep(-.026,.018,aboveAnkle)*
+                (1.-smoothstep(.081,.128,length(ankleSpoke)));
+              spoke=mix(spoke,ankleSpoke,ankleMask);
+              recover=max(recover,.84*ankleMask);
+            }
             // The thigh rolls under the pelvis when a kick chambers.
             // Keep the cross section about its own shaft, fading at
             // the hip socket and where both legs share the inseam.
@@ -643,6 +657,7 @@ function kneeVolume(targets){
               vec3 correction=(rotation-blendRotation)*spoke;
               float limit=mix(.034,.016,smoothstep(.11,.23,restRadius));
               if(thighSide)limit+=.009*smoothstep(.44,.75,along);
+              limit=mix(limit,.011,ankleMask);
               recover*=min(1.,limit/max(.0001,length(correction)));
               kneeOffset=mat3(bindMatrixInverse)*correction*recover;
               kneeFrame=mat3(bindMatrixInverse)*(rotation-blendRotation)*mat3(bindMatrix)*recover;
@@ -688,7 +703,8 @@ function guardLighting(model,targets){
     // deformation in the colour and depth passes. Preserve the lining.
     if(!o.isMesh)return
     const shorts=o.isSkinnedMesh&&o.geometry.hasAttribute('hemInset')
-    if(!shorts&&!/Skin|Body/.test(o.material.name))return
+    const legwear=o.isSkinnedMesh&&/boot|sock|shin|knee|shoe|calf/i.test(o.material.name)
+    if(!shorts&&!legwear&&!/Skin|Body/.test(o.material.name))return
     if(o.isSkinnedMesh&&!o.customDepthMaterial)o.customDepthMaterial=knees.depth
     const source=o.material
     if(!materials.has(source)){

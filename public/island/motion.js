@@ -1294,8 +1294,8 @@ export function bindMotion(model,bones,get,cc){
   }
   // Follow the toe through compression, even when the next punch starts
   // before the hips rise. Preserve the swing plane on a moving ankle.
-  function loadedKnee(f,i,anchor,p,load){
-    if(!load)return null
+  function loadedKnee(f,i,anchor,p,load,planted=false){
+    if(!load&&!planted)return null
     const [hip,knee,boot]=legs[i]
     const origin=hip.getWorldPosition(new V())
     const axis=anchor.clone().sub(origin).normalize()
@@ -1303,17 +1303,22 @@ export function bindMotion(model,bones,get,cc){
     const bend=knee.getWorldPosition(new V()).sub(origin).projectOnPlane(source)
     bend.applyQuaternion(new Q().setFromUnitVectors(source,axis))
     const line=new V(i?-.29:.14,0,1).normalize().applyQuaternion(f.root.quaternion)
-    const toe=boot.children.find(b=>b.isBone)
-    if(toe){
-      const direction=toe.getWorldPosition(new V()).sub(p)
-      direction.y=0
-      const length=direction.length()
-      if(length>.001){
-        direction.divideScalar(length)
-        const toeWeight=T.MathUtils.smoothstep(length,.025,.065)*
-          T.MathUtils.smoothstep(direction.dot(line),-.32,.38)
-        line.lerp(direction,.64*toeWeight)
-      }
+    // The first child can be a helper joint, and the ankle-to-toe
+    // vector changes as the boot rolls. Use the same two contact pads
+    // that set its bank on the ground, including on barefoot rigs.
+    const direction=new V()
+    if(floorPoints[i].sample(heelPad,toePad))direction.subVectors(toePad,heelPad)
+    if(direction.x*direction.x+direction.z*direction.z<.0025){
+      const toe=boot.children.find(b=>b.isBone)
+      if(toe)toe.getWorldPosition(direction).sub(p)
+    }
+    direction.y=0
+    const span=direction.length()
+    if(span>.001){
+      direction.divideScalar(span)
+      const toeWeight=T.MathUtils.smoothstep(span,.025,.065)*
+        T.MathUtils.smoothstep(direction.dot(line),-.32,.38)
+      line.lerp(direction,.76*toeWeight)
     }
     line.projectOnPlane(axis).normalize()
     // Measure the animated knee around the hip-to-ankle axis, relative
@@ -1323,7 +1328,11 @@ export function bindMotion(model,bones,get,cc){
     if(line.lengthSq()<.001)return bend
     const angle=Math.atan2(axis.dot(line.clone().cross(bend)),line.dot(bend))
     const confidence=T.MathUtils.smoothstep(radius,.017,.081)
-    const pressure=T.MathUtils.clamp(load,0,1)
+    // In a relaxed guard leave normal turnout alone. As weight comes
+    // off a foot, retain a guide for a knee drifting across the boot.
+    const drift=planted?T.MathUtils.smoothstep(Math.abs(angle),.32,.93):0
+    const pressure=Math.max(T.MathUtils.clamp(load,0,1),.68*drift)
+    if(!pressure)return null
     const reliable=1-T.MathUtils.smoothstep(Math.abs(angle),1.48,Math.PI)
     const retained=(1-pressure)*T.MathUtils.lerp(1,confidence*reliable,T.MathUtils.smoothstep(pressure,0,.24))
     return line.applyAxisAngle(axis,angle*retained).multiplyScalar(Math.max(.127*pressure,radius))
@@ -1403,7 +1412,7 @@ export function bindMotion(model,bones,get,cc){
       const share=i?transfer:-transfer
       if(share<0)guardRoll(i,target,-share*weight)
       const pole=loadedKnee(f,i,target,p,Math.max(landingPressure(i,landingLoad),
-        guardLoad+.38*share,steer,planted?.42*stanceShift:0))
+        guardLoad+.38*share,steer,planted?.42*stanceShift:0),planted)
       solve(hip,knee,boot,target,weight,pole)
     }
   }
