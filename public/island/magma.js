@@ -462,6 +462,13 @@ export function magma(root,stone,clock,low,eruption=clock){
   plates.position.y=pool.position.y
   root.add(plates)
   const curtain=`
+    // Work in release time so a crust fragment stretches as it gains
+    // speed. The cooling shell and its raised ridges share this frame.
+    vec2 foldSite(float u,float seed,float travel){
+      float lane=6.7*(u-.5)+seed;
+      return vec2(lane+.21*sin(1.7*travel+lane)+.09*sin(3.1*lane-travel),
+        1.43*travel+.37*sin(2.4*lane)+.18*cos(5.3*lane+travel));
+    }
     vec3 curtainSite(vec3 p,vec2 coord,float seed,float travel){
       float fall=1.-coord.y;
       float finger=sin(17.*coord.x+seed);
@@ -475,6 +482,9 @@ export function magma(root,stone,clock,low,eruption=clock){
       p.x+=fall*(.38*sin(seed-travel)+.16*sin(2.3*travel+finger));
       p.z+=fall*(.18*finger+.27*cos(coord.x*23.+travel));
       p.x+=.44*sin(coord.y*11.+seed)*sin(fall*3.14);
+      vec2 fold=foldSite(coord.x,seed,travel);
+      float ridge=.5+.5*cos(4.4*fold.x+1.6*sin(fold.y));
+      p.z-=spread*ridge*(.105+.16*pow(.5+.5*cos(3.7*fold.y),2.));
       return p;
     }`
   const spill=new T.ShaderMaterial({
@@ -520,9 +530,28 @@ export function magma(root,stone,clock,low,eruption=clock){
         }
         gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
       }`,
-    fragmentShader:field+`varying vec2 sheet;varying float seed,travel;
+    fragmentShader:field+curtain+`varying vec2 sheet;varying float seed,travel;
       varying float divided;
       varying vec2 span;
+      // The gap between the two closest moving crust centres locates
+      // the hot fracture. Keep a separate cooling age for each piece.
+      vec2 plateField(vec2 site){
+        vec2 cell=floor(site),within=fract(site);
+        float nearest=8.,nextBest=8.,age=0.;
+        for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){
+          vec2 offset=vec2(float(i),float(j));
+          vec2 id=cell+offset;
+          vec2 centre=.16+.68*vec2(hash21(id),hash21(id+vec2(17.,41.)));
+          vec2 gap=offset+centre-within;
+          float d=dot(gap,gap);
+          if(d<nearest){
+            nextBest=nearest;
+            nearest=d;
+            age=hash21(id+vec2(3.7,9.3));
+          }else nextBest=min(nextBest,d);
+        }
+        return vec2(sqrt(nextBest)-sqrt(nearest),age);
+      }
       void main(){
         float fan=max(0.,-sheet.y);
         float fall=1.-max(0.,sheet.y);
@@ -598,6 +627,23 @@ export function magma(root,stone,clock,low,eruption=clock){
         heat+=.19*smoothstep(.93,1.,fall)*(1.-apron)*mask;
         heat+=apron*(.21*split+.13*lipGlow-.28*shell-.17*edge);
         mask-=apron*gap*.86;
+        // The fall cools from its outer surface. As the sheet opens,
+        // separate islands of clinker reveal a thin incandescent edge.
+        // On impact the skin spreads sideways and remelts in the lake.
+        vec2 parcels=foldSite(sheet.x,seed,travel);
+        parcels.x+=.19*(fine-.3)+.21*(fault-.5)+fan*(sheet.x-.5)*3.;
+        parcels.y+=.21*(cinder-.5);
+        float pixel=max(length(dFdx(parcels)),length(dFdy(parcels)));
+        vec2 cell=plateField(parcels);
+        float resolvedPlate=1.-smoothstep(.24,.91,pixel);
+        float contact=1.-smoothstep(.015,.083+.32*pixel,cell.x);
+        float shellAge=smoothstep(.04,.64,fall+.17*edge);
+        float chilled=smoothstep(.36,.78,cell.y+.27*shellAge+.38*edge-.22*core);
+        float cover=resolvedPlate*mask*(1.-smoothstep(.09,.74,fan));
+        float weight=cover*chilled*(.43+.46*shellAge)*(1.-contact);
+        heat=mix(heat,.18+.14*fine+.097*vein,weight);
+        heat+=cover*contact*(.13+.14*chilled);
+        heat+=cover*(1.-chilled)*(.11*vein-.065);
         heat=mix(.055,heat,smoothstep(.045,.69,mask));
         if(mask<.08||heat<.09&&edge>.22)discard;
         vec3 lava=thermal(heat);
@@ -610,11 +656,12 @@ export function magma(root,stone,clock,low,eruption=clock){
     // the lip and apron without a triangle stretching across the gap.
     // Negative sheet coordinates measure travel across the lake.
     const apronRows=low?7:13
-    const stride=spur?20:19
-    const geo=new T.PlaneGeometry(w,h,stride-1,62+apronRows)
+    const half=low?9:18,rows=low?62:112
+    const stride=2*half+(spur?2:1)
+    const geo=new T.PlaneGeometry(w,h,stride-1,rows+apronRows)
     if(spur){
       const indices=geo.getIndex().array
-      geo.setIndex(Array.from(indices).filter((_,j)=>Math.floor(j/6)%19!==9))
+      geo.setIndex(Array.from(indices).filter((_,j)=>Math.floor(j/6)%(stride-1)!==half))
     }
     const p=geo.attributes.position
     const parting=new T.BufferAttribute(new Float32Array(p.count),1)
@@ -623,10 +670,10 @@ export function magma(root,stone,clock,low,eruption=clock){
     geo.setAttribute('lipWidth',new T.BufferAttribute(new Float32Array(p.count).fill(w),1))
     for(let i=0;i<p.count;i++){
       const row=Math.floor(i/stride),column=i%stride
-      const right=column>9
-      const v=Math.max(0,1-row/62),u=(column-(spur&&right?1:0))/18-.5
+      const right=column>half
+      const v=Math.max(0,1-row/rows),u=(column-(spur&&right?1:0))/(2*half)-.5
       geo.attributes.uv.setX(i,u+.5)
-      geo.attributes.uv.setY(i,row>62?(62-row)/apronRows:v)
+      geo.attributes.uv.setY(i,row>rows?(rows-row)/apronRows:v)
       p.setY(i,h*(v-.5))
       const ridge=Math.sin(31*u+a)+.33*Math.cos(73*u-4*v)
       p.setZ(i,17.8+v*3.9+v**6*9.3+.24*ridge+.11*Math.sin(v*13+a))
@@ -651,8 +698,8 @@ export function magma(root,stone,clock,low,eruption=clock){
     stream.rotation.y=a;stream.position.y=h*.5+3.15
     root.add(stream)
     for(let i=0;i<(low?9:27);i++){
-      const row=16+Math.floor(31*((i*.618+2+a*.21)%1))
-      const index=row*stride+9+(i%2?1:-1)*(1+i%4)+(spur&&i%2?1:0)
+      const row=Math.floor(rows*(.258+.5*((i*.618+2+a*.21)%1)))
+      const index=row*stride+half+(i%2?1:-1)*(1+i%4)*(half/9)+(spur&&i%2?1:0)
       peels.push(p.getX(index),p.getY(index)+stream.position.y,p.getZ(index),geo.attributes.uv.getX(index))
       flow.push(geo.attributes.uv.getY(index),h,a,i*.731+4+a)
     }
