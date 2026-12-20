@@ -76,7 +76,7 @@ export function districts(stage,blocks,surface,low,riverbed){
   }
   const box=(...args)=>part(cube,...args)
   const post=(m,c,x,y,z,r,h)=>part(tube,m,c,x,y,z,r,h,r)
-  const solid=(x,z,w,d)=>blocks.push({x,z,w:w/2,d:d/2,area:area??region(x,z)})
+  const solid=(x,z,w,d,freightWall=false)=>blocks.push({x,z,w:w/2,d:d/2,area:area??region(x,z),freightWall})
   const rail=(x,z,w,d,piles=null)=>blocks.push({x,z,w:w/2,d:d/2,rail:true,area,piles})
   const dark=0x273236,cream=0xffeed0,gold=0xe89835,teal=0x4e9384,red=0xb44934
   function sign(text,x,y,z,w,color='#ffd79e',angle=0){
@@ -351,7 +351,7 @@ export function districts(stage,blocks,surface,low,riverbed){
       // continues through both ends without a step at the threshold.
       box(iron,c,x,y+2.47,z,2.46,.12,5.49)
       for(const side of [-1,1]){
-        solid(x+side*1.196,z,.23,5.58)
+        solid(x+side*1.196,z,.23,5.58,true)
         box(iron,0x646864,x+side*1.19,y+1.21,z,.08,2.42,5.44)
         box(iron,dark,x+side*1.12,y+.14,z,.08,.28,5.43)
         box(iron,0xd19332,x+side*.93,y+.008,z,.075,.014,5.5)
@@ -366,7 +366,7 @@ export function districts(stage,blocks,surface,low,riverbed){
         box(glow,0xffe6b3,x,y+2.3,z+side*1.68,.92,.035,.15)
       }
     }else{
-      if(!stack)solid(x,z,2.5,5.5)
+      if(!stack)solid(x,z,2.5,5.5,true)
       box(iron,c,x,y+1.27,z,2.46,2.52,5.49)
     }
     clad(x,y,z,c)
