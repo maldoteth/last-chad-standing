@@ -7,10 +7,33 @@ export function swashHeight(x,z,time){
   return .012+(.193+.052*cycle)*crest*crest
 }
 
+// Reconstruct the strip exposed by the retreating crest. Each older
+// sample contributes less water, without accumulating a screen history
+// that would disappear when the camera turns away from the beach.
+export const recedingSurf=`
+  vec2 drainedFilm(vec2 site,float time,float line,float reach,float pixel,float grit){
+    float recent=swashHeight(site,time-.37);
+    float older=swashHeight(site,time-.81);
+    float high=max(recent-.009,older-.043);
+    float exposed=smoothstep(-pixel,pixel,line);
+    float film=exposed*(1.-smoothstep(-.018-pixel,.029+pixel,line+reach-high));
+    float retreat=smoothstep(.002,.063,recent-reach);
+    float pockets=smoothstep(.27,.58,grit+.08*sin(dot(site,vec2(4.3,-3.6))+time*.81));
+    float fringe=1.-smoothstep(.006,.034+pixel,abs(line+reach-recent));
+    return vec2(film,exposed*retreat*fringe*pockets);
+  }
+`
+
 // Short-lived sand depressions share the contact points used by the
 // moving sole shadows. Each patch stays in world space after lift-off.
 export function beachHeight(x,z,earth,land,onBeach){
   const r=x*x+z*z
+  // The original height texture ends at the inner island. Out on the
+  // perimeter the rendered terrain triangles also supply land().
+  if(r>3000**2){
+    const y=land(x,z)
+    return y>=.055&&y<=2.2?y:null
+  }
   if(r<260*260||r>318*318)return null
   const y=earth(x,z)
   return y>=.055&&y<=2.2&&Math.abs(land(x,z)-y)<=.022&&onBeach(x,z)?y:null
@@ -73,16 +96,17 @@ export function sandTracks(scene,low,earth,land,onBeach){
         const x=(rear.x+front.x)*.5,z=(rear.z+front.z)*.5
         const y=beachHeight(x,z,earth,land,onBeach)
         if(y===null)continue
-        const heel=1-T.MathUtils.smoothstep(rear.y-earth(rear.x,rear.z),.012,.059)
-        const ball=1-T.MathUtils.smoothstep(front.y-earth(front.x,front.z),.012,.059)
-        if(Math.max(heel,ball)<.18)continue
+        const ground=x*x+z*z>3000**2?land:earth
+        const heel=1-T.MathUtils.smoothstep(rear.y-ground(rear.x,rear.z),.012,.059)
+        const ball=1-T.MathUtils.smoothstep(front.y-ground(front.x,front.z),.012,.059)
+        if(Math.max(heel,ball)<.18){contacts.delete(foot);continue}
         let print=contacts.get(foot)
         if(print&&print.life>0&&print.foot===foot&&Math.hypot(print.x-x,print.z-z)<.117){
           print.heel=Math.max(print.heel,heel)
           print.ball=Math.max(print.ball,ball)
           continue
         }
-        normal.set(earth(x-.09,z)-earth(x+.09,z),.18,earth(x,z-.09)-earth(x,z+.09)).normalize()
+        normal.set(ground(x-.09,z)-ground(x+.09,z),.18,ground(x,z-.09)-ground(x,z+.09)).normalize()
         if(normal.y<.89)continue
         forward.subVectors(front,rear).projectOnPlane(normal)
         const span=forward.length()
@@ -92,7 +116,8 @@ export function sandTracks(scene,low,earth,land,onBeach){
         print=prints[next]
         next=(next+1)%limit
         print.matrix.makeBasis(side,normal,forward).setPosition(x,y+.005,z)
-        Object.assign(print,{x,y,z,heel,ball,foot,sign:i?1:-1,life:1})
+        Object.assign(print,{x,y,z,heel,ball,foot,sign:i?1:-1,life:1,
+          heelY:ground(rear.x,rear.z),ballY:ground(front.x,front.z),heelWash:1,ballWash:1})
         contacts.set(foot,print)
       }
     }
@@ -103,11 +128,16 @@ export function sandTracks(scene,low,earth,land,onBeach){
       // Match the swash phase in the shore material. A retreating
       // wave must not reveal a footprint it has already washed away.
       const wet=swashHeight(x,z,time)
-      print.life-=dt*(wet>=y?3.7:.071)
+      print.life-=dt*.071
+      print.heelWash=Math.max(0,print.heelWash-dt*5.4*T.MathUtils.smoothstep(wet-print.heelY,-.006,.032))
+      print.ballWash=Math.max(0,print.ballWash-dt*5.4*T.MathUtils.smoothstep(wet-print.ballY,-.006,.032))
+      // Keep the contact until lift-off. A planted foot must not
+      // stamp a fresh dry print on every frame of a receding wave.
+      if(!print.heelWash&&!print.ballWash)continue
       if(print.life<=0||(x-eye.x)**2+(z-eye.z)**2>400)continue
       const fade=T.MathUtils.smoothstep(print.life,0,.53)
       mesh.setMatrixAt(mesh.count,print.matrix)
-      mesh.setColorAt(mesh.count++,color.setRGB(print.heel*fade,print.ball*fade,print.sign))
+      mesh.setColorAt(mesh.count++,color.setRGB(print.heel*print.heelWash*fade,print.ball*print.ballWash*fade,print.sign))
     }
     if(!mesh.count)return
     mesh.instanceMatrix.needsUpdate=mesh.instanceColor.needsUpdate=true

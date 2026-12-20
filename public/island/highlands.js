@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {recedingSurf} from './sandTracks.js'
 import {magma,lips,rampFlows,rampChannel,fallMotion,channelPulse,lavaWidth,lavaHeight} from './magma.js'
 import {gradeRoads,laneFinish} from './roads.js'
 import {gradeSalt,saltMaterial,saltX,saltZ} from './saltSteps.js'
@@ -537,7 +538,7 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
     s.uniforms.fallSeconds=tide
     s.uniforms.furnaceTime=clock
     s.uniforms.outlets={value:outlets}
-    s.fragmentShader=runup+'uniform sampler2D strandSand;uniform float tide;\n'+spillLight+s.fragmentShader
+    s.fragmentShader=runup+recedingSurf+'uniform sampler2D strandSand;uniform float tide;\n'+spillLight+s.fragmentShader
     s.vertexShader='attribute float pineCover;varying float forest;attribute vec4 roadCoord;varying vec4 carriageway;varying vec3 hillside,faceUp;\n'+s.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
       forest=pineCover;
@@ -687,13 +688,21 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
         float strand=hillside.y+.58*(coarse.r-.25)+.14*(grain.g-.38);
         float sandbank=(1.-smoothstep(.76,3.54,strand))*smoothstep(.74,.97,faceUp.y);
         base=mix(base,grain*(.77+.67*bed.r),sandbank);
-        float line=hillside.y-swashHeight(m,tide)+.047*(grain.r-.34)+.031*(bed.r-.18);
+        float reach=swashHeight(m,tide);
+        float line=hillside.y-reach+.047*(grain.r-.34)+.031*(bed.r-.18);
         float damp=1.-smoothstep(.16,.76,strand);
         wet=1.-smoothstep(.012,.22,line);
         base*=mix(vec3(1.),vec3(.42,.53,.58),damp);
         float wash=1.-smoothstep(-pixel,pixel,line);
         float foam=1.-smoothstep(.005,.021+pixel,abs(line));
         float bubbles=smoothstep(.22,.62,grain.g+.47*bed.g);
+        if(line<.39&&sandbank>.01){
+          vec2 drain=drainedFilm(m,tide,line,reach,pixel,grain.g+.47*bed.g)*sandbank;
+          wet=max(wet,drain.x);
+          base*=mix(vec3(1.),vec3(.62,.78,.85),drain.x);
+          base=mix(base,vec3(.69,.85,.82),.46*drain.y);
+          foam*=mix(.48,1.,smoothstep(.012,.078,reach));
+        }
         base=mix(base,vec3(.072,.245,.21),.61*wash);
         base=mix(base,vec3(.78,.93,.91),foam*(.32+.58*bubbles));
       }
