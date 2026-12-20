@@ -3,13 +3,13 @@ import {kickPlant,kickSettle} from './kicks.js'
 import {shelfShadows} from './causeway.js'
 import {regions,inLake,summitZ,crossingWalk} from './highlands.js'
 import {pineContact} from './pines.js'
-import {waterLevel} from './current.js'
+import {waterLevel,driftRiver} from './current.js'
 import {islandRadar} from './islandRadar.js'
 import {gateDistance,circuitStart,foundryStop} from './roads.js'
 import {followRim} from './rimTrail.js'
 import {boundary} from './boundary.js'
 import {garden as inGarden,plant as underTruss,bay as passage,bayLevel as section,coast,initialWall,warning,closing,pier,molten} from './scale.js'
-import {land as height,location as district,terrainLevel,earth,groundBelowSpan} from './field.js'
+import {land as height,location as district,terrainLevel,earth,groundBelowSpan,riverUnderpass} from './field.js'
 import {spanHeight,spanUnderside} from './viaduct.js'
 import {beachHeight,swashHeight} from './sandTracks.js'
 import {soundscape} from './soundscape.js'
@@ -19,7 +19,7 @@ import {islandMap} from './islandMap.js'
 import {palmOrbit} from './palmOrbit.js'
 import {lens} from './lens.js'
 import * as T from 'three'
-import {build,V,cos,sin,PI,tau,clamp,gallery} from './world.js'
+import {build,V,cos,sin,PI,tau,clamp,gallery,bank} from './world.js'
 import {fighter,loadRoster,warmRoster} from './fighters.js'
 import {makePortal} from './portal.js'
 
@@ -531,6 +531,7 @@ function channelClear(x,z){
 function place(f,x,z){
   f.p.set(x,height(x,z),z)
   f.swim=f.stroke=f.paddle=0
+  f.glide=new V()
   f.reading=null
   f.guardTime=0
   f.guardImpact=null
@@ -1351,7 +1352,16 @@ function update(dt){
     }
     const strideX=f.p.x,strideZ=f.p.z
     const pace=f.swim>0?3.6-1.42*f.swim:(f.block?2:5)*(f.p.y<.36&&!passage(f.p.x,f.p.z)?.72:1)
-    f.p.addScaledVector(walk,dt*pace).addScaledVector(f.v,dt)
+    if(f.swim>0){
+      // Each arm pulls once per cycle. Drag carries the swimmer through
+      // recovery, then dissipates the remaining speed after release.
+      const pull=1-.19*cos(2*f.stroke)
+      const resistance=walk.lengthSq()>.001?5.8:2.65
+      f.glide.lerp(walk.clone().multiplyScalar(pace*pull),1-Math.exp(-dt*resistance))
+      f.p.addScaledVector(walk,dt*pace*(1-f.swim)).addScaledVector(f.glide,dt*f.swim)
+      if(f.water>0)driftRiver(f.p,bank(oldX/6.5,oldZ/6.5),dt*f.swim)
+    }else f.p.addScaledVector(walk,dt*pace)
+    f.p.addScaledVector(f.v,dt)
     // Carry momentum until the back touches down, then brake on the ground.
     const drag=f.fall>1.59?6.4:f.fall>0?21:f.evade>0?3:12
     f.v.multiplyScalar(Math.exp(-dt*drag))
@@ -1378,6 +1388,22 @@ function update(dt){
       if(b.span&&below)continue
       if(b.deck&&f.p.y>=4.34)continue
       let x=f.p.x-b.x,z=f.p.z-b.z,dx=b.w+.4-Math.abs(x),dz=b.d+.4-Math.abs(z)
+      if(dx>0&&dz>0&&b.rail&&f.p.y<.35&&riverUnderpass(b.x,b.z)){
+        // Below the handrail only the nearest vertical support is solid.
+        const across=b.w>b.d,half=across?b.w:b.d
+        const bays=across?14:half>23?12:10
+        const spacing=2*half/bays
+        const index=Math.round(((across?x:z)+half)/spacing)
+        const radius=.4+(across&&(index===3||index===bays-3)?.32:.15)
+        if(across)x-=index*spacing-half
+        else z-=index*spacing-half
+        const distance=Math.hypot(x,z)
+        if(distance<radius&&distance>0){
+          f.p.x+=x*(radius/distance-1)
+          f.p.z+=z*(radius/distance-1)
+        }
+        continue
+      }
       if(dx>0&&dz>0){
         if(dx<dz)f.p.x+=Math.sign(x||1)*dx
         else f.p.z+=Math.sign(z||1)*dz
@@ -1446,11 +1472,19 @@ function update(dt){
       else if(gallery(f.p.x,oldZ)==null)f.p.z=oldZ
       else {f.p.x=oldX;f.p.z=oldZ}
     }
-    const bed=below&&spanHeight(f.p.x,f.p.z)!==null?groundBelowSpan(f.p.x,f.p.z):height(f.p.x,f.p.z)
+    // Keep swimmers on the riverbed beneath the timber decks. Follow
+    // the bed back up to the approaches if they turn along the span.
+    const underDeck=riverUnderpass(f.p.x,f.p.z)&&
+      (f.swim>0||riverUnderpass(oldX,oldZ)&&f.p.y<height(oldX,oldZ)-.3)
+    const bed=underDeck?earth(f.p.x,f.p.z):
+      below&&spanHeight(f.p.x,f.p.z)!==null?groundBelowSpan(f.p.x,f.p.z):height(f.p.x,f.p.z)
     const water=waterLevel(f.p.x,f.p.z)
     const depth=passage(f.p.x,f.p.z)||molten(f.p.x,f.p.z)||inLake(f.p.x,f.p.z)?0:water-bed
     const swim=T.MathUtils.smoothstep(depth,.74,1.22)
-    if(f===me&&swim>0&&!f.swim)message('Swimming • Keep moving to stroke')
+    if(!f.swim&&swim>0){
+      f.glide.copy(walk).multiplyScalar(Math.min(2.6,pace))
+      if(f===me)message('Swimming • Move to stroke, release to glide')
+    }
     f.swim=swim
     f.water=water
     f.p.y=swim>0?Math.max(bed,water-1.22):bed
@@ -1461,7 +1495,7 @@ function update(dt){
     const speed=f.block?2:5
     const moved=Math.min(inputSpeed,travel/(speed*Math.max(dt,.00001)))
     f.moving=moved<.045?0:Math.abs(moved-1)<.001?1:moved
-    f.paddle=T.MathUtils.lerp(f.paddle,swim?Math.min(1,travel/Math.max(.001,dt*2)):0,1-Math.exp(-dt*7))
+    f.paddle=T.MathUtils.lerp(f.paddle,swim?Math.min(1,inputSpeed,f.glide.length()/2):0,1-Math.exp(-dt*5))
     if(swim)f.stroke+=dt*(2.45+3.1*f.paddle)+travel*.48
     const previousClock=f.clock
     f.clock+=dt*f.moving*(f.block||f.shortStep?speed*PI/.265:10)
@@ -2216,7 +2250,7 @@ function render(now){
     }
     // Look across the rope instead of treating it as a full-height wall.
     // Ramp in as the camera comes around to the side of the bridge.
-    const bridge=duel>.001&&world.blocks.some(b=>b.rail&&
+    const bridge=!me.swim&&duel>.001&&world.blocks.some(b=>b.rail&&
       Math.abs(head.x-b.x)<b.w+1.96&&Math.abs(head.z-b.z)<b.d+1.96)
     railLift=T.MathUtils.lerp(railLift,bridge?duel:0,1-Math.exp(-dt*12))
     if(railLift>.001){
@@ -2226,8 +2260,27 @@ function render(now){
     // Search for an obstruction, then refine only the last interval.
     // The sampling step must never quantise a clear camera move.
     const test=new V()
+    // Lower the sightline before the swimmer or the following camera
+    // reaches a crossbeam. Keep the lens above the river surface.
+    const inRiver=me.swim>.1&&me.water>0
+    if(inRiver){
+      let pitch=back.y
+      for(let s=0;s<=distance+.5;s+=.5){
+        const x=head.x+s*back.x,z=head.z+s*back.z
+        if(!riverUnderpass(x,z))continue
+        pitch=Math.min(pitch,(height(x,z)-.72-head.y)/Math.max(1,s+.5))
+      }
+      back.y=Math.max(0,pitch)
+      back.normalize()
+    }
     function clearAt(s,ray=back,margin=0){
       test.copy(head).addScaledVector(ray,s)
+      if(inRiver&&riverUnderpass(test.x,test.z)){
+        const roof=height(test.x,test.z)-.56
+        test.y=Math.min(test.y,roof-.15-margin)
+        return test.y>=Math.max(me.water+.24,earth(test.x,test.z)+.16+margin)&&
+          free(test,.22+margin,true,true)
+      }
       if(passage(test.x,test.z)){
         test.y=T.MathUtils.clamp(test.y,section(test.z)+.39,section(test.z)+2.21)
       }
@@ -2301,6 +2354,9 @@ function render(now){
     }
     if(underTruss(cam.position)||inGarden(cam.position))cam.position.y=Math.min(3.95,cam.position.y)
     if(me.swim)cam.position.y=Math.max(cam.position.y,me.water+.63)
+    if(inRiver&&riverUnderpass(cam.position.x,cam.position.z)){
+      cam.position.y=Math.min(cam.position.y,height(cam.position.x,cam.position.z)-.71)
+    }
     if(underDeck)cam.position.y=Math.min(cam.position.y,soffit-.23)
     // One push during contact, then a smaller return. Time it on the
     // real clock so hit stop doesn't hold the camera off centre.

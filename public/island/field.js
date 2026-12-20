@@ -2,7 +2,7 @@ import {abutments,crossingHeight} from './crossings.js'
 import {coastalGround,promenade,palmyLift} from './southern.js'
 import {grade,road} from './west.js'
 import * as T from 'three'
-import {height,groundLevel,gallery,zones} from './world.js'
+import {height,groundLevel,gallery,zones,bank as riverBank} from './world.js'
 import {scale,bay,bayLevel,bridge,pier,spawn,region} from './scale.js'
 import {profile} from './caldera.js'
 import {outerHeight,causewayHeight,regions,summitZ} from './highlands.js'
@@ -28,6 +28,17 @@ function relief(x,z){
   for(const [cx,cz,rx,rz,y] of pads){
     const d=Math.max(Math.abs(cx-x)-rx,Math.abs(cz-z)-rz)
     if(d<8)h=T.MathUtils.lerp(y,h,smooth(d,0,8))
+  }
+  // Cut the bed after grading paths so a flat pad cannot dam a bend.
+  // Keep the banks at wading depth and continue below the sea at the mouth.
+  if(b< -7&&b> -38.7&&a> -21&&a<51){
+    const channel=riverBank(a,b)
+    if(channel<1.46){
+      const pool=1-smooth(Math.hypot(a+16,b+35),1.2,3.8)
+      const reach=smooth(b,-38.7,-37.3)*(1-smooth(a,47,51))
+      const cut=reach*(1-smooth(channel,.37,1.46))
+      h=T.MathUtils.lerp(h,Math.min(h,-1.45-.95*pool-.26*smooth(a,36,43)),cut)
+    }
   }
   // The abutments meet the planks without a bulge through the deck.
   if(Math.abs(x-221)<10&&Math.abs(z+91)<31){
@@ -148,6 +159,10 @@ export function terrainLevel(x,z){
   const span=spanHeight(x,z)
   if(span!==null)return span
   return groundBelowSpan(x,z)
+}
+export function riverUnderpass(x,z){
+  return z< -50&&z> -205&&(crossingHeight(x,z)!==null||
+    Math.abs(x-221)<4.2&&Math.abs(z+91)<24.05)
 }
 export function groundBelowSpan(x,z){
   const radius=Math.hypot(x,z)
