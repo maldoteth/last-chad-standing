@@ -405,6 +405,46 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
     recess[k]=Math.round(255*exposure*smooth(y,18,57)*smooth(near/78+far/182,.024,.95))
   }
   terrain.setAttribute('recess',new T.BufferAttribute(recess,1,true))
+  // Follow the sun back over the ridge once, including the rock above
+  // the tunnel. Keep the road surface in the collision height field.
+  // At each westward grid crossing the ray lies exactly on a mesh edge.
+  const peakRow=n/2+summitZ/step
+  const skyline=heights.slice()
+  for(let row=peakRow+21;row<=peakRow+47;row++)for(let col=-11;col<=11;col++){
+    const at=row*stride+n/2+col,x=col*step,z=(row-n/2)*step
+    const shoulder=1-smooth(abs(x)/145,.47,1)
+    const top=max(210,ridge(x,z,true))
+    skyline[at]=max(heights[at],T.MathUtils.lerp(heights[at]-18,top,shoulder))
+  }
+  const rays=[]
+  for(let i=1;i<=44;i++){
+    const north=i*.44/.52,row=Math.floor(north)
+    rays.push({offset:i+row*stride,blend:north-row,rise:i*step*.87/.52})
+  }
+  function ridgeShadow(geometry){
+    const sites=geometry.attributes.position
+    const shade=new Uint8Array(sites.count)
+    for(let i=0;i<sites.count;i++){
+      const x=sites.getX(i),z=sites.getZ(i),y=sites.getY(i)
+      if(y<0||abs(x)>1140||abs(z-summitZ)>1140)continue
+      const col=Math.round(x/step)+n/2,row=Math.round(z/step)+n/2
+      const at=row*stride+col
+      let blocked=0
+      for(const ray of rays){
+        if(y+ray.rise>920)break
+        const k=at-ray.offset
+        if(k<stride)break
+        const elevation=T.MathUtils.lerp(skyline[k],skyline[k-stride],ray.blend)
+        const clearance=elevation-y-ray.rise
+        blocked=max(blocked,clearance/(5+.032*ray.rise))
+        if(blocked>=1)break
+      }
+      const taper=1-smooth(max(abs(x),abs(z-summitZ)),990,1140)
+      shade[i]=Math.round(255*taper*smooth(blocked,0,1))
+    }
+    geometry.setAttribute('ridgeCover',new T.BufferAttribute(shade,1,true))
+  }
+  ridgeShadow(terrain)
   // Share the collision lattice directly with the sea. Fetch the
   // three corners of the visible triangle, including at the tidal flats.
   const seabed=new T.DataTexture(heights,stride,stride,T.RedFormat,T.FloatType)
@@ -442,12 +482,15 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
     `)
     s.vertexShader=`
       attribute float recess;
+      attribute float ridgeCover;
+      varying float rimShadow;
       varying float bankShade;
       uniform vec4 ashSections[10];
       varying float ashCover;
     `+s.vertexShader.replace('#include <project_vertex>',`
       #include <project_vertex>
       bankShade=recess;
+      rimShadow=ridgeCover;
       ashCover=0.;
       vec2 sundial=hillside.xz+hillside.y*vec2(.52,.44)/.87;
       if(sundial.x> -400.&&sundial.x<1700.&&abs(sundial.y+1760.)<880.){
@@ -462,7 +505,7 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
         }
       }
     `)
-    s.fragmentShader='varying float forest,ashCover,bankShade;\n'+s.fragmentShader
+    s.fragmentShader='varying float forest,ashCover,bankShade,rimShadow;\n'+s.fragmentShader
     s.fragmentShader=laneFinish+vaultShade+'varying vec4 carriageway;uniform sampler2D roadSurface;\n'+s.fragmentShader
     s.fragmentShader='varying vec3 hillside,faceUp;uniform sampler2D sward;uniform float furnaceTime;\n'+s.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
@@ -651,6 +694,11 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
       // Only attenuate daylight. Keep the seams, molten channels and
       // reflected fire visible under the moving shadow.
       float penumbra=1.-exp(-.79*ashCover);
+      // The local shadow map handles nearby fighters, vehicles and
+      // stonework. Keep the distant shadow on the road beyond it.
+      float ridgeDim=rimShadow*smoothstep(9.,27.,length(cameraPosition-hillside));
+      reflectedLight.directDiffuse*=1.-ridgeDim*vec3(.87,.82,.74);
+      reflectedLight.directSpecular*=1.-ridgeDim*.91;
       reflectedLight.directDiffuse*=1.-penumbra*vec3(.69,.61,.48);
       reflectedLight.directSpecular*=1.-penumbra*.72;
       reflectedLight.indirectDiffuse*=1.-bankShade*vec3(.62,.54,.43);
@@ -1108,6 +1156,7 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
   // Match the ridge shader at atlas distance, even when the interior
   // props are culled. Its texture projections use world coordinates.
   mantle.translate(0,0,summitZ)
+  ridgeShadow(mantle)
   const offroad=new Float32Array(4*mantle.attributes.position.count).fill(-32768)
   mantle.setAttribute('roadCoord',new T.BufferAttribute(offroad,4))
   mantle.setAttribute('recess',new T.BufferAttribute(new Uint8Array(mantle.attributes.position.count),1,true))
