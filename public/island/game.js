@@ -20,7 +20,7 @@ import {soundscape} from './soundscape.js'
 import {garage} from './drive.js'
 import {impacts,rockfall} from './impact.js'
 import {islandMap} from './islandMap.js'
-import {palmOrbit} from './palmOrbit.js'
+import {palmOrbit,palmContact} from './palmOrbit.js'
 import {lens} from './lens.js'
 import * as T from 'three'
 import {build,V,cos,sin,PI,tau,clamp,gallery,bank} from './world.js'
@@ -576,6 +576,7 @@ function free(p,pad=.65,overRail=false,camera=false,contact=null,swimView=false)
   if(!camera&&world.coastRocks.blocked(p.x,p.z,pad,terrainLevel))return false
   return !pineContact(p,pad)&&!world.blocks.some(b=>{
     if(swimView&&b.piles)return riverPile(b,p,pad)
+    if(b.palm&&b.stem)return !camera&&palmContact(b,p,pad,contact)
     return !(camera&&b.palm)&&!(overRail&&b.rail)&&(!b.deck||p.y<4.59)&&
       boxContact(p.x-b.x,p.z-b.z,b.w,b.d,pad,contact)&&!(camera&&b.span&&p.y+pad<spanUnderside(p.x,p.z,pad))
   })
@@ -1489,7 +1490,8 @@ function update(dt){
         riverPile(b,f.p,.4,f)
         continue
       }
-      if(dx>0&&dz>0&&boxContact(x,z,b.w,b.d,.4,wallContact)){
+      if(b.palm&&b.stem?palmContact(b,f.p,.4,wallContact):
+        dx>0&&dz>0&&boxContact(x,z,b.w,b.d,.4,wallContact)){
         const {x:nx,z:nz,depth}=wallContact
         const detour=f===me?0:dt*2
         f.p.x+=nx*depth-nz*detour
