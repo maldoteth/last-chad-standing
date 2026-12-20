@@ -298,8 +298,21 @@ export function causeway(root,stone,clock,vault=false){
       // Soft reflected heat catches the rough banks either side of
       // the narrow core and falls away before the next column.
       totalEmissiveRadiance+=vec3(.18,.024,.002)*veins*chipped*(1.-fracture);
-      float glowWidth=fracture*2.43+bevel*.37/(1.+6.*footprint)+branch*.81;
-      totalEmissiveRadiance+=mix(vec3(.82,.044,.002),vec3(1.32,.22,.017),hot*fracture)*fire*glowWidth;
+      // Trace the eye ray from the opening down to the incandescent
+      // floor. The nearest column changes across the joint, reversing
+      // both the signed clearance and the projected ray together.
+      vec3 toEye=normalize(vViewPosition)*mat3(viewMatrix);
+      float rake=dot(toEye.xz,bankAxis)/max(.18,abs(toEye.y));
+      float recessDepth=aperture*(.53+.68*fault.y+.37*folds.x);
+      float floorGap=abs(gap+rake*recessDepth);
+      float visibleFloor=1.-smoothstep(max(0.,aperture-sharp),aperture+sharp,floorGap);
+      float relief=crown*crust*resolved;
+      float core=fracture*mix(1.,visibleFloor,relief);
+      float lining=fracture-core;
+      float glowWidth=core*2.43+bevel*.37/(1.+6.*footprint)+branch*.81;
+      totalEmissiveRadiance+=mix(vec3(.82,.044,.002),vec3(1.32,.22,.017),hot*core)*fire*glowWidth;
+      totalEmissiveRadiance+=vec3(.69,.052,.003)*fire*lining*(.48+grain);
+      diffuseColor.rgb*=1.-.56*lining;
       totalEmissiveRadiance+=vec3(.35,.036,.004)*cooling*edge*(.14+grain)*crust;
       if(wallDepth>.07){
         // Project cooling bands down the flanks, independently of the
@@ -349,7 +362,7 @@ export function causeway(root,stone,clock,vault=false){
   }
   surface.defines={...surface.defines,LCS_BRIDGE_STONE:1}
   catchFirelight(surface)
-  function shelf(geometry,z,broken=false){
+  function shelf(geometry,z,broken=false,faceted=false){
     const {position,uv,normal}=geometry.attributes
     const planar=new T.BufferAttribute(new Float32Array(position.count*4),4)
     for(let i=0;i<position.count;i++){
@@ -391,11 +404,13 @@ export function causeway(root,stone,clock,vault=false){
       else uv.setXY(i,uv.getX(i)*(vault?19:5),position.getY(i)/13.2)
     }
     geometry.setAttribute('shelfCoord',planar)
-    if(broken){
+    if(broken||faceted){
       const smooth=geometry
       geometry=smooth.toNonIndexed()
       smooth.dispose()
       geometry.computeVertexNormals()
+    }
+    if(broken){
       // Bake the light from the five falling sheets into the split
       // faces. Adjacent sides of a cut see different parts of each fall.
       const {position:p,normal:n,shelfCoord}=geometry.attributes
@@ -431,12 +446,34 @@ export function causeway(root,stone,clock,vault=false){
   tread.setIndex(indices)
   tread.computeVertexNormals()
   shelf(tread,0)
+  // The straight span keeps its full collision width at shoe height.
+  // Break the sides into offset courses below the lip, using the same
+  // displacement at duplicate box vertices so the underside stays shut.
+  function spanRock(length,thickness,centre,top){
+    const count=Math.ceil(length/(vault?1.64:.54))
+    const geo=new T.BoxGeometry(2*half,thickness,length,1,6,count)
+    const p=geo.attributes.position
+    for(let i=0;i<p.count;i++){
+      const x=p.getX(i),z=p.getZ(i),side=Math.sign(x)
+      const u=T.MathUtils.clamp(.5-p.getY(i)/thickness,0,1)
+      const station=(z+centre)/(vault?3:1)
+      const rib=Math.sin(station*2.17+side*.84)+.52*Math.cos(station*4.29+side*2.7)
+      const split=Math.sin(18*u+station*.93+side*.61)
+      const undercut=u*(.19+.091*rib)
+      const ledge=Math.sin(Math.PI*u)*(.058*rib+.043*split)
+      const depth=u*thickness*(1+.14*rib+.051*split)
+      p.setXYZ(i,side*half*(1-undercut+ledge),top-depth,z)
+    }
+    // Keep the original box normals for the projection choice in shelf.
+    // Assign flat facet normals only once those UVs have been laid out.
+    return geo
+  }
   if(vault){
     shelf(new T.CylinderGeometry(radius,23,105,3*shelfSegments,10,true).translate(0,68.54,0),0,true)
-    shelf(new T.BoxGeometry(2*half,9,230).translate(0,116.53,0),145)
+    shelf(spanRock(230,9,145,121.03),145,false,true)
     return
   }
   shelf(new T.CylinderGeometry(radius,6.2,12,3*shelfSegments,10,true).translate(0,6,0),0,true)
   // Terminate under the rim. Avoid a coplanar patch at the join.
-  shelf(new T.BoxGeometry(5.7,2.41,24.24).translate(0,10.793,0),20.12)
+  shelf(spanRock(24.24,2.41,20.12,11.998),20.12,false,true)
 }
