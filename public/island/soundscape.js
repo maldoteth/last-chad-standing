@@ -259,32 +259,36 @@ export function soundscape(ctx){
     // Limit the influence of a late pose correction on the sound.
     return velocity.clone().sub(travel.multiplyScalar(1/dt).clampLength(0,4.5))
   }
-  // The tin shutter returns the engine and impact sounds before the
-  // gallery roof takes over. Feed only the dry effects into the delay.
+  // The raised shutter and lintel return the engine and impact sounds.
+  // Inside the passage the first reflection comes from the nearer wall.
   // Build this path on the first visit to the mill.
   const loads=parcels.slice(0,lightCount).filter(piece=>piece.size>.229)
   let shutter=null,previousPass=null
   function millSound(p,right,time,mix){
     const lane=Math.abs(p.z-92)
     const distance=p.x-millDoor
-    const yard=mix*fade(lane,4,10)*fade(distance,20,51)*(1-fade(distance,0,3))
+    const tunnel=fade(Math.abs(p.x+257),3.8,5.6)*fade(lane,3.55,3.8)
+    const outside=fade(lane,4,10)*fade(distance,20,51)*(1-fade(distance,0,3))
+    const yard=mix*(outside+.91*tunnel)
+    const path=(1-tunnel)*hypot(distance,4.7)+tunnel*Math.max(.45,3.8-lane)
     if(yard>0&&!shutter){
       const line=ctx.createDelay(.32),filter=ctx.createBiquadFilter()
       const amp=ctx.createGain(),pan=ctx.createStereoPanner()
       filter.type='lowpass';filter.Q.value=.53
-      line.delayTime.value=2*distance/343
+      line.delayTime.value=2*path/343
       amp.gain.value=0
       effects.connect(filter);filter.connect(line);line.connect(amp);amp.connect(pan);pan.connect(bus)
       shutter={line,filter,amp,pan,active:false}
     }
     if(shutter&&yard>0){
       const t=ctx.currentTime
-      if(!shutter.active)shutter.line.delayTime.setValueAtTime(2*distance/343,t)
-      else shutter.line.delayTime.setTargetAtTime(2*distance/343,t,.087)
+      if(!shutter.active)shutter.line.delayTime.setValueAtTime(2*path/343,t)
+      else shutter.line.delayTime.setTargetAtTime(2*path/343,t,.087)
       shutter.active=true
-      shutter.filter.frequency.setTargetAtTime(3600-49*distance,t,.11)
-      shutter.pan.pan.setTargetAtTime(-.81*right.x,t,.064)
-      shutter.amp.gain.setTargetAtTime(.26*yard/(1+.044*distance),t,.08)
+      shutter.filter.frequency.setTargetAtTime(3600-49*path,t,.11)
+      const bearing=tunnel*right.z*Math.tanh(p.z-92)-(1-tunnel)*right.x
+      shutter.pan.pan.setTargetAtTime(.81*bearing,t,.064)
+      shutter.amp.gain.setTargetAtTime(.26*yard/(1+.044*path),t,.08)
     }else if(shutter?.active){
       shutter.active=false
       shutter.amp.gain.setTargetAtTime(0,ctx.currentTime,.045)

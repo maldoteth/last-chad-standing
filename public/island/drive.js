@@ -9,6 +9,7 @@ import {coast,molten,bay,hotelArcade} from './scale.js'
 import {inLake,summitZ,crownPitch} from './highlands.js'
 import {furnaceGuide,northAxis,circuitGuide,foundryGuide,foundryStop} from './roads.js'
 import {bridgeCeiling} from './viaduct.js'
+import {loadingLane} from './oreLine.js'
 import {boxContact} from './boxContact.js'
 import {wheelDust,tyreSurface,hardSurface} from './wheelDust.js'
 
@@ -718,6 +719,12 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
         }
       }
       let length=far
+      if(abs(p.x+257)<far+7&&abs(p.z-92)<far+5){
+        for(let i=1;i<=16;i++){
+          const d=far*i/16
+          if(loadingLane(p.x-dx*d,p.z-dz*d))slope=Math.min(slope,(5.91-p.y-1.85)/d)
+        }
+      }
       for(let d=1.6;d<far;d+=.45){
         if(hotelArcade(p.x-dx*d,p.z-dz*d))slope=Math.min(slope,(3.77-p.y-1.85)/d)
         probe.set(p.x-dx*d,p.y+1.85+slope*d,p.z-dz*d)
