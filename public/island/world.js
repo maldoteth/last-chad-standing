@@ -1,5 +1,6 @@
 import {riverZ,fallsBridgeZ} from './crossings.js'
 import {waterOptics,surfaceFilm} from './waterOptics.js'
+import {bankShape,bankMaterial,rockScan} from './riverStone.js'
 import {stormLine} from './stormLine.js'
 import {islandAsset} from './islandAsset.js'
 import {waystones} from './rimTrail.js'
@@ -813,14 +814,17 @@ export function build(scene,low){
     }
     toCreasedNormals(shelf,shelf===headwall?1.09:.89)
   }
+  const bankMaps={bankRock:{value:null},bankRelief:{value:null},scanReady:{value:0},swellBands:{value:null}}
+  const bankFinish=bankMaterial(bankMaps)
   const tidal=rock.clone()
   tidal.onBeforeCompile=shader=>{
     // Keep strata and tidal staining at the same scale on everything
     // from loose stones to the large outcrops at the western shore.
     shader.uniforms.reefTime=wind
+    Object.assign(shader.uniforms,bankMaps)
     shader.uniforms.beachBed={value:beachBed}
     shader.uniforms.duneSand={value:sand.map}
-    shader.fragmentShader=runup+recedingSurf+'uniform float reefTime; uniform sampler2D beachBed,duneSand;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+    shader.fragmentShader=rockScan+runup+recedingSurf+'uniform float reefTime; uniform sampler2D beachBed,duneSand;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
       vec3 site=(vec4(-vViewPosition,0.)*viewMatrix).xyz+cameraPosition;
       vec3 face=normalize((vec4(normalize(vNormal),0.)*viewMatrix).xyz);
       vec3 weights=pow(abs(face),vec3(4.));
@@ -875,6 +879,13 @@ export function build(scene,low){
       float rim=(clamp(hi.x,.024,.062)-clamp(lo.x,.024,.062))/(2.*radius.x);
       base+=vec3(.054,.047,.038)*rim*weather*strength.x*exposed;
       base=mix(base,vec3(.117,.158,.053)*(.51+grain.g),moss*.78);
+      vec3 scanRelief=vec3(0.);
+      float scanMix=scanReady*(1.-smoothstep(27.,78.,length(vViewPosition)));
+      if(scanMix>0.){
+        float growth;
+        vec3 scanned=scanBed(site,face,weights,waterline,.42,0.,scanRelief,growth);
+        base=mix(base,scanned*(1.-.41*ledges-.52*fracture),scanMix*(.48+.38*growth));
+      }
         base*=1.-.26*vein;
         float salt=smoothstep(.22,.31,site.y+.14*grain.r)*(1.-smoothstep(.36,.58,site.y+.21*grain.g));
         base+=vec3(.09,.086,.073)*salt*smoothstep(.12,.48,grain.r)*(1.-wash);
@@ -903,6 +914,7 @@ export function build(scene,low){
       vec3 relief=vec3(0.,reliefX.yx)*weights.x+
                   vec3(reliefY.x,0.,reliefY.y)*weights.y+
                   vec3(reliefZ,0.)*weights.z;
+      relief=mix(relief,scanRelief,.7*scanMix);
       // Each side of the recess faces into the cut. Project onto
       // the local tangent so tilted shelves retain their silhouette.
       relief-=.46*exposed*(vec3(.17,1.,-.066)*ledges*slope.x+
@@ -944,7 +956,7 @@ export function build(scene,low){
   }
   // Trace the waterline on the rendered bed. Group gravel and sedge
   // at the bends and leave the crossing decks and landing paths open.
-  const gravel=new T.IcosahedronGeometry(1,0)
+  const gravel=bankShape(0,true,low)
   const step=low?.29:.19
   for(let i=0;i<61/step;i++){
     const row=-20+i*step
@@ -1141,7 +1153,7 @@ export function build(scene,low){
     if(Math.abs(x+108)<8)continue
     coastalPalm(x,241+2.1*cos(i*3.21),1.45+.36*sin(i*4.42),i*2.34)
   }
-  const film={swellBands:{value:null},foamCells:{value:null},filmReady:{value:0}}
+  const film={swellBands:bankMaps.swellBands,foamCells:{value:null},filmReady:{value:0}}
   const riverMaps={...film,riverStone:{value:null},riverRelief:{value:null},riverSky:{value:null},
     bedReady:{value:0},skyReady:{value:0}}
   // These optional layers can arrive after the first frame. Keep the
@@ -1155,13 +1167,16 @@ export function build(scene,low){
     slot.value=map
   }
   function waterDetail(){
-    Promise.all([waterTile('swell',film.swellBands),waterTile('froth',film.foamCells)])
+    const swell=waterTile('swell',film.swellBands)
+    Promise.all([swell,waterTile('rock',bankMaps.bankRock),waterTile('rockN',bankMaps.bankRelief)])
+      .then(()=>{bankMaps.scanReady.value=1}).catch(console.warn)
+    Promise.all([swell,waterTile('froth',film.foamCells)])
       .then(()=>{film.filmReady.value=1}).catch(console.warn)
     Promise.all([waterTile('gravel',riverMaps.riverStone),waterTile('gravelN',riverMaps.riverRelief)])
       .then(()=>{riverMaps.bedReady.value=1}).catch(console.warn)
     if(!low)waterTile('canopy',riverMaps.riverSky).then(()=>{riverMaps.skyReady.value=1}).catch(console.warn)
   }
-  const scenery=districts(scene,blocks,surface,low,(x,z)=>earth(x*scale,z*scale),riverMaps)
+  const scenery=districts(scene,blocks,surface,low,(x,z)=>earth(x*scale,z*scale),riverMaps,bankFinish)
   const bark=surface('bark_brown_02',1)
   for(const t of [bark.map,bark.normalMap])t.repeat.set(1,4)
   // Driftwood shares the bark textures but stays opaque beside the lens.
@@ -1271,7 +1286,7 @@ export function build(scene,low){
   cliff.onBeforeCompile=tidal.onBeforeCompile
   for(const [g,rows] of batches){
     if(outcrop(g))coastCamera.index(g,rows)
-    const mat=g===log?stemBark:g===driftwood?washedBark:outcrop(g)?cliff:g===stone?tidal:g===gravel||g===box?rock:new T.MeshStandardMaterial({side:T.DoubleSide,flatShading:true})
+    const mat=g===log?stemBark:g===driftwood?washedBark:outcrop(g)?cliff:g===stone?tidal:g===gravel?bankFinish:g===box?rock:new T.MeshStandardMaterial({side:T.DoubleSide,flatShading:true})
     if(g===frond||g===blade)mat.vertexColors=true
     if(g===frond){
       mat.flatShading=false
