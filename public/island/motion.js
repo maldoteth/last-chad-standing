@@ -1501,8 +1501,16 @@ export function bindMotion(model,bones,get,cc){
             const drift=forefoot.clone().sub(pad)
             drift.y=0
             const distance=drift.length()
-            const hold=(1-ramp(.69,.824))*(1-T.MathUtils.smoothstep(distance,.044,.108))
+            const hold=1-ramp(.69,.824)
             if(distance>.0003&&hold>0){
+              // Keep the ball planted through the strike. If a collision
+              // carries the hip too far, slide the contact only by the
+              // excess so recoil cannot pull the foot back to a stale mark.
+              const reach=.067*supportLength
+              if(distance>reach){
+                forefoot.addScaledVector(drift,reach/distance-1)
+                drift.multiplyScalar(reach/distance)
+              }
               at.addScaledVector(drift,hold)
               pinned=true
             }
@@ -1630,8 +1638,24 @@ export function bindMotion(model,bones,get,cc){
       if(!at)continue
       const [hip,knee,boot]=legs[i]
       if(adjust||drop>0){
-        const pole=load?loadedKnee(f,i,at,boot.getWorldPosition(new V()),load):null
-        solve(hip,knee,boot,at,1,pole,true,false)
+        const end=boot.getWorldPosition(new V())
+        const pole=load?loadedKnee(f,i,at,end,load):null
+        // The last floor correction can straighten the standing knee.
+        // Carry the foot heading into that solve while the hinge is weak.
+        let guide=null
+        if(i===support&&pivot>0){
+          const toe=boot.children.find(b=>b.isBone)
+          if(toe){
+            const origin=hip.getWorldPosition(new V())
+            const axis=end.clone().sub(origin).normalize()
+            const bend=knee.getWorldPosition(new V()).sub(origin).projectOnPlane(axis).length()
+            const weak=1-T.MathUtils.smoothstep(bend/supportLength,.036,.112)
+            const direction=toe.getWorldPosition(new V()).sub(end)
+            direction.y=0
+            if(weak>0)guide={direction,weight:weak*pivot}
+          }
+        }
+        solve(hip,knee,boot,at,1,pole,true,false,guide)
       }
       // Restore the stance anchors at touch-down, before the next
       // input can start a second kick from the opposite leg.
