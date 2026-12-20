@@ -653,13 +653,14 @@ function reset(){
   const others=roster.filter(f=>f!==me)
   const pair=drop?.pair
   const rival=roster[(selection+1)%portraits.length]
-  const lineup=drop?.route==='roam'?[me]:pair?[me,rival]:roster
+  const exploring=drop?.route==='roam'
+  const lineup=exploring?[me]:pair?[me,rival]:roster
   if(pair){
     const p=approach([2.85,2.35,1.82,1.4])
     const [x,z]=p?[p.x,p.z]:safePoint(me.p.x+2.45,me.p.z)
     place(rival,x,z)
     yaw=Math.atan2(x-me.p.x,me.p.z-z)
-  }else{
+  }else if(!exploring){
     if(drop&&Math.hypot(me.p.x,me.p.z)>350){
       for(let i=0;i<spawns.length;i++){
         const [, , , ,x,z]=regions[i+2]
@@ -716,13 +717,15 @@ function cover(title,body,button){
   if(waitingCar){waitingCar=null;vehicleControls()}
   startCars.hidden=true
   $('leave').hidden=false
-  $('leave').textContent=state==='over'?'CHANGE DROP':'LEAVE MATCH'
+  $('leave').textContent=drop?.route==='roam'?'CHOOSE ANOTHER DROP':state==='over'?'CHANGE DROP':'LEAVE MATCH'
   $('hud').hidden=true;$('cover').hidden=false;$('title').innerHTML=title;$('summary').textContent=body;$('go').textContent=button
   input.clear();me.link=null;stick.setScalar(0);$('stick').firstChild.style.transform=''
 }
 function pause(){
   if(state!=='fight')return
-  state='paused';cover('Time <b>out</b>','The match is paused. Your rivals are frozen.','RESUME')
+  state='paused'
+  if(drop?.route==='roam')cover('Free <b>roam</b>','Resume here or choose another drop on the island.','RESUME')
+  else cover('Time <b>out</b>','The match is paused. Your rivals are frozen.','RESUME')
 }
 function streetParking(){
   const sites=[
@@ -1684,6 +1687,8 @@ function finishShot(dt){
 }
 
 function hud(){
+  const exploring=drop?.route==='roam'
+  const exitHint=exploring?(low?'Tap Exit car to explore':'E to exit and explore'):(low?'Tap Exit car to fight':'E to exit and fight')
   $('stats').textContent=drop?.pair?'1 VS 1   /   '+portraits[(selection+1)%portraits.length]:alive.length+' LEFT   /   '+ko+' KO'
   $('status').textContent=district(me.p.x,me.p.z)[0]+' • '+(elapsed<warning?'Cage in '+Math.ceil(warning-elapsed)+'s':radius>5.5?Math.round(radius)+' m':elapsed<warning+closing+23?'Final cage':'Overtime')
   if(drop?.route==='roam'){
@@ -1700,23 +1705,23 @@ function hud(){
       hint=(low?'Tap Drive':'E')+' • Enter '+ride.parkedName
     }else if(onRoute&&radius+me.p.z<105){
       hint=along<235?'Cage closing • Take the bridge south':'Cage closing • Follow the road south'
-    }else if(ride.active&&normals.some(n=>me.p.dot(n)>radius-105)){
+    }else if(!exploring&&ride.active&&normals.some(n=>me.p.dot(n)>radius-105)){
       hint='Cage closing • Turn inland'
     }else if(ride.active&&ride.toFoundry){
       const run=me.p.x-foundryStop
       if(run>.5)hint=(run>39?'Foundry':'Loading bay 04')+' • '+Math.ceil(run)+' m • '+(low?'Hold Gas':'Hold W or ↑')
-      else hint=low?'Tap Exit car to fight':'E to exit and fight'
+      else hint=exitHint
     }else if(ride.active&&ride.circling){
       hint=low?'Coastal road • Hold Gas':'Coastal road • Hold W or ↑'
     }else if(ride.active&&me.p.z< -245&&me.p.z>=-1330&&cos(yaw)>.48){
       const distance=gateDistance(me.p.x,me.p.z)
       if(distance!=null)hint=radius<1516?'Cage closing near gate • Head south':
         'South gate • '+Math.ceil(distance)+' m via amber road'
-    }else if(onRoute&&(ride.active||drop?.route==='furnace')&&cos(yaw)>.76&&duel<.1){
+    }else if(onRoute&&(ride.active||exploring||drop?.route==='furnace')&&cos(yaw)>.76&&duel<.1){
       if(ride.active&&radius<2133)hint='Cage closing on volcano • Head south'
       else if(along>617)hint='South gate • '+Math.ceil(along-617)+' m'
       else if(along>260)hint='Ember Crossing • '+Math.ceil(along-260)+' m'
-      else if(ride.guided&&along<18)hint=low?'Tap Exit car to fight':'E to exit and fight'
+      else if(ride.guided&&along<18)hint=exitHint
       else if(ride.active&&along<90&&alive.some(f=>f!==me&&f.p.distanceToSquared(me.p)<115**2)){
         hint=low?'Brake on the shelf • Tap Exit car to fight':'Brake on the shelf • E to fight'
       }else if(ride.active&&along>42)hint='Lava lake • '+Math.ceil(along-42)+' m'
@@ -1749,9 +1754,10 @@ function hud(){
 const initialTitle=$('title').innerHTML,initialSummary=$('summary').textContent
 $('leave').onclick=()=>{
   if(state!=='paused'&&state!=='over')return
+  const exploring=drop?.route==='roam'
   drop=null;state='menu'
   roam.hidden=false
-  reset();select(0)
+  reset();select(exploring?selection:0)
   startCars.hidden=false
   $('leave').hidden=true
   $('title').innerHTML=initialTitle
@@ -1761,6 +1767,7 @@ $('leave').onclick=()=>{
   $('hurt').style.boxShadow=''
   $('notice').textContent=''
   input.clear();drag=null
+  if(exploring)$('atlas').click()
 }
 const atlas=islandMap(scene,cam,()=>{
   state='map';$('cover').hidden=true;me.root.visible=false;fence.visible=false
