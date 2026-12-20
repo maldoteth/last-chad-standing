@@ -876,12 +876,27 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
       }
     }
   }
+  // The wall breaks along broad faults. Group the tall needles around
+  // ridges, with split-off blocks stepping down towards the lake.
   for(let i=0;i<207;i++){
     const a=i*2.39996,r=206+28*sin(i*4.4)
     if(cos(a)>.85)continue
     // Keep the leaning columns on the shoulders of the cataracts.
     if(outlets.some(o=>sin(a)*o.x+cos(a)*o.y>0&&abs(sin(a)*o.y-cos(a)*o.x)*r<o.z+32))continue
-    pipe(r*sin(a),124+178*sin(a*5)**2+43*cos(i),r*cos(a),12+6*sin(i),360,19,a,.13*cos(i))
+    const ridge=.5+.5*sin(a*5+.68*cos(9*a))
+    const top=117+168*ridge+37*cos(i)
+    const width=12+6*sin(i)
+    const lean=.13*cos(i)
+    pipe(r*sin(a),top,r*cos(a),width,top+36,16+4*cos(i*7),a,lean)
+    if(ridge<.42||i%3===0)continue
+    const count=low?1:3
+    for(let k=0;k<count;k++){
+      const run=r-10-6*k
+      const side=width*(.79*cos(11*i+k*2.7))
+      const peak=49+(top-49)*(.78-.19*k+.09*sin(i*3+k))
+      pipe(run*sin(a)+side*cos(a),peak,run*cos(a)-side*sin(a),
+        width*(.74-.12*k),peak+8,11-1.6*k,a+.22*sin(i+k),lean*.6+.046*cos(i+k))
+    }
   }
   for(let i=0;i<44;i++)for(const side of [-1,1]){
     const z=260+i*8.6

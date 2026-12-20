@@ -200,16 +200,33 @@ export function caldera(scene,stone,low){
     const w=.89+1.46*rnd(),tilt=(rnd()-.5)*.75
     const shoulder=.32+.39*sin(3*a+1.7)**2
     const hue=new T.Color(0x676063).multiplyScalar(.53+.47*rnd())
+    // Let adjacent stacks shear at a common height. Keep a narrow
+    // bevel along each break to pick up the light from the lake.
+    const sides=5+j%3
+    const fracture=.21+.44*(.5+.5*cos(5*a+.22*sin(17*a)))
+    const ledge=.12+.21*sin(a*13)**2
+    const levels=low?[0,fracture,fracture+.054,.87,1]:
+      [0,fracture*.68,fracture,fracture+.039,fracture+.13,.89,.967,1]
     const rim=Array.from({length:6},(_,k)=>{
-      const t=k*PI/3+a*.5
+      const t=k*2*PI/sides+a*.5
       return [cos(t)*(.81+.34*rnd()),sin(t)*(.81+.34*rnd()),.32*(rnd()-.5)]
     })
+    // Keep the random sequence for the tunnel and sparks unchanged.
+    if(sides===5)rim.pop()
+    if(sides===7){
+      const t=12*PI/7+a*.5
+      rim.push([cos(t),sin(t),.13*cos(3*a)])
+    }
     function corner(k,t){
-      const [dx,dz,chip]=rim[k%6]
+      const [dx,dz,chip]=rim[k%sides]
       const split=smooth(t,shoulder-.06,shoulder+.07)*terrace
-      const radius=w*(1.39-.46*t+.043*sin(41*t+a+dx)-.22*split)
-      const x=dx*radius+tilt*t+.6*split*sin(a*7),z=r+dz*radius+1.4*t+.83*split
-      return [sin(a)*z+cos(a)*x,1+t*(top-1+w*(chip+tilt*dx)),cos(a)*z-sin(a)*x]
+      const slip=smooth(t,fracture,fracture+.039)
+      const cap=smooth(t,.89,1)*(.18+.21*sin(a+dx*3)**2)
+      const radius=w*(1.37-.24*t+.054*sin(41*t+a+dx)-.15*split-ledge*slip-cap)
+      const x=dx*radius+tilt*t+.6*split*sin(a*7)+slip*w*.22*cos(a*8)
+      const z=r+dz*radius+1.4*t+.83*split+w*ledge*slip
+      const ridge=w*(chip+tilt*dx+.23*dz*cos(a*4))
+      return [sin(a)*z+cos(a)*x,1+t*(top-1+ridge),cos(a)*z-sin(a)*x]
     }
     function face(v1,v2,v3,cap=false){
       for(const point of [v1,v2,v3]){
@@ -219,13 +236,16 @@ export function caldera(scene,stone,low){
         tints.push(hue.r,hue.g,hue.b)
       }
     }
-    for(let k=0;k<6;k++){
-      for(let i=0;i<4;i++){
-        const u=i*.25,v=u+.25
-        const p=corner(k,u),q=corner(k+1,u),s=corner(k,v),t=corner(k+1,v)
+    const rings=levels.map(u=>rim.map((_,k)=>corner(k,u)))
+    const cap=rings[rings.length-1],centre=[0,.14*w,0]
+    for(const point of cap)for(let axis=0;axis<3;axis++)centre[axis]+=point[axis]/sides
+    for(let k=0;k<sides;k++){
+      const next=(k+1)%sides
+      for(let i=1;i<rings.length;i++){
+        const p=rings[i-1][k],q=rings[i-1][next],s=rings[i][k],t=rings[i][next]
         face(p,s,q);face(q,s,t)
       }
-      if(k>0&&k<5)face(corner(0,1),corner(k+1,1),corner(k,1),true)
+      face(centre,cap[next],cap[k],true)
     }
   }
   const cliffs=new T.BufferGeometry()
