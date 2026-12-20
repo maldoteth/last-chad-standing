@@ -3,6 +3,7 @@ import {waterLevel,disturbRiver} from './current.js'
 import {earth,riverUnderpass} from './field.js'
 import {scale} from './scale.js'
 import {swashHeight} from './sandTracks.js'
+import {poolLevel,poolInset} from './pools.js'
 
 // Follow the final pose so a high kick, a missed swing or an idle boot
 // above the water cannot leave a disturbance.
@@ -12,6 +13,21 @@ export function wakes(scene,low,bed,passage,sea,onBeach){
   const limit=low?8:16,count=low?18:38
   const reduced=matchMedia('(prefers-reduced-motion: reduce)')
   const tracks=new WeakMap(),point=new T.Vector3(),velocity=new T.Vector3()
+  const joint=new T.Vector3()
+  // Follow the leg up from the wet sole to the surface. The toe can
+  // swing well ahead of the shin during a submerged step.
+  function waterline(f,i,level){
+    const [hip,knee,ankle]=f.targets.legs[i]
+    for(const bone of [ankle,knee,hip,f.targets.chest]){
+      bone.getWorldPosition(joint)
+      if(joint.y>=level){
+        const t=(level-point.y)/Math.max(.001,joint.y-point.y)
+        point.lerp(joint,T.MathUtils.clamp(t,0,1))
+        break
+      }
+      point.copy(joint)
+    }
+  }
   const pool=Array.from({length:limit},()=>({p:new T.Vector3(),age:2,v:new T.Vector3(),power:0}))
   const trail=Array.from({length:22},()=>({p:new T.Vector3(),age:2}))
   const lastStroke=new T.Vector3()
@@ -147,7 +163,7 @@ export function wakes(scene,low,bed,passage,sea,onBeach){
     }
     let dirty=false
     for(const f of fighters){
-      if(f.p.y>.62||f.p.distanceToSquared(eye)>196||passage(f.p.x,f.p.z))continue
+      if(f.p.y>(f.water??0)+.62||f.p.distanceToSquared(eye)>196||passage(f.p.x,f.p.z))continue
       for(let i=0;i<f.targets.legs.length;i++){
         const swimming=f.swim>.4
         const [, ,boot,sole]=swimming?f.targets.arms[i]:f.targets.legs[i]
@@ -161,6 +177,10 @@ export function wakes(scene,low,bed,passage,sea,onBeach){
         }else{
           boot.getWorldPosition(point)
           point.y-=sole
+        }
+        if(!swimming&&f.p.y<f.water){
+          const surface=f.water===0?swellHeight(point.x,point.z,time):f.water
+          if(point.y<surface)waterline(f,i,surface)
         }
         let prev=tracks.get(boot)
         if(!prev){
@@ -208,7 +228,7 @@ export function wakes(scene,low,bed,passage,sea,onBeach){
             if(!wash)item.p.y=water
             item.power=Math.min(1.19,.49+.064*speed+.047*Math.abs(velocity.y))
             if(stroke&&!entering)item.power*=.66
-            if(stroke&&water>0)disturbRiver(item.p,time,item.power)
+            if(stroke&&water>0&&water!==poolLevel)disturbRiver(item.p,time,item.power)
             item.wash=wash
             if(wash)item.power*=.28+.58*T.MathUtils.smoothstep(depth,0,.15)
             item.v.copy(velocity).multiplyScalar(.105).clampLength(0,1.07)
@@ -234,11 +254,14 @@ export function wakes(scene,low,bed,passage,sea,onBeach){
       const r=.15+item.age*(1.13-.37*item.age)
       const drift=Math.min(1,Math.hypot(item.v.x,item.v.z))
       const stretch=drift*(1-T.MathUtils.smoothstep(item.age,.14,.73))
-      stamp(item.p,r,r*(1.09+.49*stretch),Math.atan2(item.v.x,item.v.z),item.age,item.power,0)
+      const poolFade=item.p.y===poolLevel?T.MathUtils.smoothstep(poolInset(item.p.x,item.p.z),.075,.075+r):1
+      stamp(item.p,r,r*(1.09+.49*stretch),Math.atan2(item.v.x,item.v.z),item.age,item.power*poolFade,0)
       const carry=Math.exp(-item.age*6)*dt
       item.p.x+=carry*item.v.x
       item.p.z+=carry*item.v.z
-      if(item.p.y>.02){
+      if(item.p.y===poolLevel){
+        if(poolInset(item.p.x,item.p.z)<=.075)item.age=2
+      }else if(item.p.y>.02){
         const u=Math.max(0,item.p.x/scale+16)
         const grade=3.045*Math.exp(-.145*u)+.3255*Math.cos(u*.31)
         const dx=.29*dt/Math.hypot(1,grade)

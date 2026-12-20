@@ -535,6 +535,7 @@ function channelClear(x,z){
 function place(f,x,z){
   f.p.set(x,height(x,z),z)
   f.swim=f.stroke=f.paddle=f.surfaceY=0
+  f.water=waterLevel(x,z)
   f.glide=new V()
   f.reading=null
   f.guardTime=0
@@ -1360,7 +1361,8 @@ function update(dt){
       }
     }
     const strideX=f.p.x,strideZ=f.p.z
-    const pace=f.swim>0?3.6-1.42*f.swim:(f.block?2:5)*(f.p.y<.36&&!passage(f.p.x,f.p.z)?.72:1)
+    const wading=f.p.y<Math.max(.36,f.water??0)&&!passage(f.p.x,f.p.z)
+    const pace=f.swim>0?3.6-1.42*f.swim:(f.block?2:5)*(wading?.72:1)
     if(f.swim>0){
       // Each arm pulls once per cycle. Drag carries the swimmer through
       // recovery, then dissipates the remaining speed after release.
@@ -1368,7 +1370,7 @@ function update(dt){
       const resistance=walk.lengthSq()>.001?5.8:2.65
       f.glide.lerp(walk.clone().multiplyScalar(pace*pull),1-Math.exp(-dt*resistance))
       f.p.addScaledVector(walk,dt*pace*(1-f.swim)).addScaledVector(f.glide,dt*f.swim)
-      if(f.water>0)driftRiver(f.p,bank(oldX/6.5,oldZ/6.5),dt*f.swim)
+      if(f.water>0&&f.water!==poolLevel)driftRiver(f.p,bank(oldX/6.5,oldZ/6.5),dt*f.swim)
     }else f.p.addScaledVector(walk,dt*pace)
     f.p.addScaledVector(f.v,dt)
     // Carry momentum until the back touches down, then brake on the ground.
@@ -2280,7 +2282,7 @@ function render(now){
     const test=new V()
     // Lower the sightline before the swimmer or the following camera
     // reaches a crossbeam. Keep the lens above the river surface.
-    const inRiver=me.swim>.1&&me.water>0
+    const inRiver=me.swim>.1&&me.water>0&&me.water!==poolLevel
     if(inRiver){
       let pitch=back.y
       for(let s=0;s<=distance+.5;s+=.5){
