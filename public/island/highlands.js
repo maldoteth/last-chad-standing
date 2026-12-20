@@ -1173,7 +1173,7 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
     throat.visible=distance<1560||!!tour
     chains(distance)
     baskets(distance)
-    wheels(distance)
+    wheels(distance,time)
     galleries?.(time,eye.z-summitZ,Math.abs(eye.x)<(low?242:420))
     spray(distance<530)
     vapor.visible=distance<720
