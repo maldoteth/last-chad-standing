@@ -259,6 +259,20 @@ export function bindMotion(model,bones,get,cc){
     const angle=2*Math.acos(Math.min(1,sampled.w))
     head.quaternion.premultiply(headRotation.identity().slerp(sampled,amount*Math.min(1,.49/Math.max(.001,angle))))
   }
+  // Carry the captured elbow around the live shoulder-to-wrist line.
+  // A nearly straight elbow has no reliable bend direction.
+  function followElbow(sample,facing,shoulder,wrist,guide,weight){
+    const axis=wrist.clone().sub(shoulder).normalize()
+    const hand=sample.hand.clone().applyQuaternion(facing)
+    const trust=T.MathUtils.smoothstep(hand.dot(axis),-.52,.46)*
+      T.MathUtils.smoothstep(sample.bend.length(),.033,.16)
+    if(!trust)return
+    const pole=sample.bend.clone().applyQuaternion(facing)
+      .applyQuaternion(new Q().setFromUnitVectors(hand,axis)).projectOnPlane(axis).normalize()
+    const base=guide.clone().projectOnPlane(axis).normalize()
+    const twist=axis.dot(base.cross(pole))
+    guide.applyAxisAngle(axis,.94*trust*weight*twist)
+  }
   function solve(thigh,calf,foot,goal,amount,pole,carry=false,rotateTip=carry,pivot=null,kick=null){
     const hip=thigh.getWorldPosition(new V()),knee=calf.getWorldPosition(new V())
     const end=foot.getWorldPosition(new V()),rotation=foot.getWorldQuaternion(new Q())
@@ -2698,20 +2712,7 @@ export function bindMotion(model,bones,get,cc){
           const rearPole=new V(-.129,-.332,-.094)
             .lerp(new V(-.11+.17*back,-.33+.08*pass,-.19-.13*pass),swing)
             .applyQuaternion(facing)
-          if(balance&&free>0){
-            // Transport the elbow to this fighter's shoulder-to-wrist
-            // line. Swivel around that line without pulling the hand
-            // off its path or flipping a nearly straight elbow.
-            const axis=rearWrist.clone().sub(shoulder).normalize()
-            const hand=balance.hand.applyQuaternion(facing)
-            const trust=T.MathUtils.smoothstep(hand.dot(axis),-.52,.46)*
-              T.MathUtils.smoothstep(balance.bend.length(),.033,.16)
-            const pole=balance.bend.applyQuaternion(facing)
-              .applyQuaternion(new Q().setFromUnitVectors(hand,axis)).projectOnPlane(axis).normalize()
-            const base=rearPole.clone().projectOnPlane(axis).normalize()
-            const twist=axis.dot(base.cross(pole))
-            rearPole.applyAxisAngle(axis,.94*trust*free*twist)
-          }
+          if(balance&&free>0)followElbow(balance,facing,shoulder,rearWrist,rearPole,free)
           solve(...arms[1],rearWrist,hold*(.91+.09*swing),rearPole,false,true)
         }
       }
@@ -2728,9 +2729,31 @@ export function bindMotion(model,bones,get,cc){
         for(let i=0;i<2&&tuck>0;i++){
           const offset=i?new V(-.165,-.071,.184):
             new V(.165+.161*counter+.061*balance,-.091-.171*counter,.29-.164*counter+.137*balance)
-          const elbow=new V(i?-.11:.12+.17*counter,-.32,-.09)
-          const goal=offset.multiplyScalar(height).applyQuaternion(f.root.quaternion).add(chin)
-          solve(...arms[i],goal,tuck*(i?.91:.86),elbow.applyQuaternion(f.root.quaternion),false,true)
+          const facing=f.root.quaternion
+          const elbow=new V(i?-.11:.12+.17*counter,-.32,-.09).applyQuaternion(facing)
+          const goal=offset.multiplyScalar(height).applyQuaternion(facing).add(chin)
+          if(i===0&&push?.armPose&&push.armReach&&push.wristLift){
+            // The import normalises every kick to the right. Mirror
+            // the push-kick arm back with the left leg, in local space.
+            const sample=push.armPose(progress)
+            sample.hand.x*=-1
+            sample.bend.x*=-1
+            const shoulder=arms[0][0].getWorldPosition(new V())
+            const reach=T.MathUtils.clamp(push.armReach(progress),.36,.96)
+            const arc=sample.hand.clone().multiplyScalar(reach)
+            arc.y=T.MathUtils.clamp(push.wristLift(progress),-.84,.27)
+            // Guide the glove outside the raised knee even when the
+            // captured hand passes close to a narrower performer's hip.
+            arc.x=Math.max(arc.x,.08+.14*counter)
+            arc.z=Math.max(arc.z,-.46)
+            arc.clampLength(.32,.96).multiplyScalar(armSpans[0]).applyQuaternion(facing)
+            const caught=f.attack.blockedAt
+            const brake=caught==null?0:T.MathUtils.smoothstep(f.attack.age-caught,.024,.164)
+            const free=ramp(.09,.34)*(1-ramp(name==='FrontMiss'?.62:.54,.84))*(1-.63*brake)
+            goal.lerp(arc.add(shoulder),.86*free)
+            followElbow(sample,facing,shoulder,goal,elbow,free)
+          }
+          solve(...arms[i],goal,tuck*(i?.91:.86),elbow,false,true)
         }
       }
       if(f.attack?.kind==='j'&&f.down==null){
