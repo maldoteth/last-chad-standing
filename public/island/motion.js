@@ -1356,6 +1356,7 @@ export function bindMotion(model,bones,get,cc){
     const bias=T.MathUtils.lerp(-.68,.29,transfer)
     return load*(1+(i?-1:1)*landingSide*bias)
   }
+  const guardPressure=new V()
   function stance(f,dt,moving,release,guardLoad,landingLoad){
     if(f.preview||f.down!=null||f.fall>0||moving>.06||f.evade>0||release>=1||dt<=0){
       plantWeight=0
@@ -1366,10 +1367,10 @@ export function bindMotion(model,bones,get,cc){
     const weight=plantWeight*(1-release)
     const planted=!f.attack&&!f.heldBy&&!(f.stun>0)
     let transfer=0
-    if(planted&&guardLoad&&f.guardImpact?.shift&&soles[0]&&soles[1]){
+    if(planted&&guardLoad&&soles[0]&&soles[1]){
       const base=new V().subVectors(soles[1],soles[0])
       base.y=0
-      transfer=T.MathUtils.clamp(base.dot(f.guardImpact.shift)/Math.max(.24,base.length()),-1,1)*guardLoad
+      transfer=T.MathUtils.clamp(base.dot(guardPressure)/Math.max(.24,base.length()),-guardLoad,guardLoad)
     }
     let drop=0
     for(let i=0;i<2;i++){
@@ -2234,7 +2235,10 @@ export function bindMotion(model,bones,get,cc){
       const rhythm=t*(4.18+.19*(f.id%4))+f.id*2.19
       const beat=rhythm+.54*Math.sin(t*1.87+f.id)
       const catchAge=f.guardImpact?t-f.guardImpact.at:Infinity
-      const sway=1-.86*T.MathUtils.smoothstep(catchAge,0,.052)*(1-T.MathUtils.smoothstep(catchAge,.112,.29))
+      const lastCatch=catchAge>=0&&catchAge<.106?f.guardImpact?.previous:null
+      const remaining=lastCatch?1-T.MathUtils.smoothstep(catchAge,.008,.106):0
+      const braceAt=age=>T.MathUtils.smoothstep(age,0,.052)*(1-T.MathUtils.smoothstep(age,.112,.29))
+      const sway=1-.86*Math.max(braceAt(catchAge),lastCatch?remaining*braceAt(t-lastCatch.at):0)
       const balanced=stancePose&&!f.attack&&!bridging&&moving<.05&&f.evade<=0&&soles[0]&&soles[1]
       stanceShift=balanced?T.MathUtils.lerp(f.alertness,1,guard)*plantWeight:0
       if(stanceShift>0){
@@ -2310,25 +2314,34 @@ export function bindMotion(model,bones,get,cc){
         model.position.x+=.046*swing
       }
       let guardLoad=0
+      guardPressure.set(0,0,0)
       if(f.guardImpact&&f.down==null&&!f.preview&&!f.fall&&!f.heldBy&&f.evade<=0){
         // Keep the feet pinned while the hips receive the blow. The
         // shoulder returns first, with the knees uncoiling underneath.
-        const age=t-f.guardImpact.at
-        const {straight,cross}=f.guardImpact
-        const end=f.guardKick?.325:straight?(cross?.35:.298):.231
-        if(age>=0&&age<end){
-          const force=(f.guardKick?1:cross?.86:straight?.73:.64)*f.guardImpact.response
+        // Release the previous catch along its original line of force
+        // while the new glove compresses. Sum the pressure vectors so
+        // opposite blows can unload a foot before the hips change sides.
+        for(let pass=lastCatch?0:1;pass<2;pass++){
+          const hit=pass?f.guardImpact:lastCatch
+          const age=t-hit.at
+          const {straight,cross,kick,low}=hit
+          const end=kick?.325:straight?(cross?.35:.298):.231
+          if(age<0||age>=end)continue
+          const force=(kick?1:cross?.86:straight?.73:.64)*hit.response
           const drive=T.MathUtils.smoothstep(age,.011,.078)*(1-T.MathUtils.smoothstep(age,.091,end*.88))
           const load=T.MathUtils.smoothstep(age,.034,.106)*(1-T.MathUtils.smoothstep(age,.114,end))
-          const yieldWeight=force*(f.attack?1-T.MathUtils.smoothstep(f.attack.age,0,.082):1)
-          guardLoad=Math.min(1,.89*Math.max(drive,load)*yieldWeight)
+          const share=pass?1-guardLoad:remaining
+          const yieldWeight=force*share*(f.attack?1-T.MathUtils.smoothstep(f.attack.age,0,.082):1)
+          const pressure=Math.min(1-guardLoad,.89*Math.max(drive,load)*yieldWeight)
+          guardLoad+=pressure
+          if(hit.shift)guardPressure.addScaledVector(hit.shift,pressure)
           const inverse=f.root.quaternion.clone().invert()
-          const local=f.guardImpact.impulse.clone().applyQuaternion(inverse)
+          const local=hit.impulse.clone().applyQuaternion(inverse)
           if(straight){
             // After the glove gives, slip behind the catching shoulder.
             // The hips follow a shorter arc, leaving the feet planted
             // and the eyes on the opponent as the guard comes back up.
-            const side=f.guardArm===1?-1:1
+            const side=hit.arm===1?-1:1
             const slip=T.MathUtils.smoothstep(age,.038,.137)*(1-T.MathUtils.smoothstep(age,.153,end))
             const bend=slip*yieldWeight
             const sink=bend*(1-T.MathUtils.smoothstep(moving,.05,.38))
@@ -2340,10 +2353,10 @@ export function bindMotion(model,bones,get,cc){
             neck.head.quaternion.premultiply(new Q().setFromAxisAngle(neck.pitch,-.086*bend))
           }
           model.position.addScaledVector(local,.084*drive*yieldWeight)
-          model.position.y-=(f.guardLow?.078:.052)*load*yieldWeight
+          model.position.y-=(low?.078:.052)*load*yieldWeight
           waist.quaternion.premultiply(new Q().setFromAxisAngle(neck.torso,-.097*local.x*load*yieldWeight))
-          if(f.guardImpact.shift){
-            const weightShift=f.guardImpact.shift.clone().applyQuaternion(inverse)
+          if(hit.shift){
+            const weightShift=hit.shift.clone().applyQuaternion(inverse)
             const settle=T.MathUtils.smoothstep(age,.046,.138)*(1-T.MathUtils.smoothstep(age,.148,end))
             const absorb=settle*yieldWeight*(1-T.MathUtils.smoothstep(moving,.05,.38))
             model.position.addScaledVector(weightShift,.067*supportLength*absorb)
@@ -2351,7 +2364,7 @@ export function bindMotion(model,bones,get,cc){
             // The rib cage turns over the loaded hip. Let the shoulder
             // unwind before the knees straighten, keeping both ankles
             // on their anchors through the change of direction.
-            const twist=f.guardImpact.turn*yieldWeight
+            const twist=hit.turn*yieldWeight
             const roll=T.MathUtils.smoothstep(age,.009,.071)*(1-T.MathUtils.smoothstep(age,.087,Math.min(end,.236)))
             const chest=targets.chest
             const axis=new V(0,1,0).applyQuaternion(chest.parent.getWorldQuaternion(new Q()).invert())
