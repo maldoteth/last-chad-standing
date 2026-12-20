@@ -2107,6 +2107,26 @@ export function bindMotion(model,bones,get,cc){
         const posture=T.MathUtils.lerp(.26*(1-active)+gather,.034-.022*inhale,restPose)
         waist.quaternion.premultiply(new Q().setFromAxisAngle(hinge,posture))
         if(restPose){
+          // The stance keeps the jab's pelvis. Measure the actual
+          // shoulder line over the hips after blending the recovery
+          // clip so its different hip pitch cannot tip the chest back.
+          const shoulders=arms[0][0].getWorldPosition(new V())
+            .lerp(arms[1][0].getWorldPosition(new V()),.5)
+          const hips=legs[0][0].getWorldPosition(new V())
+            .lerp(legs[1][0].getWorldPosition(new V()),.5)
+          const forward=new V(0,0,1).applyQuaternion(f.root.quaternion)
+          const right=axisX.clone().applyQuaternion(f.root.quaternion)
+          const line=shoulders.sub(hips)
+          const tilt=Math.atan2(line.dot(forward),Math.max(.22,line.y))
+          const correction=restPose*T.MathUtils.clamp(.052-.018*inhale-tilt,-.36,.52)
+          const local=right.clone().applyQuaternion(waist.parent.getWorldQuaternion(new Q()).invert())
+          waist.quaternion.premultiply(new Q().setFromAxisAngle(local,correction))
+          // Settle the gaze just below the horizon without undoing yaw.
+          const view=faceAxis.clone().applyQuaternion(neck.head.getWorldQuaternion(new Q()))
+          const pitch=Math.asin(T.MathUtils.clamp(view.y,-1,1))
+          const level=restPose*T.MathUtils.clamp(pitch+.054,-.41,.41)
+          right.applyQuaternion(neck.head.parent.getWorldQuaternion(new Q()).invert())
+          neck.head.quaternion.premultiply(new Q().setFromAxisAngle(right,level))
           const glance=.108*Math.sin(.82*t+f.id)*Math.sin(.49*t)
           neck.head.quaternion.premultiply(new Q().setFromAxisAngle(neck.turn,restPose*glance))
           neck.head.quaternion.premultiply(new Q().setFromAxisAngle(neck.pitch,.017*restPose*inhale))
