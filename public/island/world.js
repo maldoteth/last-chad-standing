@@ -905,6 +905,23 @@ export function build(scene,low){
       diffuseColor.rgb=mix(diffuseColor.rgb,sandCoat,dust);
       diffuseColor.rgb*=1.-.24*dust*(1.-smoothstep(.0,.11,exposureY));
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.69,.85,.82),.38*runoff.y*ledge);
+    `).replace('#include <color_fragment>',`
+      // Scanned rock already contains albedo. Keep the instance's
+      // mineral tint without multiplying in a second dark stone base.
+      #ifdef USE_INSTANCING_COLOR
+        diffuseColor.rgb*=mix(vec3(1.),vColor.rgb,.41);
+      #endif
+    `).replace('#include <opaque_fragment>',`
+      // A low wall facing dry sand receives warm reflected light.
+      // The wet, seaward side picks up cooler light from the shallows.
+      vec3 shoreNormal=normalize((vec4(normal,0.)*viewMatrix).xyz);
+      float wall=1.-smoothstep(.2,.94,abs(shoreNormal.y));
+      float bounce=wall*smoothstep(-.04,.36,site.y)*(1.-smoothstep(.5,6.,exposureY));
+      float inland=dot(shoreNormal.xz,-site.xz/max(length(site.xz),1.));
+      float strand=smoothstep(.04,.62,bedY)*smoothstep(-.58,.46,inland);
+      vec3 reflectedShore=mix(vec3(.073,.135,.156),vec3(.23,.184,.131),strand);
+      outgoingLight+=diffuseColor.rgb*reflectedShore*bounce*(1.-.52*wet);
+      #include <opaque_fragment>
     `).replace('#include <normal_fragment_maps>',`
       // Match the colour projections. Object UVs stretch across the
       // largest shelves and put a seam through the exposed cliff face.
@@ -1005,6 +1022,7 @@ export function build(scene,low){
   // break off at the sand line and get finer away from the cliff.
   const edgeA=new V(),edgeB=new V(),foot=new V()
   const depositsByCell=new Set()
+  const ledgeC=new V(),ab=new V(),ac=new V(),ledgeNormal=new V(),tuft=new V()
   for(const shelf of [headwall,crag,reef]){
     const points=shelf.attributes.position
     for(const [matrix] of batches.get(shelf)??[]){
@@ -1012,6 +1030,36 @@ export function build(scene,low){
       const radius=hypot(e[0],e[1],e[2])
       if(e[14]>222||radius<1.46)continue
       const shelfEdge=radius<3.6
+      // Root short runners in the actual tilted triangles. Placing them
+      // on the terrain height alone leaves bare skylines on the shelves.
+      if(!shelfEdge&&e[13]+Math.abs(e[5])>1.3){
+        let patchesLeft=low?2:5
+        const samples=low?24:53
+        for(let j=0;j<samples&&patchesLeft;j++){
+          const index=3*Math.floor(points.count/3*((.37+j*.754877666)%1))
+          edgeA.fromBufferAttribute(points,index).applyMatrix4(matrix)
+          if(edgeA.y<1.06)continue
+          edgeB.fromBufferAttribute(points,index+1).applyMatrix4(matrix)
+          ledgeC.fromBufferAttribute(points,index+2).applyMatrix4(matrix)
+          ab.subVectors(edgeB,edgeA);ac.subVectors(ledgeC,edgeA)
+          ledgeNormal.crossVectors(ab,ac)
+          if(ledgeNormal.y<.14||ledgeNormal.normalize().y<.71)continue
+          foot.copy(edgeA).addScaledVector(ab,.33).addScaledVector(ac,.33)
+          if(foot.y<earth(foot.x,foot.z)+.42||hypot(foot.x-130,foot.z+221)<95)continue
+          const phase=foot.x*.71+foot.z*.39
+          if(sin(phase)+cos(foot.y*2.7-phase)<-.24)continue
+          patchesLeft--
+          const tint=sin(phase)>.12?0x9b9c50:0xc2a266
+          for(let k=0;k<(low?3:6);k++){
+            const u=.08+.72*((k*.618+.27)%1)
+            const v=(.93-u)*(.5+.43*sin(phase+k*3.7))
+            tuft.copy(edgeA).addScaledVector(ab,u).addScaledVector(ac,v)
+            if(tuft.y<.92)continue
+            const size=.61+.73*cos(phase+k*4.2)**2
+            place(marram,tint,tuft.x,tuft.y-.066,tuft.z,size,size*.89,size,phase+k*2.4)
+          }
+        }
+      }
       const count=shelfEdge?(low?14:28):(low?42:81)
       let fans=0
       for(let j=0;j<count&&fans<(shelfEdge?2:low?3:6);j++){
