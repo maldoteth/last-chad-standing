@@ -10,6 +10,7 @@ import {inLake,summitZ,crownPitch} from './highlands.js'
 import {furnaceGuide,northAxis,circuitGuide,foundryGuide,foundryStop} from './roads.js'
 import {bridgeCeiling} from './viaduct.js'
 import {loadingLane} from './oreLine.js'
+import {farmCeiling} from './valley.js'
 import {boxContact} from './boxContact.js'
 import {wheelDust,tyreSurface,hardSurface} from './wheelDust.js'
 
@@ -28,6 +29,7 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
   let dust=null
   let loadFactor=0,guide=false
   let rearSlip=0,scrubLeft=0,scrubRight=0
+  let roadPitch=0
   const fleet=[]
   const namesByType={'hatchback-sports':'sports hatch','sedan-sports':'sports sedan',
     'suv-luxury':'luxury SUV',suv:'SUV'}
@@ -264,7 +266,7 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
     return {x,z,next}
   }
   function pose(p,dt,acceleration=0,body=chassis,vehicle=car,heading=angle){
-    const chassis=body,car=vehicle,angle=heading
+    const car=vehicle,angle=heading
     const steerAngle=dt?steer:0
     const dx=sin(angle),dz=-cos(angle)
     const floor=(a,b)=>land(p.x+dx*a-dz*b,p.z+dz*a+dx*b)
@@ -277,7 +279,10 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
     const slope=Math.atan2(nose-tail,wheelbase)
     const roll=Math.atan2((fl-fr+rl-rr)*.5,2*track)
     const ease=dt?1-exp(-dt*13):1
-    chassis.position.copy(p)
+    // Sample the running car only. Parking another vehicle must not
+    // change the slope acting on the driver during the next step.
+    if(body===chassis)roadPitch=lerp(roadPitch,clamp(slope,-.57,.57),ease)
+    body.position.copy(p)
     const curve=Math.tan(steerAngle)/wheelbase
     const travelGain=reduced.matches?0:car.sport?.68:car.suspension?1.18:1
     let dive=0
@@ -290,21 +295,21 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
       const limit=car.suspension?.13:.084
       const front=settleAxle(frontSpring,height+frontStation*load,dt,rate,limit)
       const back=settleAxle(rearSpring,height+rear*load,dt,rate*1.08,limit)
-      chassis.position.y+=lerp(back,front,-rear/wheelbase)
+      body.position.y+=lerp(back,front,-rear/wheelbase)
       dive=Math.atan2(back-front,wheelbase)
     }
     const bankLoad=clamp(speed*speed*curve,-12,12)*.0042*travelGain
-    chassis.rotation.set(lerp(chassis.rotation.x,-slope+dive,ease),
-      Math.PI-angle,lerp(chassis.rotation.z,roll-bankLoad,ease),'YXZ')
+    body.rotation.set(lerp(body.rotation.x,-slope+dive,ease),
+      Math.PI-angle,lerp(body.rotation.z,roll-bankLoad,ease),'YXZ')
     if(!car.patches)car.patches=car.wheels.map(()=>new T.Matrix4())
     let tyre=0
     for(const w of car.wheels){
       const front=w.name.includes('front')
       const scale=car.model.scale.x
       const a=w.position.z*scale,b=car.suspension?-w.position.x:w.position.x>0?-.79:.79
-      const pitch=chassis.rotation.x,bank=chassis.rotation.z
+      const pitch=body.rotation.x,bank=body.rotation.z
       const ground=a===(front?frontStation:rear)?(front?(b<0?fl:fr):(b<0?rl:rr)):floor(a,b)
-      const travel=ground-chassis.position.y+a*sin(pitch)+b*sin(bank)*cos(pitch)
+      const travel=ground-body.position.y+a*sin(pitch)+b*sin(bank)*cos(pitch)
       const lift=(.429+travel)/Math.max(.75,cos(bank)*cos(pitch))-.429
       const limit=car.suspension?.19:.118
       w.position.y=(.429+clamp(lift,-limit,limit))/scale
@@ -542,9 +547,16 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
         else if(speed>limit-.9)throttle*=clamp((limit-speed)/.9,0,1)
       }
       braking=brake||speed*throttle<-.2
-      loadFactor=braking?0:abs(throttle)
+      // Resolve gravity along the axle grade, independent of the
+      // camera and suspension dive. Hold at rest when pedals are up.
+      const gravity=9.81*sin(roadPitch)
+      const effort=gravity*Math.sign(throttle)
+      loadFactor=braking?0:clamp(abs(throttle)*(1+.064*effort),0,1)
       const drag=.013*speed*abs(speed)+.24*speed
-      speed+=dt*((braking?0:throttle*(car.sport?16:car.suspension?14:12))-drag)
+      const pull=braking?0:throttle*(car.sport?16:car.suspension?14:12)
+      const rolling=T.MathUtils.smoothstep(abs(speed),.08,.72)
+      const downhill=gravity*Math.max(rolling,loadFactor)
+      speed+=dt*(pull-drag-downhill)
       const friction=(braking?23:throttle?0:3.7)*dt
       speed=Math.sign(speed)*Math.max(0,abs(speed)-friction)
       speed=clamp(speed,-9,car.sport?29:car.suspension?25:22)
@@ -615,18 +627,23 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
           const from=west?-p.x-sin(angle)*axle:abs(p.z-cos(angle)*axle)
           const to=west?-x-sin(next)*axle:abs(z-cos(next)*axle)
           const first=west?122:246
-          const strip=Math.floor((Math.min(from,to)-first)/20)+1
-          if(strip>=0&&strip<(west?5:4)&&Math.max(from,to)>=first+20*strip){
+          const spacing=west?4:20
+          const strip=Math.floor((Math.min(from,to)-first)/spacing)+1
+          if(strip>=0&&strip<(west?21:4)&&Math.max(from,to)>=first+spacing*strip){
+            // The narrow panel seams make a quieter double tap between
+            // expansion joints, timed by actual axle travel in either gear.
+            const strength=west&&strip%5!==0?.26:1
             if(!reduced.matches){
               const spring=axle>0?frontSpring:rearSpring
-              spring.velocity+=Math.min(.62,.037*abs(speed))*(car.sport?.68:1)
+              spring.velocity+=strength*Math.min(.62,.037*abs(speed))*(car.sport?.68:1)
             }
-            onJoint(abs(speed),axle>0)
+            onJoint(abs(speed)*strength,axle>0)
           }
         }
       }
       p.set(x,y,z);angle=next
-      pose(p,dt,dt>0?(speed-prior)/dt:0)
+      // Only tyre forces transfer load, not free acceleration downhill.
+      pose(p,dt,dt>0?(speed-prior)/dt+downhill:0)
       if(abs(speed)<=2.4&&abs(prior)>2.4)dust?.split?.()
       if(!reduced.matches&&abs(speed)>2.4){
         dust??=wheelDust(scene)
@@ -737,6 +754,15 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
         }
       }
       let length=far
+      if(abs(p.x+234)<far+12&&abs(p.z+19)<far+31){
+        // Check the whole boom before testing walls so an eye outside
+        // the barn cannot look back through a truss or the vine canopy.
+        for(let i=1;i<=16;i++){
+          const d=far*i/16
+          probe.set(p.x-dx*d,0,p.z-dz*d)
+          slope=Math.min(slope,(farmCeiling(probe)-p.y-1.85)/d)
+        }
+      }
       if(abs(p.x+257)<far+7&&abs(p.z-92)<far+5){
         for(let i=1;i<=16;i++){
           const d=far*i/16
@@ -754,6 +780,7 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
       const lift=Math.max(0,3.8-boom)*.43
       cam.position.set(p.x-dx*boom,p.y+1.85+boom*slope+lift,p.z-dz*boom)
       if(hotelArcade(cam.position.x,cam.position.z))cam.position.y=Math.min(3.77,cam.position.y)
+      cam.position.y=Math.min(cam.position.y,farmCeiling(cam.position))
       const lead=Math.min(3,boom*.55)*(rear?1:Math.max(0,cos(orbit)))*(1-entry)
       const preview=smooth(boom,2.4,5.6)*clamp(cam.aspect,.52,1)
       const aimX=p.x+lerp(dx,aheadX,preview)*lead
