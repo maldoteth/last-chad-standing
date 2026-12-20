@@ -108,7 +108,7 @@ export function soundscape(ctx){
     }
     return found?Math.max(0,first/rate-.002):0
   }
-  function sample(name,volume,pan=0,rate=1,delay=0){
+  function sample(name,volume,pan=0,rate=1,delay=0,cutoff=0){
     const bank=clips.get(name)
     if(!bank?.length||quiet)return false
     const previous=last.get(name)
@@ -119,7 +119,13 @@ export function soundscape(ctx){
     const {buffer,offset}=bank[n]
     src.buffer=buffer;src.playbackRate.value=rate*(.93+.13*random())
     gain.gain.value=volume;side.pan.value=pan
-    src.connect(gain);gain.connect(side);side.connect(effects);src.start(ctx.currentTime+delay,offset)
+    if(cutoff>0){
+      const filter=ctx.createBiquadFilter()
+      filter.type='lowpass';filter.frequency.value=Math.min(cutoff,ctx.sampleRate*.46)
+      filter.Q.value=.62
+      src.connect(filter);filter.connect(gain)
+    }else src.connect(gain)
+    gain.connect(side);side.connect(effects);src.start(ctx.currentTime+delay,offset)
     return true
   }
   if(document.createElement('audio').canPlayType('audio/ogg; codecs="vorbis"')){
@@ -212,6 +218,47 @@ export function soundscape(ctx){
   }
   const sweeps=new WeakMap()
   const bagHits=new WeakSet()
+  const receivers=new WeakMap()
+  // Keep the receiver's pose on the same simulation clock as the
+  // incoming wrist or ankle. Which arm catches it is only known later.
+  function listen(action){
+    const target=action.target,rig=target?.targets
+    if(!rig)return
+    let pose=receivers.get(action)
+    if(!pose){
+      const point=()=>target.p.clone()
+      pose={arms:[0,1].map(()=>[point(),point(),point()]),mark:point()}
+      receivers.set(action,pose)
+    }
+    pose.at=action.age
+    const bodyHit=action.hook||action.kind==='k'&&(!action.round||action.rib)
+    pose.joint=bodyHit?rig.chest:rig.head
+    pose.joint.getWorldPosition(pose.mark)
+    for(let i=0;i<2;i++){
+      const [,elbow,wrist]=rig.arms[i]
+      elbow.getWorldPosition(pose.arms[i][0])
+      wrist.getWorldPosition(pose.arms[i][1])
+      const finger=rig.knuckles?.[i]??wrist
+      finger.getWorldPosition(pose.arms[i][2])
+    }
+  }
+  function relativeMotion(action,surface){
+    const velocity=action.contactVelocity
+    const pose=receivers.get(action)
+    if(!velocity||!pose)return velocity
+    const dt=action.age-pose.at
+    if(dt<.006||dt>.14)return velocity
+    let travel
+    if(surface){
+      const arm=pose.arms[surface.arm],i=surface.glove?1:0
+      const before=arm[i].clone().lerp(arm[i+1],surface.along)
+      travel=surface.point.clone().sub(before)
+    }else{
+      travel=pose.joint.getWorldPosition(pose.mark.clone()).sub(pose.mark)
+    }
+    // Limit the influence of a late pose correction on the sound.
+    return velocity.clone().sub(travel.multiplyScalar(1/dt).clampLength(0,4.5))
+  }
   // The tin shutter returns the engine and impact sounds before the
   // gallery roof takes over. Feed only the dry effects into the delay.
   // Build this path on the first visit to the mill.
@@ -386,6 +433,7 @@ export function soundscape(ctx){
     },
     swing(action,pan,gain,speed,remaining){
       if(quiet||bagHits.has(action))return
+      listen(action)
       const kick=action.kind==='k',t=ctx.currentTime
       const power=speed==null ? .46 : 1-fade(speed,1.3,kick?10:7.5)
       const centre=(kick?510:action.hook?680:860)*(1+1.52*power)
@@ -457,18 +505,20 @@ export function soundscape(ctx){
       }
       const kick=kind==='k'
       const ribs=action.hook||kick&&(!action.round||action.rib)
-      const power=!Number.isFinite(speed)?.62:1-fade(speed,1.3,kick?10:7.5)
       // Separate a sliding boot from a square catch. The contact
-      // point runs from elbow to wrist, where the glove adds padding.
+      // coordinate starts over at the wrist on the glove segment.
       const surface=guard&&!bagHits.has(action)&&action.blockSurface
-      const glove=surface?1-fade(surface.along,.57,.97):0
+      const glove=surface?.glove?1:surface?1-fade(surface.along,.57,.97):0
+      const relative=bagHits.has(action)?null:relativeMotion(action,surface)
+      const pace=relative?.length()??speed
+      const power=!Number.isFinite(pace)?.62:1-fade(pace,1.3,kick?10:7.5)
       let brush=0
-      if(surface&&action.contactVelocity&&speed>1.3){
+      if(surface&&relative&&pace>1.3){
         const pad=surface.pad??action.sampleTip
         if(pad){
           const normal=surface.point.clone().sub(pad)
           if(normal.lengthSq()>.0004){
-            const direct=action.contactVelocity.dot(normal.normalize())/speed
+            const direct=relative.dot(normal.normalize())/pace
             brush=power*fade(Math.abs(direct),.22,.91)
           }
         }
@@ -481,7 +531,10 @@ export function soundscape(ctx){
       const tail=guard?(kick?.145:loaded?.124:.095):kick?.26:heavy?.21:.14
       const clip=guard?(kick||loaded?'impactSoft_heavy':'impactSoft_medium'):
         heavy?'impactPunch_heavy':'impactPunch_medium'
-      const recorded=sample(clip,.86*level,pan,pitch)
+      // Padding absorbs the sharp edge before the slower compression.
+      // Keep the sliding sound separate so a glancing boot still reads.
+      const cutoff=surface?8200-5300*glove+900*power:ribs&&!guard?4650+1500*power:0
+      const recorded=sample(clip,.86*level,pan,pitch,0,cutoff)
       // Separate glove contact from the slower compression of the
       // guard or torso. Keep the synthetic snap for missing recordings.
       if(!recorded)burst((guard?2120:1290)*pitch,.71*level,.063,0,pan,.0018,620)
@@ -489,7 +542,7 @@ export function soundscape(ctx){
         const delay=.016-.011*power+.004*glove
         const snap=level*(1-.52*glove)*(1-.48*brush)
         const crack=loaded&&glove<.55?'impactPunch_heavy':'impactPunch_medium'
-        if(!sample(crack,.31*snap,pan,(loaded?1:1.12)*pitch,delay))
+        if(!sample(crack,.31*snap,pan,(loaded?1:1.12)*pitch,delay,cutoff))
           burst(1470*pitch,.44*snap,.081,delay,pan*.85)
         if(brush>.04)burst(2850*pitch,.29*level*brush,.076+.06*brush,.003,pan,.009,760)
       }else if(ribs){
