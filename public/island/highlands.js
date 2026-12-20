@@ -50,7 +50,7 @@ const spillLight=fallMotion+channelPulse+`
       +vec3(1.56,.23,.016)*flash/(1.+.034*dot(flare,flare));
   }
   uniform vec4 outlets[5];
-  vec3 reflectedFire(vec3 p){
+  vec3 reflectedFire(vec3 p,vec3 rockFace){
     float light=0.;
     for(int i=0;i<5;i++){
       vec4 vent=outlets[i];
@@ -59,7 +59,11 @@ const spillLight=fallMotion+channelPulse+`
       float edge=max(0.,abs(dot(p.xz,vec2(vent.y,-vent.x)))-vent.z*.77);
       vec3 gap=vec3(dot(p.xz,vent.xy)-curve,edge,max(p.y-vent.w,0.));
       float pulse=.84+.16*sin(lavaPhase((1.-u)*(vent.w-37.8),vent.w-37.8,fallSeconds));
-      light+=pulse/(1.+dot(gap,gap)*.0019);
+      vec2 side=vec2(vent.y,-vent.x);
+      vec2 target=vent.xy*curve+side*clamp(dot(p.xz,side),-vent.z*.5,vent.z*.5);
+      vec3 ray=vec3(target.x,37.8+u*(vent.w-37.8),target.y)-p;
+      float incidence=max(0.,dot(rockFace,ray)*inversesqrt(dot(ray,ray)+1.));
+      light+=pulse*(.16+1.12*incidence)/(1.+dot(gap,gap)*.0019);
     }
     return light*vec3(1.54,.136,.006);
   }
@@ -604,8 +608,9 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
       #include <emissivemap_fragment>
       float lit=(1.-smoothstep(182.,392.,d))*(1.-smoothstep(55.,290.,hillside.y));
       totalEmissiveRadiance+=shelter*vec3(.082,.012,.002)*(.29+bed.r);
-      totalEmissiveRadiance+=lit*vec3(.62,.061,.003)*(.16+bed.r);
-      if(d<375.)totalEmissiveRadiance+=reflectedFire(hillside+vec3(0.,0.,2028.))*(.32+bed.r);
+      vec3 rockFace=normal*mat3(viewMatrix);
+      totalEmissiveRadiance+=lit*vec3(.62,.061,.003)*(.16+bed.r)*(.68-.48*rockFace.y);
+      if(d<375.)totalEmissiveRadiance+=reflectedFire(hillside+vec3(0.,0.,2028.),rockFace)*(.32+bed.r);
       if(abs(m.x)<64.)totalEmissiveRadiance+=bankLight(hillside+vec3(0.,0.,2028.),furnaceTime)*(.34+bed.r);
       if(d<840.&&hillside.y>68.){
         float az=atan(m.x,m.y+2028.);
@@ -793,8 +798,10 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
       float hearth=1.-smoothstep(44.,226.,vaultPos.y);
       float pool=1.-smoothstep(178.,364.,length(vaultPos.xz));
       float drift=.88+.12*sin(chamberTime*3.1+vaultPos.x*.11+vaultPos.z*.033);
-      totalEmissiveRadiance+=vec3(1.,.092,.004)*hearth*hearth*pool*drift*(.29+1.23*chips.r);
-      if(length(vaultPos.xz)<346.)totalEmissiveRadiance+=reflectedFire(vaultPos)*(.38+chips.r);
+      vec3 rockFace=normal*mat3(viewMatrix);
+      float exposure=(.66-.49*rockFace.y)*(.74+.26*smoothstep(-1.,-.53,band));
+      totalEmissiveRadiance+=vec3(1.,.092,.004)*hearth*hearth*pool*drift*(.29+1.23*chips.r)*exposure;
+      if(length(vaultPos.xz)<346.)totalEmissiveRadiance+=reflectedFire(vaultPos,rockFace)*(.38+chips.r);
       totalEmissiveRadiance+=bankLight(vaultPos,chamberTime)*(.45+chips.r);
       // The banks are long light sources. Their broad reflection on the
       // broken ceiling outlasts the tight glow around the channel edges.

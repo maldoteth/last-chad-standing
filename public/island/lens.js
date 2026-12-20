@@ -326,20 +326,21 @@ export function lens(renderer,camera,low,branchMask,weather){
           float drift=pattern(swirl+vec2(.033*seconds,0.));
           float soot=pattern(q.zy*.37+vec2(.16*q.x,-.31*seconds)+drift);
           float warm=exp(-.173*layer);
-          float density=limit*warm*(.037+.041*drift+.029*soot);
-          float opacity=1.-exp(-density*stride);
-          #ifdef LIGHT_SCATTER
-          // Only bend light above exposed magma. The central shelf and
-          // the approach deck shelter the air directly above the stone.
+          // Both the scattering and the distortion originate over the
+          // exposed lake. Air mixing softens the shadow of the causeway.
           float island=ashBasin.w>2.?4.4:10.1;
           float deck=ashBasin.w>2.?.82:3.1;
           float openPool=smoothstep(island,island+2.,bank);
           openPool*=1.-smoothstep(0.,2.,q.z)*(1.-smoothstep(deck,deck+1.,abs(q.x)));
+          float plume=mix(openPool,.56,smoothstep(3.,16.,layer));
+          float density=limit*warm*(.022+.048*drift+.038*soot)*(.31+.69*plume);
+          float opacity=1.-exp(-density*stride);
+          #ifdef LIGHT_SCATTER
           refraction+=transmission*opacity*openPool*(vec2(soot,drift)-.5);
           #endif
           float rim=smoothstep(8.,18.,bank);
-          vec3 glow=mix(vec3(.084,.047,.049),vec3(.92,.125,.014),warm);
-          glow*=.78+.38*drift+.19*rim;
+          vec3 glow=mix(vec3(.054,.042,.052),vec3(.91,.132,.021),warm*(.25+.75*plume));
+          glow*=.63+.42*drift+.22*rim;
           scatter+=transmission*opacity*glow;
           transmission*=1.-opacity;
         }
