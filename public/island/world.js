@@ -1296,8 +1296,9 @@ export function build(scene,low){
     portrait.intensity=menu?7:0
     // Keep the trusses ahead of a chase camera in the shadow map.
     // Retain the tighter texel spacing for fighters on the same road.
-    const crossing=!tour&&!menu&&player?.root.visible===false&&
-      Math.abs(eye.x)<21&&Math.abs(Math.abs(eye.z)-286)<82
+    const driving=!tour&&!menu&&player?.root.visible===false
+    const westSpan=driving&&player.p.x< -94&&player.p.x> -260&&Math.abs(player.p.z-92)<18
+    const crossing=westSpan||driving&&Math.abs(eye.x)<21&&Math.abs(Math.abs(eye.z)-286)<82
     const anchor=tour?.centre??(crossing?player.p:eye)
     const span=tour?.span??(crossing?38:eye.y>11?29:16)
     const depth=tour?Math.max(105,span+48):80
