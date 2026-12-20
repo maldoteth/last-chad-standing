@@ -10,6 +10,16 @@ export const valleyLane=(x,z)=>x< -200&&x> -268&&z> -56&&z<16||
   x>=-238&&x<=-149&&abs(z+51+(x+234)*.64)<4.6||
   z< -149&&z> -199&&abs(x+136.5+(z+153)*.72)<4.3
 
+// Ease the chase camera under the trusses before the lens reaches
+// either side door or the hanging flowers over the southern track.
+export function farmCeiling({x,z}){
+  const dx=abs(x+234)
+  if(dx>12)return Infinity
+  const barn=Math.max(0,dx-5.73,abs(z+41)-7.96)
+  const arch=Math.max(0,abs(dx-7.6)-1.22,abs(z-2.5)-5.59)
+  return Math.min(3.71+1.6*barn*barn,3.32+1.6*arch*arch)
+}
+
 function leaves(count=8){
   // A fluted blade with a folded central vein and a drooping tip.
   const vertices=[],indices=[],colors=[]
@@ -91,19 +101,32 @@ export function valley(scene,{box,part,post,sign,solid,cargo,wood,cement,tiles,p
     const x=-234+s*(7.6+3.47*i),z=2.5-j*13.7
     const y=earth(x,z)
     const kind=(i+2*j+(s>0?1:0))%4
-    part(soil,mulch,kind%2?0xa5805e:0x92755c,x,y+.021,z,1.58,.21,10.36)
-    for(const end of sides)box(wood,oak,x,y+.096,z+end*5.17,1.61,.22,.076)
-    for(const side of sides)box(wood,oak,x+side*.8,y+.096,z,.084,.22,10.39)
-    solid(x,z,1.61,10.4)
+    // Cut two cart tracks through the beds. Each remaining section
+    // carries its own end boards, crop boundary and collision box.
+    const lane=j===0?2.5:j===3?-40:null
+    const plots=lane===null?[[z-5.2,z+5.2]]:[[z-5.2,lane-2.1],[lane+2.1,z+5.2]]
+    for(const [start,end] of plots){
+      const mid=(start+end)/2,length=end-start
+      part(soil,mulch,kind%2?0xa5805e:0x92755c,x,y+.021,mid,1.58,.21,length-.04)
+      for(const tip of [start+.038,end-.038])box(wood,oak,x,y+.096,tip,1.61,.22,.076)
+      for(const side of sides)box(wood,oak,x+side*.8,y+.096,mid,.084,.22,length-.01)
+      solid(x,mid,1.68,length)
+      if(i%2===0){
+        const ditch=x+s*1.66
+        box(cement,0x9d906b,ditch,y+.021,mid,.55,.075,length)
+        box(water,0xffffff,ditch,y+.064,mid,.456,.014,length-.04)
+      }
+    }
     // Flowering vines over the four beds flanking the market approach.
     // Keep all uprights inside the existing raised timber footprint.
     if(i===0&&j<2){
-      const top=y+2.86+.18*j
+      const top=y+(j===0?3.72:3.04)
       for(const side of sides){
         const px=x+side*.55
         box(wood,oak,px,top,z,.135,.215,10.56)
         for(let n=-2;n<=2;n++){
           const pz=z+2.4*n
+          if(j===0&&n===0)continue
           box(wood,green,px,(top+y)/2,pz,.14,top-y,.14)
           box(iron,ink,px,y+.31,pz,.165,.4,.165)
           box(wood,cream,px,top-.19,pz,.19,.09,.19)
@@ -140,29 +163,41 @@ export function valley(scene,{box,part,post,sign,solid,cargo,wood,cement,tiles,p
         }
       }
     }
-    if(i%2===0){
-      const ditch=x+s*1.66
-      box(cement,0x9d906b,ditch,y+.021,z,.55,.075,10.49)
-      box(water,0xffffff,ditch,y+.064,z,.456,.014,10.36)
-    }
     for(let k=0;k<(low?13:19);k++)for(const side of sides){
       const px=x+side*.37+.13*(random()-.5),pz=z-4.86+9.72*k/(low?12:18)
       const size=.88+.43*random(),h=size*[1.05,1.48,.75,1.93][kind]
-      part(leaf,greens,[0x6e932f,0x42682a,0x909e3e,0x647733][kind],px,y+.097,pz,size,h,size,random()*PI)
+      const heading=random()*PI,fruitTurn=kind%2?0:random()
+      if(lane!==null&&abs(pz-lane)<2.33)continue
+      part(leaf,greens,[0x6e932f,0x42682a,0x909e3e,0x647733][kind],px,y+.097,pz,size,h,size,heading)
       if(kind===0||kind===2){
-        part(fruit,plaster,kind===0?0xe78020:0xa63223,px+.14,y+.19+h*.15,pz,.137,.124,.134,random())
+        part(fruit,plaster,kind===0?0xe78020:0xa63223,px+.14,y+.19+h*.15,pz,.137,.124,.134,fruitTurn)
       }
     }
   }
   // An open threshing barn with sliding doors, ridge vents and braces.
   for(const s of sides){
     const x=-234+s*4.78
-    box(wood,red,x,3.39,-41,.22,4.86,14.3)
-    solid(x,-41,.26,14.3)
+    // Opposing side doors meet the northern track. Keep the sliding
+    // panels on the outside of the wall, clear of the through route.
+    for(const [mid,length] of [[-45.075,6.15],[-35.925,4.15]]){
+      box(wood,red,x,3.39,mid,.22,4.86,length)
+      solid(x,mid,.4,length+.22)
+    }
+    box(wood,red,x,5.47,-40,.22,.71,4)
+    box(iron,ink,x+s*.23,5.14,-40,.19,.16,8.52)
+    for(const side of sides){
+      const centre=-40+side*3.14
+      for(let slat=0;slat<8;slat++)
+        box(wood,slat%2?0x2d594d:green,x+s*.24,3.12,centre+(slat-3.5)*.24,.14,3.87,.232)
+      for(const h of [1.46,4.76])box(wood,cream,x+s*.34,h,centre,.08,.14,1.94)
+      box(wood,oak,x+s*.34,3.11,centre,.08,3.77,.145,0,0,side*.493)
+      box(iron,ink,x+s*.42,3.1,centre-side*.76,.09,.43,.075)
+      box(glow,0xffcb71,x+s*.23,4.61,-40+side*2.03,.15,.29,.17)
+    }
     box(tiles,0xa25a41,-234+s*2.65,7.04,-41,6.02,.21,15.49,0,-s*.45)
     for(let k=0;k<=7;k++){
       const z=-48+k*2
-      box(wood,cream,x,3.59,z,.4,5.26,.24)
+      if(z!==-40)box(wood,cream,x,3.59,z,.4,5.26,.24)
       box(wood,oak,-234+s*2.47,6.71,z,5.48,.21,.22,0,-s*.45)
       box(wood,oak,-234+s*3.71,5.04,z,2.75,.19,.19,0,-s*.71)
       if(s===1)box(wood,cream,-234,5.94,z,9.68,.18,.21)
@@ -178,7 +213,7 @@ export function valley(scene,{box,part,post,sign,solid,cargo,wood,cement,tiles,p
       box(wood,cream,-234+s*2.61,7.09,z+side*.61,5.91,.212,.2,0,-s*.45)
     }
     for(let k=0;k<3;k++){
-      const px=-234+s*3.63,pz=-37.1-2.2*k
+      const px=-234+s*3.63,pz=[-36.12,-43.42,-45.62][k]
       for(let layer=0;layer<=k%2;layer++){
         const py=1.62+layer*.99
         box(wood,0xe6ba65,px,py,pz,1.55,.98,1.96)
