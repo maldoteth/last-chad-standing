@@ -137,6 +137,21 @@ export function lens(renderer,camera,low,branchMask,weather){
         float reach=1.-smoothstep(.0324,.1444,dist2);
         return reach*smoothstep(.04,.82,facing)*min(1.,radius*radius/dist2);
       }
+      // Only attenuate the extra light from canopy gaps. The scene
+      // already contains shadows from the directional light. Project
+      // each sleeve and glove across the beam, softening with distance.
+      float coverBeam(vec3 p,vec3 normalAtP,vec3 lightDir,vec3 a,vec3 b,float radius){
+        vec3 axis=b-a;
+        vec3 transverse=axis-lightDir*dot(axis,lightDir);
+        float u=clamp(dot(p-a,transverse)/max(.00001,dot(transverse,transverse)),0.,1.);
+        vec3 delta=a+u*axis-p;
+        float ahead=dot(delta,lightDir);
+        float facing=smoothstep(.0,.074,dot(normalAtP,delta));
+        float reach=smoothstep(.036,.105,ahead)*(1.-smoothstep(.48,.91,ahead));
+        float softness=.014+.065*max(0.,ahead);
+        float gap=length(delta-lightDir*ahead);
+        return facing*reach*(1.-smoothstep(radius-softness,radius+softness,gap));
+      }
       #endif
       // Fit the middle of the exposure in screen space, then recover
       // the position along the bone in 3D. A hook aimed into the lens
@@ -696,13 +711,25 @@ export function lens(renderer,camera,low,branchMask,weather){
             if(shaping>.01&&guardCount>0){
               vec3 surfaceDir=plane*inversesqrt(max(1.e-20,area2));
               float blocked=0.;
+              float shadow=0.;
               for(int i=0;i<4;i++){
                 if(i>=guardCount)break;
                 Guard arm=guards[i];
                 float sleeve=coverFill(world,surfaceDir,arm.elbow,arm.wrist,.068);
                 float glove=coverFill(world,surfaceDir,arm.wrist,arm.fist,.094);
                 blocked=max(blocked,max(sleeve,glove));
+                if(sun>.035&&incidence>0.){
+                  float forearmCut=coverBeam(world,surfaceDir,facingSun,arm.elbow,arm.wrist,.064);
+                  float gloveCut=coverBeam(world,surfaceDir,facingSun,arm.wrist,arm.fist,.085);
+                  shadow=max(shadow,max(forearmCut,gloveCut));
+                }
               }
+              // Preserve diffuse sky under the guard. Bring out broad
+              // upward planes in the gap as a shoulder turns into it.
+              float occlusion=shadow*shaping*smoothstep(.035,.22,sun)*smoothstep(0.,.26,incidence);
+              directSun*=1.-.78*occlusion;
+              skyLoss*=1.-occlusion;
+              directSun+=vec3(.94,.92,.79)*openSun*sunward*shaping*(1.-occlusion);
               skylit*=1.-.56*blocked*shaping;
               reflected*=1.-.43*blocked*shaping;
             }
