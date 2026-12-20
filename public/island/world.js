@@ -1568,16 +1568,33 @@ function ocean(scene,low,reefs,outer,mooring,washMap){
       float lip=smoothstep(.62,.985,cos(phase));
       float laceMask=smoothstep(.24,.76,.53*chop+.47*froth+.12*(roll-.5));
       float breaker=surf*lip*(.16+.84*laceMask);
-      float spentWave=.5+.5*sin(phase);
-      float wash=surf*smoothstep(.35,.8,.42*chop+.39*froth+.29*spentWave);
-      wash=max(wash,.46*(1.-smoothstep(.01,.12,edge))*laceMask);
+      // The trailing foam thins as the crest passes. Open clear windows
+      // in the returning water instead of painting the whole depth band.
+      float spentWave=.5+.5*cos(phase-1.18);
+      float streak=.48*chop+.34*froth+.18*roll;
+      float wash=surf*smoothstep(.38,.93,spentWave)*smoothstep(.31,.73,streak);
+      wash=max(wash,(.12+.34*spentWave)*(1.-smoothstep(.01,.12,edge))*laceMask);
       N=normalize(N+vec3(.11,0.,.08)*surf*sin(phase)*laceMask);
       vec3 sky=vec3(.55,.74,.86);
       vec3 col=mix(vec3(.034,.265,.209),vec3(.006,.046,.087),smoothstep(.08,1.82,depth+.24*roll));
       float shallows=smoothstep(.05,.4,depth)*(1.-smoothstep(.56,2.1,depth));
       float caustic=1.-smoothstep(.01,.115,abs(.63*roll+.37*chop-.51));
       col+=vec3(.014,.116,.108)*shallows*(.38+caustic*capillary);
-      col=mix(col,sky,.82*pow(1.-clamp(dot(N,eye),.035,1.),4.));
+      // Anchor sand ripples to the bottom. Wave slopes bend the view
+      // through the water, with less displacement at the strand line.
+      float facingSea=clamp(dot(N,eye),.035,1.);
+      float path=max(0.,depth)/sqrt(.44+.56*facingSea*facingSea);
+      if(path<1.6){
+        vec2 sand=wp.xz+path*(.34*N.xz-.48*eye.xz);
+        float ridges=sin(dot(sand,vec2(9.,17.))+2.6*noiseSea(sand*.77));
+        float grains=noiseSea(sand*8.3);
+        float detail=1.-smoothstep(.009,.051,footprint);
+        vec3 floorLight=vec3(.34,.275,.16)*(.88+detail*(.1*ridges+.24*(grains-.5)));
+        floorLight+=vec3(.1,.14,.088)*caustic*shallows*detail;
+        vec3 transmission=exp(-path*vec3(4.8,2.1,1.55));
+        col=mix(col,floorLight,transmission*(1.-smoothstep(.92,1.6,path)));
+      }
+      col=mix(col,sky,.055+.71*pow(1.-facingSea,5.));
       // Broaden unresolved highlights and conserve their energy as the
       // camera rises from the beach to the district overview.
       float power=mix(134.,26.,smoothstep(.04,.44,footprint));
@@ -1589,7 +1606,7 @@ function ocean(scene,low,reefs,outer,mooring,washMap){
       foam=max(foam,bowFoam);
       col+=vec3(.22,.32,.34)*foam*(1.-smoothstep(.08,.32,footprint));
       col+=vec3(2.63,2.31,1.89)*spec;
-      col=mix(col,vec3(.83,.96,.97),clamp(.58*wash+breaker*(.21+.61*froth),0.,.89));
+      col=mix(col,vec3(.83,.96,.97),clamp(.42*wash+breaker*(.35+.63*froth),0.,.89));
       if(depth<.56&&length(p)>39.){
         float run=swashHeight(wp.xz,t);
         float spent=1.-smoothstep(.02,.19,run);
