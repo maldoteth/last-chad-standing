@@ -300,7 +300,7 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
       const spin=w.userData.rollAngle=(w.userData.rollAngle+arc/.429)%(Math.PI*2)
       w.rotation.set(spin,-Math.atan2(side,along),0,'YXZ')
     }
-    car.suspension?.(braking,steerAngle,bankLoad,dive)
+    car.suspension?.(dt>0&&braking,steerAngle,bankLoad,dive)
   }
   return {
     preload(sport){
@@ -340,9 +340,9 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
       await Promise.all(names.map(load))
       if(round!==generation)return
       const available=names.filter(name=>cars.has(name))
-      if(!available.length)return
       const p=new T.Vector3(),body=new T.Group()
-      for(const [x,z,heading,marked] of sites){
+      let foundry=false,buggies=0
+      for(const [x,z,heading,marked,area] of sites){
         for(let attempt=0;attempt<6;attempt++){
           const across=(Math.random()-.5)*(marked?.36:attempt?3:1)
           const along=(Math.random()-.5)*(marked?.74:attempt?12:2)
@@ -352,10 +352,24 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
           const face=heading+(Math.random()-.5)*(marked?.09:.24)
           if(players.some(f=>f.p.distanceToSquared(p)<25)||
             !fits(px,p.y,pz,face,radius)||clearance(px,pz,face,radius,6)<6)continue
-          const template=cars.get(available[Math.floor(Math.random()*available.length)])
-          const model=template.model.clone(true)
-          model.visible=true
-          const vehicle={...template,model,wheels:axles(model),patches:null}
+          let vehicle
+          const byBridge=area==='foundry'&&!foundry
+          if(byBridge||area==='circuit'&&buggies<3&&Math.random()<.42){
+            // Each driver and suspension closes over its own wheel
+            // pivots. Reuse complete rigs across matches, never clones
+            // that would steer another parked car or the summoned buggy.
+            const slot='roadside-buggy-'+buggies++
+            if(!cars.has(slot))park(slot,duneBuggy())
+            vehicle=cars.get(slot)
+            vehicle.driver.visible=false
+            if(byBridge)foundry=true
+          }else{
+            if(!available.length)break
+            const template=cars.get(available[Math.floor(Math.random()*available.length)])
+            const model=template.model.clone(true)
+            vehicle={...template,model,wheels:axles(model),patches:null}
+          }
+          vehicle.model.visible=true
           pose(p,0,0,body,vehicle,face)
           storeCar(vehicle,face,p,body.rotation)
           break
