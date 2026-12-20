@@ -807,7 +807,9 @@ export function lens(renderer,camera,low,branchMask,weather){
               vec2 fork=groveOffset-vec2(2.06,.23);
               vec2 patchUV=vec2(dot(fork,vec2(.95,.312)),dot(fork,vec2(-.312,.95)));
               patchUV.y+=.13*branchEdge+.052*sin(1.13*clock+twig.x);
-              float radius=length(patchUV*vec2(1.13,2.38));
+              // Carry the opening down the bank across the guard and
+              // trailing hip. The low leaves still cut through the gap.
+              float radius=length(patchUV*vec2(.91,1.53));
               float patchEdge=radius+.41*(leaves-.5)+.22*(detail-.5);
               float gapLight=1.-smoothstep(.51,1.19,patchEdge);
               float cutout=(1.-.94*lower)*(1.-.49*higher);
@@ -878,10 +880,14 @@ export function lens(renderer,camera,low,branchMask,weather){
             // turned away from it. The same branch cuts both beams.
             float litSide=posed*aboveFloor*opening;
             float keySide=smoothstep(-.19,.66,incidence);
-            directSun*=mix(1.,.52+1.23*keySide,litSide);
+            // Skin and fabric already respond to the light direction.
+            // Replace the extra pair of incidence curves on posed surfaces
+            // with one broad response, retaining both exposure endpoints.
+            float bodyKey=mix(.13,2.4,smoothstep(-.36,.51,incidence));
+            exposure=mix(exposure,bodyKey,litSide);
             // Hold the cool sky fill under the leaves while the open
             // parts of the beam reach the pale shoulder of the film curve.
-            float clearBeam=litSide*openSun*sunward*leafPass;
+            float clearBeam=litSide*openSun*keySide*leafPass;
             directSun*=1.+.62*clearBeam;
             skylit*=1.-.26*litSide*(1.-keySide);
             skylit*=1.-.19*shaping*(1.-sunward)*(1.-skyWindow);
@@ -942,7 +948,7 @@ export function lens(renderer,camera,low,branchMask,weather){
             // Let the open sun read as a pale highlight on a turning
             // shoulder. Leave the mask and shaded planes in colour.
             // Use the surface response only where depth is continuous.
-            float shoulder=shaping*brightGap*wrap;
+            float shoulder=shaping*brightGap*mix(wrap,keySide,litSide);
             float silver=shoulder*smoothstep(.35,1.42,energy);
             float pale=.115+.11*sun+.17*brightGap+.28*silver;
             lit=mix(lit,vec3(energy),pale+.19*clearBeam*smoothstep(.42,1.52,energy));
