@@ -266,7 +266,7 @@ const outerPins=regions.slice(2).map(([,x,z])=>({x,z}))
 let finish=null
 let state='menu',time=0,elapsed=0,radius=initialWall,yaw=0,pitch=.27,ttl=0,cool=0,notice=0,ko=0
 let sound,mix,muted=false,impactTime=0,impactAt=-1,alive=[]
-let landingCarry=0
+let poseCarry=0
 const impactAxis=new V()
 const footfalls=new Map(),listenerRight=new V()
 const soundRay=new V(),soundView=new T.Quaternion()
@@ -635,7 +635,7 @@ function reset(){
   shotZoom(1)
   finish=null
   elapsed=0;radius=initialWall;ko=0;yaw=.36;pitch=.24;cool=ttl=impactTime=0;impactAt=-1
-  landingCarry=0
+  poseCarry=0
   footfalls.clear()
   pendingFalls.clear()
   let launch=null
@@ -1947,9 +1947,12 @@ function render(now){
   mix?.motor?.(ride.active&&state==='fight'?ride.speed:null,ride.loadFactor,ride.engineType,ride.tyreContacts,cam)
   if(state==='paused')return
   if(state!=='fight'&&state!=='finish')shotZoom(1)
-  // Keep droplets in the same time domain as the fighters on impact.
-  if(state!=='finish')spray.update(dt-.84*Math.min(dt,impactTime),state==='fight')
-  scree.update(dt-.84*Math.min(dt,impactTime),state==='fight'||state==='finish')
+  // During a fight, advance particles by the time the poses consume.
+  // Finish playback has its own slow clock for impact droplets.
+  if(state!=='fight'){
+    if(state!=='finish')spray.update(dt,false)
+    scree.update(dt,state==='finish')
+  }
   ride.updateDust?.(dt,state==='fight'||state==='finish')
   time+=dt
   opponentSight.value.w=0
@@ -1961,21 +1964,29 @@ function render(now){
     impactTime-=slowed
     // Pay back at most one physics step per render so a buffered
     // follow-up still shows its windup after a slow landing frame.
-    const repayment=Math.min(landingCarry,dt*.25,1/60)
+    const repayment=Math.min(poseCarry,(dt-slowed)*.25,1/60)
     let left=dt-.84*slowed+repayment
-    landingCarry-=repayment
+    poseCarry-=repayment
     // At low frame rates an entire landing can fall between renders.
     // Reserve a grounded pose before update clears the kick or starts
     // a queued punch. Carry unused time into subsequent frames.
     const frameSpan=left
     for(const f of alive){
       const a=f.attack
-      if(a?.kind!=='k'||(f!==me&&a.target!==me))continue
+      if(!a||(f!==me&&a.target!==me))continue
+      // The glove follows the guard through the first 21 ms, then
+      // releases as the defender's wrist yields. Keep one pose in
+      // that overlap if a long frame would jump straight to recoil.
+      if(a.guarded&&a.blockSurface&&Number.isFinite(a.blockedAt)){
+        const since=a.age-a.blockedAt
+        if(since>=0&&since<.017&&since+frameSpan>.042)left=Math.min(left,.024-since)
+      }
+      if(a.kind!=='k')continue
       if(a.age>=kickPlant*a.duration||a.age+frameSpan<a.duration)continue
       const plantIn=(kickPlant+.004)*a.duration-a.age
       left=Math.min(left,plantIn)
     }
-    landingCarry+=frameSpan-left
+    poseCarry+=frameSpan-left
     while(left>0&&state==='fight'){
       let step=Math.min(left,1/60)
       // Split at the first contact pose, then at the last legal pose
@@ -1995,11 +2006,20 @@ function render(now){
         }
       }
       update(step);left-=step
-      if(contactPose)break
+      if(contactPose){
+        // Keep the remaining fraction for later poses, including on
+        // a miss. Discarding it made punch timing depend on frame rate.
+        poseCarry+=left
+        break
+      }
     }
+    // Bound the backlog to one long render even during repeated trades.
+    poseCarry=Math.min(.08,poseCarry)
     // Let impact slowdown hold the composition with the two poses.
     // Manual orbit and obstacle clearance still respond immediately.
     const poseDt=elapsed-poseStart
+    spray.update(poseDt,true)
+    scree.update(poseDt,true)
     strideTime=poseDt
     const rival=ride.active?null:nearest(me)
     const range=rival?me.p.distanceTo(rival.p):Infinity
@@ -2639,6 +2659,8 @@ function render(now){
     if(state==='fight')impactFrame()
     if(state==='fight')hud()
   }else if(state==='fight'&&descent){
+    spray.update(dt,true)
+    scree.update(dt,true)
     // The fly-in bypasses the normal duel camera. Keep both fighters
     // visible through the last crowns before returning control.
     const rival=nearest(me)
