@@ -402,6 +402,23 @@ export function lens(renderer,camera,low,branchMask,weather){
       float canopyBand(vec2 p){
         return dot(p,vec2(.54,.842))-1.96;
       }
+      // Taper from the parent limb toward a twig. Evaluate in the
+      // sun plane so the fork casts one continuous shadow across
+      // moving shoulders, raised arms and the clearing floor.
+      float limbCover(vec2 p,vec2 a,vec2 b,float root,float tip,float softness){
+        vec2 axis=b-a;
+        float u=clamp(dot(p-a,axis)/dot(axis,axis),0.,1.);
+        float d=length(p-a-u*axis)-mix(root,tip,u);
+        return 1.-smoothstep(-softness,softness,d);
+      }
+      float forkCover(vec2 p,float softness){
+        vec2 joint=vec2(1.48,.21)+.014*vec2(sin(clock*.83),cos(clock*1.12));
+        vec2 sway=.035*vec2(sin(clock*1.26),cos(clock*.87));
+        float stem=limbCover(p,vec2(2.84,-.74),joint,.094,.047,softness);
+        float tip=limbCover(p,joint,vec2(.61,.48)+sway,.048,.009,softness);
+        float shoot=limbCover(p,joint,vec2(1.12,1.07)+sway,.033,.007,softness);
+        return max(stem,max(tip,shoot));
+      }
       float shaftLength(vec3 ray,float distanceLimit,float floorY){
         vec2 centre=eyePosition.x<0.?groveSite:jungleSite;
         float start=canopyBand(projected(eyePosition)-centre);
@@ -574,6 +591,7 @@ export function lens(renderer,camera,low,branchMask,weather){
               beam*opening*(1.-.38*woodlandFocus))*(1.-.91*rim);
             float directGap=0.;
             float crownBreak=0.;
+            float branchCover=0.;
             float skyWindow=1.;
             // Distance above the clearing belongs to the surface.
             // Orbiting over a shoulder must not move the light up a leg.
@@ -608,6 +626,8 @@ export function lens(renderer,camera,low,branchMask,weather){
               // at shoulder height. Project the same strip down onto
               // the ground so the light stays put during an orbit.
               vec2 groveOffset=projected(world)-(world.x<0.?groveSite:jungleSite);
+              branchCover=forkCover(groveOffset,.021+.053*penumbra)*
+                opening*woodlandFocus*(1.-blur);
               float branchEdge=.19*(leaves-.5)+.37*(crown-.5)+.047*sin(clock*.81+twig.y);
               float bandDistance=abs(canopyBand(groveOffset)+branchEdge);
               float sunbreak=(1.-smoothstep(.12+.14*crown,.42+.41*leaves,bandDistance))*opening;
@@ -675,6 +695,12 @@ export function lens(renderer,camera,low,branchMask,weather){
             float wrap=smoothstep(-.32,.82,incidence);
             float sunward=smoothstep(.04,.72,incidence)*reliable;
             sun=max(sun,crownBreak*sunward);
+            // A solid limb occludes every opening in the upper crown.
+            // Keep sky and ground bounce in the shaded strip.
+            float transmission=1.-.96*branchCover;
+            sun*=transmission;
+            directGap*=transmission;
+            crownBreak*=transmission;
             float shaping=nearClearing*aboveFloor*reliable*(1.-blur);
             // A turning shoulder changes incidence, not the size of
             // the canopy opening. Shape the light after the nonlinear
