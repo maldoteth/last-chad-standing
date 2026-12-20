@@ -80,19 +80,19 @@ export function lens(renderer,camera,low,branchMask,weather){
   // and a conservative screen radius in fractions of the frame height.
   function boundSweep(count){
     for(let i=0;i<count;i++){
-      const {joint,tip,toe,motion,toeMotion,radius,jointUV,tipUV,toeUV}=exposure.segments[i]
+      const {socket,socketMotion,socketUV,joint,tip,toe,motion,toeMotion,radius,jointUV,tipUV,toeUV}=exposure.segments[i]
       const rect=sweepBounds[i].set(1,1,0,0)
       const extent=radius*1.48
-      for(const point of [joint,tip,toe]){
+      for(const point of [socket,joint,tip,toe]){
         projected.copy(point).applyMatrix4(camera.matrixWorldInverse)
         const depth=-projected.z
-        const endpoint=point===joint?jointUV:point===tip?tipUV:toeUV
+        const endpoint=point===socket?socketUV:point===joint?jointUV:point===tip?tipUV:toeUV
         endpoint.set(0,0,0,0)
         if(depth<extent+.04||depth>6.4)continue
         projected.applyMatrix4(camera.projectionMatrix)
         const x=projected.x*.5+.5,y=projected.y*.5+.5
-        const vx=point===joint?motion.x:point===tip?motion.z:toeMotion.x
-        const vy=point===joint?motion.y:point===tip?motion.w:toeMotion.y
+        const vx=point===socket?socketMotion.x:point===joint?motion.x:point===tip?motion.z:toeMotion.x
+        const vy=point===socket?socketMotion.y:point===joint?motion.y:point===tip?motion.w:toeMotion.y
         const scale=.5*extent/(depth-extent)
         const w=scale*(camera.projectionMatrix.elements[0]+Math.abs(projected.x))
         const h=scale*(camera.projectionMatrix.elements[5]+Math.abs(projected.y))
@@ -137,6 +137,7 @@ export function lens(renderer,camera,low,branchMask,weather){
       uniform vec4 fallMouths[${lips.length}];
       ${fallMotion}
       struct Limb {
+        vec3 socket;vec3 socketMotion;vec4 socketUV;
         vec3 joint;vec3 tip;vec4 motion;float radius;vec3 toe;vec3 toeMotion;
         vec4 jointUV;vec4 tipUV;vec4 toeUV;
       };
@@ -201,6 +202,22 @@ export function lens(renderer,camera,low,branchMask,weather){
         float edge=mix(a.w,b.w,u)+.5*length(speed*aspect);
         return vec3(speed,length(p-u*axis)/max(.0001,edge));
       }
+      // Measure the upper arm or thigh in the posed frame. Taper
+      // coverage into the socket so the shoulder cannot drag a cheek
+      // or the chest along with it when the guard closes.
+      vec2 upperGap(Limb limb,vec3 world){
+        vec3 axis=limb.joint-limb.socket;
+        vec3 offset=world-limb.socket;
+        float u=clamp(dot(offset,axis)/max(.001,dot(axis,axis)),0.,1.);
+        float radius=limb.radius*mix(1.02,.81,u);
+        float gap=length(offset-u*axis)/radius;
+        if(gap<1.15&&guardCount>0){
+          float face=faceReceiver(world,faces[0]);
+          if(guardCount>2)face=max(face,faceReceiver(world,faces[1]));
+          gap+=1.15*face;
+        }
+        return vec2(u,gap+1.16*(1.-smoothstep(.07,.38,u)));
+      }
       // Reconstruct previous coverage on the trailing side of the
       // silhouette. A depth match alone could pick up a nearby face.
       vec3 sweepTip(vec3 base,float z){
@@ -213,8 +230,10 @@ export function lens(renderer,camera,low,branchMask,weather){
           float span2=dot(foot,foot);
           vec3 shaft=sweepLine(limb.jointUV,limb.tipUV,limb.motion.xy,limb.motion.zw);
           vec3 endPart=sweepLine(limb.tipUV,limb.toeUV,limb.motion.zw,limb.toeMotion.xy);
-          if(min(shaft.z,endPart.z)>1.)continue;
+          vec3 upper=sweepLine(limb.socketUV,limb.jointUV,limb.socketMotion.xy,limb.motion.xy);
+          if(min(upper.z,min(shaft.z,endPart.z))>1.)continue;
           vec2 speed=mix(shaft.xy,endPart.xy,smoothstep(-.12,.12,shaft.z-endPart.z));
+          speed=mix(speed,upper.xy,smoothstep(-.12,.12,min(shaft.z,endPart.z)-upper.z));
           vec3 bone=limb.joint-limb.tip;
           float bone2=max(.001,dot(bone,bone));
           float strength=smoothstep(.004,.018,length(speed));
@@ -234,7 +253,8 @@ export function lens(renderer,camera,low,branchMask,weather){
             float along=clamp(dot(delta,bone)/bone2,0.,1.);
             float shaftGap=length(delta-along*bone)/limb.radius;
             float endGap=length(delta-t*foot)/mix(.136,.09,min(t,1.));
-            float mask=1.-smoothstep(.66,1.1,min(shaftGap,endGap));
+            float upperDistance=upperGap(limb,delta+limb.tip).y;
+            float mask=1.-smoothstep(.66,1.1,min(upperDistance,min(shaftGap,endGap)));
             float weight=mask*(1.-age)*smoothstep(.045,.23,z-depth);
             sum+=textureLod(color,uv,0.).rgb*weight;
             coverage+=weight;
@@ -261,6 +281,10 @@ export function lens(renderer,camera,low,branchMask,weather){
             v=mix(v,mix(limb.motion.zw,limb.toeMotion.xy,min(1.,along)),blend);
             r=min(r,boot);
           }
+          vec2 upper=upperGap(limb,world);
+          vec2 armSpeed=mix(limb.socketMotion.xy,limb.motion.xy,upper.x);
+          v=mix(v,armSpeed,smoothstep(-.12,.12,r-upper.y));
+          r=min(r,upper.y);
           v*=1.-smoothstep(.55,1.15,r);
           if(dot(v,v)>dot(velocity,velocity))velocity=v;
         }
@@ -1063,7 +1087,8 @@ export function lens(renderer,camera,low,branchMask,weather){
     const jungle=1-T.MathUtils.smoothstep(distance,29,65)
     const canopy=.81+.17*(1-T.MathUtils.smoothstep(distance,6,19))
     uniforms.woods.value=focus>100?0:(menu?.26:1)*Math.max(grove,canopy*jungle)
-    uniforms.guardCount.value=uniforms.woods.value>.001&&focus<7?sampleGuards(fighters):0
+    uniforms.guardCount.value=uniforms.moving.value>0||(uniforms.woods.value>.001&&focus<7)
+      ?sampleGuards(fighters):0
     renderer.getDrawingBufferSize(size)
     target.setSize(warm?160:size.x,warm?90:size.y)
     uniforms.pixel.value.set(size.y/size.x,1).multiplyScalar(low?.0022:.0029)
