@@ -8,6 +8,7 @@ import {waterLevel,driftRiver} from './current.js'
 import {poolInset,poolLevel} from './pools.js'
 import {hotelArcade} from './scale.js'
 import {farmCeiling} from './valley.js'
+import {pressCeiling} from './west.js'
 import {freightPass} from './southern.js'
 import {freightWalk} from './freightWalk.js'
 import {islandRadar} from './islandRadar.js'
@@ -833,7 +834,7 @@ function pause(){
 }
 function streetParking(){
   const sites=[
-    [-76,121,0],[-104.54,104,PI,true],[-238,88.28,1.72,true,'foundry'],[-214.8,88.55,1.74,true,'foundry'],
+    [-76,121,0],[-104.54,104,PI,true],[-248,89.25,1.77,true,'foundry'],[-214.8,88.55,1.74,true,'foundry'],
     [-183,78,-1.56],[-136,-110,0],[-97,-202,1.6],
     [137,-20,3.14],[199,113,0],[104,250,-1.55],[-234,-20,1.55],[-156,173,0],
     [10,6,0],[221,-91,3.14],[-104,200,0],[-136,-124,3.14],[7,-1495,0]
@@ -1834,7 +1835,7 @@ function finishShot(dt){
   cam.position.lerp(to,1-Math.exp(-dt*7))
   if(freightPass(cam.position.x,cam.position.z,.22))cam.position.y=Math.min(2.77,cam.position.y)
   if(hotelArcade(cam.position.x,cam.position.z))cam.position.y=Math.min(3.77,cam.position.y)
-  cam.position.y=Math.min(cam.position.y,farmCeiling(cam.position))
+  cam.position.y=Math.min(cam.position.y,farmCeiling(cam.position),pressCeiling(cam.position.x,cam.position.z))
   if(underTruss(cam.position)||inGarden(cam.position))cam.position.y=Math.min(3.95,cam.position.y)
   if(passage(cam.position.x,cam.position.z)){
     cam.position.y=T.MathUtils.clamp(cam.position.y,section(cam.position.z)+.39,section(cam.position.z)+2.18)
@@ -2470,7 +2471,7 @@ function render(now){
       test.copy(head).addScaledVector(ray,s)
       if(freightPass(test.x,test.z,.22+margin))test.y=Math.min(test.y,2.77-margin)
       if(hotelArcade(test.x,test.z))test.y=Math.min(test.y,3.77)
-      test.y=Math.min(test.y,farmCeiling(test)-margin)
+      test.y=Math.min(test.y,farmCeiling(test)-margin,pressCeiling(test.x,test.z)-margin)
       if(inRiver&&riverUnderpass(test.x,test.z)){
         const roof=height(test.x,test.z)-.56
         test.y=Math.min(test.y,roof-.15-margin)
@@ -2556,7 +2557,7 @@ function render(now){
     if(poolInset(cam.position.x,cam.position.z)>-.45)cam.position.y=Math.max(cam.position.y,poolLevel+.35)
     if(freightPass(cam.position.x,cam.position.z,.22))cam.position.y=Math.min(2.77,cam.position.y)
     if(hotelArcade(cam.position.x,cam.position.z))cam.position.y=Math.min(3.77,cam.position.y)
-    if(!falling)cam.position.y=Math.min(cam.position.y,farmCeiling(cam.position))
+    if(!falling)cam.position.y=Math.min(cam.position.y,farmCeiling(cam.position),pressCeiling(cam.position.x,cam.position.z))
     if(inRiver&&riverUnderpass(cam.position.x,cam.position.z)){
       cam.position.y=Math.min(cam.position.y,height(cam.position.x,cam.position.z)-.71)
     }
