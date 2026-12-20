@@ -35,11 +35,30 @@ function spillway(x,z,level){
   }
   return T.MathUtils.lerp(level,target,blend)
 }
+// Each pair of cooled tongues leads to a strip of stone between two
+// gate piers. Keep the crossings on terrain rows, clear of the vents.
+const bankRoutes=[[-1,338,377],[1,442,468],[-1,533,572]]
+const bankPath=(side,v,margin)=>bankRoutes.some(([s,a,b])=>
+  s===side&&v>=a-margin&&v<=b+margin)
+const atCrossing=(side,v,margin)=>bankRoutes.some(([s,a,b])=>
+  s===side&&Math.min(abs(v-a),abs(v-b))<margin)
 const spillLight=fallMotion+channelPulse+`
+  // Distance to the nearest crossing and to its outer return path.
+  vec2 routeDistance(vec2 site){
+    vec2 gap=vec2(1000.);
+    ${bankRoutes.map(([side,a,b])=>`
+      if(site.x*${side.toFixed(1)}>0.){
+        float ends=min(abs(site.y-${a.toFixed(1)}),abs(site.y-${b.toFixed(1)}));
+        float past=max(${a.toFixed(1)}-site.y,site.y-${b.toFixed(1)});
+        gap=min(gap,vec2(ends,max(past,abs(abs(site.x)-35.))));
+      }`).join('')}
+    return gap;
+  }
   uniform float fallSeconds;
   vec3 bankLight(vec3 site,float time){
     float reach=smoothstep(261.,287.,site.z)*(1.-smoothstep(621.,650.,site.z));
     if(reach<=0.)return vec3(0.);
+    reach*=smoothstep(2.,11.,routeDistance(site.xz).x);
     float floorY=121.-93.*smoothstep(271.,773.,site.z)-.905;
     float bank=max(0.,abs(abs(site.x)-26.)-3.8);
     vec2 gap=vec2(bank,site.y-floorY);
@@ -278,7 +297,8 @@ function ridge(x,z,uncut=false){
   const gate=v>0?1-smooth(abs(x),39,134):0
   // The cut peaks at the second grid column on either side. Its
   // molten surface meets the inner bank beyond the walkable lane.
-  const trough=abs(x)===2*step?smooth(v,260,286)*(1-smooth(v,624,650)):0
+  const trough=abs(x)===2*step&&!atCrossing(Math.sign(x),v,.1)?
+    smooth(v,260,286)*(1-smooth(v,624,650)):0
   const ramp=121-93*smooth(v,271,773)-1.35*trough
   const wallHeight=d<390?spillway(x,v,9+cone):9+cone
   const mouth=T.MathUtils.lerp(wallHeight,ramp,gate*smooth(v,175,235))
@@ -584,6 +604,15 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
       float floorMask=1.-smoothstep(2.,7.,abs(hillside.y-grade));
       float gate=floorMask*smoothstep(227.,255.,station)*(1.-smoothstep(686.,727.,station));
       gate*=1.-smoothstep(5.3,7.8,abs(m.x)+1.4*coarse.r+.41*sin(.12*m.y));
+      float pathOffset=abs(m.x);
+      if(floorMask>.001&&abs(m.x)<40.&&station>330.&&station<580.){
+        vec2 distances=routeDistance(vec2(m.x,station));
+        float spur=max(distances.x,abs(m.x)-35.);
+        float offset=min(spur,distances.y);
+        float wear=offset+coarse.g+.24*sin(.87*m.x+.23*station);
+        gate=max(gate,floorMask*(1.-smoothstep(2.45,3.8,wear)));
+        pathOffset=min(pathOffset,offset*1.73);
+      }
       float worn=0.;
       vec2 pathDx=dFdx(m),pathDy=dFdy(m);
       float pavingPixel=max(.001,length(abs(pathDx)+abs(pathDy)));
@@ -600,7 +629,7 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
         float chip=1.-smoothstep(.01,.058+pavingPixel*.61,seam);
         float bevel=1.-smoothstep(.04,.13+pavingPixel*.61,seam);
         float tile=sin(23.73*floor(along)+16.36*row);
-        float scour=abs(m.x)+1.53*coarse.g+bed.r*.71+.47*sin(station*.17);
+        float scour=pathOffset+1.53*coarse.g+bed.r*.71+.47*sin(station*.17);
         float intact=(1.-smoothstep(3.1,6.6,scour))*(1.-smoothstep(.085,.51,pavingPixel));
         float gravel=textureGrad(map,m*.87,pathDx*.87,pathDy*.87).g;
         worn=gate*intact*(1.-bevel);
@@ -740,6 +769,7 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
     for(let b=0;b<cells;b+=4)for(let a=0;a<cells;a+=4){
       const centre=(j+b+2)*stride+i+a+2
       if((cx+a*step)**2+(cz+b*step)**2<515**2||
+         (abs(cx+a*step)<68&&cz+b*step>485&&cz+b*step<665)||
          (cx+a*step-saltX-130)**2+(cz+b*step+summitZ-saltZ-130)**2<315**2||
          bent(centre,stride+1)||bent(centre,stride-1)||
          bent(centre,-stride+1)||bent(centre,-stride-1)||
@@ -972,6 +1002,7 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
     const z=260+i*8.6
     const top=149+22*sin(i*.8+side)+42*cos(i*2.7)**2
     pipe(side*(78+9*sin(i+side)),top,z,23,top+7,27,i,.07*sin(i))
+    if(bankPath(side,z,16))continue
     const floor=outerHeight(0,summitZ+z)
     const h=7+22*sin(i*1.217+side)**4
     pipe(side*(32+5*cos(i)),floor+h,z,5,h+12,7,i*.31,.13*side)
@@ -1003,6 +1034,7 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
   // Keep debris ankle-low and leave the middle open for the approach.
   for(const side of [-1,1])for(let i=0;i<235;i++){
     const z=262+i*1.82+.31*cos(i*11+side)
+    if(atCrossing(side,z,4.6))continue
     if(sin(z*.17+side)+cos(i*4.11)<.04)continue
     const x=side*(5.48+.92*sin(z*.13)+2.64*cos(i*3.71+side)**4)
     const r=.084+.39*sin(i*7.08+side)**4
@@ -1016,8 +1048,10 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
   // lines. Leave gaps where the bright current can be seen end-on.
   for(const side of [-1,1])for(let i=0;i<226;i++){
     const z=273+1.6*i+.48*sin(i*7.2+side)
+    if(atCrossing(side,z,6))continue
     const drift=sin(z*.18+side)+.55*cos(z*.37)
     for(const bank of [-1,1]){
+      if(bank>0&&bankPath(side,z,6))continue
       const x=side*(26+bank*(4.68+.72*drift+.56*sin(i*3.47)))
       const size=.32+.98*sin(i*4.18+bank)**4
       dummy.position.set(x,outerHeight(x,summitZ+z)-size*.18,z)
