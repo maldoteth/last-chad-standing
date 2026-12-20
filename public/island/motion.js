@@ -1425,6 +1425,7 @@ export function bindMotion(model,bones,get,cc){
   }
   let wasRunning=false
   const touchdown=[null,null]
+  const landingAxis=new V(),landingShift=new V()
   const returningFeet=[{},{}]
   let landingPad=null
   function rollSole(i,boot,amount,angle,liftOnly=false,site=null){
@@ -1603,11 +1604,16 @@ export function bindMotion(model,bones,get,cc){
       foot.load=Math.max(landingLoad,.68*pressure)
       foot.adjust=pinned||transfer<1||landingLoad||Math.abs(correction)>.0005
       at.y+=T.MathUtils.clamp(correction,-.24,.24)
-      if(settle>0)drop=Math.max(drop,legDrop(i,at,boot.getWorldPosition(new V())))
+      if(settle>0){
+        // Keep a soft knee as the heel comes down. Match the stance
+        // solver at the clip boundary so the shin never locks first.
+        const flex=.28+.16*landingLoad
+        drop=Math.max(drop,legDrop(i,at,boot.getWorldPosition(new V()),flex))
+      }
     }
     // Both targets must be reachable at the same hip height. Settle
     // over the lower foot before solving either knee, in either stance.
-    drop=ramp(.843,kickPlant)*Math.min(drop,.087*supportLength)
+    drop=ramp(.843,kickPlant)*Math.min(drop,.1,.11*supportLength)
     // Measure reach after the sole has rolled onto its actual pressure
     // pad. Pinning the toe can move the ankle away from the hip again,
     // especially for a bare foot or a pivot across a slope.
@@ -1683,6 +1689,14 @@ export function bindMotion(model,bones,get,cc){
         }
       }
     }
+    // Measure the line of support once, before a chained attack can
+    // replace either anchor. Keep the line in world space through yaw.
+    if(phase>=kickPlant&&touchdown[0]&&touchdown[1]&&!landingAxis.lengthSq()){
+      landingAxis.subVectors(touchdown[0],touchdown[1])
+      landingAxis.y=0
+      if(landingAxis.lengthSq()<.0225)landingAxis.setScalar(0)
+      else landingAxis.normalize()
+    }
   }
   // Blend from an upright scull into a head-up crawl. Place the head
   // after rolling the body so the mouth stays above the waterline on
@@ -1725,7 +1739,7 @@ export function bindMotion(model,bones,get,cc){
   const previous=[null,null],lastFoot=[new V(),new V()]
   const sprintPose=new Q(),sprintRoot=new V(),nextRoot=new V()
   let strideBlend=0
-  let coil=0,landingAge=Infinity,landingDepth=0,landingSide=0
+  let coil=0,landingAge=Infinity,landingDepth=0,landingSide=0,landingKick=null
   let woundFor=null
   return {
     align,targets,legs,floorPoints,settleKnees,
@@ -2186,11 +2200,16 @@ export function bindMotion(model,bones,get,cc){
       if(dt<0||dt>.16||f.preview||f.down!=null||f.fall>0||f.heldBy||f.stun>0||f.evade>0){
         landingAge=Infinity
       }else if(kicking&&phase>=.862){
+        if(landingKick!==f.attack){
+          landingKick=f.attack
+          landingAxis.setScalar(0)
+        }
         landingAge=(phase-kickPlant)*f.attack.duration
         landingDepth=f.attack.round?.045:.032
         landingSide=f.attack.round?-1:1
       }else landingAge+=dt
-      let sink=0,transfer=0,landingLoad=0
+      let sink=0,landingLoad=0
+      landingShift.setScalar(0)
       if(landingAge<kickSettle){
         const pulse=(rise,peak,end)=>T.MathUtils.smoothstep(landingAge,rise,peak)*
           (1-T.MathUtils.smoothstep(landingAge,peak,end))
@@ -2199,13 +2218,23 @@ export function bindMotion(model,bones,get,cc){
         landingLoad=.74*pulse(-.043,.044,.177)*follow
         // Roll the hips onto the returning leg a beat after the knees
         // compress. The torso counterbalances until both feet settle.
-        transfer=landingSide*supportLength*landingDepth*pulse(-.022,.079,kickSettle)*follow
+        landingShift.set(1,0,0)
+        if(landingAxis.lengthSq()){
+          const local=landingAxis.clone().applyQuaternion(f.root.quaternion.clone().invert())
+          local.y=0
+          local.normalize()
+          // A fast turn can leave the old stance behind the new one.
+          // Release the correction before the legs would cross.
+          const weight=T.MathUtils.smoothstep(landingAge,0,.056)*T.MathUtils.smoothstep(local.x,0,.38)
+          landingShift.lerp(local,weight)
+        }
+        landingShift.multiplyScalar(landingSide*supportLength*landingDepth*pulse(-.022,.079,kickSettle)*follow)
         const settle=landingDepth*pulse(-.018,.066,kickSettle)*follow
         waist.quaternion.premultiply(new Q().setFromAxisAngle(hinge,settle*1.1))
         waist.quaternion.premultiply(new Q().setFromAxisAngle(swivel,landingSide*settle*.86))
         if(!anchor){
           model.position.y-=sink
-          model.position.x+=transfer
+          model.position.add(landingShift)
         }
       }
       // The landing pass owns both feet through the final kick frame.
@@ -2318,7 +2347,7 @@ export function bindMotion(model,bones,get,cc){
         // Apply this before the sole solve so the boots stay on the floor.
         const load=ramp(.046,.167)*(1-ramp(.167,.353))
         model.position.y-=sink+supportLength*.039*load
-        model.position.x+=transfer
+        model.position.add(landingShift)
         if(plant&&phase<.874)pivotFoot(f,support,phase,plant)
         landKick(f,phase,support,landingLoad)
       }
