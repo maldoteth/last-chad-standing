@@ -950,7 +950,7 @@ function act(f,k){
         const lever=toe?.getWorldPosition(new V()).sub(at)
         const airborne=at.y-height(at.x,at.z)-sole>.085
         const pad=f.targets.feet?.[i]
-        const pivot=i===1&&!airborne&&pad?.valid&&pad.skinned&&
+        const pivot=!airborne&&pad?.valid&&pad.skinned&&
           Math.abs(pad.front.y-height(pad.front.x,pad.front.z))<.055?pad.front.clone():null
         return {at,toe,lever,airborne,pivot}
       })

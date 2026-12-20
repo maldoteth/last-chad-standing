@@ -1451,6 +1451,11 @@ export function bindMotion(model,bones,get,cc){
     // ball through the turn and gathers under the hip as the hand returns.
     const shift=T.MathUtils.smoothstep(distance,0,.17)
     const pivot=ramp(.11,.41)*(1-ramp(.57,.9))
+    // A punch thrown in place has no gathering step. Release pressure
+    // with actual travel and never pull a returning fighter back to the
+    // original toe mark after a shove or a change of direction.
+    attack.stride=Math.max(attack.stride??0,distance)
+    const staying=1-T.MathUtils.smoothstep(attack.stride,.012,.095)
     model.updateMatrixWorld(true)
     let drop=0
     for(let i=0;i<2;i++){
@@ -1464,9 +1469,10 @@ export function bindMotion(model,bones,get,cc){
       // the ball before solving reach. Keep any stronger roll already
       // in the clip. The front knee takes the load until recoil.
       const transfer=attack.cross&&!mark.airborne?pivot:0
-      const drivePad=i&&transfer&&mark.pivot
-        ?rollSole(i,boot,transfer*(1-step),.26,true):null
       const target=mark.at.clone().addScaledVector(travel,step)
+      const bearing=i?1-step*(1-staying):staying
+      const drivePad=i&&transfer&&bearing&&mark.pivot
+        ?rollSole(i,boot,transfer*bearing,.26,true,target):null
       const ball=mark.toe
       if(ball){
         const lever=ball.getWorldPosition(new V()).sub(end)
@@ -1478,17 +1484,16 @@ export function bindMotion(model,bones,get,cc){
       const trail=travel.clone().multiplyScalar(1-step)
       if(trail.length()>.245)target.addScaledVector(trail,1-.245/trail.length())
       if(moving>.05)target.lerp(end,.38)
-      // The trailing ankle rotates around the loaded ball. Use the
-      // actual sole vertex captured on entry rather than the toe bone,
-      // which can sit several centimetres inside a wrestling boot.
+      // Rotate both ankles around the skinned contact pads on a planted
+      // cross. A stepping lead foot hands off to its new mark below.
       let pressure=0
-      if(mark.pivot&&step<1){
+      if(mark.pivot&&bearing>0&&(i||!mark.press)){
         const ballSite=drivePad||new V()
         if(drivePad||floorPoints[i].sample(new V(),ballSite)){
           const correction=mark.pivot.clone().sub(ballSite).add(end).sub(target)
           correction.y=0
           const drift=correction.length()/supportLength
-          pressure=(1-step)*(1-T.MathUtils.smoothstep(drift,.105,.254))
+          pressure=bearing*(1-T.MathUtils.smoothstep(drift,.105,.254))
           target.addScaledVector(correction,pressure)
         }
       }
@@ -1496,7 +1501,7 @@ export function bindMotion(model,bones,get,cc){
       // shoulder drives through. Turn around the ball of the foot until
       // the rear leg catches up. Keep the anchor through hit slowdown.
       let gatherLift=0
-      if(i===0&&phase>=.31&&phase<.985&&(mark.press||moving>.05)){
+      if(i===0&&phase>=.31&&phase<.985&&(mark.press||moving>.05||staying<.5)){
         const pad=new V()
         if(floorPoints[i].sample(new V(),pad)){
           pad.sub(end)
