@@ -7,24 +7,58 @@ import {poolInset,poolLevel} from './pools.js'
 // along its last seven columns. Match the mesh between those vertices.
 export const channelHeight=x=>.39-.43*T.MathUtils.smoothstep(x,36,43)
 const streamSpeed=.64
-const impacts=Array.from({length:6},()=>new T.Vector4(0,0,-10,0))
-export const poolImpacts=impacts
-let nextImpact=0
+const impactBuffer=()=>Array.from({length:6},()=>new T.Vector4(0,0,-10,0))
+const impacts=impactBuffer()
+export const poolImpacts=impactBuffer()
+let nextImpact=0,nextPool=0
 export function disturbRiver(point,time,power){
+  if(point.y===poolLevel){
+    poolImpacts[nextPool].set(point.x,point.z,time,power)
+    nextPool=(nextPool+1)%poolImpacts.length
+    return
+  }
   impacts[nextImpact].set(point.x,point.z,time,power)
   nextImpact=(nextImpact+1)%impacts.length
 }
+const ripple=new T.Vector3()
+export function driftImpacts(time,dt,bank){
+  for(const hit of impacts){
+    const age=time-hit.z
+    if(age<=0||age>1.26)continue
+    ripple.set(hit.x,0,hit.y)
+    driftRiver(ripple,bank(hit.x/scale,hit.y/scale),Math.min(dt,age),time)
+    hit.x=ripple.x;hit.y=ripple.z
+  }
+}
 // The same bend and downstream speed drive the swimmer and the ripples.
-export function driftRiver(p,bank,seconds){
-  const u=p.x/scale
-  if(bank>=1.46||u< -16||u>=44)return
-  const run=u+16
+export function driftRiver(p,bank,seconds,time){
+  const u=p.x/scale,v=p.z/scale
+  if(bank>=1.46||u>=44)return
+  const run=Math.max(0,u+16)
   const slope=3.045*Math.exp(-.145*run)+.3255*Math.cos(.31*run)
-  const strength=T.MathUtils.smoothstep(run,0,3)*(1-T.MathUtils.smoothstep(u,36,44))*
-    (1-.76*T.MathUtils.smoothstep(bank,.38,1.46))
-  const travel=seconds*streamSpeed*strength/Math.hypot(1,slope)
-  p.x+=travel
-  p.z+=slope*travel
+  const strength=T.MathUtils.smoothstep(run,0,3)*(1-T.MathUtils.smoothstep(u,36,44))
+  const speed=streamSpeed*strength/Math.hypot(1,slope)
+  const step=seconds*(1-.76*T.MathUtils.smoothstep(bank,.38,1.46))
+  let dx=0,dz=0,total=0
+  // The falling sheets spread outward on impact. Average overlapping
+  // sheets so a swimmer can still push upstream between two outlets.
+  if(Math.abs(u+16)<7&&Math.abs(v+35.5)<4){
+    for(let i=0;i<inlets.length;i++){
+      const site=inlets[i],timing=timings[i]
+      const x=u-site.x-T.MathUtils.clamp(u-site.x,-site.z*.74,site.z*.74)
+      const z=v-site.y,r=Math.hypot(x,z)
+      if(r>=2.38)continue
+      const energy=1-T.MathUtils.smoothstep(r,.22,2.38)
+      const t=time-timing.x-r*(12/5.6),phase=timing.y
+      const wave=Math.sin(3.21*t+phase+.62*Math.sin(1.43*t+phase*.47))
+      const pulse=T.MathUtils.smoothstep(wave+.31*Math.sin(6.91*t+phase),-.46,.92)
+      const flow=energy*(.48+.65*pulse)/Math.max(.18,r)
+      dx+=x*flow;dz+=z*flow
+      total+=energy
+    }
+  }
+  p.x+=step*(speed+dx/Math.max(1,total))
+  p.z+=step*(slope*speed+dz/Math.max(1,total))
 }
 export const falls=[[-18.54,-37.37,1.41,5.25],[-17.95,-37.49,.88,6.3],[-16.32,-37.59,1.84,6.82],[-14.46,-37.56,1.36,5.98],[-13.82,-37.32,.79,4.72]]
 // Seconds since release at the lip, shared by falling ribbons and
@@ -45,6 +79,9 @@ export function poolEntry(index,u){
   const pz=z+1.94*t+.155*Math.sin(lane)+.093*Math.cos(lane*3+t)
   return new T.Vector3(px,pz,width*.5)
 }
+const inlets=falls.map((_,i)=>poolEntry(i,.5))
+const timings=falls.map(([x,,,h])=>
+  new T.Vector2(Math.sqrt(2*(4*h-channelHeight(x))/9.81),x*scale*5.71))
 export function waterLevel(x,z){
   if(z>16&&z<30&&poolInset(x,z)>.075)return poolLevel
   const u=x/scale,v=z/scale
@@ -122,9 +159,8 @@ export function current(floor,time,gravel){
     shader.uniforms.riverHits={value:impacts}
     shader.uniforms.bedLevel={value:bed}
     shader.uniforms.riverStone={value:gravel}
-    shader.uniforms.fallSites={value:falls.map((_,i)=>poolEntry(i,.5))}
-    shader.uniforms.chuteTiming={value:falls.map(([x,,,h])=>
-      new T.Vector2(Math.sqrt(2*(4*h-channelHeight(x))/9.81),x*scale*5.71))}
+    shader.uniforms.fallSites={value:inlets}
+    shader.uniforms.chuteTiming={value:timings}
     shader.fragmentShader=waterOptics+chutePulse+`
     uniform float flow;
     uniform vec4 riverHits[6];
@@ -171,7 +207,7 @@ export function current(floor,time,gravel){
       float resolved=1.-smoothstep(.08,.36,length(fwidth(metres)));
       grain=mix(.5,grain,resolved);
       float surge=0.,band=0.,whitewater=0.;
-      vec2 wash=vec2(0.);
+      vec2 wash=vec2(0.),outflow=vec2(0.);
       if(abs(p.x+16.)<7.&&abs(p.z+35.5)<4.){
         float weight=0.;
         for(int i=0;i<5;i++){
@@ -188,11 +224,13 @@ export function current(floor,time,gravel){
           whitewater=max(whitewater,energy*pulse*(1.-smoothstep(.06,1.43,r)));
           band+=energy*crest;
           wash+=offset/max(.05,r)*energy*crest;
+          outflow+=offset/max(.18,r)*energy*(.48+.65*pulse);
           weight+=energy;
           surge=max(surge,energy);
         }
         band/=max(1.,weight);
         wash/=max(1.,weight);
+        outflow/=max(1.,weight);
       }
       vec2 wave=tangent*(chop-.5+.82*(riffle-.5))+across*(swell-.5+grain-.5);
       wave*=.69+.31*downstream;
@@ -203,7 +241,7 @@ export function current(floor,time,gravel){
         vec4 hit=riverHits[i];
         float age=flow-hit.z;
         if(age<0.||age>1.26)continue;
-        vec2 delta=p.xz*6.5-hit.xy-tangent*(age*downstream*${streamSpeed});
+        vec2 delta=p.xz*6.5-hit.xy;
         float d2=dot(delta,delta);
         if(d2>4.)continue;
         float radius=sqrt(d2);
@@ -254,7 +292,9 @@ export function current(floor,time,gravel){
       if(resolved>.0&&bubbles>.003){
         vec2 q1,q2;
         vec2 bulk=vec2(${streamSpeed},0.);
-        float weight=filmFlow(riverSite,flow,bulk,tangent*${streamSpeed}*downstream+wave*.31,q1,q2);
+        float bankGap=min(abs(crossFlow),length(p.xz+vec2(16.,35.))-1.9);
+        vec2 transport=(tangent*${streamSpeed}*downstream+outflow)*(1.-.76*smoothstep(.38,1.46,bankGap));
+        float weight=filmFlow(riverSite,flow,bulk,transport+wave*.31,q1,q2);
         vec2 gain=filmContrast(length(q2-q1),weight);
         vec2 scaleFilm=vec2(1.29,.521);
         float strands=mix(eddy(q1*scaleFilm),eddy(q2*scaleFilm),weight)-.5;
