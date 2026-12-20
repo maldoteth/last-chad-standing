@@ -2048,11 +2048,21 @@ export function bindMotion(model,bones,get,cc){
       // Keep some arm drive at speed, then bring the hands up as the
       // opponent comes into range without changing the block input.
       const approach=running?f.alertness*(1-.46*sprint*(1-f.alertness)):0
+      // The recovery clip ends in a neutral standing pose. Borrow its
+      // upper body only, so the planted feet retain their terrain anchors.
+      const restPose=!f.preview&&!f.attack&&!f.link&&!f.block&&!f.shortStep&&
+        f.evade<=0&&f.stun<=0&&f.down==null&&!f.fall&&!f.heldBy&&!f.swim&&moving<.05
+        ?T.MathUtils.smoothstep(f.atEase??0,.03,.98)*(1-guard):0
+      const inhale=Math.sin(1.86*t+f.id)
       const clip=clips[name],frame=phase*(clip.root.length-1)
       const a=Math.floor(frame),b=Math.min(a+1,clip.root.length-1),u=frame-a
       for(const [bone,track] of tracks){
         const samples=track.samples[name]
         sampled.slerpQuaternions(samples[a],samples[b],u)
+        if(restPose&&/arm_|hand_|clavicle|spine|Head/.test(track.key)){
+          const standing=track.samples.LayToIdle
+          sampled.slerp(standing[standing.length-1],restPose)
+        }
         if(sprint){
           const fast=track.samples.Sprint_Loop
           sprintPose.slerpQuaternions(fast[first],fast[second],fraction)
@@ -2094,7 +2104,13 @@ export function bindMotion(model,bones,get,cc){
         // Bring the ribs forward as the striking knee folds. Counter
         // at the neck to keep the gaze level through the transfer.
         const gather=kicking?ramp(.57,.76)*(1-ramp(.76,.966))*(f.attack.rib?.114:.066):0
-        waist.quaternion.premultiply(new Q().setFromAxisAngle(hinge,.26*(1-active)+gather))
+        const posture=T.MathUtils.lerp(.26*(1-active)+gather,.034-.022*inhale,restPose)
+        waist.quaternion.premultiply(new Q().setFromAxisAngle(hinge,posture))
+        if(restPose){
+          const glance=.108*Math.sin(.82*t+f.id)*Math.sin(.49*t)
+          neck.head.quaternion.premultiply(new Q().setFromAxisAngle(neck.turn,restPose*glance))
+          neck.head.quaternion.premultiply(new Q().setFromAxisAngle(neck.pitch,.017*restPose*inhale))
+        }
         if(gather)neck.head.quaternion.premultiply(new Q().setFromAxisAngle(neck.pitch,-.64*gather))
       }
       offset.fromArray(clip.root[a]).lerp(nextRoot.fromArray(clip.root[b]),u)
@@ -2122,7 +2138,7 @@ export function bindMotion(model,bones,get,cc){
       }
       if(recover)offset.lerp(new V().fromArray(clips.Punch_Jab.root[0]).multiplyScalar(height),recover)
       offset.z+=drive
-      if(f.down==null&&moving<.05)offset.y+=.008*Math.sin(t*3.6+f.id)
+      if(f.down==null&&moving<.05)offset.y+=.008*T.MathUtils.lerp(Math.sin(t*3.6+f.id),inhale,restPose)
       // Lead the shoulder roll with the pelvis. Work along the planted
       // stance, even when the feet straddle a slope or a change of yaw.
       const rhythm=t*(4.18+.19*(f.id%4))+f.id*2.19
@@ -2326,7 +2342,8 @@ export function bindMotion(model,bones,get,cc){
         neck.head.quaternion.premultiply(new Q().setFromAxisAngle(neck.pitch,.076*tuck))
       }
       if(ready){
-        const idle=t*4.4+f.id,breath=(1-active)*(1-.64*guard)*(1-stanceShift)
+        const idle=t*4.4+f.id,breath=(1-active)*(1-.64*guard)*(1-stanceShift)*(1-restPose)
+        model.position.x+=.018*restPose*Math.sin(1.13*t+f.id)
         model.position.y+=.021*breath*Math.sin(idle*2)
         model.position.x+=.039*breath*Math.cos(idle)
         model.position.z+=.031*breath*Math.sin(idle)
