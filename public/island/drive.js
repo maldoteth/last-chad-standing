@@ -2,6 +2,7 @@ import * as T from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {islandAsset} from './islandAsset.js'
 import {duneBuggy} from './buggy.js'
+import {grandTourer} from './grandTourer.js'
 import {catchFirelight} from './ventLight.js'
 import {land} from './field.js'
 import {poolInset} from './pools.js'
@@ -32,7 +33,7 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
   let rearSlip=0,scrubLeft=0,scrubRight=0
   let roadPitch=0
   const fleet=[]
-  const namesByType={'hatchback-sports':'sports hatch','sedan-sports':'sports sedan',
+  const namesByType={'hatchback-sports':'sports hatch','sedan-sports':'sports sedan','island-gt':'Island GT','parked-gt':'Island GT',
     'suv-luxury':'luxury SUV',suv:'SUV'}
   function closestParking(p,range,sport=false){
     let best=range*range,match=null
@@ -98,11 +99,12 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
     for(const wheel of car.wheels){
       wheel.getWorldPosition(probe)
       const {x,z}=probe,y=land(x,z)
-      const weight=1-T.MathUtils.smoothstep(probe.y-y,.47,.64)
+      const radius=car.tyreRadius??.429
+      const weight=1-T.MathUtils.smoothstep(probe.y-y-radius,.041,.211)
       // Keep the same sound source assigned when a wheel lifts.
       const kind=tyreSurface(x,y,z)
       const side=-Math.sign(wheel.position.x)
-      const travel=wheel.position.y*car.model.scale.x-.429
+      const travel=wheel.position.y*car.model.scale.x-radius
       const patch=contacts[count]??={}
       patch.kind=kind
       patch.pan=clamp(((x-chassis.position.x)*right[0]+(z-chassis.position.z)*right[2])*.46,-.85,.85)
@@ -194,6 +196,22 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
     })
     return wheels
   }
+  // Keep the main garage responsive while the detailed coupe streams.
+  // One independent roadside copy avoids duplicating the interior and
+  // the wheel rig for every parking space on the island.
+  function loadGT(){
+    if(cars.has('island-gt'))return
+    if(pending.has('island-gt'))return pending.get('island-gt')
+    const request=islandAsset(loader,'/island/kit/CarConcept.glb').then(({scene})=>{
+      const parked=grandTourer(scene.clone(true),'parked-gt')
+      const primary=grandTourer(scene,'island-gt')
+      park(primary.name,primary)
+      park(parked.name,parked)
+      if(!pending.has('sedan-sports'))onLoad(true,'ready')
+    }).catch(error=>console.warn('GT unavailable',error)).finally(()=>pending.delete('island-gt'))
+    pending.set('island-gt',request)
+    return request
+  }
   function load(name){
     if(cars.has(name))return
     if(pending.has(name))return pending.get(name)
@@ -205,7 +223,7 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
       park(name,{model,wheels,sport,name})
     }).catch(error=>console.warn('Car unavailable',name,error)).finally(()=>{
       pending.delete(name)
-      if(menu)onLoad(sport,cars.has(name)?'ready':'failed')
+      if(menu)onLoad(sport,cars.has(name)||sport&&cars.has('island-gt')?'ready':'failed')
     })
     pending.set(name,request)
     return request
@@ -272,7 +290,8 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
     const dx=sin(angle),dz=-cos(angle)
     const floor=(a,b)=>land(p.x+dx*a-dz*b,p.z+dz*a+dx*b)
     const {rear,wheelbase}=car
-    const track=car.suspension?.86:.79
+    const track=car.track??(car.suspension?.86:.79)
+    const radius=car.tyreRadius??.429
     const frontStation=rear+wheelbase
     const fl=floor(frontStation,-track),fr=floor(frontStation,track)
     const rl=floor(rear,-track),rr=floor(rear,track)
@@ -307,13 +326,13 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
     for(const w of car.wheels){
       const front=w.name.includes('front')
       const scale=car.model.scale.x
-      const a=w.position.z*scale,b=car.suspension?-w.position.x:w.position.x>0?-.79:.79
+      const a=w.position.z*scale,b=car.suspension?-w.position.x:w.position.x>0?-track:track
       const pitch=body.rotation.x,bank=body.rotation.z
       const ground=a===(front?frontStation:rear)?(front?(b<0?fl:fr):(b<0?rl:rr)):floor(a,b)
       const travel=ground-body.position.y+a*sin(pitch)+b*sin(bank)*cos(pitch)
-      const lift=(.429+travel)/Math.max(.75,cos(bank)*cos(pitch))-.429
+      const lift=(radius+travel)/Math.max(.75,cos(bank)*cos(pitch))-radius
       const limit=car.suspension?.19:.118
-      w.position.y=(.429+clamp(lift,-limit,limit))/scale
+      w.position.y=(radius+clamp(lift,-limit,limit))/scale
       // The inner wheel runs a shorter arc and steers more tightly.
       // Only the rolling component spins the tyre during a slide.
       const rolling=dt?cos(rearSlip):1
@@ -325,17 +344,20 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
       patch.updateMatrix()
       car.patches[tyre++].copy(patch.matrix)
       const arc=speed*dt*hypot(along,side)
-      const spin=w.userData.rollAngle=(w.userData.rollAngle+arc/.429)%(Math.PI*2)
+      const spin=w.userData.rollAngle=(w.userData.rollAngle+arc/radius)%(Math.PI*2)
       w.rotation.set(spin,-Math.atan2(side,along),0,'YXZ')
     }
     car.suspension?.(dt>0&&braking,steerAngle,bankLoad,dive)
+    car.controls?.(dt>0&&braking,steerAngle)
   }
   return {
     preload(sport){
+      if(sport!==false)loadGT()
       if(sport===undefined)return Promise.all([load('suv'),load('sedan-sports')])
       return load(sport?'sedan-sports':'suv')
     },
-    ready(sport){return sport==='buggy'||cars.has(sport?'sedan-sports':'suv')},
+    get gtReady(){return cars.has('island-gt')},
+    ready(sport){return sport==='buggy'||sport&&this.gtReady||cars.has(sport?'sedan-sports':'suv')},
     canStart([x,z],[tx,tz],radius){
       // Check the whole chassis through the first two car lengths,
       // including the same grade limit as the moving vehicle.
@@ -361,7 +383,13 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
       for(const entry of fleet)tyreShade(entry.vehicle,entry.group,eye)
       if(shade.count)shade.instanceMatrix.needsUpdate=true
     },
-    updateDust(dt,playing){dust?.update(dt,playing&&!reduced.matches)},
+    updateDust(dt,playing){
+      dust?.update(dt,playing&&!reduced.matches)
+      if(playing){
+        cars.get('island-gt')?.animateDoor(reduced.matches?1:dt)
+        cars.get('parked-gt')?.animateDoor(reduced.matches?1:dt)
+      }
+    },
     async scatter(sites,radius,players){
       const round=++generation
       const names=['hatchback-sports','suv-luxury','sedan-sports','suv']
@@ -407,6 +435,19 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
           storeCar(vehicle,face,p,body.rotation)
           break
         }
+      }
+      await pending.get('island-gt')
+      const gt=cars.get('parked-gt')
+      if(!gt||round!==generation||car===gt||fleet.some(e=>e.vehicle===gt))return
+      const slots=fleet.filter(e=>!e.vehicle.suspension&&e.vehicle!==car&&cars.get(e.vehicle.name)!==e.vehicle)
+      const slot=slots.find(e=>e.vehicle.sport)??slots[0]
+      if(slot){
+        slot.group.remove(slot.vehicle.model)
+        slot.vehicle=gt
+        slot.label=namesByType[gt.name]
+        slot.group.add(gt.model)
+        gt.model.visible=true
+        pose(slot.group.position,0,0,slot.group,gt,slot.heading)
       }
     },
     closestParking,
@@ -454,9 +495,11 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
       scrubLeft=scrubRight=0
       if(this.nearby(p,sport)){
         if(normals.some(n=>selected.group.position.dot(n)>radius-2.5))return 'Move clear of the cage'
-        p.copy(selected.group.position)
         car=selected.vehicle
         angle=selected.heading
+        const centre=selected.group.position
+        if(!reduced.matches)car.open?.((centre.x-p.x)*cos(angle)+(centre.z-p.z)*sin(angle))
+        p.copy(centre)
         // Continue from the on-foot view when entering a parked car.
         // Interpolate an arc around the roof, never a chord through it.
         pickup=null
@@ -482,7 +525,7 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
         return ''
       }
       if(normals.some(n=>p.dot(n)>radius-2.5))return 'Move clear of the cage'
-      const name=sport==='buggy'?'buggy':sport?'sedan-sports':'suv'
+      const name=sport==='buggy'?'buggy':sport?(cars.has('island-gt')?'island-gt':'sedan-sports'):'suv'
       if(name==='buggy'&&!cars.has(name)){
         park(name,duneBuggy())
       }
@@ -517,10 +560,11 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
       }
       return 'Move onto open, level ground'
     },
-    leave(keep=false){
+    leave(keep=false,exit=null){
       pickup=null
       dust?.split?.()
       if(car&&keep){
+        if(exit&&!reduced.matches)car.open?.((chassis.position.x-exit.x)*cos(angle)+(chassis.position.z-exit.z)*sin(angle))
         if(car.driver)car.driver.visible=false
         // Settle onto the local grade before storing the parked car.
         const rest=chassis.position.clone()

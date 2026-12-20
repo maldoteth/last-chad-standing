@@ -396,7 +396,8 @@ const carName=sport=>sport==='buggy'?'BUGGY':sport?'SPORTS CAR':'SUV'
 function carStatus(sport,status){
   const button=startCars.children[Number(sport)]
   button.disabled=status==='loading'
-  button.textContent=(status==='loading'?'LOADING ':status==='ready'?'DRIVE ':'RETRY ')+carName(sport)
+  const label=sport&&status==='ready'&&ride.gtReady?'ISLAND GT':carName(sport)
+  button.textContent=(status==='loading'?'LOADING ':status==='ready'?'DRIVE ':'RETRY ')+label
   if(status==='loading'||waitingCar?.sport!==sport)return
   const request=waitingCar
   waitingCar=null
@@ -470,7 +471,7 @@ function dismount(park=false){
       return
     }
   }
-  ride.leave(!!exit)
+  ride.leave(!!exit,exit)
   if(exit){
     me.p.copy(exit)
     if(!reducedCamera.matches){

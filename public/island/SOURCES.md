@@ -1,5 +1,7 @@
 # Island assets
 
+[Car Concept](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/6927e3f720516e33929f0361d564a2c075f4b3d2/Models/CarConcept) by Eric Chadwick, © 2024 Darmstadt Graphics Group GmbH, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The original GLB is distributed unchanged. Island GT adapts the scale, wheel pivots, glass, doors, lights and steering at runtime. The Khronos and 3D Commerce marks remain the property of The Khronos Group and are excluded from the material license. See the [original mark notice](https://github.com/KhronosGroup/glTF-Sample-Assets/blob/6927e3f720516e33929f0361d564a2c075f4b3d2/LICENSES/LicenseRef-LegalMark-Khronos.txt).
+
 The stone shapes and material in riverStone.js adapt [Salmon Run geometry.js and world.wgsl](https://github.com/petergpt/salmon-run/tree/47a7e3463c0968861c001becc584ace90245aae0/src) under the MIT notice in waterOptics.js. The unmodified rock and rockN textures use [Mossy Rock](https://polyhaven.com/a/mossy_rock) by Rob Tuytel (CC0).
 
 The river and surf use [Salmon Run](https://github.com/petergpt/salmon-run/tree/47a7e3463c0968861c001becc584ace90245aae0) surface height, foam, gravel, gravel normal and riverbank environment maps (river-*.jpg). Shader adaptations from water.wgsl, base.wgsl and world.wgsl share the MIT notice in waterOptics.js. Original CC0 materials include [Monbachtal Riverbank](https://polyhaven.com/a/monbachtal_riverbank) by Andreas Mischok and [River Small Rocks](https://polyhaven.com/a/river_small_rocks) by Rob Tuytel and Rico Cilliers.
