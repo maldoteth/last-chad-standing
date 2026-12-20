@@ -2218,6 +2218,27 @@ export function bindMotion(model,bones,get,cc){
         }
         if(gather)neck.head.quaternion.premultiply(new Q().setFromAxisAngle(neck.pitch,-.64*gather))
       }
+      // On a straight the chest travels over the lead leg before the
+      // glove reaches its target. Keep the weight there through contact
+      // and bring the head back behind the guard during retraction.
+      if((name==='Punch_Jab'||name==='Punch_Cross')&&f.attack?.kind==='j'&&
+        !f.preview&&!f.heldBy&&!f.fall&&f.down==null&&f.stun<=0){
+        const transfer=ramp(.055,.414)*(1-ramp(.486,.864))
+        if(transfer){
+          const line=arms[0][0].getWorldPosition(new V()).lerp(arms[1][0].getWorldPosition(new V()),.5)
+          line.sub(legs[0][0].getWorldPosition(new V()).lerp(legs[1][0].getWorldPosition(new V()),.5))
+          const forward=new V(0,0,1).applyQuaternion(f.root.quaternion)
+          const tilt=Math.atan2(line.dot(forward),Math.max(.22,line.y))
+          // Measure after clip blending so an already pitched torso
+          // doesn't double up the lean on the second punch of a combo.
+          const lean=transfer*T.MathUtils.clamp((f.attack.cross?.315:.253)-tilt,0,.29)
+          const right=axisX.clone().applyQuaternion(f.root.quaternion)
+          const local=right.clone().applyQuaternion(waist.parent.getWorldQuaternion(new Q()).invert())
+          waist.quaternion.premultiply(new Q().setFromAxisAngle(local,lean))
+          right.applyQuaternion(neck.head.parent.getWorldQuaternion(new Q()).invert())
+          neck.head.quaternion.premultiply(new Q().setFromAxisAngle(right,-.72*lean))
+        }
+      }
       offset.fromArray(clip.root[a]).lerp(nextRoot.fromArray(clip.root[b]),u)
       if(sprint){
         sprintRoot.fromArray(fastRoot[first]).lerp(nextRoot.fromArray(fastRoot[second]),fraction)
