@@ -137,13 +137,45 @@ export function harbourTug(scene,blocks,dock){
   scene.add(ropes)
   const inverse=new T.Matrix4()
   const up=new T.Vector3(0,1,0),tip=new T.Vector3(),a=new T.Vector3(),b=new T.Vector3(),axis=new T.Vector3()
-  function update(time,eye,tour){
+  // Fit a water plane to the submerged footprint. Give the broad
+  // midship sections more displacement than the fine bow, and keep
+  // the pitch axis at the centre of flotation.
+  const sections=[]
+  let area=0,moment=0,pitchMass=0,rollMass=0
+  for(let i=1;i<stations.length;i++){
+    const [z0,w0]=stations[i-1],[z1,w1]=stations[i]
+    const z=(z0+z1)*.5,width=(w0+w1)*.5
+    const weight=width*(z1-z0),beam=width*.78
+    sections.push({z,weight,beam})
+    area+=weight
+    moment+=weight*z
+    rollMass+=weight*beam*beam
+  }
+  const centre=moment/area
+  for(const s of sections)pitchMass+=s.weight*(s.z-centre)**2
+  let lastTime=-Infinity
+  function update(time,eye,tour,swellHeight){
     const visible=!!tour||boat.position.distanceToSquared(eye)<640*640
     boat.visible=ropes.visible=visible
     if(!visible)return
-    boat.position.y=.062*Math.sin(time*1.18)+.029*Math.sin(time*.68)
-    boat.rotation.x=.011*Math.sin(time*.91)
-    boat.rotation.z=.029*Math.sin(time*1.18+.8)
+    let lift=0,pitch=0,roll=0
+    const x=boat.position.x
+    for(const s of sections){
+      const z=boat.position.z+s.z
+      const left=swellHeight(x-s.beam,z,time),right=swellHeight(x+s.beam,z,time)
+      const load=(left+right)*.5*s.weight
+      lift+=load
+      pitch+=(s.z-centre)*load
+      roll+=(right-left)*.5*s.weight*s.beam
+    }
+    // Let the hull lag short chop without carrying the previous
+    // view's pose across a cut or a long absence from the harbour.
+    const dt=time-lastTime
+    lastTime=time
+    const carry=dt<0||dt>.5?0:Math.exp(-dt*5)
+    boat.position.y=T.MathUtils.lerp(lift/area-centre*pitch/pitchMass,boat.position.y,carry)
+    boat.rotation.x=T.MathUtils.lerp(-Math.atan(pitch/pitchMass),boat.rotation.x,carry)
+    boat.rotation.z=T.MathUtils.lerp(Math.atan(roll/rollMass),boat.rotation.z,carry)
     boat.updateMatrixWorld()
     inverse.copy(boat.matrixWorld).invert()
     let slot=0

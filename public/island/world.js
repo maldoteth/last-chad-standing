@@ -1307,7 +1307,7 @@ export function build(scene,low){
   const lightUp=new V().crossVectors(sun,lightRight).normalize()
   return {blocks,tunnel,sea,ready,branchMask,weather,onBeach,resortPalms,rockRoom:coastCamera.room,coastRocks:coastCamera,animate(t,dt,eye,menu,player,radius=initialWall,fighters=[],tour=null,strideTime=dt,bagSound=null,strokeSound=null){
     weather.update(t);islands.update(t);mountain(t,eye);outer.update(t,eye,tour)
-    mooring(t,eye,tour)
+    mooring(t,eye,tour,sea.swellHeight)
     // Inside Furnace Crown the lake replaces the daylight bouncing off
     // the ground. Keep a cooler overhead fill to separate heads from ash.
     const chamber=hypot(eye.x,eye.z-summitZ)
