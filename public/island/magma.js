@@ -98,15 +98,17 @@ export const channelPulse=`
   }
 `
 
+export const rampChannel={first:20,last:50,centre:26,half:9,drop:.905}
 export function rampFlows(root,stone,clock,spacing,floor,low){
   const positions=[],indices=[]
+  const {first:start,last,centre,half,drop}=rampChannel
   for(const side of [-1,1]){
     const first=positions.length/3
-    for(let i=20;i<=50;i++){
-      const z=i*spacing,y=floor(z)-.905
-      positions.push(side*26-9,y,z,side*26+9,y,z)
-      const j=first+2*(i-20)
-      if(i>20)indices.push(j-2,j,j-1,j-1,j,j+1)
+    for(let i=start;i<=last;i++){
+      const z=i*spacing,y=floor(z)-drop
+      positions.push(side*centre-half,y,z,side*centre+half,y,z)
+      const j=first+2*(i-start)
+      if(i>start)indices.push(j-2,j,j-1,j-1,j,j+1)
     }
   }
   const strip=new T.BufferGeometry()

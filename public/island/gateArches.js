@@ -1,7 +1,8 @@
 import * as T from 'three'
 
 const {sin,cos,abs}=Math
-const brokenZ=406,archRadius=37,archStep=Math.PI/31
+const brokenZ=406,archStep=Math.PI/31
+export const archRadius=37,archStations=[596,493,brokenZ,309]
 const lastRight=4,firstLeft=24
 export const rockCycles=[
   {side:-1,offset:4.1,period:13.7},
@@ -41,7 +42,7 @@ export function gateArches(root,material,ground){
   }
   // The posts sit on the outer banks, beyond the channels. Follow
   // the grade but keep the spring line level across each station.
-  for(const [index,z] of [596,493,brokenZ,309].entries()){
+  for(const [index,z] of archStations.entries()){
     const floor=ground(0,z)
     stations.push({floor,z})
     const spring=floor+[49,35,29,18][index]

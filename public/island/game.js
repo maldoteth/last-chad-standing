@@ -1,7 +1,7 @@
 import {guardSurface,bootGuard,prepareBodyCover,intercept} from './guard.js'
 import {kickPlant,kickSettle} from './kicks.js'
 import {shelfShadows} from './causeway.js'
-import {regions,inLake,summitZ,crossingWalk} from './highlands.js'
+import {regions,inLake,inRampFlow,summitZ,crossingWalk} from './highlands.js'
 import {pineContact} from './pines.js'
 import {boxContact} from './boxContact.js'
 import {waterLevel,driftRiver} from './current.js'
@@ -443,8 +443,6 @@ function dismount(park=false){
       const step=me.p.clone().addScaledVector(new V(cos(yaw),0,sin(yaw)),side*1.86)
         .addScaledVector(facing(),-back)
       step.y=height(step.x,step.z)
-      const station=step.z-summitZ
-      if(station>250&&station<650&&Math.abs(step.x)>19&&Math.abs(step.x)<46)continue
       if(Math.abs(step.y-me.p.y)>.39||step.y<.13||!free(step,.59)||molten(step.x,step.z)||
         inLake(step.x,step.z)||normals.some(n=>step.dot(n)>radius-1))continue
       exit=step
@@ -522,6 +520,7 @@ function drive(sport){
 }
 const wallContact={x:0,z:0,depth:0}
 function free(p,pad=.65,overRail=false,camera=false,contact=null){
+  if(!camera&&inRampFlow(p.x,p.z,pad))return false
   if(ride.obstruction?.(p,pad,false,0,contact))return false
   if(!camera&&world.coastRocks.blocked(p.x,p.z,pad,terrainLevel))return false
   return !pineContact(p,pad)&&!world.blocks.some(b=>!(camera&&b.palm)&&!(overRail&&b.rail)&&(!b.deck||p.y<4.59)&&
@@ -1451,8 +1450,7 @@ function update(dt){
       }
     }
     if(Math.abs(oldX)<940&&Math.abs(oldZ-summitZ)<950){
-      const clear=(x,z)=>!inLake(x,z)&&
-        !(z-summitZ>253&&z-summitZ<650&&Math.abs(x)>21&&Math.abs(x)<47)&&
+      const clear=(x,z)=>!inLake(x,z)&&!inRampFlow(x,z,.4)&&
         Math.abs(height(x,z)-lastFloor)<.045+Math.hypot(x-oldX,z-oldZ)*1.08
       if(!clear(f.p.x,f.p.z)){
         if(clear(oldX,f.p.z))f.p.x=oldX

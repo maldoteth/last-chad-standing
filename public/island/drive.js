@@ -202,10 +202,10 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
     if(hypot(x,z)>coast-2.4||normals.some(n=>n.x*x+n.z*z>radius-2.4))return false
     for(const offset of [0,1.06,-1.06]){
       const px=x+dx*offset,pz=z+dz*offset
-      const floor=land(px,pz),gate=pz-summitZ
+      const floor=land(px,pz)
       if(poolInset(px,pz)>-1.42)return false
       if(!Number.isFinite(floor)||floor<.13||abs(floor-y)>.81||molten(px,pz)||inLake(px,pz)||bay(px,pz)||
-         (gate>250&&gate<650&&abs(px)>19&&abs(px)<46)||!free(probe.set(px,floor,pz),1.04,false,false,contact))return false
+         !free(probe.set(px,floor,pz),1.04,false,false,contact))return false
       for(const side of [-.87,.87]){
         const edge=land(px-dz*side,pz+dx*side)
         if(edge<.06||abs(edge-floor)>.53)return false
