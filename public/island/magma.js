@@ -480,10 +480,12 @@ export function magma(root,stone,clock,low,eruption=clock){
   const spill=new T.ShaderMaterial({
     side:T.DoubleSide,uniforms:lakeUniforms,
     vertexShader:surface+curtain+`varying vec2 sheet;varying float seed,travel;
-      attribute float lipHeight,lipWidth;
+      attribute float lipHeight,lipWidth,parting;
+      varying float divided;
       varying vec2 span;
       void main(){
         sheet=uv;seed=modelMatrix[3].y*4.3;
+        divided=parting;
         span=vec2(uv.x-.5,1.)*lipWidth*length(modelMatrix[0].xyz);
         vec3 p=position;
         float fall=1.-max(0.,uv.y);
@@ -519,6 +521,7 @@ export function magma(root,stone,clock,low,eruption=clock){
         gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
       }`,
     fragmentShader:field+`varying vec2 sheet;varying float seed,travel;
+      varying float divided;
       varying vec2 span;
       void main(){
         float fan=max(0.,-sheet.y);
@@ -531,6 +534,11 @@ export function magma(root,stone,clock,low,eruption=clock){
         float pulse=.5+.5*sin(travel);
         float width=.275+.137*max(0.,sheet.y)+.17*splash+.25*(streak-.5)+.082*pulse;
         float mask=1.-smoothstep(width-.16,width+.02,edge);
+        // A new hot centre forms on each side of the rock. Keep a
+        // continuous molten core even when the outside sheds clinker.
+        float branch=abs(abs(sheet.x-.5)-.146-.035*(streak-.5));
+        float fresh=divided*(1.-smoothstep(.043,.165,branch));
+        mask=max(mask,fresh);
         float vein=lobe(vec2(p.x*2.25,p.y*.42));
         float fault=lobe(vec2(p.x*3.1,p.y*.82+streak));
         float cinder=lobe(vec2(p.x*5.+streak,p.y*2.4+seed));
@@ -581,6 +589,8 @@ export function magma(root,stone,clock,low,eruption=clock){
         float lipGlow=1.-smoothstep(.02,.106,abs(rind-.54));
         float gap=smoothstep(.6,.81,rind)*smoothstep(.055,.32,edge);
         mask-=grainMask*unwind*gap*1.35;
+        mask=max(mask,.84*fresh);
+        heat+=fresh*(.12+.079*sin(1.7*travel+sheet.x*13.));
         heat+=grainMask*(.105*lipGlow-(.21+.2*unwind)*clinker);
         // The bright fold splits around islands of cooling clinker.
         // Carry the same moving seams out into the lake.
@@ -607,6 +617,8 @@ export function magma(root,stone,clock,low,eruption=clock){
       geo.setIndex(Array.from(indices).filter((_,j)=>Math.floor(j/6)%19!==9))
     }
     const p=geo.attributes.position
+    const parting=new T.BufferAttribute(new Float32Array(p.count),1)
+    geo.setAttribute('parting',parting)
     geo.setAttribute('lipHeight',new T.BufferAttribute(new Float32Array(p.count).fill(h),1))
     geo.setAttribute('lipWidth',new T.BufferAttribute(new Float32Array(p.count).fill(w),1))
     for(let i=0;i<p.count;i++){
@@ -623,11 +635,13 @@ export function magma(root,stone,clock,low,eruption=clock){
         const below=spur-v
         const open=T.MathUtils.smoothstep(below,-.085,.054)*T.MathUtils.smoothstep(v,.035,spur-.18)
         const side=right?1:-1
-        // Compress the inner margins as the current splits. Throw one
-        // tongue out from the wall and let the other hug the rock.
+        parting.setX(i,open)
+        // Bow each channel toward the lake. A curved cross section
+        // retains depth even when viewed edge-on from the causeway.
         const outer=side*Math.sign(a)
-        x+=side*open*(.25*w+.29+.24*outer)*(1-.93*Math.abs(u))
-        p.setZ(i,p.getZ(i)-open*(.88+.67*outer)*(.91+.17*Math.cos(u*11)))
+        const crown=Math.sin(Math.PI*Math.min(1,Math.abs(u)/.39))
+        x+=side*open*(.19*w+.21+.18*outer)*(1-.31*Math.abs(u))
+        p.setZ(i,p.getZ(i)-open*(.88+.67*outer+.15*w*crown))
       }
       p.setX(i,x)
     }

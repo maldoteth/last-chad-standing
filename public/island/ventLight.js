@@ -7,6 +7,7 @@ import {basketLight} from './crossingFires.js'
 // The same world positions serve every rig and both faces of the deck.
 const sources=[new Vector4(),new Vector4(),new Vector4()]
 const sheets=lips.map(([a,w,h])=>new Vector4(Math.sin(a),Math.cos(a),w,h))
+const spurs=new Float32Array(lips.map(([,,,spur])=>spur??0))
 const sheetScale={value:new Vector4(9,12,9,0)}
 const lakeZ={value:0},calderaSite={value:new Vector4(ridgeX,12,ridgeZ,66)}
 export const vaultShade=`
@@ -47,6 +48,7 @@ export function catchFirelight(material){
     shader.uniforms.lakeZ=lakeZ
     shader.uniforms.calderaSite=calderaSite
     shader.uniforms.lavaSheets={value:sheets}
+    shader.uniforms.lavaSpurs={value:spurs}
     shader.uniforms.sheetScale=sheetScale
     shader.fragmentShader=vaultShade+fallMotion+channelPulse+`
       #if defined(LCS_VEHICLE) || (defined(LCS_ROSTER_PASS) && LCS_ROSTER_PASS != 3)
@@ -55,6 +57,16 @@ export function catchFirelight(material){
       uniform vec4 ventLights[3],calderaSite;
       uniform float lakeZ;
       uniform vec4 lavaSheets[${sheets.length}],sheetScale;
+      uniform float lavaSpurs[${sheets.length}];
+      float spillReflection(vec3 ray,vec3 mirror,vec3 face,float halfWidth,float roughBlur){
+        float distanceToFall=max(.01,length(ray));
+        vec3 incomingRay=ray/distanceToFall;
+        float width=clamp(halfWidth/distanceToFall,.008,.18);
+        float spread=width+roughBlur;
+        float angularError=1.-clamp(dot(incomingRay,mirror),0.,1.);
+        float facing=smoothstep(-.05,.31,dot(face,incomingRay));
+        return facing*exp(-angularError/(spread*spread))*width/spread;
+      }
     `+shader.fragmentShader.replace(
       '#include <lights_fragment_end>',`
       #include <lights_fragment_end>
@@ -227,16 +239,31 @@ export function catchFirelight(material){
           ring-=fan*.31*swell;
           vec3 pointOnFall=vec3(spillBand.x*ring,3.15+u*spillBand.w,spillBand.y*ring)*sizeOfUnit;
           vec3 ray=pointOnFall-basin;
-          float distanceToFall=max(.01,length(ray));
-          vec3 incomingRay=ray/distanceToFall;
           float bandWidth=spillBand.z+fan*(.64+.95*swell);
-          float width=clamp(.27*bandWidth*sizeOfUnit.x/distanceToFall,.008,.18);
-          float spread=width+.028+.25*(1.-polish)*(1.-polish);
-          float angularError=1.-clamp(dot(incomingRay,mirrorRay),0.,1.);
-          float sheen=exp(-angularError/(spread*spread))*width/spread;
-          float facing=smoothstep(-.05,.31,dot(normal,mat3(viewMatrix)*incomingRay));
+          float halfWidth=.27*bandWidth*sizeOfUnit.x;
+          float roughBlur=.028+.25*(1.-polish)*(1.-polish);
+          float sheen=spillReflection(ray,mirrorRay,basinNormal,halfWidth,roughBlur);
+          // Sample the two convex channels separately below a spur.
+          // Fade back to the full sheet as they reunite at the lake.
+          float spur=lavaSpurs[j];
+          if(spur>0.){
+            float divided=smoothstep(-.085,.054,spur-u)*smoothstep(.035,spur-.18,u);
+            if(divided>.001){
+              float pair=0.;
+              for(int k=0;k<2;k++){
+                float side=k==0?-1.:1.;
+                float branchSide=side*sign(spillBand.x);
+                float across=.146*bandWidth+divided*(.19*spillBand.z+.21+.18*branchSide)*.955;
+                float bow=divided*(.88+.67*branchSide+.139*spillBand.z);
+                vec3 branchRay=ray;
+                branchRay.xz+=(vec2(spillBand.y,-spillBand.x)*side*across-spillBand.xy*bow)*sizeOfUnit.xz;
+                pair+=spillReflection(branchRay,mirrorRay,basinNormal,.5*halfWidth,roughBlur);
+              }
+              sheen=mix(sheen,pair,divided);
+            }
+          }
           float pulse=.64+.36*swell;
-          streaks+=sheen*facing*pulse;
+          streaks+=sheen*pulse;
         }
         #ifdef LCS_BRIDGE_STONE
         // Rough patches scatter the reflection. The bevel and chipped
