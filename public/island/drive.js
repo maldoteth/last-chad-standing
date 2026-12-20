@@ -284,6 +284,19 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
     const z=p.z-cos(mid+rearSlip)*chord+car.rear*(cos(next)-cos(angle))
     return {x,z,next}
   }
+  let occupant=null
+  function occupy(create){
+    if(car.driver)car.driver.visible=true
+    if(!car.cockpit||!create)return
+    try{
+      occupant=create(car.cockpit)
+      car.model.add(occupant.root)
+      if(car.driver)car.driver.visible=false
+    }catch(error){
+      occupant=null
+      console.warn('Driver unavailable',error)
+    }
+  }
   function pose(p,dt,acceleration=0,body=chassis,vehicle=car,heading=angle){
     const car=vehicle,angle=heading
     const steerAngle=dt?steer:0
@@ -349,6 +362,7 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
     }
     car.suspension?.(dt>0&&braking,steerAngle,bankLoad,dive)
     car.controls?.(dt>0&&braking,steerAngle)
+    if(body===chassis)occupant?.update(steerAngle,bankLoad,dive,dt>0&&braking)
   }
   return {
     preload(sport){
@@ -489,7 +503,7 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
     },
     get angle(){return angle},
     get reverseExit(){return backOut},
-    enter(p,yaw,radius,sport,traffic,cam){
+    enter(p,yaw,radius,sport,traffic,cam,createDriver){
       backOut=false
       frontSpring.height=rearSpring.height=frontSpring.velocity=rearSpring.velocity=0
       scrubLeft=scrubRight=0
@@ -518,7 +532,7 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
         // removing its own footprint from the obstacle list.
         const ahead=clearance(p.x,p.z,angle,radius,6,traffic)
         backOut=ahead<3&&clearance(p.x,p.z,angle,radius,-6,traffic)>ahead
-        if(car.driver)car.driver.visible=true
+        occupy(createDriver)
         speed=steer=loadFactor=rearSlip=0;braking=false;boom=6
         orbit=elevation=hold=grade=reveal=truss=bend=approach=0;follow=angle
         pose(p,0)
@@ -551,7 +565,7 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
         const previous=fleet.find(entry=>entry.vehicle===car)
         if(previous)remove(previous)
         chassis.add(car.model)
-        if(car.driver)car.driver.visible=true
+        occupy(createDriver)
         car.model.visible=true
         angle=chosen;speed=steer=loadFactor=rearSlip=0;braking=false;boom=6
         orbit=elevation=hold=grade=reveal=truss=bend=approach=0;follow=angle
@@ -561,6 +575,8 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
       return 'Move onto open, level ground'
     },
     leave(keep=false,exit=null){
+      occupant?.root.removeFromParent()
+      occupant=null
       pickup=null
       dust?.split?.()
       if(car&&keep){

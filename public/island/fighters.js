@@ -6,6 +6,7 @@ import {bindMotion} from './motion.js'
 import * as T from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {clone} from 'three/addons/utils/SkeletonUtils.js'
+import {driverRig} from './driverRig.js'
 import {V,sin,cos,PI,clamp} from './world.js'
 import {land as height} from './field.js'
 
@@ -324,7 +325,10 @@ function rig(model){
   const headFrame=get('head','Head').q.clone().invert()
   motion.targets.browAxis=new V(0,1,0).applyQuaternion(headFrame)
   motion.targets.noseAxis=new V(0,0,1).applyQuaternion(headFrame)
-  model.userData.contactRig=motion
+  // SkeletonUtils copies enumerable user data. The live solver contains
+  // references back into this specific skeleton and must stay here.
+  Object.defineProperty(model.userData,'contactRig',{value:motion,configurable:true})
+  const grips=new Map()
   const spine=joint(get('spine_01','Spine01')),head=joint(get('head','Head'))
   const limbs=[1,-1].map(s=>{
     const suffix=s===1?'_l':'_r',prefix=s===1?'L_':'R_'
@@ -356,6 +360,7 @@ function rig(model){
         const closed=b.o.parent.getWorldQuaternion(new Q()).invert()
           .multiply(previous.clone().invert()).multiply(delta).multiply(b.q).normalize()
         fingers.push([b.o,b.o.quaternion.clone(),closed])
+        grips.set(b.o.name,closed)
         previous=delta
       }
     }
@@ -385,6 +390,7 @@ function rig(model){
       hip(qt);knee(qs,qt);ankle(rotation(xAxis,.48*run*Math.max(0,-stride)),qs)
     }
   })
+  motion.driver=driverRig(model,bones,motion.targets,grips)
   return (f,t,moving)=>{
     motion.reset()
     const run=f.block?0:clamp(moving),phase=f.attack?f.attack.age/f.attack.duration:0
@@ -770,6 +776,7 @@ export function fighter(scene,id,model){
   const f={id,root,bar,hp:100,en:100,cd:0,stun:0,evade:0,block:false,clock:0,attack:null,v:new V(),p:root.position}
   const groundFeet=soleShadows(model,root)
   f.targets=model.userData.contactRig.targets
+  f.driver=model.userData.contactRig.driver
   const lightGuard=guardLighting(model,f.targets)
   f.lightGuard=lightGuard
   f.align=cam=>{

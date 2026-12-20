@@ -50,7 +50,7 @@ export function grandTourer(model,name){
       // Avoid a second full-scene transmission render for parked cars.
       mat.transmission=0
       mat.transparent=true
-      mat.opacity=.76
+      mat.opacity=.41
       mat.depthWrite=false
       mat.color.setHex(0x172531)
       mat.roughness=.13
@@ -82,5 +82,10 @@ export function grandTourer(model,name){
       column.rotateY(steer*3.1)
     }
   }
-  return {model,name,wheels,sport:true,tyreRadius,track:.98*scale,controls,open,animateDoor}
+  // The GT has a central driving position. Transform both grips through
+  // the inclined steering column and the imported Z-up body.
+  const cockpit=column&&{hip:new T.Vector3(0,.347,.258),height:.712,pedal:new T.Vector3(.112,.21,.854),
+    grip:(side,p)=>p.set(side*.142,.252,.029).applyQuaternion(column.quaternion)
+      .add(column.position).applyQuaternion(body.quaternion).add(body.position)}
+  return {model,name,wheels,sport:true,tyreRadius,track:.98*scale,controls,open,animateDoor,cockpit}
 }

@@ -528,7 +528,7 @@ function drive(sport){
   // Avoid choosing a lane that would immediately force a dismount.
   const traffic=(x,y,z)=>alive.some(f=>f!==me&&
     (f.p.x-x)**2+(f.p.y-y)**2+(f.p.z-z)**2<7.29)
-  const reason=ride.enter(me.p,yaw,radius,sport,traffic,cam)
+  const reason=ride.enter(me.p,yaw,radius,sport,traffic,cam,me.driver)
   if(reason){message(reason);return}
   yaw=ride.angle
   drag=null
