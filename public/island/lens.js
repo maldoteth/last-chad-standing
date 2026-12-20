@@ -3,6 +3,7 @@ import {shutter} from './shutter.js'
 import {reflectionRange} from './waterOptics.js'
 import {cloudLayer} from './horizon.js'
 import {ridgeX,ridgeZ} from './scale.js'
+import {fallMotion,lips,lavaHeight,lavaWidth} from './magma.js'
 import * as T from 'three'
 
 // One depth sample keeps foreground silhouettes sharp while distant scenery softens.
@@ -89,6 +90,7 @@ export function lens(renderer,camera,low,branchMask,weather){
     ...weather.uniforms,
     guards:{value:guards},guardCount:{value:0},
     ashBasin:{value:new T.Vector4()},ashStrength:{value:0},heatMotion:{value:0},
+    fallMouths:{value:lips.map(([a,w,h])=>new T.Vector4(Math.sin(a),Math.cos(a),w,h))},
     limbs:{value:exposure.segments},moving:{value:0},sweepBounds:{value:sweepBounds},
     eyePosition:{value:camera.position},canopy:{value:noise},inverseViewProjection:{value:new T.Matrix4()},clock:{value:0},woods:{value:0},
     color:{value:target.texture},depthMap:{value:target.depthTexture},branchMask,
@@ -114,6 +116,8 @@ export function lens(renderer,camera,low,branchMask,weather){
       uniform float clock,woods;
       uniform vec4 ashBasin;
       uniform float ashStrength,heatMotion;
+      uniform vec4 fallMouths[${lips.length}];
+      ${fallMotion}
       struct Limb {
         vec3 joint;vec3 tip;vec4 motion;float radius;vec3 toe;vec3 toeMotion;
         vec4 jointUV;vec4 tipUV;vec4 toeUV;
@@ -312,6 +316,35 @@ export function lens(renderer,camera,low,branchMask,weather){
       // Intersect the view segment with the ash above the lake. Work
       // in chamber units so the tall vault and the small crater share
       // the same optical depth without fogging nearby fighters.
+      // Follow each impact up through the air. Use the same arrival
+      // time as the lake crest, delayed by the rise of each parcel.
+      float impactCloud(vec3 q,float drift,float soot,float stride){
+        float stretch=ashBasin.w>2.?${lavaHeight.toFixed(1)}:1.;
+        float height=max(0.,q.y*ashBasin.w/stretch);
+        float cover=0.;
+        vec2 eddy=vec2(drift,soot)-.5;
+        vec2 site=q.xz+eddy*(1.12+.32*height);
+        for(int j=0;j<${lips.length};j++){
+          vec4 mouth=fallMouths[j];
+          vec2 offset=site-mouth.xy*(17.8-.85-.16*height);
+          float across=dot(offset,vec2(mouth.y,-mouth.x));
+          float along=dot(offset,mouth.xy);
+          // A broad, elliptical splash expands into rolling columns.
+          // Soften the boundary over coarse march intervals.
+          vec2 radius=vec2(1.37+.49*mouth.z,2.52)+.14*height+.13*stride;
+          vec2 delta=vec2(across,along)/radius;
+          float d2=dot(delta,delta);
+          if(d2>=1.69)continue;
+          float drop=mouth.w*stretch;
+          float age=height*(.23+.01*height)*sqrt(stretch);
+          float stepPhase=3.72*(.23+.02*height)*stride*ashBasin.w/sqrt(stretch);
+          float wave=sin(lavaPhase(drop,drop,clock-age))*(1.-smoothstep(2.,5.,stepPhase));
+          float curl=smoothstep(.15,.83,.57*drift+.43*soot+.17*wave);
+          float column=1.-smoothstep(.06,1.69,d2);
+          cover=max(cover,column*(.19+.81*curl));
+        }
+        return cover*(1.-smoothstep(4.,14.,height));
+      }
       vec4 lakeAsh(vec3 world,float depthMetres,inout vec2 imageUV){
         const vec4 clearAir=vec4(0.,0.,0.,1.);
         vec3 start=(eyePosition-ashBasin.xyz)/ashBasin.w;
@@ -351,6 +384,11 @@ export function lens(renderer,camera,low,branchMask,weather){
           openPool*=1.-smoothstep(0.,2.,q.z)*(1.-smoothstep(deck,deck+1.,abs(q.x)));
           float plume=mix(openPool,.56,smoothstep(3.,16.,layer));
           float density=limit*warm*(.022+.048*drift+.038*soot)*(.31+.69*plume);
+          float impact=0.;
+          if(openPool>.001&&layer<19.&&limit>0.){
+            impact=impactCloud(q,drift,soot,stride*abs(dir.y))*openPool;
+            density+=limit*impact*(.084+.18*warm);
+          }
           float opacity=1.-exp(-density*stride);
           #ifdef LIGHT_SCATTER
           refraction+=transmission*opacity*openPool*(vec2(soot,drift)-.5);
@@ -358,6 +396,10 @@ export function lens(renderer,camera,low,branchMask,weather){
           float rim=smoothstep(8.,18.,bank);
           vec3 glow=mix(vec3(.054,.042,.052),vec3(.91,.132,.021),warm*(.25+.75*plume));
           glow*=.63+.42*drift+.22*rim;
+          // Incandescent at the foot of the fall, cooling to dark ash
+          // where the plume rises between the viewer and the rock.
+          vec3 plumeLight=mix(vec3(.048,.033,.039),vec3(2.15,.45,.065),warm*warm);
+          glow=mix(glow,plumeLight,smoothstep(.01,.56,impact));
           scatter+=transmission*opacity*glow;
           transmission*=1.-opacity;
         }
@@ -875,7 +917,7 @@ export function lens(renderer,camera,low,branchMask,weather){
     const {x,z}=camera.position
     const giant=z< -1100
     const basin=uniforms.ashBasin.value
-    if(giant)basin.set(0,40.8,-2028,9)
+    if(giant)basin.set(0,3.4*lavaHeight,-2028,lavaWidth)
     else basin.set(ridgeX,3.4,ridgeZ,1)
     const range=Math.hypot(x-basin.x,camera.position.y-basin.y,z-basin.z)/basin.w
     uniforms.ashStrength.value=1-T.MathUtils.smoothstep(range,32,68)
