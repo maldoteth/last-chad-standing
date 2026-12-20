@@ -1827,7 +1827,7 @@ const atlas=islandMap(scene,cam,()=>{
 },(spawn,zone,aim,pair=false,route=false,arrival=null)=>{
   drop={spawn,zone,aim,pair,route};$('go').click()
   descent=arrival
-})
+},world.resortPalms)
 $('atlas').hidden=false
 reset()
 // Upload all roster meshes into the same lighting and shadow pipeline as

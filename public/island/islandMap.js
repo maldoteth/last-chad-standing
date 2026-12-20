@@ -580,7 +580,32 @@ function crossingPath(index,scale){
   }
 }
 
-export function islandMap(scene,cam,open,back,start){
+export function islandMap(scene,cam,open,back,start,resortPalms=[]){
+  const localPalm=new V()
+  function frameResort(panel,narrow,weight){
+    if(weight<=0||!resortPalms.length)return
+    // The view offset centres the orbit in the uncovered rectangle.
+    // Work in camera space before applying that offset. A metre of
+    // pullback buys one more half-angle tangent on each edge.
+    const slope=.94*Math.tan(cam.fov*Math.PI/360)/cam.zoom
+    const xSlope=slope*Math.max(1,innerWidth-(narrow?0:panel.width))/innerHeight
+    const ySlope=slope*Math.max(1,innerHeight-(narrow?panel.height:0))/innerHeight
+    const inverse=cam.quaternion.clone().invert()
+    let left=-Infinity,right=Infinity,bottom=-Infinity,top=Infinity
+    for(const point of resortPalms){
+      const {x,y,z}=localPalm.copy(point).sub(cam.position).applyQuaternion(inverse)
+      left=Math.max(left,x+z*xSlope)
+      right=Math.min(right,x-z*xSlope)
+      bottom=Math.max(bottom,y+z*ySlope)
+      top=Math.min(top,y-z*ySlope)
+    }
+    // Keep the intended aim where possible. If one crown reaches an
+    // edge, move sideways before pulling the whole district further away.
+    const pull=Math.max(0,(left-right)/(2*xSlope),(bottom-top)/(2*ySlope))
+    const dx=MathUtils.clamp(0,left-pull*xSlope,right+pull*xSlope)
+    const dy=MathUtils.clamp(0,bottom-pull*ySlope,top+pull*ySlope)
+    cam.position.addScaledVector(localPalm.set(dx,dy,pull).applyQuaternion(cam.quaternion),weight)
+  }
   const el=id=>document.getElementById(id)
   const buttons=[],pins=[]
   const fog=scene.fog.density
@@ -1136,6 +1161,10 @@ export function islandMap(scene,cam,open,back,start){
         resortReady=current===0
       }
       const panel=el('route').getBoundingClientRect()
+      if(current===0&&(!tour||tour.index===circuit.length-1)){
+        const settle=tour?MathUtils.smoothstep(tour.age,passTime,passTime+3):1
+        frameResort(panel,narrow,settle)
+      }
       cam.setViewOffset(innerWidth,innerHeight,narrow?0:-panel.width/2,narrow?panel.height/2:0,innerWidth,innerHeight)
     }
   }}
