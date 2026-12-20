@@ -16,36 +16,49 @@ export function leafFloor(scene,low,height,trail){
   leaf.setAttribute('color',new T.Float32BufferAttribute(tint,3))
   const mat=new T.MeshStandardMaterial({roughness:.83,side:T.DoubleSide,vertexColors:true})
   const obj=new T.Object3D(),up=new T.Vector3(0,1,0),normal=new T.Vector3()
-  const palette=[0x61452a,0x724922,0x96723b,0x7e6c34,0x524329,0x564430,0x947148]
+  const palette=[0x61452a,0x724922,0xb08445,0x7e6c34,0x524329,0x564430,0x947148,0xb66327,0x988442]
   const sites=[...sitesForFights.map(([x,z])=>[x,z,8]),[218,-111,7.6]]
   let seed=217
   const random=()=> (seed=seed*16807%2147483647)/2147483647
   const v=new T.Vector3(),steps=new WeakMap()
   let frame=0
   const clearings=sites.map(([cx,cz,radius])=>{
-    const leaves=[],count=low?345:840
+    const leaves=[],count=low?345:960
     const mesh=new T.InstancedMesh(leaf,mat,count)
     mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
     mesh.receiveShadow=true
+    mesh.castShadow=!low
     function write(i,item){
       const {p,yaw,roll,size}=item
-      normal.set(height(p.x-.074,p.z)-height(p.x+.074,p.z),.148,
+      if(!item.active)normal.set(height(p.x-.074,p.z)-height(p.x+.074,p.z),.148,
         height(p.x,p.z-.074)-height(p.x,p.z+.074)).normalize()
+      else normal.copy(up)
       obj.position.copy(p)
       obj.quaternion.setFromUnitVectors(up,normal)
       obj.rotateY(yaw);obj.rotateZ(roll)
       obj.scale.set(size*item.width,size,size);obj.updateMatrix()
       mesh.setMatrixAt(i,obj.matrix)
     }
+    // Windrows collect in shallow pockets off the paths. Keep a few
+    // loose blades across the worn centre for a planted toe to catch.
+    let patchX=cx,patchZ=cz,heading=0
     for(let i=0;i<count;i++){
-      const a=random()*Math.PI*2,r=radius*random()**.78
-      const x=cx+Math.sin(a)*r,z=cz+Math.cos(a)*r
+      const clustered=i%9<5
+      if(i%9===0){
+        const a=random()*Math.PI*2,r=1.1+(radius-1.6)*random()**1.45
+        patchX=cx+Math.sin(a)*r
+        patchZ=cz+Math.cos(a)*r
+        heading=1.1+.72*Math.sin(patchX*.71+patchZ*.35)
+      }
+      const a=random()*Math.PI*2,r=clustered?.48*Math.sqrt(random()):radius*random()**.86
+      const x=(clustered?patchX:cx)+Math.sin(a)*r,z=(clustered?patchZ:cz)+Math.cos(a)*r
       const y=height(x,z)
       if(y<.42||Math.abs(x-221)<4.2&&Math.abs(z+91)<24.05)continue
       if(trail(x,z)<.51&&random()<.38)continue
       const index=leaves.length
-      const item={p:new T.Vector3(x,y+.012,z),v:new T.Vector3(),yaw:random()*6.28,roll:0,
-        size:.072+.118*random(),width:.76+.68*random(),spin:0,active:false,rest:0}
+      const yaw=clustered?heading+2.6*(random()-.5):random()*6.28
+      const item={p:new T.Vector3(x,y+.008,z),v:new T.Vector3(),yaw,roll:0,
+        size:.078+.145*random(),width:.72+.87*random(),spin:0,active:false,rest:0}
       leaves.push(item)
       mesh.setColorAt(index,new T.Color(palette[Math.floor(random()*palette.length)]))
       write(index,item)
@@ -62,7 +75,7 @@ export function leafFloor(scene,low,height,trail){
       leaves.forEach((item,i)=>{
         if(!item.active)return
         item.active=false;item.roll=0
-        item.p.y=height(item.p.x,item.p.z)+.012
+        item.p.y=height(item.p.x,item.p.z)+.008
         write(i,item)
         mesh.instanceMatrix.needsUpdate=true
       })
@@ -96,17 +109,32 @@ export function leafFloor(scene,low,height,trail){
         old.frame=frame
         if(!continuous)return
         const speed=v.length()/dt
-        if(speed<.69||speed>18||foot.y-height(foot.x,foot.z)>.072)return
+        if(speed<.69||speed>18||dt>.16)return
+        const gap=foot.y-height(foot.x,foot.z)
+        if(gap-Math.max(0,v.y)>.072)return
+        const span=Math.max(.00001,v.x*v.x+v.z*v.z+6*v.y*v.y)
+        const reachX=Math.abs(v.x)+.26,reachZ=Math.abs(v.z)+.26
         const force=Math.min(1,speed*.26)
         for(const {leaves} of nearby){
           for(const item of leaves){
-            if(item.active||time<item.rest||item.p.distanceToSquared(foot)>.0576)continue
+            if(item.active||time<item.rest)continue
+            // Sweep the pad from the last rendered pose. Test height
+            // at closest approach so an airborne kick clears the litter.
+            const dx=item.p.x-foot.x,dz=item.p.z-foot.z
+            if(Math.abs(dx)>reachX||Math.abs(dz)>reachZ)continue
+            const dy=item.p.y-foot.y
+            const t=T.MathUtils.clamp(-(dx*v.x+dz*v.z+6*dy*v.y)/span,0,1)
+            const x=dx+v.x*t,z=dz+v.z*t
+            const reach=.112+.62*item.size
+            const d2=x*x+z*z
+            if(d2>=reach*reach||Math.abs(dy+t*v.y)>.075)continue
+            const hit=force*(1-.64*d2/(reach*reach))
             item.active=true
             item.v.copy(v).multiplyScalar(Math.min(.18,1.56/speed)/dt)
-            item.v.x+=2.4*(item.p.x-foot.x)+.31*(random()-.5)
-            item.v.z+=2.4*(item.p.z-foot.z)+.31*(random()-.5)
-            item.v.y=.52+force*(.87+.74*random())
-            item.spin=(random()-.5)*(10+18*force)
+            item.v.x+=3.1*x+.31*(random()-.5)
+            item.v.z+=3.1*z+.31*(random()-.5)
+            item.v.y=.34+hit*(1.17+1.36*random())
+            item.spin=(random()-.5)*(10+21*hit)
           }
         }
     }
@@ -115,11 +143,18 @@ export function leafFloor(scene,low,height,trail){
       leaves.forEach((item,i)=>{
         if(!item.active)return
         const {p,v}=item
-        v.y-=dt*6.7
-        v.multiplyScalar(Math.exp(-dt*2.4))
+        // A broadside leaf brakes and drifts on the way down. A blade
+        // turned edge-on falls faster and retains more of its spin.
+        const face=Math.cos(item.roll),drag=face*face*item.width
+        const flutter=Math.sin(2*item.roll)*Math.max(0,-v.y)
+        v.x+=dt*flutter*Math.cos(item.yaw)*2.1
+        v.z-=dt*flutter*Math.sin(item.yaw)*2.1
+        v.y-=dt*9.81
+        v.multiplyScalar(Math.exp(-dt*(1.28+2.95*drag)))
+        item.spin*=Math.exp(-dt*(.34+.87*drag))
         p.addScaledVector(v,dt)
         item.yaw+=dt*item.spin*.65;item.roll+=dt*item.spin
-        const y=height(p.x,p.z)+.012
+        const y=height(p.x,p.z)+.008
         if(p.y<=y){
           p.y=y;item.roll=0;item.rest=time+.37;item.active=false
         }
