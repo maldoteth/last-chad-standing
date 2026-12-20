@@ -8,6 +8,7 @@ import {waterLevel,driftRiver} from './current.js'
 import {poolInset,poolLevel} from './pools.js'
 import {hotelArcade} from './scale.js'
 import {freightPass} from './southern.js'
+import {freightWalk} from './freightWalk.js'
 import {islandRadar} from './islandRadar.js'
 import {gateDistance,circuitStart,foundryStop} from './roads.js'
 import {followRim} from './rimTrail.js'
@@ -53,6 +54,7 @@ const world=build(scene,low),portal=makePortal(scene,renderer,low)
 const draw=lens(renderer,cam,low,world.branchMask,world.weather)
 performance.mark('island-geometry')
 const [models]=await Promise.all([fightersReady,world.ready])
+const freightRoutes=freightWalk(world.blocks)
 performance.mark('island-assets')
 // Keep foreground shadows intact while revealing the fighters through foliage.
 const foreground=scene.children.filter(o=>o.userData.canopy||o.userData.cliff)
@@ -875,12 +877,13 @@ document.onvisibilitychange=()=>{if(document.hidden)pause()}
 const moves={j:[.38,9,14,1.38],k:[.73,18,24,1.38],f:[.92,22,28,1.12]}
 const handReset=.29
 function nearest(f){
-  let best=null,d=Infinity
+  let best=null,d=Infinity,visible=null,close=3*3
   for(const b of alive)if(b!==f&&b.hp>0){
     const n=b.p.distanceToSquared(f.p)
     if(n<d){best=b;d=n}
+    if(n<close&&!freightRoutes.separates(f.p,b.p)){visible=b;close=n}
   }
-  return best
+  return visible??best
 }
 // Estimate the entry once, before the shoulders turn. A high cover
 // shortens the available stroke by the depth of the blocking forearm.
@@ -917,6 +920,7 @@ function act(f,k){
   }else if(moves[k]&&f.en>=moves[k][1]){
     const [duration,cost,damage,reach]=moves[k],target=nearest(f)
     if(!target||target.swim>0||target.fall>0)return
+    if(f.p.distanceToSquared(target.p)<9&&freightRoutes.separates(f.p,target.p))return
     f.block=false;f.en-=cost;f.cd=duration
     const combo=k==='j'&&elapsed<f.chainEnd?f.combo:0
     f.combo=k==='j'?(combo+1)%3:0
@@ -1048,6 +1052,7 @@ window.oncontextmenu=e=>e.preventDefault()
 function resolve(f,a,tip,contact){
   const b=a.target
   if(b.hp<=0||b.fall>0||b.evade>0||b.p.distanceTo(f.p)>a.reach)return
+  if(freightRoutes.separates(f.p,b.p))return
   const direction=b.p.clone().sub(f.p).normalize()
   if(direction.dot(new V(sin(f.root.rotation.y),0,cos(f.root.rotation.y)))<.35)return
   if(a.kind==='f'&&b.heldBy!==f)return
@@ -1289,7 +1294,8 @@ function update(dt){
     if(f===me&&ride.active)continue
     const walk=new V(),target=exploring?f:nearest(f)
     if(!target)continue
-    const dist=exploring?Infinity:f.p.distanceTo(target.p)
+    const separation=exploring?Infinity:f.p.distanceTo(target.p)
+    const dist=separation<4.3&&freightRoutes.separates(f.p,target.p)?Infinity:separation
     // Carry a boxing guard through the last few strides toward a rival.
     // This is visual readiness only. Damage still uses the block input.
     const bearing=f.root.rotation.y
@@ -1342,6 +1348,8 @@ function update(dt){
       else if(dist>(target.attack?.kind==='k'?1.24:1.04))walk.copy(target.p).sub(f.p)
       if(f.holdCrossing)walk.setScalar(0)
       else if(dist>2)crossingWalk(walk,f.p,target.p,Math.hypot(f.p.x,f.p.z)>radius-2)
+      if(!f.holdCrossing&&dist>2&&Math.hypot(f.p.x,f.p.z)<=radius-2)
+        freightRoutes.steer(f,target,walk,elapsed)
       if(dist>4&&Math.abs(f.p.x-130)<9&&f.p.z< -154&&f.p.z> -231){
         const out=target.p.z> -154||f.p.length()>radius-2
         if(out||target.p.z< -188||f.p.z< -188)walk.set(130-f.p.x,0,out?5:target.p.z-f.p.z)
@@ -1416,7 +1424,8 @@ function update(dt){
       if(a.kind==='f'&&!a.tried&&u>=.28){
         a.tried=true
         const b=a.target
-        if(b.hp>0&&!b.fall&&!b.heldBy&&b.evade<=0&&b.p.distanceTo(f.p)<=a.reach){
+        if(b.hp>0&&!b.fall&&!b.heldBy&&b.evade<=0&&b.p.distanceTo(f.p)<=a.reach&&
+           !freightRoutes.separates(f.p,b.p)){
           b.heldBy=f;b.attack=null;b.block=false;b.v.setScalar(0)
           f.root.rotation.y=Math.atan2(b.p.x-f.p.x,b.p.z-f.p.z)
         }
@@ -2091,7 +2100,8 @@ function render(now){
     // A held direction still moves the player during a punch. Carry
     // the same two-shot through the short gap into a cross or hook.
     // Break the hold immediately on a dodge, manual orbit or new rival.
-    const automatic=rival&&!me.swim&&!rival.swim&&elapsed>manualUntil&&!portal.gate.visible
+    const automatic=rival&&!me.swim&&!rival.swim&&elapsed>manualUntil&&!portal.gate.visible&&
+      (range>4.3||!freightRoutes.separates(me.p,rival.p))
     const falling=me.fall>0||rival?.fall>0
     const kicking=falling||['k','f'].includes(me.attack?.kind)||['k','f'].includes(rival?.attack?.kind)
     const throwing=automatic&&me.attack?.kind==='j'&&me.attack.target===rival
