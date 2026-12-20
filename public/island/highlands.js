@@ -529,7 +529,17 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
     }
   }
   const ground=stone.clone()
+  // Project each crown once into a single-channel sun-space texture.
+  // The detailed moving shadow camera takes over near the fighter.
+  const shadeSize=low?1024:2048
+  const shadeData=new Uint8Array(shadeSize*shadeSize)
+  const pineShade=new T.DataTexture(shadeData,shadeSize,shadeSize,T.RedFormat)
+  pineShade.magFilter=T.LinearFilter
+  pineShade.minFilter=T.LinearMipmapLinearFilter
+  pineShade.generateMipmaps=true
+  pineShade.needsUpdate=true
   ground.onBeforeCompile=s=>{
+    s.uniforms.pineShade={value:pineShade}
     s.uniforms.ashSections={value:shadows}
     s.uniforms.sward={value:grass}
     s.uniforms.roadSurface={value:asphalt}
@@ -569,7 +579,7 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
         }
       }
     `)
-    s.fragmentShader='varying float forest,ashCover,bankShade,rimShadow;\n'+s.fragmentShader
+    s.fragmentShader='uniform sampler2D pineShade;varying float forest,ashCover,bankShade,rimShadow;\n'+s.fragmentShader
     s.fragmentShader=laneFinish+vaultShade+'varying vec4 carriageway;uniform sampler2D roadSurface;\n'+s.fragmentShader
     s.fragmentShader='varying vec3 hillside,faceUp;uniform sampler2D sward;uniform float furnaceTime;\n'+s.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
@@ -588,7 +598,10 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
       // Shade collects under groups of trees. Leave breaks in the
       // canopy and let the road, shoreline and snow cover this layer.
       float understory=smoothstep(.04,1.34,forest*(.78+.68*coarse.r+.39*fine.g));
-      base*=mix(vec3(1.),vec3(.39,.49,.43),understory);
+      base*=mix(vec3(1.),vec3(.56,.64,.53),understory);
+      vec2 crownUV=(m+hillside.y*vec2(.52,.44)/.87)/${(n*step).toFixed(1)}+.5;
+      float crownShadow=texture2D(pineShade,crownUV).r;
+      crownShadow*=smoothstep(10.,28.,length(cameraPosition-hillside))*smoothstep(-.05,.27,faceUp.y);
       // Expose the bedding on scoured faces between the beach and
       // the treeline. Keep the low shore available for tidal foam.
       float inletRange=length(m);
@@ -778,6 +791,8 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
       // The local shadow map handles nearby fighters, vehicles and
       // stonework. Keep the distant shadow on the road beyond it.
       float ridgeDim=rimShadow*smoothstep(9.,27.,length(cameraPosition-hillside));
+      ridgeDim=max(ridgeDim,crownShadow);
+      reflectedLight.indirectDiffuse*=1.-.19*crownShadow;
       reflectedLight.directDiffuse*=1.-ridgeDim*vec3(.87,.82,.74);
       reflectedLight.directSpecular*=1.-ridgeDim*.91;
       reflectedLight.directDiffuse*=1.-penumbra*vec3(.69,.61,.48);
@@ -793,15 +808,35 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
   }
   const cells=32
   const wooded=new Set()
-  function registerPine(x,z,spread){
+  function registerPine(x,y,z,spread,height){
     const u=x/step+n/2,v=z/step+n/2
     const col=Math.floor(u),row=Math.floor(v)
     wooded.add(Math.floor(row/cells)*cells*stride+Math.floor(col/cells)*cells)
     // Accumulate at the four surrounding terrain samples just once.
     for(let j=row;j<=row+1;j++)for(let i=col;i<=col+1;i++){
-      const density=spread*max(0,1.16-(i-u)**2-(j-v)**2)
+      const density=.51*spread*max(0,1.16-(i-u)**2-(j-v)**2)
       const k=j*stride+i
       shelterMap.array[k]=Math.min(2,shelterMap.array[k]+density)
+    }
+    // Three overlapping whorls taper towards the tip. Integrate small
+    // crowns over the texel footprint so young trees don't turn into
+    // full-sized shadows on the lower resolution map.
+    const scale=shadeSize/(step*n)
+    for(let ring=0;ring<3;ring++){
+      const h=y+height*(5.2+ring*4.1)
+      const a=(x+h*.52/.87)*scale+shadeSize*.5-.5
+      const b=(z+h*.44/.87)*scale+shadeSize*.5-.5
+      const radius=spread*(3.28-.94*ring)*scale
+      const outer=radius+.76,inner=max(0,radius-.76)
+      const amount=(.82-.09*ring)*Math.min(1,radius*radius*2.35)
+      for(let j=Math.ceil(b-outer);j<=b+outer;j++)for(let i=Math.ceil(a-outer);i<=a+outer;i++){
+        if(i<0||j<0||i>=shadeSize||j>=shadeSize)continue
+        const distance=Math.sqrt((i-a)**2+(j-b)**2)
+        if(distance>=outer)continue
+        const opacity=amount*(1-smooth(distance,inner,outer))
+        const k=j*shadeSize+i
+        shadeData[k]+=Math.round((255-shadeData[k])*opacity)
+      }
     }
   }
   // Keep the entire skyline in view. Distant tiles reuse the original
@@ -1356,5 +1391,8 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
     }
   }
   const pineRange=low?920:1450
-  return {update,seabed,step,cape,pineRange,registerPine,finishWoods(){shelterMap.needsUpdate=true}}
+  return {update,seabed,step,cape,pineRange,registerPine,finishWoods(){
+    shelterMap.needsUpdate=true
+    pineShade.needsUpdate=true
+  }}
 }

@@ -110,6 +110,13 @@ export function pineWoods(scene,bark,map,wind,low,terrain,benches=[]){
         float habit=sin(dot(root.xz,vec2(.71,.34)));
         transformed.y+=skirt*max(.95-position.y,.83*habit-1.68*thicket);
         transformed.xz*=1.+skirt*(.14*thicket-.094*habit);
+        // The lower skirts lean away from the prevailing wind. Keep
+        // branch tips irregular in both representations of the tree.
+        float branch=smoothstep(.15,1.35,length(position.xz));
+        float whorl=sin(root.x*.31+root.z*.47+position.y*1.63);
+        float spray=sin(dot(position.xz,vec2(1.43,-1.82))+habit*3.);
+        transformed.xz*=1.+branch*(.13*whorl+.16*spray);
+        transformed.y+=branch*(.32*spray+.19*whorl);
         vec2 drift=vec2(.94,.34);
         vec2 localWind=vec2(dot(instanceMatrix[0].xz,drift),dot(instanceMatrix[2].xz,drift));
         float bend=max(0.,transformed.y*growth-2.);
@@ -149,13 +156,20 @@ export function pineWoods(scene,bark,map,wind,low,terrain,benches=[]){
   stems.clear()
   let seed=13973
   const random=()=> (seed=seed*16807%2147483647)/2147483647
-  function stand(cx,cz,rx,rz,count,ledge=false,coastal=false,onTrail=null){
+  function stand(cx,cz,rx,rz,count,ledge=false,coastal=false,onTrail=null,gully=false){
     for(let k=0;k<count;k++){
       const a=random()*6.283185,d=Math.sqrt(random())
       const x=cx+rx*d*cos(a),z=cz+rz*d*sin(a)
       const r=hypot(x,z),base=outerHeight(x,z)
       const y=ledge?reefHeight(x,z):base
       if(r<(coastal?388:414)||y<1.6||r>3120)continue
+      if(gully){
+        // Leave the exposed ridges and the open shore above the ford
+        // bare. End each stand against the rock, below the skyline.
+        const limit=151+21*sin(.023*z+.012*x)+11*cos(.061*z-.024*x)
+        if(y<8||y>limit||Math.abs(outerHeight(x-3,z)-y)>1.65||
+          Math.abs(outerHeight(x,z-3)-y)>1.65)continue
+      }
       if(coastal&&!ledge){
         // Bare gravel on the tidal flats and across the fords. Keep
         // roots back from the crumbling downhill edge of each bank.
@@ -173,7 +187,7 @@ export function pineWoods(scene,bark,map,wind,low,terrain,benches=[]){
       if(hypot(x+2250,z+312)<11||hypot(x-2821,z+156)<11||hypot(x-104,z-2938)<11)continue
       if(x>-2250&&x<-1980&&Math.abs(z+312-(x+2250)*.139-4*sin(.048*x))<5)continue
       if(!ledge&&(Math.abs(outerHeight(x+2,z)-y)>1.65||Math.abs(outerHeight(x,z+2)-y)>1.65))continue
-      if(onRoad(x,z)||pineContact({x,z},coastal?3.2:4.6))continue
+      if(onRoad(x,z)||pineContact({x,z},coastal?3.2:gully?5.4:4.6))continue
       const tree={x,y,z,scale:.72+random()*.81,angle:random()*6.28,tint:.71+random()*.4}
       // Short, wind-pruned crowns on exposed shelves above the sound.
       // Use the same scale for trunk collision and the distant canopy.
@@ -230,6 +244,17 @@ export function pineWoods(scene,bark,map,wind,low,terrain,benches=[]){
   // Use the exposed shelf test on the rock itself. The mainland
   // surface at these roots can be several metres under water.
   for(const [x,z,onTrail] of benches)stand(x,z,5.8,4.5,32,true,true,onTrail)
+  // Follow the foot of the four western scarps with uneven fingers
+  // of forest. A separate final pass preserves all earlier positions.
+  for(const [z0,lean,width] of [[-352,.34,57],[-201,-.21,48],[-68,.18,39],
+    [109,-.24,68],[238,.31,52],[387,-.16,44]]){
+    for(let i=0;i<10;i++){
+      const x=-646-i*45+random()*23
+      const z=z0+lean*(x+760)+19*sin(.027*x+z0)+13*cos(.046*x-.07*z0)
+      const breadth=width*(.43+.64*random())
+      stand(x,z,49,breadth,52,false,false,null,true)
+    }
+  }
   // Let three winding clearings descend from the western ridges.
   // Thin after seeding so rejected neighbours and the random sequence
   // in the other districts stay unchanged. Keep the rock benches intact.
@@ -286,7 +311,7 @@ export function pineWoods(scene,bark,map,wind,low,terrain,benches=[]){
       const maturity=.5+.5*sin(x*1.71+z*2.35)
       const height=scale*(.52+.55*Math.sqrt(maturity))*(coastal?.79:1)
       const spread=scale*(1.36-.32*maturity+.09*cos(z))*(coastal?1.19:1)
-      terrain.registerPine(x,z,spread*.51)
+      terrain.registerPine(x,y,z,spread,height)
       dummy.position.set(x,y,z);dummy.rotation.y=angle;dummy.scale.set(spread,height,spread)
       bounds.expandByPoint(dummy.position)
       dummy.updateMatrix()
@@ -306,7 +331,7 @@ export function pineWoods(scene,bark,map,wind,low,terrain,benches=[]){
     scene.add(wood,needles,far)
     far.computeBoundingSphere()
     // Include displaced tips in the frustum and batch distance tests.
-    far.boundingSphere.radius+=5
+    far.boundingSphere.radius+=8
     needles.boundingSphere=far.boundingSphere.clone()
     wood.boundingSphere=far.boundingSphere.clone()
     // Include both crown representations and the wind displacement.
