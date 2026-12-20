@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {scale} from './scale.js'
+import {waterOptics} from './waterOptics.js'
 
 // The channel has one vertex per atlas unit and drops into the sea
 // along its last seven columns. Match the mesh between those vertices.
@@ -103,7 +104,7 @@ export function sprayRock(material,time){
 
 // Store the height of the rendered riverbed in a narrow strip from the
 // pool to the estuary. Decks and walkways never enter the depth field.
-export function current(floor,time){
+export function current(floor,time,gravel){
   const w=544,h=264,bytes=new Uint8Array(w*h)
   for(let j=0;j<h;j++)for(let i=0;i<w;i++){
     const x=(i+.5)/8-24,z=(j+.5)/8-40
@@ -117,13 +118,15 @@ export function current(floor,time){
     shader.uniforms.flow=time
     shader.uniforms.riverHits={value:impacts}
     shader.uniforms.bedLevel={value:bed}
+    shader.uniforms.riverStone={value:gravel}
     shader.uniforms.fallSites={value:falls.map((_,i)=>poolEntry(i,.5))}
     shader.uniforms.chuteTiming={value:falls.map(([x,,,h])=>
       new T.Vector2(Math.sqrt(2*(4*h-channelHeight(x))/9.81),x*scale*5.71))}
-    shader.fragmentShader=chutePulse+`
+    shader.fragmentShader=waterOptics+chutePulse+`
     uniform float flow;
     uniform vec4 riverHits[6];
     uniform sampler2D bedLevel;
+    uniform sampler2D riverStone;
     uniform vec3 fallSites[5];
     uniform vec2 chuteTiming[5];
     float foamSeed(vec2 p){
@@ -208,10 +211,26 @@ export function current(floor,time){
       }
       wave+=.54*wash;
       normal=normalize(normal+mat3(viewMatrix)*vec3(wave.x,0.,wave.y)*(.18+.17*surge));
-      float sky=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),3.);
-      vec3 shallow=vec3(.124,.165,.098)*(.69+.48*grain);
-      diffuseColor.rgb=mix(shallow,diffuseColor.rgb*(.47+.54*swell),smoothstep(.012,.285,depth));
-      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.006,.054,.072)*(.76+.4*swell),smoothstep(.3,2.4,depth));
+      vec3 toEye=normalize(vViewPosition);
+      float incidence=clamp(dot(normal,toEye),0.,1.);
+      float sky=dielectric(incidence);
+      // Bend the view through the moving interface, then refine the
+      // intersection against the sloping bank. Keep the bed world-fixed.
+      vec3 through=refract(-toEye,normal,.7502)*mat3(viewMatrix);
+      float vertical=max(.32,-through.y);
+      vec2 riverSite=p.xz*6.5;
+      vec2 probe=p.xz+through.xz*(depth/(vertical*6.5));
+      float bedY=texture2D(bedLevel,(probe+vec2(24.,40.))/vec2(68.,33.)).r*3.2-2.5;
+      float pathLength=clamp(p.y-bedY,.45*depth,1.55*depth)/vertical;
+      vec2 bottom=riverSite+through.xz*pathLength;
+      vec3 stones=texture2D(riverStone,bottom*.71).rgb;
+      vec3 fineStone=texture2D(riverStone,vec2(-bottom.y,bottom.x)*2.34).rgb;
+      vec3 gravelTint=vec3(.058,.048,.029)+vec3(.87,.86,.61)*(stones+.51*fineStone);
+      float caustic=1.-smoothstep(.014,.108,abs(.58*riffle+.42*chop-.5));
+      gravelTint*=.83+.58*caustic*resolved*smoothstep(.04,.31,depth);
+      vec3 clarity=exp(-pathLength*vec3(2.42,1.35,1.64));
+      vec3 scatter=mix(vec3(.008,.049,.057),vec3(.031,.106,.084),swell);
+      diffuseColor.rgb=mix(scatter*(.7+.51*swell),gravelTint,clarity);
       // Sample the opposite bank in the reflected view direction.
       // Sloping banks occlude open sky in the outer lanes.
       vec3 reflected=reflect(-normalize(vViewPosition),normal)*mat3(viewMatrix);
@@ -219,7 +238,7 @@ export function current(floor,time){
       float bank=texture2D(bedLevel,(p.xz+reach+vec2(24.,40.))/vec2(68.,33.)).r;
       float canopy=smoothstep(.28,.64,bank*3.2-2.5+.14*(riffle-.5));
       vec3 mirror=mix(vec3(.46,.63,.78),vec3(.037,.072,.043),canopy);
-      diffuseColor.rgb=mix(diffuseColor.rgb,mirror,.032+.45*sky);
+      diffuseColor.rgb=mix(diffuseColor.rgb,mirror,.73*sky);
       diffuseColor.rgb*=1.-.24*canopy;
       float edge=1.-smoothstep(.008,.108,depth+.038*(.5-chop));
       float lace=smoothstep(.42,.76,.56*chop+.28*grain+.16*swell);
@@ -229,6 +248,17 @@ export function current(floor,time){
         +drift*(.05+.27*streak)*(.26+.74*resolved);
       bubbles+=whitewater*(.14+.26*riffle);
       bubbles+=churn;
+      if(resolved>.0&&bubbles>.003){
+        vec2 q1,q2;
+        vec2 bulk=vec2(${streamSpeed},0.);
+        float weight=filmFlow(riverSite,flow,bulk,tangent*${streamSpeed}*downstream+wave*.31,q1,q2);
+        vec2 gain=filmContrast(length(q2-q1),weight);
+        vec2 scaleFilm=vec2(1.29,.521);
+        float strands=mix(eddy(q1*scaleFilm),eddy(q2*scaleFilm),weight)-.5;
+        float beads=mix(eddy(q1*5.7),eddy(q2*5.7),weight)-.5;
+        float strandMask=smoothstep(-.26,.24,strands*gain.x+.55*beads*gain.y);
+        bubbles*=mix(1.,.32+1.47*strandMask,resolved);
+      }
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.56,.7,.66),clamp(bubbles,0.,1.));
     `).replace('#include <opaque_fragment>',`
       // Compress the reflected sun on the shallow upstream bend.
@@ -236,6 +266,11 @@ export function current(floor,time){
       outgoingLight-=spec;
       outgoingLight+=spec/(1.+2.6*spec);
       #include <opaque_fragment>
+      // The lens reads the same signed slope as the sea. Break up the
+      // reflected scene where whitewater covers the moving surface.
+      vec3 worldEye=toEye*mat3(viewMatrix);
+      float slope=clamp(dot(wave,worldEye.xz)*.36+.12*(chop-.5),-.24,.24);
+      gl_FragColor.a=mix(.35+slope,1.,smoothstep(.11,.68,bubbles));
     `)
   }
   return water

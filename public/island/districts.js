@@ -514,9 +514,9 @@ export function districts(stage,blocks,surface,low,riverbed){
     }
   }
   area='wild'
-  // A shallow channel connects the falls to the eastern coast.
+  // Use the bank stone as the submerged gravel in the channel.
   const clock={value:0}
-  const water=current(riverbed,clock)
+  const water=current(riverbed,clock,stone.map)
   const channel=new T.PlaneGeometry(68,33,68,1).rotateX(-PI/2)
   const bed=channel.attributes.position
   for(let i=0;i<bed.count;i++){

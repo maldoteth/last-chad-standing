@@ -1,4 +1,5 @@
 import {riverZ,fallsBridgeZ} from './crossings.js'
+import {waterOptics} from './waterOptics.js'
 import {stormLine} from './stormLine.js'
 import {islandAsset} from './islandAsset.js'
 import {waystones} from './rimTrail.js'
@@ -1471,7 +1472,7 @@ function ocean(scene,low,reefs,outer,mooring,washMap){
       swimmer:{value:new T.Vector4(0,0,0,0)},swimPower:{value:0},
       tugFromWorld:{value:mooring.inverse},tugPosition:{value:mooring.position}},
     vertexShader:`varying vec3 wp;void main(){wp=position;gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);}`,
-    fragmentShader:runup+`varying vec3 wp;uniform float t;uniform sampler2D field,shoals,reefs;
+    fragmentShader:waterOptics+runup+`varying vec3 wp;uniform float t;uniform sampler2D field,shoals,reefs;
     uniform highp sampler2D seabed;
     uniform sampler2D rockLine,capeLine;
     uniform vec4 swimmer;
@@ -1594,7 +1595,7 @@ function ocean(scene,low,reefs,outer,mooring,washMap){
         vec3 transmission=exp(-path*vec3(4.8,2.1,1.55));
         col=mix(col,floorLight,transmission*(1.-smoothstep(.92,1.6,path)));
       }
-      col=mix(col,sky,.055+.71*pow(1.-facingSea,5.));
+      col=mix(col,sky,.84*dielectric(facingSea));
       // Broaden unresolved highlights and conserve their energy as the
       // camera rises from the beach to the district overview.
       float power=mix(134.,26.,smoothstep(.04,.44,footprint));
