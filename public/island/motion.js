@@ -924,6 +924,34 @@ export function bindMotion(model,bones,get,cc){
     const lateral=(socket.x-at.x)**2+(socket.z-at.z)**2
     return socket.y-at.y-Math.sqrt(Math.max(0,spanSq-lateral))
   }
+  // A boot can overhang the deck while its owner is still on top.
+  // Shorten the footprint to the last reachable patch on this side
+  // of the stance. Keep some separation even on a very narrow lip.
+  function foothold(base,at,limit,weight=1){
+    const surface=ground(at.x,at.z)
+    const gap=surface-base.y
+    if(Math.abs(gap)<=limit)return surface
+    const dx=at.x-base.x,dz=at.z-base.z
+    const span=Math.hypot(dx,dz)
+    const minimum=Math.max(.4,.105/Math.max(.001,span))
+    if(weight>0&&minimum<1&&Math.abs(gap)>limit+.035){
+      let near=minimum,far=1
+      const sample=u=>ground(base.x+dx*u,base.z+dz*u)
+      if(Math.abs(sample(near)-base.y)<=limit){
+        for(let j=0;j<5;j++){
+          const mid=(near+far)*.5
+          if(Math.abs(sample(mid)-base.y)<=limit)near=mid
+          else far=mid
+        }
+        const hold=weight*T.MathUtils.smoothstep(Math.abs(gap),limit+.035,limit+.16)
+        const u=T.MathUtils.lerp(1,Math.max(minimum,near-.035/span),hold)
+        at.x=base.x+dx*u
+        at.z=base.z+dz*u
+        return sample(u)
+      }
+    }
+    return surface
+  }
   let shuffleDrop=0
   function shuffle(f,dt,moving,bridging){
     velocity.subVectors(f.p,lastBase)
@@ -1013,8 +1041,8 @@ export function bindMotion(model,bones,get,cc){
     let lower=0
     for(let i=0;i<2;i++){
       const [,,boot,sole]=legs[i],footprint=steps[i]
-      const surface=ground(footprint.x,footprint.z)
       const swingFoot=i===stepping
+      const surface=foothold(f.p,footprint,.19,swingFoot?1-lift:1)
       // Keep the planted boot on its old heading even when a pivot
       // turns into a travelling step. Only the raised foot catches up.
       const arc=turning?turnArc:angleGap(yaw-facingAtPlant[i])
@@ -1097,7 +1125,7 @@ export function bindMotion(model,bones,get,cc){
         const release=T.MathUtils.smoothstep(offset.length(),.27,.53)
         end.addScaledVector(offset,load*(1-release))
       }else landings[i]=null
-      const groundY=ground(end.x,end.z)
+      const groundY=foothold(f.p,end,.26,load)
       const slope=T.MathUtils.clamp(groundY-f.p.y,-.26,.26)
       const toe=T.MathUtils.smoothstep(u,1.04,1.77)*.093*height
       const contactY=f.p.y+slope+sole+toe
@@ -1105,7 +1133,8 @@ export function bindMotion(model,bones,get,cc){
       end.y=Math.max(clearance,T.MathUtils.lerp(end.y,contactY,load))
       if(load>.01){
         const ahead=ground(end.x+forward.x*.17,end.z+forward.z*.17)
-        const pitch=T.MathUtils.clamp(Math.atan2(groundY-ahead,.17),-.47,.47)
+        const continuous=1-T.MathUtils.smoothstep(Math.abs(groundY-ahead),.11,.2)
+        const pitch=T.MathUtils.clamp(Math.atan2(groundY-ahead,.17),-.47,.47)*continuous
         const axis=axisX.clone().applyQuaternion(f.root.quaternion)
         const rotation=new Q().setFromAxisAngle(axis,pitch*load)
         const parent=boot.parent.getWorldQuaternion(new Q())
@@ -1138,7 +1167,11 @@ export function bindMotion(model,bones,get,cc){
     // happened should move the ankle or raise the heel off the ground.
     const travel=shift.length()
     const load=T.MathUtils.smoothstep(travel,.018,.22)
-    const airborne=start.ankles.map((p,i)=>Math.max(0,p.y-ground(p.x,p.z)-legs[i][3]))
+    const airborne=start.ankles.map((p,i)=>{
+      const floor=ground(p.x,p.z)
+      const support=Math.abs(floor-start.origin.y)>.26?start.origin.y:floor
+      return T.MathUtils.clamp(p.y-support-legs[i][3],0,.42*height)
+    })
     const stance=start.ankles[0].clone().sub(start.ankles[1])
     const first=Math.abs(airborne[0]-airborne[1])>.07
       ?(airborne[0]>airborne[1]?0:1)
@@ -1155,7 +1188,7 @@ export function bindMotion(model,bones,get,cc){
       const limit=rear?.29:.137
       if(travel>limit)planted.addScaledVector(shift,1-limit/travel)
       planted.lerp(target,stride)
-      const y=f.p.y+T.MathUtils.clamp(ground(planted.x,planted.z)-f.p.y,-.23,.23)+sole
+      const y=T.MathUtils.clamp(foothold(f.p,planted,.23),f.p.y-.23,f.p.y+.23)+sole
       const high=airborne[i]
       const lift=rear?(start.heavy?.136:.092):.066
       planted.y=y+high*(1-T.MathUtils.smoothstep(u,0,.55))+lift*load*Math.sin(Math.PI*stride)
@@ -1271,7 +1304,7 @@ export function bindMotion(model,bones,get,cc){
         anchor=soles[i]=p.clone()
         if(facingAtPlant[i]!=null)facingAtPlant[i]=f.root.rotation.y
       }
-      const surface=ground(anchor.x,anchor.z)
+      const surface=T.MathUtils.clamp(foothold(f.p,anchor,.23),f.p.y-.23,f.p.y+.23)
       anchor.y=surface+sole
       if(planted){
         pivotBoot(i,f.root.rotation.y,0)
@@ -1657,7 +1690,14 @@ export function bindMotion(model,bones,get,cc){
         touchdown[i]=null
         if(striking)landingPad=null
       }
-      const floor=f.p.y+T.MathUtils.clamp(ground(at.x,at.z)-f.p.y,-.23,.23)
+      const beforeX=at.x,beforeZ=at.z
+      const surface=foothold(f.p,at,.23,striking?ramp(.811,kickPlant):1)
+      const floor=T.MathUtils.clamp(surface,f.p.y-.23,f.p.y+.23)
+      if(at.x!==beforeX||at.z!==beforeZ){
+        pinned=true
+        touchdown[i]=null
+        if(striking)landingPad=null
+      }
       const gap=floorPoints[i](at,ground)-floor
       if(!Number.isFinite(gap))continue
       const contactY=at.y-gap
