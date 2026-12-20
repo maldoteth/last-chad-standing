@@ -9,6 +9,7 @@ import {coast,molten,bay,hotelArcade} from './scale.js'
 import {inLake,summitZ,crownPitch} from './highlands.js'
 import {furnaceGuide,northAxis,circuitGuide,foundryGuide,foundryStop} from './roads.js'
 import {bridgeCeiling} from './viaduct.js'
+import {boxContact} from './boxContact.js'
 import {wheelDust,tyreSurface,hardSurface} from './wheelDust.js'
 
 const {sin,cos,hypot,abs,exp}=Math
@@ -25,7 +26,7 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
   const reduced=matchMedia('(prefers-reduced-motion: reduce)')
   let dust=null
   let loadFactor=0,guide=false
-  let rearSlip=0
+  let rearSlip=0,scrubLeft=0,scrubRight=0
   const fleet=[]
   // Keep the contact shade directly below each tyre even when braking
   // pitches the body forward. Share one draw across nearby vehicles.
@@ -79,7 +80,8 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
       patch.pan=clamp(((x-chassis.position.x)*right[0]+(z-chassis.position.z)*right[2])*.46,-.85,.85)
       patch.load=weight*clamp(1-.29*side*turn+travel*1.6,.38,1.56)
       const sliding=wheel.name.includes('front')?0:T.MathUtils.smoothstep(abs(rearSlip),.025,.23)
-      patch.scrub=hardSurface(kind)?Math.max(sliding,braking ? .82 : 0,T.MathUtils.smoothstep(abs(turn),.48,.96)):0
+      const scrape=side>0?scrubRight:scrubLeft
+      patch.scrub=hardSurface(kind)?Math.max(scrape,sliding,braking ? .82 : 0,T.MathUtils.smoothstep(abs(turn),.48,.96)):0
       count++
     }
     contacts.length=count
@@ -106,21 +108,28 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
   }
   // Use the parked chassis axes. A diagonal car should not block an
   // empty corner, and a high camera can pass above the roof.
-  function obstruction(p,pad,slide=false,detour=0){
-    for(const entry of fleet)if(overlap(entry,p,pad,slide,detour))return true
+  const parkedContact={x:0,z:0,depth:0}
+  function obstruction(p,pad,slide=false,detour=0,contact=null){
+    for(const entry of fleet)if(overlap(entry,p,pad,slide,detour,contact))return true
     return false
   }
-  function overlap({group,heading:angle,vehicle:parked},p,pad,slide,detour){
+  function overlap({group,heading:angle,vehicle:parked},p,pad,slide,detour,contact){
     const centre=group.position
     const x=p.x-centre.x,z=p.z-centre.z
     if(abs(x)>5||abs(z)>5||p.y-centre.y>2+pad||p.y<centre.y-1)return false
     const c=cos(angle),s=sin(angle)
     const across=x*c+z*s,along=x*s-z*c
-    const side=1.09+pad-abs(across),end=(parked.suspension?1.52:1.99)+pad-abs(along)
-    if(side<=0||end<=0)return false
+    if(!boxContact(across,along,1.09,parked.suspension?1.52:1.99,pad,slide||contact?parkedContact:null))return false
+    if(contact){
+      contact.x=parkedContact.x*c+parkedContact.z*s
+      contact.z=parkedContact.x*s-parkedContact.z*c
+      contact.depth=parkedContact.depth
+    }
     if(slide){
-      const a=Math.sign(across||1)*(side<end?side:detour)
-      const b=Math.sign(along||1)*(side<end?detour:end)
+      const {x:nx,z:nz,depth}=parkedContact
+      const turn=detour*Math.sign(nx*along-nz*across||1)
+      const a=nx*depth-nz*turn
+      const b=nz*depth+nx*turn
       p.x+=a*c+b*s;p.z+=a*s-b*c
     }
     return true
@@ -173,7 +182,9 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
     pending.set(name,request)
     return request
   }
-  function fits(x,y,z,heading,radius){
+  const bumper={x:0,z:0,depth:0}
+  function fits(x,y,z,heading,radius,contact=null){
+    if(contact)contact.depth=0
     const dx=sin(heading),dz=-cos(heading)
     if(hypot(x,z)>coast-2.4||normals.some(n=>n.x*x+n.z*z>radius-2.4))return false
     for(const offset of [0,1.06,-1.06]){
@@ -181,7 +192,7 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
       const floor=land(px,pz),gate=pz-summitZ
       if(poolInset(px,pz)>-1.42)return false
       if(!Number.isFinite(floor)||floor<.13||abs(floor-y)>.81||molten(px,pz)||inLake(px,pz)||bay(px,pz)||
-         (gate>250&&gate<650&&abs(px)>19&&abs(px)<46)||!free(probe.set(px,floor,pz),1.04))return false
+         (gate>250&&gate<650&&abs(px)>19&&abs(px)<46)||!free(probe.set(px,floor,pz),1.04,false,false,contact))return false
       for(const side of [-.87,.87]){
         const edge=land(px-dz*side,pz+dx*side)
         if(edge<.06||abs(edge-floor)>.53)return false
@@ -370,6 +381,7 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
     get reverseExit(){return backOut},
     enter(p,yaw,radius,sport,traffic){
       backOut=false
+      scrubLeft=scrubRight=0
       if(this.nearby(p,sport)){
         if(normals.some(n=>selected.group.position.dot(n)>radius-2.5))return 'Move clear of the cage'
         p.copy(selected.group.position)
@@ -434,6 +446,9 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
     },
     step(p,dt,throttle,turn,brake,radius){
       const prior=speed
+      const release=exp(-dt*13)
+      scrubLeft*=release
+      scrubRight*=release
       const path=guide&&abs(turn)<.12&&throttle>=0&&guide(p,angle,speed)
       if(!path)guide=false
       else{
@@ -475,9 +490,35 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
         rearSlip=lerp(rearSlip,target,1-exp(-dt*(counter?12:braking?8:5*grip)))
         speed*=exp(-dt*abs(rearSlip)*(.56+.36*loose))
       }
-      const {x,z,next}=advance(p,speed*dt)
-      const y=land(x,z)
-      if(!fits(x,y,z,next,radius)||abs(y-p.y)>.11+abs(speed)*dt*.63){
+      let {x,z,next}=advance(p,speed*dt)
+      let y=land(x,z)
+      const rise=.11+abs(speed)*dt*.63
+      let clear=abs(y-p.y)<=rise&&fits(x,y,z,next,radius,bumper)
+      // Keep the distance parallel to a wall on a shallow scrape.
+      // Try steering free first. Retain the old heading only when
+      // turning would push the far end of the car into the wall.
+      if(!clear&&abs(y-p.y)<=rise&&bumper.depth>0&&abs(speed)>.001){
+        const dx=x-p.x,dz=z-p.z,run=hypot(dx,dz)
+        const normal=dx*bumper.x+dz*bumper.z
+        if(normal>-.48*run&&bumper.depth<run*.82+.002){
+          const out=Math.max(0,-normal)+Math.min(.001,run*.04)
+          const tx=x+bumper.x*out,tz=z+bumper.z*out,ty=land(tx,tz)
+          const canTurn=abs(ty-p.y)<=rise&&fits(tx,ty,tz,next,radius)
+          if(canTurn||(abs(ty-p.y)<=rise&&next!==angle&&fits(tx,ty,tz,angle,radius))){
+            x=tx;y=ty;z=tz;clear=true
+            if(!canTurn)next=angle
+            const incidence=abs(normal)/Math.max(.001,run)
+            // A glancing scrape loads the tyres nearest the wall.
+            // Let the existing tyre mix carry that side through the turn.
+            const scrub=T.MathUtils.smoothstep(abs(speed),1.3,7)*Math.min(.94,.28+1.6*incidence)
+            if(bumper.x*cos(angle)+bumper.z*sin(angle)>0)scrubLeft=Math.max(scrubLeft,scrub)
+            else scrubRight=Math.max(scrubRight,scrub)
+            speed*=exp(-dt*(.84+7*incidence))
+            rearSlip*=exp(-dt*12)
+          }
+        }
+      }
+      if(!clear){
         speed=rearSlip=0
         dust?.split?.()
         pose(p,dt)
