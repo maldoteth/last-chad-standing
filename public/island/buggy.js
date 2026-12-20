@@ -221,5 +221,7 @@ export function duneBuggy(){
     links.instanceMatrix.needsUpdate=true
     springs.instanceMatrix.needsUpdate=true
   }
-  return {model,wheels,suspension,driver,sport:false}
+  const cockpit={hip:new V(0,.668,.015),height:.842,pedal:new V(.136,.51,.698),
+    grip:(side,p)=>p.set(side*.16,.036,0).applyQuaternion(wheel.quaternion).add(wheel.position)}
+  return {model,wheels,suspension,driver,cockpit,sport:false}
 }
