@@ -4,6 +4,7 @@ import {gradeRoads,laneFinish} from './roads.js'
 import {gradeSalt,saltMaterial,saltX,saltZ} from './saltSteps.js'
 import {valeX,valeZ,scour as valleyFloor,fallout,ashFlakes} from './ashVale.js'
 import {updateVentLight,vaultShade} from './ventLight.js'
+import {basaltBeds} from './basaltBeds.js'
 import {causeway,brokenLip} from './causeway.js'
 import {gateArches} from './gateArches.js'
 import {furnaceGalleries} from './furnaceGalleries.js'
@@ -814,16 +815,18 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
       facets*=facets;facets/=max(.001,dot(facets,vec3(1.)));
       vec3 chips=texture2D(map,vaultPos.zy*.17).rgb*facets.x+
         texture2D(map,vaultPos.xz*.17).rgb*facets.y+texture2D(map,vaultPos.xy*.17).rgb*facets.z;
-      float band=sin(vaultPos.y*1.38+dot(vaultPos.xz,vec2(.13,.057))+chips.g*5.);
-      diffuseColor.rgb*=(.52+chips*2.7)*(.83+.17*band);
+      vec3 bedSite=vaultPos*.33;
+      float bedGrain=chips.g;
+      ${basaltBeds}
+      diffuseColor.rgb*=(.52+chips*2.7)*bedLight;
       float hearth=1.-smoothstep(44.,226.,vaultPos.y);
       float pool=1.-smoothstep(178.,364.,length(vaultPos.xz));
       float drift=.88+.12*sin(chamberTime*3.1+vaultPos.x*.11+vaultPos.z*.033);
       vec3 rockFace=normal*mat3(viewMatrix);
-      float exposure=(.66-.49*rockFace.y)*(.74+.26*smoothstep(-1.,-.53,band));
+      float exposure=(.66-.49*rockFace.y)*bedLight;
       totalEmissiveRadiance+=vec3(1.,.092,.004)*hearth*hearth*pool*drift*(.29+1.23*chips.r)*exposure;
-      if(length(vaultPos.xz)<346.)totalEmissiveRadiance+=reflectedFire(vaultPos,rockFace)*(.38+chips.r);
-      totalEmissiveRadiance+=bankLight(vaultPos,chamberTime)*(.45+chips.r);
+      if(length(vaultPos.xz)<346.)totalEmissiveRadiance+=reflectedFire(vaultPos,rockFace)*(.38+chips.r)*bedLight;
+      totalEmissiveRadiance+=bankLight(vaultPos,chamberTime)*(.45+chips.r)*bedLight;
       // The banks are long light sources. Their broad reflection on the
       // broken ceiling outlasts the tight glow around the channel edges.
       if(vaultPos.z>252.&&vaultPos.z<634.&&vaultPos.y>98.){
