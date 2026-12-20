@@ -77,7 +77,7 @@ export function districts(stage,blocks,surface,low,riverbed){
   const box=(...args)=>part(cube,...args)
   const post=(m,c,x,y,z,r,h)=>part(tube,m,c,x,y,z,r,h,r)
   const solid=(x,z,w,d)=>blocks.push({x,z,w:w/2,d:d/2,area:area??region(x,z)})
-  const rail=(x,z,w,d)=>blocks.push({x,z,w:w/2,d:d/2,rail:true,area})
+  const rail=(x,z,w,d,piles=null)=>blocks.push({x,z,w:w/2,d:d/2,rail:true,area,piles})
   const dark=0x273236,cream=0xffeed0,gold=0xe89835,teal=0x4e9384,red=0xb44934
   function sign(text,x,y,z,w,color='#ffd79e',angle=0){
     const canvas=document.createElement('canvas')

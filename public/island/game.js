@@ -547,13 +547,38 @@ function tunnelContact(p,pad,contact,slide=false){
   }
   return false
 }
-function free(p,pad=.65,overRail=false,camera=false,contact=null){
+// The rail bounds stop at the board edge. Tower bases project beyond
+// it, and the swimmer and camera can pass through the bays between.
+function riverPile(b,p,pad,actor=null){
+  if(Math.abs(p.x-b.x)>b.w+pad+.32||Math.abs(p.z-b.z)>b.d+pad+.32)return false
+  for(const post of b.piles){
+    const dx=p.x-post.x,dz=p.z-post.z,r=pad+post.radius
+    const d2=dx*dx+dz*dz
+    if(d2>=r*r)continue
+    if(!actor)return true
+    const d=Math.sqrt(d2)
+    const nx=d>1e-6?dx/d:1,nz=d>1e-6?dz/d:0
+    p.x+=nx*(r-d);p.z+=nz*(r-d)
+    // Let the swimmer glide along the post without repeatedly pushing
+    // into it after releasing the movement input.
+    if(actor.swim){
+      const inward=Math.min(0,nx*actor.glide.x+nz*actor.glide.z)
+      actor.glide.x-=nx*inward;actor.glide.z-=nz*inward
+    }
+    return true
+  }
+  return false
+}
+function free(p,pad=.65,overRail=false,camera=false,contact=null,swimView=false){
   if(tunnelContact(p,pad,contact))return false
   if(!camera&&inRampFlow(p.x,p.z,pad))return false
   if(ride.obstruction?.(p,pad,false,0,contact))return false
   if(!camera&&world.coastRocks.blocked(p.x,p.z,pad,terrainLevel))return false
-  return !pineContact(p,pad)&&!world.blocks.some(b=>!(camera&&b.palm)&&!(overRail&&b.rail)&&(!b.deck||p.y<4.59)&&
-    boxContact(p.x-b.x,p.z-b.z,b.w,b.d,pad,contact)&&!(camera&&b.span&&p.y+pad<spanUnderside(p.x,p.z,pad)))
+  return !pineContact(p,pad)&&!world.blocks.some(b=>{
+    if(swimView&&b.piles)return riverPile(b,p,pad)
+    return !(camera&&b.palm)&&!(overRail&&b.rail)&&(!b.deck||p.y<4.59)&&
+      boxContact(p.x-b.x,p.z-b.z,b.w,b.d,pad,contact)&&!(camera&&b.span&&p.y+pad<spanUnderside(p.x,p.z,pad))
+  })
 }
 // A steep bank can cut across both map axes. Keep the component of
 // the step along its contour without adding speed or crossing lava.
@@ -1459,21 +1484,9 @@ function update(dt){
     for(const b of world.blocks){
       if(b.span&&below)continue
       if(b.deck&&f.p.y>=4.34)continue
-      let x=f.p.x-b.x,z=f.p.z-b.z,dx=b.w+.4-Math.abs(x),dz=b.d+.4-Math.abs(z)
-      if(dx>0&&dz>0&&b.rail&&f.p.y<.35&&riverUnderpass(b.x,b.z)){
-        // Below the handrail only the nearest vertical support is solid.
-        const across=b.w>b.d,half=across?b.w:b.d
-        const bays=across?14:half>23?12:10
-        const spacing=2*half/bays
-        const index=Math.round(((across?x:z)+half)/spacing)
-        const radius=.4+(across&&(index===3||index===bays-3)?.32:.15)
-        if(across)x-=index*spacing-half
-        else z-=index*spacing-half
-        const distance=Math.hypot(x,z)
-        if(distance<radius&&distance>0){
-          f.p.x+=x*(radius/distance-1)
-          f.p.z+=z*(radius/distance-1)
-        }
+      const x=f.p.x-b.x,z=f.p.z-b.z,dx=b.w+.4-Math.abs(x),dz=b.d+.4-Math.abs(z)
+      if(b.piles&&(f.swim>0||f.p.y<.35)){
+        riverPile(b,f.p,.4,f)
         continue
       }
       if(dx>0&&dz>0&&boxContact(x,z,b.w,b.d,.4,wallContact)){
@@ -2387,7 +2400,7 @@ function render(now){
         const roof=height(test.x,test.z)-.56
         test.y=Math.min(test.y,roof-.15-margin)
         return test.y>=Math.max(me.water+.24,earth(test.x,test.z)+.16+margin)&&
-          free(test,.22+margin,true,true)
+          free(test,.22+margin,true,true,null,true)
       }
       if(passage(test.x,test.z)){
         test.y=T.MathUtils.clamp(test.y,section(test.z)+.39,section(test.z)+2.21)
@@ -2396,7 +2409,7 @@ function render(now){
       const under=underside!==Infinity&&test.y+.22+margin<underside
       if(!under&&underside!==Infinity&&test.y<(spanHeight(0,test.z)??underside+1.06)+.16+margin)return false
       const floor=under?groundBelowSpan(test.x,test.z):height(test.x,test.z)
-      return free(test,.22+margin,railLift>.12,true)&&test.y>=floor+.16+margin
+      return free(test,.22+margin,railLift>.12,true,null,inRiver)&&test.y>=floor+.16+margin
     }
     // Keep manual orbit, throws and crowded exchanges under their
     // original camera rules. The full boom sweep below still runs on

@@ -87,11 +87,13 @@ export function footbridge({box,post,wood,iron,solid,glow}){
     }
   }
   for(const side of [-1,1]){
-    const x=221+side*4
+    const x=221+side*4,piles=[]
     for(let i=0;i<=12;i++){
       const z=start+i*step*13,y=deck(z)
       const gate=i===0||i===12
-      post(wood,0x6f5136,x,y+(gate?.72:-.15),z,gate?.226:.143,gate?5.85:3.08)
+      const radius=gate?.226:.143
+      post(wood,0x6f5136,x,y+(gate?.72:-.15),z,radius,gate?5.85:3.08)
+      piles.push({x,z,radius})
       for(const h of [.26,1.04,1.19])post(iron,0x574539,x,y+h,z,gate?.25:.158,.093)
       for(let j=0;j<4;j++)post(wood,0xe4c492,x,y+.68+j*.066,z,gate?.258:.162,.059)
       if(i<12)for(const dx of [0,-2.59*side]){
@@ -111,6 +113,6 @@ export function footbridge({box,post,wood,iron,solid,glow}){
         box(wood,0x8a5d35,x-side*.73,3.66,z,2.04,.21,.23,0,-side*.79)
       }
     }
-    solid(x,-91,.27,48.1)
+    solid(x,-91,.27,48.1,piles)
   }
 }

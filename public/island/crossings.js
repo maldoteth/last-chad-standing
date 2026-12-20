@@ -90,12 +90,15 @@ export function spanDeck(b,{box,post,wood,iron,glow,rail}){
   }
   for(const side of [-1,1]){
     const v=4.27*side
-    rail(x+(across?0:v),z+(across?v:0),across?half*2:.23,across?.23:half*2)
+    const piles=[]
+    rail(x+(across?0:v),z+(across?v:0),across?half*2:.23,across?.23:half*2,piles)
     for(let i=0;i<=bays;i++){
       const u=-half+bay*i,y=arch(u,b)
       const tower=across&&(i===3||i===bays-3)
       const top=tower?7.3:1.31
-      peg(iron,paint,u,v,(y+top-1.5)/2,tower?.32:.135,y+top+1.5)
+      const radius=tower?.32:.135
+      peg(iron,paint,u,v,(y+top-1.5)/2,radius,y+top+1.5)
+      piles.push({x:x+(across?u:v),z:z+(across?v:u),radius})
       for(const h of [.17,1.13,top])peg(iron,0x493d31,u,v,y+h,tower?.39:.181,.102)
       if(i%2===0||tower){
         peg(glow,0xffb660,u,v,y+top+.23,.122,.36)
