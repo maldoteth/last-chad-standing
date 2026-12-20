@@ -282,14 +282,11 @@ export function magma(root,stone,clock,low,eruption=clock){
       return lavaPhase(metres,metres,pulse*sqrt(stretch)-run*.28*pow(stretch,.115));
     }
   `
-  const lake=new T.ShaderMaterial({
-    uniforms:{...uniforms,eruption,sources:{value:sources},vents:{value:vents}},
-    vertexShader:lakeLevel+undertow+`varying vec2 basin;
+  const lakeUniforms={...uniforms,eruption,sources:{value:sources},vents:{value:vents}}
+  const surface=lakeLevel+undertow+`
       uniform vec4 sources[5];
-      varying float wash;
-      void main(){
-        vec3 p=position;basin=p.xz;
-        p.y+=poolHeight(basin,clock,eruption);
+      float surfaceRise(vec2 basin,out float wash){
+        float rise=poolHeight(basin,clock,eruption);
         wash=0.;
         float stretch=length(modelMatrix[1].xyz);
         for(int i=0;i<5;i++){
@@ -307,8 +304,17 @@ export function magma(root,stone,clock,low,eruption=clock){
           float crest=sin(arrival(port.w,eruption,stretch,run));
           float roll=reach*(.5+.5*crest);
           wash=max(wash,roll);
-          p.y+=reach*(.21*crest+.19*roll);
+          rise+=reach*(.21*crest+.19*roll);
         }
+        return rise;
+      }`
+  const lake=new T.ShaderMaterial({
+    uniforms:lakeUniforms,
+    vertexShader:surface+`
+      varying vec2 basin;varying float wash;
+      void main(){
+        vec3 p=position;basin=p.xz;
+        p.y+=surfaceRise(basin,wash);
         gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
       }`,
     fragmentShader:field+pressure+`varying vec2 basin;varying float wash;uniform vec4 sources[5];
@@ -346,6 +352,70 @@ export function magma(root,stone,clock,low,eruption=clock){
   // rejects the submerged part of the lake before shading it.
   pool.renderOrder=1
   root.add(pool)
+  // Detached clinker rafts gather in the quieter reaches between falls.
+  // Keep the bevel above the lake and extend the broken rim below it.
+  const crust=new T.BufferGeometry(),vertices=[],sites=[],edges=[],faces=[]
+  const countRafts=low?42:88
+  for(let i=0;i<countRafts;i++){
+    const theta=i*2.399963,run=10.4+8.8*((i*.75487766)%1)
+    const x=run*Math.sin(theta),z=run*Math.cos(theta)
+    if((z>0&&Math.abs(x)<4)||sources.some(v=>Math.hypot(v.x-x,v.y-z)<3.1))continue
+    const size=.32+.89*Math.sin(i*7.61)**4
+    const start=vertices.length/3,phase=i*1.73
+    function point(u,h,v,edge){
+      vertices.push(u*size,h*size,v*size)
+      sites.push(x,z,phase)
+      edges.push(edge)
+    }
+    point(0,.224,0,0)
+    for(let k=0;k<7;k++){
+      const a=k*Math.PI*2/7+phase
+      const r=.83+.21*Math.sin(phase+12.17*k*k)
+      const u=Math.cos(a)*r,v=Math.sin(a)*r*.71
+      point(u*.82,.17+.043*Math.sin(a*3),v*.82,.24)
+      point(u,.065,v,.84)
+      point(u*.92,-.53,v*.92,1)
+      const j=start+1+k*3,b=start+1+((k+1)%7)*3
+      faces.push(start,b,j)
+      for(let m=0;m<2;m++)faces.push(j+m,b+m,j+m+1,b+m,b+m+1,j+m+1)
+    }
+  }
+  crust.setAttribute('position',new T.Float32BufferAttribute(vertices,3))
+  crust.setAttribute('raft',new T.Float32BufferAttribute(sites,3))
+  crust.setAttribute('rimHeat',new T.Float32BufferAttribute(edges,1))
+  crust.setIndex(faces)
+  crust.boundingSphere=new T.Sphere(new T.Vector3(),24)
+  const plates=new T.Mesh(crust,new T.ShaderMaterial({
+    uniforms:lakeUniforms,side:T.DoubleSide,
+    vertexShader:surface+`
+      attribute vec3 raft;attribute float rimHeat;
+      varying vec3 stoneSite;varying vec2 heat;
+      void main(){
+        float phase=raft.z+eruption*.47;
+        vec2 centre=raft.xy+vec2(.48*sin(phase),.34*cos(phase*.79));
+        float wash;
+        float h=surfaceRise(centre,wash);
+        float a=.27*sin(.64*phase),c=cos(a),s=sin(a);
+        vec2 offset=mat2(c,s,-s,c)*position.xz;
+        float tilt=dot(offset,vec2(.113*cos(phase),.083*sin(phase*1.7)));
+        vec3 p=vec3(centre.x+offset.x,position.y+h+tilt,centre.y+offset.y);
+        stoneSite=position+vec3(raft.x,0.,raft.y);
+        heat=vec2(rimHeat,wash);
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
+      }`,
+    fragmentShader:field+`
+      varying vec3 stoneSite;varying vec2 heat;
+      void main(){
+        vec3 grit=texture2D(stone,stoneSite.xz*.78+stoneSite.y*.19).rgb;
+        float edge=smoothstep(.22,.96,heat.x+.27*(grit.g-.29));
+        float seam=abs(crustNoise(stoneSite.xz*4.3)-.51);
+        float split=1.-smoothstep(.007,.039+min(.08,fwidth(seam)),seam);
+        float glow=.19+.59*edge+.23*split*heat.x+.15*heat.y;
+        gl_FragColor=vec4(thermal(glow)+grit*vec3(.23,.12,.085),1.);
+      }`
+  }))
+  plates.position.y=pool.position.y
+  root.add(plates)
   const curtain=fallMotion+`
     vec3 curtainSite(vec3 p,vec2 coord,float seed,float travel){
       float fall=1.-coord.y;
