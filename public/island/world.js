@@ -663,7 +663,7 @@ export function build(scene,low){
     bound.radius+=.035+.13*(bound.center.x/3.15)**2
     return bound
   })
-  function crownLeaves(x,y,z,size,angle,count,tints){
+  function crownLeaves(x,y,z,size,angle,count,tints,bounds=null){
     const fans=[]
     // Young spears stand above the spreading fans. Older leaves
     // droop below them, keeping the trunk junction in shade.
@@ -676,9 +676,11 @@ export function build(scene,low){
       add(frond,tint,x,y,z,scale,scale,scale,i*2.4+angle,elevation)
       // Sample the low fans with their actual planting transform.
       // Leave the wind to the blade shader so gusts cannot shake the view.
-      if(age>.49)for(const bound of fanBounds){
+      if(bounds||age>.49)for(const bound of fanBounds){
         const point=bound.center.clone().applyMatrix4(dummy.matrix)
-        fans.push({point,radius:scale*bound.radius})
+        const radius=scale*bound.radius
+        if(bounds)bounds.expandByPoint(point.clone().addScalar(radius)).expandByPoint(point.clone().addScalar(-radius))
+        if(age>.49)fans.push({point,radius})
       }
     }
     return fans
@@ -1061,19 +1063,29 @@ export function build(scene,low){
   }
   // Plant in metres so each tier on the climb reads as a separate
   // group. Preserve the broad lane between the beach and the bars.
-  function coastalPalm(x,z,size,angle){
+  const resortPalms=[]
+  function coastalPalm(x,z,size,angle,poolside=false){
     const h=5.65*size,y=earth(x,z)
     const rx=-Math.tan(.11)*cos(angle),rz=Math.tan(.11)*sin(angle)
     palmShift=new V(x,y,z)
     add(log,0xb89468,rx*(h-1)/2,(h-1)/2,rz*(h-1)/2,.186*size,(h+1)/cos(.11),.186*size,angle,.11)
     const rings=stemRings()
-    const fans=crownLeaves(rx*h,h,rz*h,size,angle,15,[0x3b5528,0x688736,0x8e9e3b])
+    const bounds=poolside?new T.Box3():null
+    const fans=crownLeaves(rx*h,h,rz*h,size,angle,15,[0x3b5528,0x688736,0x8e9e3b],bounds)
+    if(bounds){
+      // Include the upright spears in the aerial view. Keep the trunk
+      // base separate so empty space under the crown doesn't widen it.
+      resortPalms.push(new V(x,y,z))
+      const {min,max}=bounds
+      for(const u of [min.x,max.x])for(const v of [min.y,max.y])for(const w of [min.z,max.z])
+        resortPalms.push(new V(u,v,w))
+    }
     blocks.push({x,z,w:.19*size,d:.19*size,metric:true,palm:true,
       stem:{dx:rx,dz:rz,base:y,height:h,radius:.186*size,rings,fans}})
     palmShift=null
   }
   for(const side of [-1,1]){
-    for(const z of [-12,13,21,29])coastalPalm(side*20,z,1.61+.34*sin(z*side),z*.4)
+    for(const z of [-12,13,21,29])coastalPalm(side*20,z,1.61+.34*sin(z*side),z*.4,true)
     for(let i=0;i<18;i++){
       const dx=6.7+(i*9.31)%18.4,z=188.1+(i*7.21)%22
       coastalPalm(-156+side*dx,z,.88+.76*sin(i*9+side)**2,side*1.58+i*2.4)
@@ -1285,7 +1297,7 @@ export function build(scene,low){
   })
   const lightRight=new V().crossVectors(new V(0,1,0),sun).normalize()
   const lightUp=new V().crossVectors(sun,lightRight).normalize()
-  return {blocks,sea,ready,branchMask,weather,onBeach,rockRoom:coastCamera.room,coastRocks:coastCamera,animate(t,dt,eye,menu,player,radius=initialWall,fighters=[],tour=null,strideTime=dt,bagSound=null,strokeSound=null){
+  return {blocks,sea,ready,branchMask,weather,onBeach,resortPalms,rockRoom:coastCamera.room,coastRocks:coastCamera,animate(t,dt,eye,menu,player,radius=initialWall,fighters=[],tour=null,strideTime=dt,bagSound=null,strokeSound=null){
     weather.update(t);islands.update(t);mountain(t,eye);outer.update(t,eye,tour)
     mooring(t,eye,tour)
     // Inside Furnace Crown the lake replaces the daylight bouncing off
