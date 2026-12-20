@@ -1193,7 +1193,15 @@ export function bindMotion(model,bones,get,cc){
     boot.parent.getWorldQuaternion(parentTurn)
     boot.quaternion.premultiply(groundTurn.copy(parentTurn).invert().multiply(stepTurn).multiply(parentTurn))
   }
-  function stance(f,dt,moving,release,guardLoad){
+  // Carry pressure from the pivot to the returning boot as it plants.
+  // Use the same distribution in the kick, guard and follow-up punch.
+  function landingPressure(i,load){
+    if(!load)return 0
+    const transfer=T.MathUtils.smoothstep(landingAge,-.014,.045)
+    const bias=T.MathUtils.lerp(-.68,.29,transfer)
+    return load*(1+(i?-1:1)*landingSide*bias)
+  }
+  function stance(f,dt,moving,release,guardLoad,landingLoad){
     if(f.preview||f.down!=null||f.fall>0||moving>.06||f.evade>0||release>=1||dt<=0){
       plantWeight=0
       soles.fill(null)
@@ -1223,8 +1231,9 @@ export function bindMotion(model,bones,get,cc){
         pivotBoot(i,f.root.rotation.y,0)
         guardFoot(i,anchor,surface,0,weight,null,1)
         const slope=T.MathUtils.smoothstep(Math.abs(surface-f.p.y),.008,.06)
-        const reachWeight=Math.max(slope,stanceShift,guardLoad)
-        const load=guardLoad+(i?transfer:-transfer)*.55
+        const pressure=landingPressure(i,landingLoad)
+        const reachWeight=Math.max(slope,stanceShift,guardLoad,pressure)
+        const load=Math.max(pressure,guardLoad+(i?transfer:-transfer)*.55)
         if(reachWeight)drop=Math.max(drop,reachWeight*legDrop(i,anchor,p,.28+.16*load))
       }
     }
@@ -1237,7 +1246,8 @@ export function bindMotion(model,bones,get,cc){
       const target=anchor.clone()
       const share=i?transfer:-transfer
       if(share<0)guardRoll(i,target,-share*weight)
-      const pole=loadedKnee(f,i,target,p,Math.max(guardLoad+.38*share,steer,planted?.42*stanceShift:0))
+      const pole=loadedKnee(f,i,target,p,Math.max(landingPressure(i,landingLoad),
+        guardLoad+.38*share,steer,planted?.42*stanceShift:0))
       solve(hip,knee,boot,target,weight,pole)
     }
   }
@@ -1396,7 +1406,7 @@ export function bindMotion(model,bones,get,cc){
       foot.target=target
       const planted=mark.press?1-ramp(.74,.985):1-T.MathUtils.smoothstep(distance,.18,.34)
       const leadLoad=i?0:.67*transfer*step*planted
-      foot.load=Math.max(landingLoad,.54*pressure*pivot,leadLoad)
+      foot.load=Math.max(landingPressure(i,landingLoad),.54*pressure*pivot,leadLoad)
       // Measure both legs before moving the pelvis. The lower foot
       // can run out of reach while the other is already on the ground.
       const minimum=legDrop(i,target,end)
@@ -1624,13 +1634,14 @@ export function bindMotion(model,bones,get,cc){
       foot.at=at
       foot.contactY=contactY
       foot.pad=pad
-      foot.load=Math.max(landingLoad,.68*pressure)
+      const landing=landingPressure(i,landingLoad)
+      foot.load=Math.max(landing,.68*pressure)
       foot.adjust=pinned||transfer<1||landingLoad||Math.abs(correction)>.0005
       at.y+=T.MathUtils.clamp(correction,-.24,.24)
       if(settle>0){
         // Keep a soft knee as the heel comes down. Match the stance
         // solver at the clip boundary so the shin never locks first.
-        const flex=.28+.16*landingLoad
+        const flex=.28+.16*landing
         drop=Math.max(drop,legDrop(i,at,boot.getWorldPosition(new V()),flex))
       }
     }
@@ -2280,7 +2291,7 @@ export function bindMotion(model,bones,get,cc){
       if(!shuffle(f,dt,moving,bridging)&&!catchStep(f)){
         if(bridging)punchStep(f,f.link.from,1,moving,landingLoad)
         else if(f.attack?.feet&&f.down==null)punchStep(f,f.attack,progress,moving,landingLoad)
-        else if(!kicking||phase<.87)stance(f,dt,moving,Math.max(release,carry),Math.max(guardLoad,kicking?0:landingLoad))
+        else if(!kicking||phase<.87)stance(f,dt,moving,Math.max(release,carry),guardLoad,kicking?0:landingLoad)
       }
       if(running)runContact(f,phase,sprint)
       else landings.fill(null)
