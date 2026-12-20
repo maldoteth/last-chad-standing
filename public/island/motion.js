@@ -697,13 +697,14 @@ export function bindMotion(model,bones,get,cc){
         if(target.block&&target.en>7)intercept(body.arms,goal,forward)
         attack.contact=goal.clone()
       }
+      let compression=0,shoulderGive=0
       if(attack.guarded){
         // A guard without a recorded contact time uses the first
         // frame of the punch window. Never pass an absent time to IK.
         const impact=Number.isFinite(attack.blockedAt)?attack.blockedAt:duration*.45
         const since=Math.max(0,age-impact)
         if(attack.blockSurface&&since<.058){
-          const compression=1-T.MathUtils.smoothstep(since,.021,.058)
+          compression=1-T.MathUtils.smoothstep(since,.021,.058)
           goal.addScaledVector(guardTravel(attack.blockSurface,.045),compression)
         }
         // For a late block, finish the rebound while the wrist is
@@ -711,9 +712,28 @@ export function bindMotion(model,bones,get,cc){
         const release=Math.min(duration*.175,duration*.645-impact)
         const rebound=T.MathUtils.smoothstep(since,.012,Math.max(.032,release))
         goal.addScaledVector(forward,-.092*rebound)
+        // The elbow yields before the shoulder takes the load.
+        shoulderGive=T.MathUtils.smoothstep(since,.009,.057)*(1-ramp(.61,.73))
       }
-      const arm=arms[attack.cross?1:0]
+      const index=attack.cross?1:0
+      const arm=arms[index]
       if(!attack.hook){
+        // Roll the shoulder up beside the chin during extension. The
+        // nearer the cover, the less forward travel the collar needs.
+        // Stop adding reach as the wrist rebounds off a raised arm.
+        const collar=collars[index]
+        const socket=arm[0].getWorldPosition(new V())
+        const clavicle=socket.clone().sub(collar.getWorldPosition(new V()))
+        const length=clavicle.length()
+        if(length>.01){
+          const reach=T.MathUtils.smoothstep(socket.distanceTo(goal)/armSpans[index],.61,.97)
+          const drive=ramp(.26,.432)*(1-ramp(.49,.682))
+          const travel=(attack.cross?.24:.19)*drive*reach-.17*shoulderGive
+          const rise=drive*(.105+.074*reach)+.056*shoulderGive
+          const line=clavicle.clone().addScaledVector(forward,length*travel)
+          line.y+=length*rise
+          aim(collar,clavicle,line)
+        }
         // A glove stopped short by a high cover needs room for the
         // elbow to fold. Measure the remaining reach on this rig.
         const [shoulder,elbow,wrist]=arm.map(o=>o.getWorldPosition(new V()))
@@ -725,10 +745,23 @@ export function bindMotion(model,bones,get,cc){
       // Transport the elbow plane through extension and keep the
       // glove in line with the redirected forearm on the rebound.
       solve(...arm,goal,weight,pole,true)
+      // The wrist target follows the moving guard, but a rotating
+      // forearm can still drag the knuckles across it. Hold the pad
+      // direction through compression and ease back to the clip.
+      if(compression>0&&!attack.hook&&attack.blockSurface?.pad&&locked){
+        const wrist=arm[2].getWorldPosition(new V())
+        const hand=knuckles[index].getWorldPosition(new V()).sub(wrist)
+        const caughtPad=attack.blockSurface.pad.clone().sub(locked)
+        if(hand.lengthSq()>.0004&&caughtPad.lengthSq()>.0004){
+          const limit=Math.min(1,.38/Math.max(.001,hand.angleTo(caughtPad)))
+          const target=hand.clone().lerp(caughtPad,compression*limit)
+          aim(arm[2],hand,target)
+        }
+      }
       // Settle the padding at the end of a straight punch. Stay on
       // the approach line and leave misses and rebound poses alone.
       if(!attack.hook&&!locked&&target.block&&target.en>7&&phase>.32&&phase<=.525){
-        const pad=gloveSurface(body,knuckles[attack.cross?1:0])
+        const pad=gloveSurface(body,knuckles[index])
         if(pad&&pad.gap<.092){
           const toGuard=pad.point.clone().sub(pad.pad)
           const depth=toGuard.dot(forward)
