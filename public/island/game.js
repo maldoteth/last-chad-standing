@@ -607,7 +607,7 @@ function approach(distances){
 
 let boom=Infinity,railLift=0,headroom=0,facePan=0,faceTilt=0,craterView=0,spanView=0,gateView=0
 const restoreBoom=cameraDamper(.091,32)
-const frameGate=cameraDamper(.21),frameSpan=cameraDamper(.19),frameCrater=cameraDamper(.18)
+const frameGate=cameraDamper(.21),dampBridgeView=cameraDamper(.19),frameCrater=cameraDamper(.18)
 function shotZoom(value){
   if(cam.zoom===value)return
   cam.zoom=value
@@ -654,7 +654,7 @@ function reset(){
   const spawns=[[-76.96,127.3],[-212,83],[-136,-110],[-97,-202],[137,-20],[199,113],[104,250]]
   craterView=spanView=gateView=kickRate=kickAngle=0
   frameGate(0,0,0,true)
-  frameSpan(0,0,0,true)
+  dampBridgeView(0,0,0,true)
   frameCrater(0,0,0,true)
   landingPartner=null;landingUntil=0
   bridgeShoulder=0;bridgeAim.setScalar(0)
@@ -2175,7 +2175,7 @@ function render(now){
     const furnace=drop?.route==='furnace'||drop?.route==='drive'
     if(furnace)span*=T.MathUtils.smoothstep(range,28,52)
     const offSpan=Math.abs(me.p.x)>68||throat<0||throat>300
-    spanView=frameSpan(spanView,offSpan?0:span,dt,offSpan)
+    spanView=dampBridgeView(spanView,offSpan?0:span,dt,offSpan)
     // Lower from the chasm reveal to a shoulder view as the runner
     // approaches. Leave space between the two silhouettes and return
     // to the normal boom before the close combat camera takes over.
