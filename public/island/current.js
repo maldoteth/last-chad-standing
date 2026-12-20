@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {scale} from './scale.js'
+import {waterOptics} from './waterOptics.js'
 
 // The channel has one vertex per atlas unit and drops into the sea
 // along its last seven columns. Match the mesh between those vertices.
@@ -121,7 +122,7 @@ export function current(floor,time,gravel){
     shader.uniforms.fallSites={value:falls.map((_,i)=>poolEntry(i,.5))}
     shader.uniforms.chuteTiming={value:falls.map(([x,,,h])=>
       new T.Vector2(Math.sqrt(2*(4*h-channelHeight(x))/9.81),x*scale*5.71))}
-    shader.fragmentShader=chutePulse+`
+    shader.fragmentShader=waterOptics+chutePulse+`
     uniform float flow;
     uniform vec4 riverHits[6];
     uniform sampler2D bedLevel;
@@ -212,7 +213,7 @@ export function current(floor,time,gravel){
       normal=normalize(normal+mat3(viewMatrix)*vec3(wave.x,0.,wave.y)*(.18+.17*surge));
       vec3 toEye=normalize(vViewPosition);
       float incidence=clamp(dot(normal,toEye),0.,1.);
-      float sky=.021+.979*pow(1.-incidence,5.);
+      float sky=dielectric(incidence);
       // Bend the view through the moving interface, then refine the
       // intersection against the sloping bank. Keep the bed world-fixed.
       vec3 through=refract(-toEye,normal,.7502)*mat3(viewMatrix);
@@ -227,8 +228,8 @@ export function current(floor,time,gravel){
       vec3 gravelTint=vec3(.058,.048,.029)+vec3(.87,.86,.61)*(stones+.51*fineStone);
       float caustic=1.-smoothstep(.014,.108,abs(.58*riffle+.42*chop-.5));
       gravelTint*=.83+.58*caustic*resolved*smoothstep(.04,.31,depth);
-      vec3 clarity=exp(-pathLength*vec3(2.42,1.02,.79));
-      vec3 scatter=mix(vec3(.018,.138,.119),vec3(.005,.047,.061),smoothstep(.28,2.8,pathLength));
+      vec3 clarity=exp(-pathLength*vec3(2.42,1.35,1.64));
+      vec3 scatter=mix(vec3(.008,.049,.057),vec3(.031,.106,.084),swell);
       diffuseColor.rgb=mix(scatter*(.7+.51*swell),gravelTint,clarity);
       // Sample the opposite bank in the reflected view direction.
       // Sloping banks occlude open sky in the outer lanes.
@@ -247,6 +248,17 @@ export function current(floor,time,gravel){
         +drift*(.05+.27*streak)*(.26+.74*resolved);
       bubbles+=whitewater*(.14+.26*riffle);
       bubbles+=churn;
+      if(resolved>.0&&bubbles>.003){
+        vec2 q1,q2;
+        vec2 bulk=vec2(${streamSpeed},0.);
+        float weight=filmFlow(riverSite,flow,bulk,tangent*${streamSpeed}*downstream+wave*.31,q1,q2);
+        vec2 gain=filmContrast(length(q2-q1),weight);
+        vec2 scaleFilm=vec2(1.29,.521);
+        float strands=mix(eddy(q1*scaleFilm),eddy(q2*scaleFilm),weight)-.5;
+        float beads=mix(eddy(q1*5.7),eddy(q2*5.7),weight)-.5;
+        float strandMask=smoothstep(-.26,.24,strands*gain.x+.55*beads*gain.y);
+        bubbles*=mix(1.,.32+1.47*strandMask,resolved);
+      }
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.56,.7,.66),clamp(bubbles,0.,1.));
     `).replace('#include <opaque_fragment>',`
       // Compress the reflected sun on the shallow upstream bend.
