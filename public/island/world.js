@@ -17,6 +17,7 @@ import {duneTuft,duneWind} from './dunes.js'
 import {sandTracks} from './sandTracks.js'
 import {pineWoods} from './pines.js'
 import {highlands,summitZ,outerHeight,regions} from './highlands.js'
+import {archRadius,archStations,fallenArch} from './gateArches.js'
 import {wakes} from './wakes.js'
 import {leafFloor} from './leafFloor.js'
 import {lightSites} from './clearings.js'
@@ -472,6 +473,12 @@ export function build(scene,low){
   const outcrop=g=>g===reef||g===crag||g===headwall
   let blade
   const batches=new Map(),blocks=[],dummy=new T.Object3D()
+  // Keep the dry banks between the arch piers open. Use the same
+  // contact and sliding response as the rest of the island masonry.
+  for(const station of archStations)for(const side of [-1,1])
+    blocks.push({x:side*archRadius,z:summitZ+station,w:5.6,d:6,metric:true})
+  for(const stone of fallenArch)
+    blocks.push({x:stone.x,z:summitZ+stone.y,w:3.85,d:stone.z,metric:true})
   // The root and growing tip stay on the planted axis. Curve only the
   // exposed shaft so the collision footprint and moving fronds still meet it.
   function palmStem(low){

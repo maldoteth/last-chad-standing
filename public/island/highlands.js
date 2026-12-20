@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {magma,lips,rampFlows,fallMotion,channelPulse,lavaWidth,lavaHeight} from './magma.js'
+import {magma,lips,rampFlows,rampChannel,fallMotion,channelPulse,lavaWidth,lavaHeight} from './magma.js'
 import {gradeRoads,laneFinish} from './roads.js'
 import {gradeSalt,saltMaterial,saltX,saltZ} from './saltSteps.js'
 import {valeX,valeZ,scour as valleyFloor,fallout,ashFlakes} from './ashVale.js'
@@ -293,6 +293,20 @@ export function causewayHeight(x,z){
 }
 export function inLake(x,z){
   return abs(x)<230&&abs(z-summitZ)<230&&causewayHeight(x,z)==null&&outerHeight(x,z)<44
+}
+// The molten strip is partly buried in the terrain. Test the edge of
+// the footprint closest to the trough against the same visible triangles.
+export function inRampFlow(x,z,pad){
+  const v=z-summitZ
+  if(v<rampChannel.first*step-pad||v>rampChannel.last*step+pad)return false
+  const gap=abs(x)-rampChannel.centre
+  if(abs(gap)>rampChannel.half+pad)return false
+  const edge=x-T.MathUtils.clamp(gap,-pad,pad)*Math.sign(x)
+  // The flow emerges from beneath the ground at both ends.
+  const middle=(rampChannel.first+rampChannel.last)*step*.5
+  const sample=z+Math.sign(middle-v)*pad
+  return outerHeight(edge,z)<=outerHeight(0,z)-rampChannel.drop||
+    outerHeight(edge,sample)<=outerHeight(0,sample)-rampChannel.drop
 }
 // The shelf is wider than the bridge, and the tunnel widens again
 // beyond its foot. Keep the opponent's actual lateral position whenever
