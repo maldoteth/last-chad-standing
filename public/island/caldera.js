@@ -1,7 +1,7 @@
 import {causeway,brokenLip} from './causeway.js'
 import {magma,lips,vents,fallMotion,sprayCentre,sprayPower} from './magma.js'
 import {gradeRim} from './rimTrail.js'
-import {basaltBeds,basaltFace} from './basaltBeds.js'
+import {basaltBeds,basaltFace,basaltShelves} from './basaltBeds.js'
 import * as T from 'three'
 import {ridgeX,ridgeZ,shelfRadius} from './scale.js'
 const {sin,cos,hypot,abs,PI}=Math
@@ -270,6 +270,10 @@ export function caldera(scene,stone,low,tunnel=[]){
   const columns=new T.Mesh(cliffs,columnMat)
   columns.castShadow=columns.receiveShadow=true
   root.add(columns)
+  const ledges=basalt.clone()
+  ledges.color.set(0x514b4c)
+  ledges.onBeforeCompile=basalt.onBeforeCompile
+  basaltShelves(root,ledges,lips,low)
   // Broken basalt pipes step down either side of the ramp. Their
   // exposed caps and smaller splinters give a scale cue in the vault.
   const pipes=[]
