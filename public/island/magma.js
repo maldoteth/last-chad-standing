@@ -459,7 +459,7 @@ export function magma(root,stone,clock,low,eruption=clock){
   }))
   plates.position.y=pool.position.y
   root.add(plates)
-  const curtain=fallMotion+`
+  const curtain=`
     vec3 curtainSite(vec3 p,vec2 coord,float seed,float travel){
       float fall=1.-coord.y;
       float finger=sin(17.*coord.x+seed);
@@ -476,35 +476,58 @@ export function magma(root,stone,clock,low,eruption=clock){
       return p;
     }`
   const spill=new T.ShaderMaterial({
-    side:T.DoubleSide,uniforms:{...uniforms,eruption},
-    vertexShader:curtain+`varying vec2 sheet;varying float seed,travel;
+    side:T.DoubleSide,uniforms:lakeUniforms,
+    vertexShader:surface+curtain+`varying vec2 sheet;varying float seed,travel;
       attribute float lipHeight,lipWidth;
       varying vec2 span;
-      uniform float eruption;
       void main(){
         sheet=uv;seed=modelMatrix[3].y*4.3;
         span=vec2(uv.x-.5,1.)*lipWidth*length(modelMatrix[0].xyz);
         vec3 p=position;
-        float fall=1.-uv.y;
+        float fall=1.-max(0.,uv.y);
         // The heavy centre accelerates down the face. Thinner
         // rivulets separate laterally on the way to the lake.
         float stretch=length(modelMatrix[1].xyz);
         float metres=lipHeight*stretch;
         travel=lavaPhase(fall*metres,metres,eruption*sqrt(stretch));
-        p=curtainSite(p,uv,seed,travel);
+        p=curtainSite(p,vec2(uv.x,1.-fall),seed,travel);
+        // Roll the last two metres over the impact mound. The apron
+        // shares its first row with the falling sheet and disappears
+        // under the moving pool, even at the trough of a pressure wave.
+        float turn=1.-smoothstep(0.,2.15,uv.y*lipHeight);
+        if(turn>0.){
+          float fan=max(0.,-uv.y);
+          float side=uv.x-.5;
+          float tongue=.5+.5*sin(21.*side+seed);
+          float run=fan*(2.85+1.13*tongue-2.1*side*side);
+          if(fan>0.)travel=arrival(lipHeight,eruption,stretch,run);
+          p.x+=side*(turn*.78+run*1.38);
+          p.z-=.42*turn+run;
+          vec2 radial=normalize(modelMatrix[2].xz);
+          vec2 site=radial*p.z+vec2(radial.y,-radial.x)*p.x;
+          float wash;
+          vec2 offset,tilt;
+          float level=surfaceRise(site,wash,offset,tilt);
+          float roll=sin(3.14159*fan);
+          float rib=.13*tongue+.11*sin(travel+side*7.);
+          float mound=.48*(1.-fan)+roll*(.21+rib+.29*wash);
+          float sink=.85*smoothstep(.57,1.,fan);
+          p.y+=turn*(.25+level+mound-sink);
+        }
         gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
       }`,
     fragmentShader:field+`varying vec2 sheet;varying float seed,travel;
       varying vec2 span;
       void main(){
-        float fall=1.-sheet.y;
+        float fan=max(0.,-sheet.y);
+        float fall=1.-max(0.,sheet.y);
         vec2 p=vec2(sheet.x*6.+seed,travel*.5);
         float streak=lobe(p*vec2(1.4,.68));
         float splash=smoothstep(.83,1.,fall);
         float edge=abs(sheet.x-.5+.18*(streak-.52)+.05*sin(19.*fall+seed));
         float fine=texture2D(stone,p*vec2(.86,.34)).r;
         float pulse=.5+.5*sin(travel);
-        float width=.275+.137*sheet.y+.17*splash+.25*(streak-.5)+.082*pulse;
+        float width=.275+.137*max(0.,sheet.y)+.17*splash+.25*(streak-.5)+.082*pulse;
         float mask=1.-smoothstep(width-.16,width+.02,edge);
         float vein=lobe(vec2(p.x*2.25,p.y*.42));
         float fault=lobe(vec2(p.x*3.1,p.y*.82+streak));
@@ -557,6 +580,12 @@ export function magma(root,stone,clock,low,eruption=clock){
         float gap=smoothstep(.6,.81,rind)*smoothstep(.055,.32,edge);
         mask-=grainMask*unwind*gap*1.35;
         heat+=grainMask*(.105*lipGlow-(.21+.2*unwind)*clinker);
+        // The bright fold splits around islands of cooling clinker.
+        // Carry the same moving seams out into the lake.
+        float apron=smoothstep(0.,.68,fan);
+        heat+=.19*smoothstep(.93,1.,fall)*(1.-apron)*mask;
+        heat+=apron*(.21*split+.13*lipGlow-.28*shell-.17*edge);
+        mask-=apron*gap*.86;
         heat=mix(.055,heat,smoothstep(.045,.69,mask));
         if(mask<.08||heat<.09&&edge>.22)discard;
         vec3 lava=thermal(heat);
@@ -565,18 +594,24 @@ export function magma(root,stone,clock,low,eruption=clock){
   })
   const jets=[],peels=[],flow=[]
   for(const [a,w,h] of lips){
-    const geo=new T.PlaneGeometry(w,h,18,62)
+    // Keep the 62 falling rows and the droplet release indices intact.
+    // Negative sheet coordinates measure travel across the lake.
+    const apronRows=low?7:13
+    const geo=new T.PlaneGeometry(w,h,18,62+apronRows)
     const p=geo.attributes.position
     geo.setAttribute('lipHeight',new T.BufferAttribute(new Float32Array(p.count).fill(h),1))
     geo.setAttribute('lipWidth',new T.BufferAttribute(new Float32Array(p.count).fill(w),1))
     for(let i=0;i<p.count;i++){
-      const v=p.getY(i)/h+.5,u=p.getX(i)/w
+      const row=Math.floor(i/19)
+      const v=Math.max(0,1-row/62),u=p.getX(i)/w
+      geo.attributes.uv.setY(i,row>62?(62-row)/apronRows:v)
+      p.setY(i,h*(v-.5))
       const ridge=Math.sin(31*u+a)+.33*Math.cos(73*u-4*v)
       p.setZ(i,17.8+v*3.9+v**6*9.3+.24*ridge+.11*Math.sin(v*13+a))
       p.setX(i,p.getX(i)+.4*Math.cos(8*v+a))
     }
     geo.computeBoundingSphere()
-    geo.boundingSphere.radius+=2.6
+    geo.boundingSphere.radius+=6
     const stream=new T.Mesh(geo,spill)
     stream.rotation.y=a;stream.position.y=h*.5+3.15
     root.add(stream)
@@ -655,7 +690,7 @@ export function magma(root,stone,clock,low,eruption=clock){
   strands.setAttribute('flow',new T.InstancedBufferAttribute(new Float32Array(flow),4))
   const rain=new T.Mesh(strands,new T.ShaderMaterial({
     uniforms:{eruption},
-    vertexShader:curtain+`
+    vertexShader:fallMotion+curtain+`
       attribute vec4 originSite,flow;
       uniform float eruption;
       varying float heat;
