@@ -21,20 +21,27 @@ export function shutter(camera){
   function sample(fighters,dt){
     frame++
     let count=0
-    for(const fighter of fighters){
-      const action=fighter.attack
-      if(!action||action.kind==='f'||fighter.p.distanceToSquared(camera.position)>25)continue
-      const kick=action.kind==='k'
-      const chain=kick?fighter.targets.legs[action.round?1:0]:fighter.targets.arms[action.cross?1:0]
+    // Reserve the two available slots for live strikes first. A block
+    // can use the spare slot without displacing a simultaneous counter.
+    for(let pass=0;pass<2&&count<segments.length;pass++)for(const fighter of fighters){
+      const blocking=pass===1
+      const action=blocking?fighter.guardImpact:fighter.attack
+      if(!action||fighter.p.distanceToSquared(camera.position)>25)continue
+      if(blocking){
+        if(fighter.attack||!(fighter.flinch>0)||!fighter.targets.arms[fighter.guardArm])continue
+      }else if(action.kind==='f')continue
+      const kick=!blocking&&action.kind==='k'
+      const side=blocking?fighter.guardArm:(kick?action.round:action.cross)?1:0
+      const chain=kick?fighter.targets.legs[side]:fighter.targets.arms[side]
       chain[1].getWorldPosition(start)
       chain[2].getWorldPosition(end)
       // The second segment follows either the forefoot or the fist.
       // A turning glove can still sweep across the shot as the wrist
       // slows down. Keep the actual contact on the shorter exposure.
-      const pad=kick&&fighter.targets.feet?.[action.round?1:0]
+      const pad=kick&&fighter.targets.feet?.[side]
       if(pad?.skinned)toe.copy(pad.front)
       else{
-        const joint=kick?chain[2].children.find(b=>b.isBone):fighter.targets.knuckles?.[action.cross?1:0]
+        const joint=kick?chain[2].children.find(b=>b.isBone):fighter.targets.knuckles?.[side]
         if(joint)joint.getWorldPosition(toe)
         else toe.copy(end)
       }
@@ -42,14 +49,22 @@ export function shutter(camera){
       const hasTip=reach>.044&&reach<(kick?.32:.18)
       if(!hasTip)toe.copy(end)
       const prev=history.get(action)
-      if(prev&&prev.frame===frame-1&&dt>.001&&dt<.09&&count<2){
+      if(prev&&prev.frame===frame-1&&dt>.001&&dt<.09&&count<segments.length){
         // A late block can land after the nominal extension frame.
         // Keep the exact contact sharp, then reopen over the recoil.
-        if(action.landed&&prev.impact==null)prev.impact=action.age/action.duration
-        const impact=prev.impact??(kick?.475:.45)
-        const span=Math.min(1,Math.abs(action.age/action.duration-impact)*12)
-        const minimum=prev.impact==null?1:.19
-        const exposure=(minimum+(2-minimum)*span*span*(3-2*span))/110
+        let exposure
+        if(blocking){
+          // Each catch starts fresh at contact. Open briefly as the
+          // forearm gives way, then close as the guard settles.
+          const phase=Math.min(1,fighter.flinch/.18)
+          exposure=(.19+1.31*Math.sin(Math.PI*phase))/110
+        }else{
+          if(action.landed&&prev.impact==null)prev.impact=action.age/action.duration
+          const impact=prev.impact??(kick?.475:.45)
+          const span=Math.min(1,Math.abs(action.age/action.duration-impact)*12)
+          const minimum=prev.impact==null?1:.19
+          exposure=(minimum+(2-minimum)*span*span*(3-2*span))/110
+        }
         project(start,prev.start,deltaA,dt,exposure)
         project(end,prev.end,deltaB,dt,exposure)
         if(hasTip)project(toe,prev.toe,deltaToe,dt,exposure)
