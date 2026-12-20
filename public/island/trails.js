@@ -63,7 +63,7 @@ export const spanZ=-14
 export function catwalk(x,z){
   const u=(z-spanZ)/3.7
   if(Math.abs(x-34)>1.13||Math.abs(u)>1)return null
-  return 1.19-.32*(1-u*u)
+  return 1.19+.83*(1-u*u)
 }
 
 export function footbridge({box,post,wood,iron,solid,glow}){

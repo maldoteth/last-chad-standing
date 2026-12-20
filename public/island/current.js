@@ -88,7 +88,7 @@ export function current(floor,time){
   const w=544,h=264,bytes=new Uint8Array(w*h)
   for(let j=0;j<h;j++)for(let i=0;i<w;i++){
     const x=(i+.5)/8-24,z=(j+.5)/8-40
-    bytes[j*w+i]=Math.round(255*T.MathUtils.clamp(floor(x,z)+.3,0,1))
+    bytes[j*w+i]=Math.round(255*T.MathUtils.clamp((floor(x,z)+2.5)/3.2,0,1))
   }
   const bed=new T.DataTexture(bytes,w,h,T.RedFormat)
   bed.magFilter=bed.minFilter=T.LinearFilter
@@ -122,7 +122,7 @@ export function current(floor,time){
       p.xz/=6.5;
       if(p.z< -38.7||length(p.xz)>46.)discard;
       if(length(p.xz)>42.&&abs(p.z+14.)>2.25)discard;
-      float level=texture2D(bedLevel,(p.xz+vec2(24.,40.))/vec2(68.,33.)).r-.3;
+      float level=texture2D(bedLevel,(p.xz+vec2(24.,40.))/vec2(68.,33.)).r*3.2-2.5;
       float depth=max(0.,p.y-level);
       float run=max(0.,p.x+16.);
       float bend=exp(-.145*run);
@@ -172,12 +172,13 @@ export function current(floor,time){
       float sky=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),3.);
       vec3 shallow=vec3(.124,.165,.098)*(.69+.48*grain);
       diffuseColor.rgb=mix(shallow,diffuseColor.rgb*(.47+.54*swell),smoothstep(.012,.285,depth));
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.006,.054,.072)*(.76+.4*swell),smoothstep(.3,2.4,depth));
       // Sample the opposite bank in the reflected view direction.
       // Sloping banks occlude open sky in the outer lanes.
       vec3 reflected=reflect(-normalize(vViewPosition),normal)*mat3(viewMatrix);
       vec2 reach=reflected.xz*(1.36+.42*chop)/max(.35,reflected.y);
       float bank=texture2D(bedLevel,(p.xz+reach+vec2(24.,40.))/vec2(68.,33.)).r;
-      float canopy=smoothstep(.58,.94,bank+.14*(riffle-.5));
+      float canopy=smoothstep(.28,.64,bank*3.2-2.5+.14*(riffle-.5));
       vec3 mirror=mix(vec3(.46,.63,.78),vec3(.037,.072,.043),canopy);
       diffuseColor.rgb=mix(diffuseColor.rgb,mirror,.032+.45*sky);
       diffuseColor.rgb*=1.-.24*canopy;

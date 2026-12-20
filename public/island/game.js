@@ -9,7 +9,7 @@ import {gateDistance,circuitStart,foundryStop} from './roads.js'
 import {followRim} from './rimTrail.js'
 import {boundary} from './boundary.js'
 import {garden as inGarden,plant as underTruss,bay as passage,bayLevel as section,coast,initialWall,warning,closing,pier,molten} from './scale.js'
-import {land as height,location as district,terrainLevel,earth,groundBelowSpan} from './field.js'
+import {land as height,location as district,terrainLevel,earth,groundBelowSpan,riverUnderpass} from './field.js'
 import {spanHeight,spanUnderside} from './viaduct.js'
 import {beachHeight,swashHeight} from './sandTracks.js'
 import {soundscape} from './soundscape.js'
@@ -1375,6 +1375,22 @@ function update(dt){
       if(b.span&&below)continue
       if(b.deck&&f.p.y>=4.34)continue
       let x=f.p.x-b.x,z=f.p.z-b.z,dx=b.w+.4-Math.abs(x),dz=b.d+.4-Math.abs(z)
+      if(dx>0&&dz>0&&b.rail&&f.p.y<.35&&riverUnderpass(b.x,b.z)){
+        // Below the handrail only the nearest vertical support is solid.
+        const across=b.w>b.d,half=across?b.w:b.d
+        const bays=across?14:half>23?12:10
+        const spacing=2*half/bays
+        const index=Math.round(((across?x:z)+half)/spacing)
+        const radius=.4+(across&&(index===3||index===bays-3)?.32:.15)
+        if(across)x-=index*spacing-half
+        else z-=index*spacing-half
+        const distance=Math.hypot(x,z)
+        if(distance<radius&&distance>0){
+          f.p.x+=x*(radius/distance-1)
+          f.p.z+=z*(radius/distance-1)
+        }
+        continue
+      }
       if(dx>0&&dz>0){
         if(dx<dz)f.p.x+=Math.sign(x||1)*dx
         else f.p.z+=Math.sign(z||1)*dz
@@ -1443,7 +1459,12 @@ function update(dt){
       else if(gallery(f.p.x,oldZ)==null)f.p.z=oldZ
       else {f.p.x=oldX;f.p.z=oldZ}
     }
-    const bed=below&&spanHeight(f.p.x,f.p.z)!==null?groundBelowSpan(f.p.x,f.p.z):height(f.p.x,f.p.z)
+    // Keep swimmers on the riverbed beneath the timber decks. Follow
+    // the bed back up to the approaches if they turn along the span.
+    const underDeck=riverUnderpass(f.p.x,f.p.z)&&
+      (f.swim>0||riverUnderpass(oldX,oldZ)&&f.p.y<height(oldX,oldZ)-.3)
+    const bed=underDeck?earth(f.p.x,f.p.z):
+      below&&spanHeight(f.p.x,f.p.z)!==null?groundBelowSpan(f.p.x,f.p.z):height(f.p.x,f.p.z)
     const water=waterLevel(f.p.x,f.p.z)
     const depth=passage(f.p.x,f.p.z)||molten(f.p.x,f.p.z)||inLake(f.p.x,f.p.z)?0:water-bed
     const swim=T.MathUtils.smoothstep(depth,.74,1.22)
