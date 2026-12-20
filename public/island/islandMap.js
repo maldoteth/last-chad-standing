@@ -796,7 +796,11 @@ export function islandMap(scene,cam,open,back,start){
     exit()
     start(road.spawn,zones[current],road.aim,false,'circuit')
   }
-  el('starts').before(route,summit,passage,fly,coastline,buggy,extent)
+  const explore=document.createElement('button')
+  explore.textContent='FREE ROAM HERE ↗'
+  explore.hidden=true
+  explore.onclick=()=>engage(false,true)
+  el('starts').before(route,summit,passage,fly,coastline,buggy,extent,explore)
   route.onclick=()=>{
     const [,x,z,tx,tz]=routes[current]
     exit();start([x,z],zones[current],[tx,tz],false,current===inner+1?'furnace':true)
@@ -811,6 +815,7 @@ export function islandMap(scene,cam,open,back,start){
     passage.hidden=i!==inner&&i!==inner+1
     passage.textContent=i===inner?'Enter volcano':'South gate'
     current=i;overview=false
+    explore.hidden=false
     buggy.hidden=i!==3&&(i<inner+2||!circuitStart(zones[i][1],zones[i][2]))
     buggy.textContent=i===3?'Drive steel bridge ↗':'Drive coastal road ↗'
     el('landing').textContent=zones[i][0]
@@ -857,6 +862,7 @@ export function islandMap(scene,cam,open,back,start){
   })
   function atlas(full=true){
     resortReady=false
+    explore.hidden=true
     coast=null
     coastline.hidden=!full||reduced.matches
     buggy.hidden=true
@@ -887,10 +893,12 @@ export function islandMap(scene,cam,open,back,start){
   el('atlas').onclick=()=>{open();el('island').hidden=false;atlas()}
   el('overview').onclick=()=>atlas()
   el('return').onclick=exit
-  function engage(pair){
-    if(current===7&&flight?.crater&&!pair){
+  function engage(pair,solo=false){
+    if(overview||current<0)return
+    const mode=solo?'roam':false
+    if(current===7&&(flight?.crater||solo)&&!pair){
       exit()
-      start([ridgeX,ridgeZ+25],zones[7],[ridgeX,ridgeZ],false,true)
+      start([ridgeX,ridgeZ+25],zones[7],[ridgeX,ridgeZ],false,solo?'roam':true)
       return
     }
     const z=inbound()
@@ -906,19 +914,19 @@ export function islandMap(scene,cam,open,back,start){
         view:cam.view?.enabled?{...cam.view}:null,age:0,overlook,resort}
       exit()
       if(resort){
-        start(spawn(0,...entries[0]),zones[0],undefined,pair,false,descent)
+        start(spawn(0,...entries[0]),zones[0],undefined,pair,mode,descent)
         return
       }
       const [, , , ,x,bridgeZ]=regions[1]
-      start([x,z??bridgeZ],zones[current],[0,summitZ],pair,overlook?false:'furnace',descent)
+      start([x,z??bridgeZ],zones[current],[0,summitZ],pair,mode||(overlook?false:'furnace'),descent)
       return
     }
     exit()
     if(current>=inner){
       const [, , , ,x,z,tx,tz]=regions[current-inner]
-      start([x,z],zones[current],[tx,tz],pair)
+      start([x,z],zones[current],[tx,tz],pair,mode)
     }else if(pair&&current===7)start([130,-218],zones[current],[130,-222],true)
-    else start(spawn(current,...entries[current]),zones[current],current===4?shift(4,-36,-7):undefined,pair)
+    else start(spawn(current,...entries[current]),zones[current],current===4?shift(4,-36,-7):undefined,pair,mode)
   }
   el('confirm').onclick=()=>engage(false)
   el('faceoff').onclick=()=>engage(true)

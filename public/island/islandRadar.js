@@ -5,7 +5,7 @@ import {drawRoads,drivingRoads} from './roads.js'
 
 // Keep the bonnet towards the top of the display while the camera
 // orbits. Reserve more room ahead, reversing the offset in reverse.
-function drivingMap(ctx,whole,core,{p,yaw,speed,radius,alive,me}){
+function drivingMap(ctx,whole,core,{p,yaw,speed,radius,alive,me,exploring,parked,gate}){
   const scale=145/(98+Math.abs(speed)*3.9)
   const centre=150+44*Math.tanh(speed*.23)
   ctx.save()
@@ -26,7 +26,29 @@ function drivingMap(ctx,whole,core,{p,yaw,speed,radius,alive,me}){
   ctx.closePath()
   ctx.strokeStyle='#ff6753'
   ctx.lineWidth=6/scale
-  ctx.stroke()
+  if(!exploring)ctx.stroke()
+  for(const {group,heading} of parked){
+    const {x,z}=group.position
+    if(((x-p.x)**2+(z-p.z)**2)*scale*scale>270**2)continue
+    ctx.save()
+    ctx.translate(x,z)
+    ctx.rotate(heading)
+    ctx.scale(1/scale,1/scale)
+    ctx.fillStyle='#10212a'
+    ctx.fillRect(-8,-12,16,24)
+    ctx.fillStyle='#ffe2a0'
+    ctx.fillRect(-6,-10,12,20)
+    ctx.fillStyle='#142d39'
+    ctx.fillRect(-5,-6,10,4)
+    ctx.fillRect(-5,4,10,3)
+    ctx.restore()
+  }
+  if(gate){
+    ctx.beginPath()
+    ctx.arc(gate.x,gate.z,9/scale,0,Math.PI*2)
+    ctx.fillStyle='#53edff'
+    ctx.fill()
+  }
   for(const rival of alive){
     if(rival===me)continue
     ctx.beginPath()
