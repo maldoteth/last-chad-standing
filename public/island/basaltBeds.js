@@ -1,3 +1,35 @@
+// Use one continuous projection across the cut faces. The stock mesh
+// UVs restart on each column and squeeze the relief along tall shafts.
+export function basaltFace(shader,origin,frequency){
+  return shader.replace('#include <map_fragment>',`
+    vec3 rockSite=(vec4(-vViewPosition,0.)*viewMatrix).xyz+cameraPosition-${origin};
+    vec3 rockAxis=abs(normalize(cross(dFdx(rockSite),dFdy(rockSite))));
+    vec3 rockWeight=rockAxis*rockAxis;
+    rockWeight*=rockWeight;
+    rockWeight/=max(.0001,dot(rockWeight,vec3(1.)));
+    // Broad folds bend the grain before it reaches the next tile.
+    // Both maps follow the same fold even at a corner or overhang.
+    vec3 grainSite=rockSite*${frequency};
+    grainSite+=.19*sin(grainSite.zxy*1.63+grainSite.yzx*.77)
+              +.11*sin(grainSite.yzx*2.39-grainSite.xyz*.64);
+    vec3 rockGrain=texture2D(map,grainSite.zy).rgb*rockWeight.x+
+      texture2D(map,grainSite.xz+vec2(.31,.67)).rgb*rockWeight.y+
+      texture2D(map,grainSite.xy+vec2(.71,.23)).rgb*rockWeight.z;
+    diffuseColor.rgb*=mix(rockGrain,vec3(.18,.115,.076),.23);
+  `).replace('#include <normal_fragment_maps>',`
+    #ifdef USE_NORMALMAP
+      vec2 reliefX=texture2D(normalMap,grainSite.zy).xy*2.-1.;
+      vec2 reliefY=texture2D(normalMap,grainSite.xz+vec2(.31,.67)).xy*2.-1.;
+      vec2 reliefZ=texture2D(normalMap,grainSite.xy+vec2(.71,.23)).xy*2.-1.;
+      vec3 relief=vec3(0.,reliefX.y,reliefX.x)*rockWeight.x+
+        vec3(reliefY.x,0.,reliefY.y)*rockWeight.y+
+        vec3(reliefZ,0.)*rockWeight.z;
+      vec3 slope=mat3(viewMatrix)*relief;
+      normal=normalize(normal+normalScale.x*(slope-normal*dot(normal,slope)));
+    #endif
+  `)
+}
+
 // Both chambers use local metres. Let a fracture travel across adjacent
 // rock meshes, with a different scale for the much taller outer volcano.
 export const basaltBeds=`
