@@ -333,8 +333,17 @@ export function magma(root,stone,clock,low,eruption=clock){
         float band=abs(fold-.48+.13*(skin-.22));
         float crack=1.-smoothstep(.0,.058,band);
         float core=lobe(p*.17+drift*.26+t*.12);
-        float heat=.13+.58*smoothstep(.35,.74,core)+.31*crack+.17*skin-.17*grit;
-        heat+=surge*.29+wash*(.24+.25*crack+.19*skin);
+        // The inflows tear open broad lanes. Between them the skin
+        // wrinkles, cools and splits into overlapping dark plates.
+        float tear=fold+.19*(skin-.26)+.24*(core-.5);
+        float aa=min(.12,.58*fwidth(tear));
+        float lid=smoothstep(.47-aa,.58+aa,tear);
+        float current=smoothstep(.38,.72,core+.14*skin);
+        float openRock=1.-lid*(1.-.84*surge)*(1.-.73*wash);
+        float rim=1.-smoothstep(.012,.065+aa,abs(tear-.49));
+        float heat=.075+.12*skin+.078*current+.46*openRock*current;
+        heat+=.22*openRock+.24*rim+.17*crack*(1.-lid*.65)-.12*grit;
+        heat+=surge*.19+wash*(.19+.17*crack+.13*skin);
         for(int i=0;i<2;i++){
           float age=mod(eruption+vents[i].z,vents[i].w);
           float r=length(basin-vents[i].xy)+.23*(skin-.3);
@@ -343,6 +352,7 @@ export function magma(root,stone,clock,low,eruption=clock){
           heat+=.67*flare+.29*ripple;
         }
         vec3 c=thermal(heat)+vec3(.08,.059,.047)*grit;
+        c+=lid*vec3(.12,.044,.024)*rim*(.6+grit);
         gl_FragColor=vec4(c,1.);
       }`
   })
@@ -502,9 +512,22 @@ export function magma(root,stone,clock,low,eruption=clock){
           heat+=resolved*mask*(.14*rim+.09*(.5-band)-(.22+.21*exposed)*plate);
           mask-=resolved*exposed*smoothstep(.73,.92,seam)*smoothstep(.12,.37,edge);
         }
+        // Fast molten ribs slip past slower clinker. Break the outside
+        // into separate ropes before the sheet strikes the lake.
+        float unwind=smoothstep(.08,.65,fall)*(1.-splash);
+        float across=sheet.x*5.7+.55*(vein-.5)+.28*sin(seed+fall*8.);
+        float rib=crustNoise(vec2(across,travel*.18+seed));
+        float grainMask=1.-smoothstep(.25,.91,fwidth(across));
+        float rind=rib+.38*(fault-.5)+.28*(fine-.32)+.41*edge;
+        float clinker=smoothstep(.52,.77,rind);
+        float lipGlow=1.-smoothstep(.02,.106,abs(rind-.54));
+        float gap=smoothstep(.6,.81,rind)*smoothstep(.055,.32,edge);
+        mask-=grainMask*unwind*gap*1.35;
+        heat+=grainMask*(.105*lipGlow-(.21+.2*unwind)*clinker);
+        heat=mix(.055,heat,smoothstep(.045,.69,mask));
         if(mask<.08||heat<.09&&edge>.22)discard;
         vec3 lava=thermal(heat);
-        gl_FragColor=vec4(lava+shell*vec3(.066,.019,.009)*fine,1.);
+        gl_FragColor=vec4(lava+(shell+clinker)*vec3(.066,.026,.016)*fine,1.);
       }`
   })
   const jets=[],peels=[],flow=[]
