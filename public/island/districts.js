@@ -23,7 +23,7 @@ import {height,groundLevel,riverZ,fallsBridgeZ} from './world.js'
 
 const {sin,cos,PI}=Math
 const tau=PI*2
-export function districts(stage,blocks,surface,low,riverbed){
+export function districts(stage,blocks,surface,low,riverbed,riverMaps){
   let area=0
   const scene={add(o){
     if(area!=='wild')placeDistrict(o,area)
@@ -536,9 +536,8 @@ export function districts(stage,blocks,surface,low,riverbed){
     }
   }
   area='wild'
-  // Use the bank stone as the submerged gravel in the channel.
   const clock={value:0}
-  const water=current(riverbed,clock,stone.map)
+  const water=current(riverbed,clock,stone.map,riverMaps)
   const channel=new T.PlaneGeometry(68,33,68,1).rotateX(-PI/2)
   const bed=channel.attributes.position
   for(let i=0;i<bed.count;i++){

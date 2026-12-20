@@ -1,5 +1,5 @@
 import {riverZ,fallsBridgeZ} from './crossings.js'
-import {waterOptics} from './waterOptics.js'
+import {waterOptics,surfaceFilm} from './waterOptics.js'
 import {stormLine} from './stormLine.js'
 import {islandAsset} from './islandAsset.js'
 import {waystones} from './rimTrail.js'
@@ -1141,7 +1141,27 @@ export function build(scene,low){
     if(Math.abs(x+108)<8)continue
     coastalPalm(x,241+2.1*cos(i*3.21),1.45+.36*sin(i*4.42),i*2.34)
   }
-  const scenery=districts(scene,blocks,surface,low,(x,z)=>earth(x*scale,z*scale))
+  const film={swellBands:{value:null},foamCells:{value:null},filmReady:{value:0}}
+  const riverMaps={...film,riverStone:{value:null},riverRelief:{value:null},riverSky:{value:null},
+    bedReady:{value:0},skyReady:{value:0}}
+  // These optional layers can arrive after the first frame. Keep the
+  // base material on slow connections and share both film maps at sea.
+  async function waterTile(name,slot){
+    const image=await islandAsset(loader,'/island/river-'+name+'.jpg')
+    const map=new T.Texture(image)
+    map.flipY=false
+    map.wrapS=map.wrapT=T.RepeatWrapping
+    map.needsUpdate=true
+    slot.value=map
+  }
+  function waterDetail(){
+    Promise.all([waterTile('swell',film.swellBands),waterTile('froth',film.foamCells)])
+      .then(()=>{film.filmReady.value=1}).catch(console.warn)
+    Promise.all([waterTile('gravel',riverMaps.riverStone),waterTile('gravelN',riverMaps.riverRelief)])
+      .then(()=>{riverMaps.bedReady.value=1}).catch(console.warn)
+    if(!low)waterTile('canopy',riverMaps.riverSky).then(()=>{riverMaps.skyReady.value=1}).catch(console.warn)
+  }
+  const scenery=districts(scene,blocks,surface,low,(x,z)=>earth(x*scale,z*scale),riverMaps)
   const bark=surface('bark_brown_02',1)
   for(const t of [bark.map,bark.normalMap])t.repeat.set(1,4)
   // Driftwood shares the bark textures but stays opaque beside the lens.
@@ -1297,7 +1317,7 @@ export function build(scene,low){
   viaducts(scene,blocks,asphalt,roadN,texture('damaged_plaster',1),land)
   const mooring=harbourTug(scene,blocks,groundLevel(16,38))
   const washMap=rockWaterline(batches,[reef,crag,headwall],low,outer.cape,islands)
-  const sea=ocean(scene,low,islands.shoal,outer,mooring,washMap)
+  const sea=ocean(scene,low,islands.shoal,outer,mooring,washMap,film)
   const onBeach=(x,z)=>
     paths.distance(x/scale,z/scale)>.95&&!nearPlanks(x/scale,z/scale)&&
     hypot(x-130,z+221)>95&&!(Math.abs(x-104)<34&&z<258&&z>209)&&
@@ -1321,6 +1341,7 @@ export function build(scene,low){
   const updateBluffs=bluffWind(scene,blocks,low)
   const updateWatch=eastwatch(scene,blocks,low)
   const ready=Promise.all([environment,vegetation,dress(scene,blocks,low),...pending]).then(()=>{
+    waterDetail()
     for(const b of blocks){
       if(b.metric)continue
       if(b.tree){b.x+=b.tree.dx;b.z+=b.tree.dz;continue}
@@ -1501,7 +1522,7 @@ function rockWaterline(batches,shapes,low,cape,islands){
   }
   return {map:beach.map,cape:offshore.map,jets}
 }
-function ocean(scene,low,reefs,outer,mooring,washMap){
+function ocean(scene,low,reefs,outer,mooring,washMap,film){
   const fluid=createFluid({bounds:{min:{x:-29,y:31},max:{x:-1,y:53}},bed:(x,z)=>earth(x*scale,z*scale),level:0,cell:low?.65:.45})
   // Sample the actual bed, including inlets and headlands. Store the
   // shoreline band in one channel and a seamless wind field in the other.
@@ -1589,7 +1610,7 @@ function ocean(scene,low,reefs,outer,mooring,washMap){
   const field=new T.DataTexture(data,n,n,T.RedFormat)
   field.magFilter=field.minFilter=T.LinearFilter
   const mat=new T.ShaderMaterial({
-    uniforms:{t:{value:0},field:{value:field},shoals:{value:shoals},reefs:{value:reefs},seabed:{value:outer.seabed},
+    uniforms:{...film,t:{value:0},field:{value:field},shoals:{value:shoals},reefs:{value:reefs},seabed:{value:outer.seabed},
       rockLine:{value:washMap.map},capeLine:{value:washMap.cape},
       swimmer:{value:new T.Vector4(0,0,0,0)},swimPower:{value:0},
       tugFromWorld:{value:mooring.inverse},tugPosition:{value:mooring.position}},
@@ -1605,7 +1626,7 @@ function ocean(scene,low,reefs,outer,mooring,washMap){
         swellSlope=waveSample.yz;
         gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);
       }`,
-    fragmentShader:waterOptics+runup+`varying vec3 wp;varying vec2 swellSlope;uniform float t;uniform sampler2D field,shoals,reefs;
+    fragmentShader:waterOptics+surfaceFilm+runup+`varying vec3 wp;varying vec2 swellSlope;uniform float t;uniform sampler2D field,shoals,reefs;
     uniform highp sampler2D seabed;
     uniform sampler2D rockLine,capeLine;
     uniform vec4 swimmer;
@@ -1702,7 +1723,13 @@ function ocean(scene,low,reefs,outer,mooring,washMap){
       // Short ripples break up the reflection close to the surface.
       // Filter the fine band as it recedes instead of sparkling at distance.
       float capillary=1.-smoothstep(.007,.036,footprint);
-      N=normalize(N+vec3(chop-.5,0.,froth-.5)*.136*capillary);
+      float filmLod=clamp(log2(max(1.,footprint*6.5*839.)),0.,6.4);
+      vec2 ripples=vec2(chop-.5,froth-.5)*.136;
+      if(filmReady>.5&&capillary>.0){
+        vec2 surfaceFlow=.41*onshore-swellSlope;
+        ripples=.48*ripples+capillarySlope(wp.xz,t,surfaceFlow,filmLod,.26+.36*chop);
+      }
+      N=normalize(N+vec3(ripples.x,0.,ripples.y)*capillary);
       float bowFoam=0.;
       if(swimPower>0.){
         vec2 delta=wp.xz-swimmer.xy;
@@ -1744,6 +1771,7 @@ function ocean(scene,low,reefs,outer,mooring,washMap){
         float web=(mix(noiseSea(q1*2.7),noiseSea(q2*2.7),weight)-.5)*gain.x;
         float bead=(mix(noiseSea(q1*8.6),noiseSea(q2*8.6),weight)-.5)*gain.y;
         float film=smoothstep(-.23,.25,web+.43*bead*capillary);
+        if(filmReady>.5)film=mix(film,foamFilm(q1,q2,weight,gain,filmLod),.81*capillary);
         froth=mix(froth,film,.82*resolvedSea);
       }
       float lip=smoothstep(.62,.985,cos(phase));

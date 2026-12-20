@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {scale} from './scale.js'
-import {waterOptics} from './waterOptics.js'
+import {waterOptics,surfaceFilm} from './waterOptics.js'
 import {poolInset,poolLevel} from './pools.js'
 
 // The channel has one vertex per atlas unit and drops into the sea
@@ -144,7 +144,7 @@ export function sprayRock(material,time){
 
 // Store the height of the rendered riverbed in a narrow strip from the
 // pool to the estuary. Decks and walkways never enter the depth field.
-export function current(floor,time,gravel){
+export function current(floor,time,gravel,riverMaps){
   const w=544,h=264,bytes=new Uint8Array(w*h)
   for(let j=0;j<h;j++)for(let i=0;i<w;i++){
     const x=(i+.5)/8-24,z=(j+.5)/8-40
@@ -158,14 +158,16 @@ export function current(floor,time,gravel){
     shader.uniforms.flow=time
     shader.uniforms.riverHits={value:impacts}
     shader.uniforms.bedLevel={value:bed}
-    shader.uniforms.riverStone={value:gravel}
+    Object.assign(shader.uniforms,riverMaps)
+    shader.uniforms.bankStone={value:gravel}
     shader.uniforms.fallSites={value:inlets}
     shader.uniforms.chuteTiming={value:timings}
-    shader.fragmentShader=waterOptics+chutePulse+`
+    shader.fragmentShader=waterOptics+surfaceFilm+chutePulse+`
     uniform float flow;
     uniform vec4 riverHits[6];
     uniform sampler2D bedLevel;
-    uniform sampler2D riverStone;
+    uniform sampler2D riverStone,riverRelief,riverSky,bankStone;
+    uniform float bedReady,skyReady;
     uniform vec3 fallSites[5];
     uniform vec2 chuteTiming[5];
     float foamSeed(vec2 p){
@@ -251,6 +253,13 @@ export function current(floor,time,gravel){
         churn+=energy*smoothstep(.28,.78,grain)*(.84-.52*age);
       }
       wave+=.54*wash;
+      float filmLod=clamp(log2(max(1.,839.*length(fwidth(p.xz*6.5)))),0.,6.4);
+      if(filmReady>.5&&resolved>.0){
+        vec2 localFlow=tangent*${streamSpeed}*downstream+outflow;
+        vec2 ripple=capillarySlope(p.zx*6.5,flow,localFlow.yx,filmLod,
+          clamp(.27+.44*downstream+surge+churn,0.,1.));
+        wave+=ripple.yx*resolved*4.4;
+      }
       normal=normalize(normal+mat3(viewMatrix)*vec3(wave.x,0.,wave.y)*(.18+.17*surge));
       vec3 toEye=normalize(vViewPosition);
       float incidence=clamp(dot(normal,toEye),0.,1.);
@@ -264,9 +273,19 @@ export function current(floor,time,gravel){
       float bedY=texture2D(bedLevel,(probe+vec2(24.,40.))/vec2(68.,33.)).r*3.2-2.5;
       float pathLength=clamp(p.y-bedY,.45*depth,1.55*depth)/vertical;
       vec2 bottom=riverSite+through.xz*pathLength;
-      vec3 stones=texture2D(riverStone,bottom*.71).rgb;
-      vec3 fineStone=texture2D(riverStone,vec2(-bottom.y,bottom.x)*2.34).rgb;
-      vec3 gravelTint=vec3(.058,.048,.029)+vec3(.87,.86,.61)*(stones+.51*fineStone);
+      vec3 gravelTint;
+      if(bedReady>.5){
+        vec2 bedUv=bottom*.615;
+        vec3 grit=texture2D(riverStone,bedUv).rgb;
+        vec2 relief=texture2D(riverRelief,bedUv).xy-.5;
+        vec3 bedNormal=normalize(vec3(relief.x*1.72,1.,-relief.y*1.72));
+        float lightBed=max(0.,dot(bedNormal,normalize(vec3(-.52,.87,-.44))));
+        float silt=smoothstep(.33,.64,eddy(bottom*.107)+.34*(eddy(bottom*.68)-.5));
+        gravelTint=pow(grit,vec3(2.15))*mix(vec3(.89,.92,.935),vec3(1.275,1.038,.821),silt);
+        gravelTint*=.41+1.12*lightBed;
+      }else{
+        gravelTint=vec3(.058,.048,.029)+texture2D(bankStone,bottom*.71).rgb;
+      }
       float caustic=1.-smoothstep(.014,.108,abs(.58*riffle+.42*chop-.5));
       gravelTint*=.83+.58*caustic*resolved*smoothstep(.04,.31,depth);
       vec3 clarity=exp(-pathLength*vec3(2.42,1.35,1.64));
@@ -279,6 +298,15 @@ export function current(floor,time,gravel){
       float bank=texture2D(bedLevel,(p.xz+reach+vec2(24.,40.))/vec2(68.,33.)).r;
       float canopy=smoothstep(.28,.64,bank*3.2-2.5+.14*(riffle-.5));
       vec3 mirror=mix(vec3(.46,.63,.78),vec3(.037,.072,.043),canopy);
+      if(skyReady>.5){
+        vec2 envUv=vec2(.5+atan(-reflected.x,-reflected.z)*.159154943,
+          .5-asin(clamp(reflected.y,-1.,1.))*.318309886);
+        vec3 env=textureLod(riverSky,envUv,.83+.63*filmLod+1.4*surge).rgb;
+        vec3 radiance=(exp2(env*12.)-1.)/60.;
+        radiance*=mix(vec3(.676,.823,.802),vec3(.919,.946,.934),
+          smoothstep(.15,2.,dot(radiance,vec3(.2126,.7152,.0722))));
+        mirror=mix(mirror,radiance/(1.+.39*radiance),.87-.46*canopy);
+      }
       diffuseColor.rgb=mix(diffuseColor.rgb,mirror,.73*sky);
       diffuseColor.rgb*=1.-.24*canopy;
       float edge=1.-smoothstep(.008,.108,depth+.038*(.5-chop));
@@ -300,6 +328,11 @@ export function current(floor,time,gravel){
         float strands=mix(eddy(q1*scaleFilm),eddy(q2*scaleFilm),weight)-.5;
         float beads=mix(eddy(q1*5.7),eddy(q2*5.7),weight)-.5;
         float strandMask=smoothstep(-.26,.24,strands*gain.x+.55*beads*gain.y);
+        if(filmReady>.5){
+          float cells=foamFilm(q1.yx,q2.yx,weight,gain,filmLod);
+          strandMask=mix(strandMask,cells,.89);
+          bubbles+=cells*(.47*whitewater+.24*surge+.11*churn+.21*edge);
+        }
         bubbles*=mix(1.,.32+1.47*strandMask,resolved);
       }
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.56,.7,.66),clamp(bubbles,0.,1.));
