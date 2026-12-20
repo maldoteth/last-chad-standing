@@ -1441,7 +1441,7 @@ function rockWaterline(batches,shapes,low,cape,islands){
         const u=clamp(((i-x)*dx+(j-z)*dz)*inv)
         const d2=(i-x-u*dx)**2+(j-z-u*dz)**2
         const value=255*(1-d2/(reach*reach))
-        const index=shoal?2*(j*w+i)+1:j*w+i
+        const index=shoal?4*(j*w+i)+1:j*w+i
         if(value>bytes[index])bytes[index]=Math.round(value)
       }
     }
@@ -1789,19 +1789,30 @@ function ocean(scene,low,reefs,outer,mooring,washMap){
           foam=max(foam,lace);
         }
       }
-      if(rangeXZ>49.&&rangeXZ<145.){
+      if(rangeXZ>39.&&rangeXZ<145.){
         vec2 flow=p/288.+.5;
         vec2 reefSample=texture2D(reefs,flow).rg;
         float bar=reefSample.r;
-        vec2 ray=eye.xz/max(.001,length(eye.xz));
-        float silhouette=0.;
-        for(int j=1;j<=4;j++){
-          float reach=float(j)*3.8;
-          float coast=texture2D(reefs,flow+(N.xz*2.4-reach*ray)/288.).r;
-          silhouette=max(silhouette,coast*(1.-float(j)*.18));
-        }
-        col=mix(col,vec3(.045,.124,.123),.6*silhouette*(1.-smoothstep(.05,.55,eye.y)));
         col=mix(col,vec3(.034,.28,.245),smoothstep(.09,.34,bar)*.76);
+        // Reflect the resolved swell and part of the finer chop. Trace
+        // in metres, with short first steps to catch narrow inlet fins.
+        vec3 longNormal=normalize(vec3(-swellSlope.x,1.,-swellSlope.y));
+        vec3 ray=reflect(-eye,normalize(mix(longNormal,N,.36)));
+        float silhouette=0.;
+        if(ray.y>-.09&&ray.y<.85){
+          for(int j=1;j<=${low?6:10};j++){
+            float stepNo=float(j);
+            float reach=stepNo*(3.+stepNo*${low?'2.1':'.96'});
+            vec2 sampleUV=flow+ray.xz*(reach/(288.*6.5));
+            float summit=textureLod(reefs,sampleUV,0.).b*96.;
+            float above=summit-wp.y-max(.012,ray.y)*reach;
+            float hit=smoothstep(.04,.65+.024*reach,above)*smoothstep(.05,.72,summit);
+            silhouette=max(silhouette,hit*(1.-smoothstep(22.,135.,reach)));
+          }
+          float visibility=smoothstep(-.09,.016,ray.y)*(1.-smoothstep(.55,.85,ray.y));
+          float coverage=smoothstep(39.,46.,rangeXZ)*(1.-smoothstep(134.,145.,rangeXZ));
+          col=mix(col,vec3(.033,.073,.082),.74*visibility*silhouette*coverage);
+        }
         // Broad breakers wrap around the sea stacks. Leave patches
         // of darker water between the advancing crest and spent foam.
         float gap=15.6*sqrt(max(0.,1.-reefSample.g));
