@@ -23,8 +23,15 @@ export function grade(x,z,h){
   const cut=Math.max(Math.abs(x+163)-33,Math.abs(z-92)-14+3.8*Math.sin(x*.14)+1.17*Math.sin(z*.62+x*.21))
   return T.MathUtils.lerp(-3.5,ground,T.MathUtils.smoothstep(cut,0,6))
 }
+const pressX=-236.45
+export function pressCeiling(x,z){
+  if(Math.abs(x-pressX)>5)return Infinity
+  const end=Math.max(0,Math.abs(Math.abs(z-92)-16)-6.3)
+  return 5.38+end*end
+}
 export function road(x,z){
   return (Math.abs(x+108)<=6&&z>=-60&&z<=244)||
+    (Math.abs(x-pressX)<=3.1&&Math.abs(z-92)<=28)||
     (x>=-264&&x<=-114&&Math.abs(z-92)<=(x< -254?3.8:5.6))
 }
 export function west(scene,blocks,surface,wind,low){
@@ -83,7 +90,9 @@ export function west(scene,blocks,surface,wind,low){
   tar.onBeforeCompile=shader=>{
     shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
       vec3 site=cameraPosition-(vec4(vViewPosition,0.)*viewMatrix).xyz;
-      vec2 lane=site.x< -114.?vec2(site.z-92.,site.x):vec2(site.x+108.,site.z);
+      bool crossLane=abs(site.x-(${pressX.toFixed(2)}))<3.11&&abs(site.z-92.)>5.6;
+      vec2 lane=crossLane?vec2(site.x-(${pressX.toFixed(2)}),site.z):
+        site.x< -114.?vec2(site.z-92.,site.x):vec2(site.x+108.,site.z);
       float grit=texture2D(map,site.xz*.76).r;
       float offset=.1*sin(lane.y*.36)+.1*sin(lane.y*.61)+.08*grit;
       float tracks=abs(abs(abs(lane.x+offset)-2.66)-.84);
@@ -96,6 +105,16 @@ export function west(scene,blocks,surface,wind,low){
       // diagonals out of the truck lane and filter them at a distance.
       vec2 bay=vec2(site.x-(${foundryStop.toFixed(1)}),site.z-92.);
       float pixel=max(fwidth(bay.x),fwidth(bay.y));
+      if(crossLane){
+        float hall=abs(bay.y)-16.;
+        float shade=1.-smoothstep(4.5,6.6,abs(hall));
+        float lamps=exp(-1.32*pow(abs(mod(hall+2.,4.)-2.),2.)-.63*pow(abs(abs(lane.x)-1.51),2.));
+        float tread=1.-smoothstep(.1,.38,abs(abs(lane.x+offset)-.86));
+        diffuseColor.rgb*=mix(vec3(1.),vec3(.39,.36,.33)+lamps*vec3(.67,.46,.23),shade);
+        diffuseColor.rgb*=1.-.33*tread;
+        float stripe=1.-smoothstep(.047,.047+max(.012,pixel),abs(abs(lane.x)-2.15));
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.56,.31,.06),stripe*smoothstep(.03,.24,grit));
+      }
       if(site.x< -251.&&abs(bay.y)<3.8){
         float shade=1.-smoothstep(3.,5.5,abs(site.x+257.));
         float row=abs(mod(site.x+257.,2.67)-1.335);
@@ -112,7 +131,8 @@ export function west(scene,blocks,surface,wind,low){
         float stripe=1.-smoothstep(.045,.045+edge,abs(side-2.21));
         float diagonal=abs(fract((bay.x+side)*.79)-.5);
         float hatch=(1.-smoothstep(.18,.18+edge,diagonal))*smoothstep(2.42,2.52,side);
-        float paint=max(stripe,max(stopLine,hatch))*(1.-smoothstep(3.76,3.91,side));
+        float paint=max(stripe,max(stopLine,hatch))*(1.-smoothstep(3.76,3.91,side))*
+          smoothstep(2.42,2.77,abs(site.x-(${pressX.toFixed(2)})));
         float chips=smoothstep(.018,.19,grit+.035*sin(bay.x*32.+bay.y*14.));
         diffuseColor.rgb*=1.-.39*bayLength*rubber;
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.67,.34,.047),
@@ -258,9 +278,17 @@ export function west(scene,blocks,surface,wind,low){
   sign(-128,7.38,92,7.21,'LEE’S PARK',Math.PI/2)
   // Workshops frame the arrival court. The original market remains
   // accessible from the north lane below the water tower.
-  function shed(x,z,w,d,h,color,opening=0){
+  function shed(x,z,w,d,h,color,opening=0,cross=false){
     const lintel=7.65
-    if(opening){
+    if(cross){
+      for(const [left,right] of [[x-w/2,pressX-2.85],[pressX+2.85,x+w/2]]){
+        const mid=(left+right)/2
+        const side=mid<pressX?-1:1
+        solid(mid-side*.12,z,right-left+.24,d+.22)
+        build(zinc,color,mid,1+h/2,z,right-left,h,d)
+      }
+      build(zinc,color,pressX,(h+7.8)/2,z,5.7,h-5.8,d)
+    }else if(opening){
       const flank=(d-opening)/2
       for(const side of [-1,1]){
         const centre=z+side*(opening+flank)/2
@@ -274,12 +302,16 @@ export function west(scene,blocks,surface,wind,low){
     }
     build(iron,black,x,1+h,z,w+.82,.44,d+.82)
     for(const s of [-1,1]){
-      for(let i=0;i<w;i+=.48)build(paint,color,x-w/2+i,h*.5+1,z+s*d/2,.09,h,.14)
+      for(let i=0;i<w;i+=.48){
+        const px=x-w/2+i
+        if(!cross||Math.abs(px-pressX)>2.85)build(paint,color,px,h*.5+1,z+s*d/2,.09,h,.14)
+      }
       if(s>0)for(let i=0;i<d;i+=.46){
         const base=Math.abs(i-d/2)<opening/2+.05?lintel:1
         build(paint,color,x+w/2,(h+1+base)/2,z-d/2+i,.15,h+1-base,.088)
       }
       for(let i=0;i<w-2;i+=3){
+        if(cross&&Math.abs(x-w/2+i+1.5-pressX)<4.03)continue
         build(paint,black,x-w/2+i+1.5,h*.71+1,z+s*(d/2+.12),2.24,1.47,.18)
         for(let j=0;j<3;j++)build(bulbs,(i+j)%4?0x564638:0xffbd69,x-w/2+i+.84+j*.66,h*.71+1,z+s*(d/2+.23),.57,1.13,.068)
       }
@@ -295,11 +327,39 @@ export function west(scene,blocks,surface,wind,low){
   const walkway=new T.RingGeometry(1.62,2.58,32).rotateX(-Math.PI/2)
   const rail=new T.TorusGeometry(2.49,.045,6,32).rotateX(-Math.PI/2)
   for(const s of [-1,1]){
-    shed(-233,92+s*16,17,11,10+s*2,s<0?0x87402b:0x706354)
+    const hall=92+s*16
+    shed(-233,hall,17,11,10+s*2,s<0?0x87402b:0x706354,0,true)
+    // Both workshops open onto the same cross street. End the asphalt
+    // at the existing truck lane so the two surfaces never overlap.
+    build(tar,0x927c6a,pressX,.75,92+s*16.8,6.2,.56,22.4)
+    for(const side of [-1,1]){
+      const portal=hall+side*5.5
+      sign(pressX,7.56,portal+side*.22,5.52,s<0?'02   /   PRESS HALL':'03   /   ROLLING MILL',side<0?Math.PI:0)
+      build(girder,black,pressX,6.61,portal,6.23,.43,.45)
+      for(const y of [2.12,2.58,4.76]){
+        const px=pressX+side*2.7
+        build(paint,y>3?oxide:grey,px,y,hall,.095,10.96,.095,0,pipe,Math.PI/2)
+        for(const offset of [-4,0,4])build(iron,black,px,y,hall+offset,.156,.13,.156,0,pipe,Math.PI/2)
+      }
+    }
+    for(const offset of [-5.46,-4,0,4,5.46]){
+      const station=hall+offset
+      build(girder,oxide,pressX,6.33,station,5.7,.44,.28)
+      for(const side of [-1,1]){
+        const px=pressX+side*2.74
+        build(girder,black,px,3.62,station,.24,5.24,.32)
+        build(girder,oxide,px-side*.54,5.65,station,1.52,.16,.17,side*Math.PI/4)
+        for(let band=0;band<4;band++)build(paint,gold,px,1.28+band*.43,station,.26,.18,.34)
+        if(Math.abs(offset)<=4){
+          build(iron,black,pressX+side*1.51,6.03,station,1.74,.19,.32)
+          build(bulbs,0xffd697,pressX+side*1.51,5.91,station,1.58,.067,.25)
+        }
+      }
+    }
     shed(-251,92+s*21,12,14,16,0x554d43)
     shed(-221,92+s*8.7,6,4,6,0x88604a)
     for(let i=0;i<5;i++){
-      const x=-212-7*i,z=92+s*(5.5+1.8*Math.sin(i*13))
+      const x=i===4?-240.72:-212-7*i,z=92+s*(5.5+1.8*Math.sin(i*13))
       build(wood,0xad794b,x,1.77,z,1.72,1.55,1.65)
       solid(x,z,1.72,1.65)
       for(const y of [1.17,2.35])build(paint,black,x,y,z,1.78,.061,1.69)
@@ -591,7 +651,7 @@ export function west(scene,blocks,surface,wind,low){
     }
   }
   for(let j=0;j<5;j++){
-    const x=-220-j*6.3,base=8.6+rise*(-218-x)/run
+    const x=j===3?-240.42:-220-j*6.3,base=8.6+rise*(-218-x)/run
     for(const s of [-1,1]){
       const z=85.3+s*1.32
       build(paint,black,x,base/2,z,.29,base,.32)
