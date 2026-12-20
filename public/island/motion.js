@@ -218,7 +218,7 @@ export function bindMotion(model,bones,get,cc){
     const angle=2*Math.acos(Math.min(1,sampled.w))
     head.quaternion.premultiply(headRotation.identity().slerp(sampled,amount*Math.min(1,.49/Math.max(.001,angle))))
   }
-  function solve(thigh,calf,foot,goal,amount,pole,carry=false,rotateTip=carry,pivot=null){
+  function solve(thigh,calf,foot,goal,amount,pole,carry=false,rotateTip=carry,pivot=null,kick=null){
     const hip=thigh.getWorldPosition(new V()),knee=calf.getWorldPosition(new V())
     const end=foot.getWorldPosition(new V()),rotation=foot.getWorldQuaternion(new Q())
     goal.lerp(end,1-amount)
@@ -277,7 +277,27 @@ export function bindMotion(model,bones,get,cc){
       }
     }else if(pole)bend.lerp(pole,amount)
     bend.addScaledVector(axis,-bend.dot(axis)).normalize()
-    const joint=axis.multiplyScalar(projection).addScaledVector(bend,Math.sqrt(Math.max(0,a*a-projection*projection)))
+    const radius=Math.sqrt(Math.max(0,a*a-projection*projection))
+    if(kick){
+      // Transport the last bend with the moving ankle. Near extension
+      // a few millimetres of lateral motion can reverse the sampled
+      // pole. Limit only the excess roll, leaving reach and arc intact.
+      const last=kick.kneePlane
+      const phase=kick.age/kick.duration
+      const dt=last?kick.age-last.age:Infinity
+      if(dt>=0&&dt<.12&&last.axis.dot(axis)>.5){
+        const carried=last.bend.clone().applyQuaternion(new Q().setFromUnitVectors(last.axis,axis))
+        if(bend.lengthSq()<.001)bend.copy(carried)
+        const turn=Math.atan2(axis.dot(carried.clone().cross(bend)),carried.dot(bend))
+        const open=1-T.MathUtils.smoothstep(Math.min(radius,last.radius)/(a+b),.055,.165)
+        const guide=T.MathUtils.smoothstep(phase,.24,.34)*(1-T.MathUtils.smoothstep(phase,.59,.72))
+        const limit=T.MathUtils.lerp(18,6,open)*dt
+        const excess=turn-T.MathUtils.clamp(turn,-limit,limit)
+        bend.applyAxisAngle(axis,-excess*open*guide)
+      }
+      if(bend.lengthSq()>.5)kick.kneePlane={axis:axis.clone(),bend:bend.clone(),radius,age:kick.age}
+    }
+    const joint=axis.multiplyScalar(projection).addScaledVector(bend,radius)
     aim(thigh,knee.clone().sub(hip),joint)
     const now=calf.getWorldPosition(new V())
     aim(calf,foot.getWorldPosition(new V()).sub(now),goal.sub(now))
@@ -551,7 +571,7 @@ export function bindMotion(model,bones,get,cc){
           pole.applyAxisAngle(axis,.68*lift*steep*weight*open)
         }
       }
-      solve(upper,lower,boot,destination,1,pole,true,attack.round)
+      solve(upper,lower,boot,destination,1,pole,true,attack.round,null,attack)
       if(attack.round&&!attack.rib&&weight>0){
         // The toe bones sit at different depths inside the boots. Use
         // the actual sole line to ease a steep instep toward the shin.
