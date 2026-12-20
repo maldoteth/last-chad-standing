@@ -157,13 +157,14 @@ export function wheelDust(scene){
   scene.add(cloud)
   const point=new T.Vector3()
   let slot=0,metres=0,until=0
-  function emit(car,speed,angle,braking,steer,dt){
+  function emit(car,speed,angle,braking,steer,dt,rearSlip=0){
     const pace=Math.abs(speed)
     if(pace<2.4)return
     metres+=pace*dt
     if(metres<.81)return
     metres%=.81
-    const slip=Math.min(1,Math.abs(steer)*pace*.34+(braking?.78:0))
+    const sideways=speed*Math.sin(rearSlip)
+    const slip=Math.min(1,Math.abs(steer)*pace*.34+(braking?.78:0)+Math.abs(sideways)*.28)
     for(const wheel of car.wheels){
       if(wheel.name.includes('front')!==(speed<0))continue
       wheel.getWorldPosition(point)
@@ -179,7 +180,7 @@ export function wheelDust(scene){
       const ash=surface==='ash',sand=surface==='sand'
       const color=paved?[.24,.23,.22]:ash?[.29,.17,.12]:sand?[.66,.48,.29]:[.32,.22,.14]
       const strength=Math.min(1,pace/13)*(paved?.32*slip:.38+.31*slip)
-      const side=-Math.sign(wheel.position.x)*(.19+.45*Math.random()+.38*slip)
+      const side=-Math.sign(wheel.position.x)*(.19+.45*Math.random()+.38*slip)+sideways*.54
       const back=-speed*(.016+.015*Math.random())
       origin.setXYZW(slot,x,y+.09,z,clock.value)
       drift.setXYZW(slot,side*Math.cos(angle)+back*Math.sin(angle),.27+.38*Math.random()+.23*slip,

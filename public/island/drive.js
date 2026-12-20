@@ -24,6 +24,7 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
   const reduced=matchMedia('(prefers-reduced-motion: reduce)')
   let dust=null
   let loadFactor=0,guide=false
+  let rearSlip=0
   const fleet=[]
   // Keep the contact shade directly below each tyre even when braking
   // pitches the body forward. Share one draw across nearby vehicles.
@@ -76,7 +77,8 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
       patch.kind=kind
       patch.pan=clamp(((x-chassis.position.x)*right[0]+(z-chassis.position.z)*right[2])*.46,-.85,.85)
       patch.load=weight*clamp(1-.29*side*turn+travel*1.6,.38,1.56)
-      patch.scrub=hardSurface(kind)?Math.max(braking ? .82 : 0,T.MathUtils.smoothstep(abs(turn),.48,.96)):0
+      const sliding=wheel.name.includes('front')?0:T.MathUtils.smoothstep(abs(rearSlip),.025,.23)
+      patch.scrub=hardSurface(kind)?Math.max(sliding,braking ? .82 : 0,T.MathUtils.smoothstep(abs(turn),.48,.96)):0
       count++
     }
     contacts.length=count
@@ -200,12 +202,17 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
   }
   // Integrate the rear tyre contact arc, then move the body origin
   // back from the axle. This also preserves the pivot in reverse.
+  function curvature(){
+    return (Math.tan(steer)*cos(rearSlip)-sin(rearSlip))/car.wheelbase
+  }
   function advance(p,travel){
-    const sweep=travel*Math.tan(steer)/car.wheelbase
+    // The front tyre follows the steering line while the rear contact
+    // moves outward. Use the same arc for pedestrian look-ahead.
+    const sweep=travel*curvature()
     const next=angle+sweep,mid=angle+sweep*.5
     const chord=travel*(abs(sweep)<.0001?1:2*sin(sweep*.5)/sweep)
-    const x=p.x+sin(mid)*chord+car.rear*(sin(angle)-sin(next))
-    const z=p.z-cos(mid)*chord+car.rear*(cos(next)-cos(angle))
+    const x=p.x+sin(mid+rearSlip)*chord+car.rear*(sin(angle)-sin(next))
+    const z=p.z-cos(mid+rearSlip)*chord+car.rear*(cos(next)-cos(angle))
     return {x,z,next}
   }
   function pose(p,dt,acceleration=0,body=chassis,vehicle=car,heading=angle){
@@ -237,8 +244,9 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
       const limit=car.suspension?.19:.118
       w.position.y=(.429+clamp(lift,-limit,limit))/scale
       // The inner wheel runs a shorter arc and steers more tightly.
-      // The two front wheel axes intersect on the rear axle line.
-      const along=1-b*curve,side=front?wheelbase*curve:0
+      // Only the rolling component spins the tyre during a slide.
+      const rolling=dt?cos(rearSlip):1
+      const along=rolling-b*(dt?curvature():0),side=front?wheelbase*curve*rolling:0
       patch.position.set(p.x+dx*a-dz*b,ground+.012,p.z+dz*a+dx*b)
       patch.rotation.set(-slope,Math.PI-angle,roll,'YXZ')
       if(front)patch.rotateY(-Math.atan2(side,along))
@@ -372,7 +380,7 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
         const ahead=clearance(p.x,p.z,angle,radius,6,traffic)
         backOut=ahead<3&&clearance(p.x,p.z,angle,radius,-6,traffic)>ahead
         if(car.driver)car.driver.visible=true
-        speed=steer=loadFactor=0;braking=false;boom=6
+        speed=steer=loadFactor=rearSlip=0;braking=false;boom=6
         orbit=elevation=hold=grade=reveal=truss=bend=approach=0;follow=angle
         pose(p,0)
         return ''
@@ -406,7 +414,7 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
         chassis.add(car.model)
         if(car.driver)car.driver.visible=true
         car.model.visible=true
-        angle=chosen;speed=steer=loadFactor=0;braking=false;boom=6
+        angle=chosen;speed=steer=loadFactor=rearSlip=0;braking=false;boom=6
         orbit=elevation=hold=grade=reveal=truss=bend=approach=0;follow=angle
         pose(p,0)
         return ''
@@ -420,7 +428,7 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
         car.suspension?.(false)
         storeCar(car,angle,chassis.position,chassis.rotation)
       }else if(car)chassis.remove(car.model)
-      car=null;speed=0;guide=false
+      car=null;speed=rearSlip=0;guide=false
     },
     step(p,dt,throttle,turn,brake,radius){
       const prior=speed
@@ -448,10 +456,27 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
       const lock=Math.min(.56/(1+.05*abs(speed)),Math.atan2(wheelbase*12,speed*speed))
       const desired=path?clamp(Math.atan(wheelbase*path.curvature),-lock,lock):turn*lock
       steer=lerp(steer,desired,1-exp(-dt*(path?14:9)))
+      // Brake into a bend to break rear traction. Retain the parking
+      // geometry in reverse and the guide's exact curvature on bridges.
+      if(path||speed<=3)rearSlip=0
+      else{
+        const surface=tyreSurface(p.x,p.y,p.z)
+        const loose=surface==='sand'||surface==='ash'?1:surface==='earth'?.62:0
+        const grip=1-loose*(car.suspension?.19:.36)
+        const demand=speed*speed*Math.tan(steer)/wheelbase
+        const threshold=grip*(braking?3.6:11.4)
+        const slide=T.MathUtils.smoothstep(abs(demand),threshold,threshold+6)
+        // Bound extra yaw rate even at the sports car's top speed.
+        const limit=Math.min(.29,wheelbase*(braking?1.06:.34)/speed)
+        const target=-Math.sign(demand)*limit*slide*T.MathUtils.smoothstep(speed,3,9)
+        const counter=steer*rearSlip>0
+        rearSlip=lerp(rearSlip,target,1-exp(-dt*(counter?12:braking?8:5*grip)))
+        speed*=exp(-dt*abs(rearSlip)*(.56+.36*loose))
+      }
       const {x,z,next}=advance(p,speed*dt)
       const y=land(x,z)
       if(!fits(x,y,z,next,radius)||abs(y-p.y)>.11+abs(speed)*dt*.63){
-        speed=0
+        speed=rearSlip=0
         dust?.split?.()
         pose(p,dt)
         return abs(prior)>3
@@ -476,7 +501,7 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
       if(abs(speed)<=2.4&&abs(prior)>2.4)dust?.split?.()
       if(!reduced.matches&&abs(speed)>2.4){
         dust??=wheelDust(scene)
-        dust.emit(car,speed,angle,braking,steer,dt)
+        dust.emit(car,speed,angle,braking,steer,dt,rearSlip)
       }
       return false
     },
@@ -505,8 +530,8 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
       const auto=!manual&&!rear&&!reduced.matches&&speed>0
       const weight=auto?T.MathUtils.smoothstep(speed,3,11)*(1-T.MathUtils.smoothstep(abs(orbit),.04,.4)):0
       const delta=Math.atan2(sin(angle-view),cos(angle-view))
-      const arc=run*Math.tan(steer)/car.wheelbase
-      const target=weight*clamp(delta+.5*arc,-.37,.37)
+      const arc=run*curvature()
+      const target=weight*clamp(delta+rearSlip+.5*arc,-.37,.37)
       bend=rear||reduced.matches?0:lerp(bend,target,1-exp(-dt*(auto?7:13)))
       const aheadX=sin(view+bend),aheadZ=-cos(view+bend)
       const rise=land(p.x+aheadX*run,p.z+aheadZ*run)-p.y
