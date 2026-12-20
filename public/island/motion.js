@@ -1711,7 +1711,7 @@ export function bindMotion(model,bones,get,cc){
     const head=targets.head.getWorldPosition(new V())
     const shift=head.clone().sub(f.p).applyQuaternion(f.root.quaternion.clone().invert())
     model.position.z+=w*(.47*pace-shift.z)
-    model.position.y+=w*(f.water+.245+.04*Math.cos(2*beat)-head.y)
+    model.position.y+=w*(f.surfaceY+.245+.04*Math.cos(2*beat)-head.y)
     const local=(x,y,z)=>new V(x,y,z).applyQuaternion(f.root.quaternion)
     for(let i=0;i<2;i++){
       const side=i?-1:1,a=beat+i*Math.PI

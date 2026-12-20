@@ -6,7 +6,9 @@ import {swashHeight} from './sandTracks.js'
 
 // Follow the final pose so a high kick, a missed swing or an idle boot
 // above the water cannot leave a disturbance.
-export function wakes(scene,low,bed,passage,fluid,onBeach){
+export function wakes(scene,low,bed,passage,sea,onBeach){
+  const {fluid,shoals,waveVertex,swellHeight}=sea
+  const clock={value:0}
   const limit=low?8:16,count=low?18:38
   const reduced=matchMedia('(prefers-reduced-motion: reduce)')
   const tracks=new WeakMap(),point=new T.Vector3(),velocity=new T.Vector3()
@@ -15,13 +17,25 @@ export function wakes(scene,low,bed,passage,fluid,onBeach){
   const lastStroke=new T.Vector3()
   let tail=0,tracking=false
   let cursor=0,frame=0
-  const quad=new T.PlaneGeometry(2,2).rotateX(-Math.PI/2)
+  const divisions=low?3:6
+  const quad=new T.PlaneGeometry(2,2,divisions,divisions).rotateX(-Math.PI/2)
   const rings=new T.InstancedMesh(quad,new T.ShaderMaterial({
+    uniforms:{t:clock,shoals:{value:shoals}},
     transparent:true,depthWrite:false,
-    vertexShader:`varying vec2 coord;varying vec3 state;
+    vertexShader:waveVertex+`varying vec2 coord;varying vec3 state;
       void main(){
         coord=position.xz;state=instanceColor;
-        gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);
+        vec4 site=instanceMatrix*vec4(position,1.);
+        if(instanceMatrix[3].y==0.&&length(site.xz)>240.){
+          vec2 cell=floor(site.xz),f=fract(site.xz);
+          bool upper=f.x+f.y>1.;
+          if(upper){cell+=1.;f=1.-f;}
+          float stepX=upper?-1.:1.;
+          site.y+=(1.-f.x-f.y)*swellAt(cell).x
+            +f.x*swellAt(cell+vec2(stepX,0.)).x+f.y*swellAt(cell+vec2(0.,stepX)).x;
+        }
+        site.y+=.012;
+        gl_Position=projectionMatrix*modelViewMatrix*site;
       }`,
     fragmentShader:`varying vec2 coord;varying vec3 state;
       void main(){
@@ -58,7 +72,7 @@ export function wakes(scene,low,bed,passage,fluid,onBeach){
   scene.add(rings)
   const transform=new T.Object3D(),state=new T.Color()
   function stamp(p,w,d,yaw,age,power,contact){
-    transform.position.set(p.x,p.y+.012,p.z);transform.rotation.y=yaw
+    transform.position.copy(p);transform.rotation.y=yaw
     transform.scale.set(w,1,d);transform.updateMatrix()
     rings.setMatrixAt(rings.count,transform.matrix)
     rings.setColorAt(rings.count++,state.setRGB(age,power,contact))
@@ -72,7 +86,6 @@ export function wakes(scene,low,bed,passage,fluid,onBeach){
   g.setAttribute('position',new T.Float32BufferAttribute(seeds,3))
   g.setAttribute('source',new T.Float32BufferAttribute(birth,4))
   g.setAttribute('drift',new T.Float32BufferAttribute(speed,3))
-  const clock={value:0}
   const spray=new T.Points(g,new T.ShaderMaterial({
     uniforms:{clock},transparent:true,depthWrite:false,
     vertexShader:`attribute vec4 source;attribute vec3 drift;uniform float clock;
@@ -162,17 +175,20 @@ export function wakes(scene,low,bed,passage,fluid,onBeach){
         // the sand itself rather than a horizontal plane above it.
         const wash=water===0&&ground>=.018&&ground<.26&&
           radius2>=260*260&&radius2<=318*318&&onBeach?.(x,z)
-        const depth=wash?swashHeight(x,z,time)-ground:water-ground
-        const level=wash?ground:water
+        const level=wash?ground:water===0?swellHeight(x,z,time):water
+        const depth=wash?swashHeight(x,z,time)-ground:level-ground
+        const gap=point.y-level
+        const lastGap=prev.gap??gap
+        prev.gap=gap
         const wet=depth>(wash?0:-.018)&&point.y<level+.045
-        if(wet&&!wash&&(!swimming||point.y>water-.16)){
+        if(wet&&!wash&&(!swimming||gap>-.16)){
           const yaw=!swimming&&pad.valid?Math.atan2(pad.front.x-pad.rear.x,pad.front.z-pad.rear.z):f.root.rotation.y
-          stamp({x,y:level,z},.24,.39,yaw,0,.72,1)
+          stamp({x,y:water,z},.24,.39,yaw,0,.72,1)
         }
         // A fast hand can cross the surface in one render. Interpolate
         // the crossing instead of following the hand below the water.
-        const entering=point.y<=level
-        const stroke=swimming&&depth>.04&&entering!==(prev.p.y<=level)
+        const entering=gap<=0
+        const stroke=swimming&&depth>.04&&entering!==(lastGap<=0)
         if(prev.frame===frame-1&&(swimming?stroke:wet)&&time>=prev.rest){
           velocity.subVectors(point,prev.p).multiplyScalar(1/dt)
           const speed=velocity.length()
@@ -185,17 +201,21 @@ export function wakes(scene,low,bed,passage,fluid,onBeach){
             }
             const index=cursor++%limit,item=pool[index]
             item.age=0;item.p.set(x,level,z)
-            if(stroke)item.p.lerpVectors(prev.p,point,(level-prev.p.y)/(point.y-prev.p.y))
+            if(stroke)item.p.lerpVectors(prev.p,point,lastGap/(lastGap-gap))
+            // The ring follows the surface. Spray leaves the moving
+            // surface once and keeps its launch elevation in flight.
+            const launch=stroke?item.p.y:level
+            if(!wash)item.p.y=water
             item.power=Math.min(1.19,.49+.064*speed+.047*Math.abs(velocity.y))
             if(stroke&&!entering)item.power*=.66
             if(stroke&&water>0)disturbRiver(item.p,time,item.power)
             item.wash=wash
             if(wash)item.power*=.28+.58*T.MathUtils.smoothstep(depth,0,.15)
             item.v.copy(velocity).multiplyScalar(.105).clampLength(0,1.07)
-            if(!wash&&level===0)fluid.displace(item.p.x/scale,item.p.z/scale,.61,.036*item.power)
+            if(!wash&&water===0)fluid.displace(item.p.x/scale,item.p.z/scale,.61,.036*item.power)
             for(let j=index*count;j<(index+1)*count;j++){
               g.attributes.source.setXYZW(j,item.p.x,item.p.z,time,item.power)
-              g.attributes.drift.setXYZ(j,item.v.x,item.v.z,level)
+              g.attributes.drift.setXYZ(j,item.v.x,item.v.z,launch)
             }
             dirty=true
           }

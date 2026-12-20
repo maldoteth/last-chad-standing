@@ -1240,7 +1240,7 @@ export function build(scene,low){
     paths.distance(x/scale,z/scale)>.95&&!nearPlanks(x/scale,z/scale)&&
     hypot(x-130,z+221)>95&&!(Math.abs(x-104)<34&&z<258&&z>209)&&
     !(z>213&&z<255&&x< -82&&x> -185)
-  const contacts=wakes(scene,low,land,bay,sea.fluid,onBeach)
+  const contacts=wakes(scene,low,land,bay,sea,onBeach)
   const tracks=sandTracks(scene,low,earth,land,onBeach)
   const drift=leafFloor(scene,low,land,(x,z)=>paths.distance(x/scale,z/scale))
   let updateGrove,updatePines
@@ -1455,6 +1455,51 @@ function ocean(scene,low,reefs,outer,mooring,washMap){
   // with the lens. The last few rows ease back to the distant plane.
   const cells=low?68:112
   const surface=new T.PlaneGeometry(cells,cells,cells,cells).rotateX(-Math.PI/2)
+  // The hand and head samples use the same metre grid as the water.
+  // Interpolate across the actual triangle diagonal, including when
+  // a stroke crosses a grid line on the way out of the water.
+  function nodeHeight(x,z,t){
+    const r=hypot(x,z)
+    if(r<=242)return 0
+    let strength=T.MathUtils.smoothstep(r,242,277)
+    if(r<338){
+      const u=(x/715+.5)*shoreSize-.5,v=(z/715+.5)*shoreSize-.5
+      const i=Math.floor(u),j=Math.floor(v),offset=2*(j*shoreSize+i)
+      const row=offset+2*shoreSize
+      const a=T.MathUtils.lerp(texels[offset],texels[offset+2],u-i)
+      const b=T.MathUtils.lerp(texels[row],texels[row+2],u-i)
+      const depth=(T.MathUtils.lerp(a,b,v-j)/255-.5)*2.5
+      const shallow=T.MathUtils.smoothstep(depth,.015,.55)
+      strength*=.16+.84*T.MathUtils.lerp(shallow,1,T.MathUtils.smoothstep(r,312,338))
+    }
+    const crest=sin(.36*x+.47*z+2.26*t)
+    return strength*(.122*crest+.028*(crest*crest-.5)+.058*sin(-.64*x+.53*z+2.71*t))
+  }
+  function swellHeight(x,z,t){
+    const i=Math.floor(x),j=Math.floor(z),u=x-i,v=z-j
+    const east=nodeHeight(i+1,j,t),south=nodeHeight(i,j+1,t)
+    return u+v<=1?(1-u-v)*nodeHeight(i,j,t)+u*east+v*south:
+      (u+v-1)*nodeHeight(i+1,j+1,t)+(1-v)*east+(1-u)*south
+  }
+  const waveVertex=`
+    uniform float t;
+    uniform sampler2D shoals;
+    const float rim=${(cells/2).toFixed(1)};
+    vec3 swellAt(vec2 site){
+      float reach=length(site-cameraPosition.xz);
+      float coast=length(site);
+      float fade=(1.-smoothstep(.59*rim,rim-2.,reach))*smoothstep(242.,277.,coast);
+      if(fade<=0.)return vec3(0.);
+      float bed=(texture2D(shoals,site/715.+.5).r-.5)*2.5;
+      float shoal=mix(smoothstep(.015,.55,bed),1.,smoothstep(312.,338.,coast));
+      float strength=fade*(.16+.84*shoal);
+      vec2 wind=vec2(.36,.47),crossSea=vec2(-.64,.53);
+      float a=dot(site,wind)+2.26*t;
+      float b=dot(site,crossSea)+2.71*t;
+      float crest=sin(a);
+      float h=.122*crest+.028*(crest*crest-.5)+.058*sin(b);
+      return strength*vec3(h,(.122+.056*crest)*cos(a)*wind+.058*cos(b)*crossSea);
+    }`
   const n=64,data=new Uint8Array(n*n)
   // UNORM keeps linear filtering available on mobile WebGL as well.
   const field=new T.DataTexture(data,n,n,T.RedFormat)
@@ -1464,38 +1509,16 @@ function ocean(scene,low,reefs,outer,mooring,washMap){
       rockLine:{value:washMap.map},capeLine:{value:washMap.cape},
       swimmer:{value:new T.Vector4(0,0,0,0)},swimPower:{value:0},
       tugFromWorld:{value:mooring.inverse},tugPosition:{value:mooring.position}},
-    vertexShader:`uniform float t;
-      uniform sampler2D shoals;
-      uniform vec4 swimmer;
+    vertexShader:waveVertex+`
       varying vec3 wp;
       varying vec2 swellSlope;
       void main(){
         vec2 grid=position.xz;
-        const float rim=${(cells/2).toFixed(1)};
         vec2 site=floor(cameraPosition.xz)+grid;
         site=mix(site,sign(grid)*9300.,step(vec2(rim-.5),abs(grid)));
-        wp=vec3(site.x,0.,site.y);
-        swellSlope=vec2(0.);
-        float reach=length(site-cameraPosition.xz);
-        float coast=length(site);
-        float fade=(1.-smoothstep(.59*rim,rim-2.,reach))*smoothstep(242.,277.,coast);
-        if(fade>0.){
-          // Slow the vertical motion on the sand and let the existing
-          // run-up own the thin film at the water's edge.
-          float bed=(texture2D(shoals,site/715.+.5).r-.5)*2.5;
-          float shoal=mix(smoothstep(.015,.55,bed),1.,smoothstep(312.,338.,coast));
-          // Hand ripples and the bow wake sit on the swimming plane.
-          // Keep the immediate stroke area level while pitching the
-          // incoming face of the swell beyond the wake.
-          float wakeRoom=smoothstep(2.2,5.6,distance(site,swimmer.xy));
-          float strength=fade*(.16+.84*shoal)*wakeRoom;
-          vec2 wind=vec2(.36,.47),crossSea=vec2(-.64,.53);
-          float a=dot(site,wind)+2.26*t;
-          float b=dot(site,crossSea)+2.71*t;
-          float crest=sin(a);
-          wp.y=strength*(.122*crest+.028*(crest*crest-.5)+.058*sin(b));
-          swellSlope=strength*((.122+.056*crest)*cos(a)*wind+.058*cos(b)*crossSea);
-        }
+        vec3 waveSample=swellAt(site);
+        wp=vec3(site.x,waveSample.x,site.y);
+        swellSlope=waveSample.yz;
         gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);
       }`,
     fragmentShader:waterOptics+runup+`varying vec3 wp;varying vec2 swellSlope;uniform float t;uniform sampler2D field,shoals,reefs;
@@ -1854,7 +1877,7 @@ function ocean(scene,low,reefs,outer,mooring,washMap){
       void main(){vec2 d=gl_PointCoord-.5;gl_FragColor=vec4(.93,1.,1.,.62*foam*exp(-10.*dot(d,d)));}`
   })))
   let next=0
-  return {fluid,update(t,dt,player){
+  return {fluid,swellHeight,waveVertex,shoals,update(t,dt,player){
     mat.uniforms.t.value=t
     mat.uniforms.swimPower.value=player?.swim?player.swim*player.paddle:0
     if(player){
