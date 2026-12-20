@@ -1677,11 +1677,11 @@ function ocean(scene,low,reefs,outer,mooring,washMap){
       // arrival along the coast and let old foam fragment behind them.
       // Stagger the breaking point along the beach. The broader
       // patches travel with the swell while the fine froth drains.
+      float surf=(1.-smoothstep(.18,.72,depth))*(1.-smoothstep(.06,.32,footprint));
       float groupSea=.5;
       if(surf>.001)groupSea+=
         (swellNoise(wp.xz*vec2(.31,.43)+vec2(.36,.28)*t)-.5)*(1.-smoothstep(.07,.31,footprint));
       float phase=edge*10.8+t*1.44+3.7*roll+.49*chop+1.86*(groupSea-.5);
-      float surf=(1.-smoothstep(.18,.72,depth))*(1.-smoothstep(.06,.32,footprint));
       // Let the swell steepen over a beach, but leave the separate
       // rock wash in charge at a cliff or a sharp change of bed.
       float beach=surf*smoothstep(.008,.047,gradeSea)*(1.-smoothstep(.36,.86,gradeSea));
