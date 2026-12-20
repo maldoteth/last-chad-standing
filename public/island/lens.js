@@ -238,7 +238,7 @@ export function lens(renderer,camera,low,branchMask,weather){
       // us how far back toward the waterline to place a nearby bank.
       // Both samples come from the original scene, before lens effects.
       vec3 coastReflection(vec3 water,vec3 site,float slope,float waterDepth){
-        vec3 ray=normalize(vec3(site.x,0.,site.z)-eyePosition);
+        vec3 ray=normalize(site-eyePosition);
         float grazing=1.-smoothstep(.04,.41,-ray.y);
         if(grazing<=0.)return water;
         ray.y=-ray.y+.21*(slope-.35);
@@ -480,13 +480,18 @@ export function lens(renderer,camera,low,branchMask,weather){
         }
         if(z<62.&&blur<.99)c*=mix(cavity(z),1.,max(blur,smoothstep(30.,62.,z)));
         {
-          if(scenePixel.a<.82&&abs(world.y)<.48&&eyePosition.y>.1&&blur<.36&&focus<60.){
+          if(scenePixel.a<.82&&abs(world.y)<.87&&eyePosition.y>.1&&blur<.36&&focus<60.){
             float seaDepth=nearClip/(1.-depth+depth*nearClip/farClip);
             // Reconstructed sea level loses precision at shallow angles.
             // Feather uncertainty over depth instead of clipping a row.
-            float confidence=1.-smoothstep(.04,.48,abs(world.y));
+            float level=0.;
+            if(world.x> -156.&&world.x<286.&&world.z> -252.&&world.z< -45.){
+              float river=max(0.,.39-.43*smoothstep(234.,279.5,world.x));
+              if(abs(world.y-river)<abs(world.y))level=river;
+            }
+            float confidence=1.-smoothstep(.04,.48,abs(world.y-level));
             confidence*=1.-smoothstep(.03,.36,blur);
-            c=mix(c,coastReflection(c,world,scenePixel.a,seaDepth),confidence);
+            c=mix(c,coastReflection(c,vec3(world.x,level,world.z),scenePixel.a,seaDepth),confidence);
           }
           if(moving>0&&z<5.5)c=integrate(world,c,z);
           if(depth<1.&&focus<100.){
