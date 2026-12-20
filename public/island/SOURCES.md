@@ -1,5 +1,7 @@
 # Island assets
 
+The river and surf use [Salmon Run](https://github.com/petergpt/salmon-run/tree/47a7e3463c0968861c001becc584ace90245aae0) surface height, foam, gravel, gravel normal and riverbank environment maps (river-*.jpg). Shader adaptations from water.wgsl, base.wgsl and world.wgsl share the MIT notice in waterOptics.js. Original CC0 materials include [Monbachtal Riverbank](https://polyhaven.com/a/monbachtal_riverbank) by Andreas Mischok and [River Small Rocks](https://polyhaven.com/a/river_small_rocks) by Rob Tuytel and Rico Cilliers.
+
 The shallow-water solver and wall tracing under fluid/ are unmodified from [Gaussian Splat Lite](https://github.com/WilliamLiu-1997/Gaussian-Splat-Lite/tree/2920607c1f5384c74ce0af3edad2173e9807df27/examples/examples/water-simulation). See fluid/LICENSE, fluid/NOTICE and fluid/THIRD_PARTY_LICENSES.md. Only the simulation runs here. The sea shader and portal use WebGL 2.
 
 Terrain uses WebP-encoded 1K colour and OpenGL normal textures from Poly Haven under [CC0](https://polyhaven.com/license).
