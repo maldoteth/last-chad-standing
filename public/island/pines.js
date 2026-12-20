@@ -149,7 +149,7 @@ export function pineWoods(scene,bark,map,wind,low,terrain,benches=[]){
   stems.clear()
   let seed=13973
   const random=()=> (seed=seed*16807%2147483647)/2147483647
-  function stand(cx,cz,rx,rz,count,ledge=false,coastal=false){
+  function stand(cx,cz,rx,rz,count,ledge=false,coastal=false,onTrail=null){
     for(let k=0;k<count;k++){
       const a=random()*6.283185,d=Math.sqrt(random())
       const x=cx+rx*d*cos(a),z=cz+rz*d*sin(a)
@@ -166,7 +166,7 @@ export function pineWoods(scene,bark,map,wind,low,terrain,benches=[]){
       if(ledge){
         // Only root trees on exposed benches. Sample the same mesh
         // triangles used by the fighters, including the downhill side.
-        if(y<base+.6||y<5||r>925)continue
+        if(y<base+.6||y<5||r>925||onTrail?.(x,z))continue
         if(Math.abs(reefHeight(x-2,z)-y)>1.16||Math.abs(reefHeight(x,z-2)-y)>1.16||
            Math.abs(reefHeight(x+2,z)-y)>1.16||Math.abs(reefHeight(x,z+2)-y)>1.16)continue
       }else if(r<940&&reefHeight(x,z)>y-.4)continue
@@ -229,7 +229,7 @@ export function pineWoods(scene,bark,map,wind,low,terrain,benches=[]){
   }
   // Use the exposed shelf test on the rock itself. The mainland
   // surface at these roots can be several metres under water.
-  for(const [x,z] of benches)stand(x,z,5.8,4.5,32,true,true)
+  for(const [x,z,onTrail] of benches)stand(x,z,5.8,4.5,32,true,true,onTrail)
   // Let three winding clearings descend from the western ridges.
   // Thin after seeding so rejected neighbours and the random sequence
   // in the other districts stay unchanged. Keep the rock benches intact.
