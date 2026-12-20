@@ -32,7 +32,9 @@ export function headlands(scene,low,sun,stone){
   const maskSize=low?256:512
   // Red stores shoal height. Reserve green for the distance from the
   // actual triangulated waterline, including the small inlet stacks.
-  const mask=new Uint8Array(maskSize*maskSize*2)
+  // Blue preserves the full relief above the surf. The red shoal
+  // channel saturates only 7.44 metres above the waterline.
+  const mask=new Uint8Array(maskSize*maskSize*4)
   const shores=[]
   const clamp=x=>T.MathUtils.clamp(x,0,1)
   const smooth=T.MathUtils.smoothstep
@@ -197,12 +199,13 @@ export function headlands(scene,low,sun,stone){
       for(let col=Math.max(0,Math.floor((x+144-extent)*scale));col<Math.min(maskSize,(x+144+extent)*scale);col++){
         const dx=(col+.5)/scale-144-x,dz=(row+.5)/scale-144-z
         const y=level((dx*ca+dz*sa)/rx,(dz*ca-dx*sa)/rz)
-        const at=2*(row*maskSize+col)
+        const at=4*(row*maskSize+col)
         mask[at]=Math.max(mask[at],Math.round(255*clamp((y+1.52)/4)))
+        mask[at+2]=Math.max(mask[at+2],Math.round(255*clamp(y/32)))
       }
     }
   })
-  const shoal=new T.DataTexture(mask,maskSize,maskSize,T.RGFormat)
+  const shoal=new T.DataTexture(mask,maskSize,maskSize,T.RGBAFormat)
   shoal.magFilter=shoal.minFilter=T.LinearFilter;shoal.needsUpdate=true
   const pieces=[]
   function cast(g,c,x,y,z){
