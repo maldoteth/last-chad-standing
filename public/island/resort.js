@@ -1,4 +1,7 @@
 import * as T from 'three'
+import {poolImpacts} from './current.js'
+import {poolLevel} from './pools.js'
+import {waterOptics} from './waterOptics.js'
 
 // Leave the centre lines open from the garden gate through the north loggia.
 export function resort({clock,box,part,post,sign,solid,wood,cement,tiles,plaster,iron,glow}){
@@ -65,7 +68,8 @@ export function resort({clock,box,part,post,sign,solid,wood,cement,tiles,plaster
   }
   basin.onBeforeCompile=shader=>{
     shader.uniforms.poolTime=clock
-    shader.fragmentShader='uniform float poolTime;\n'+shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+    shader.uniforms.poolHits={value:poolImpacts}
+    shader.fragmentShader=waterOptics+'uniform float poolTime;uniform vec4 poolHits[6];\n'+shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
       vec2 p=((vec4(-vViewPosition,0.)*viewMatrix).xyz+cameraPosition).xz;
       vec2 uv=vec2(abs(p.x)-10.,p.y-23.);
       float r=length(uv);
@@ -97,8 +101,23 @@ export function resort({clock,box,part,post,sign,solid,wood,cement,tiles,plaster
       slope+=.017*sin(uv.yx*12.1+crosswind+caustic-poolTime);
       slope+=uv/max(.01,r)*.091*cos(19.*wake-5.5*poolTime)*exp(-.73*wake)*sign(r-1.56);
       slope.x*=sign(p.x);
+      float churn=0.;
+      for(int i=0;i<6;i++){
+        vec4 hit=poolHits[i];
+        float age=poolTime-hit.z;
+        if(age<0.||age>1.3)continue;
+        vec2 delta=p-hit.xy;
+        float distanceHit=length(delta);
+        float front=distanceHit-.08-age*1.35;
+        float pulse=hit.w*exp(-19.*front*front)*(1.-smoothstep(.05,1.3,age));
+        slope+=.19*pulse*sin(22.*front)*delta/max(.04,distanceHit);
+        churn+=pulse*(.5+.32*caustic);
+      }
       slope*=1.-.46*smoothstep(23.,56.,length(vViewPosition));
       normal=normalize(normal+mat3(viewMatrix)*vec3(slope.x,0.,slope.y));
+      float reflection=dielectric(clamp(dot(normal,normalize(vViewPosition)),0.,1.));
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.39,.61,.68),.67*reflection);
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.66,.93,.92),clamp(churn,0.,.78));
     `)
   }
   const flower=new T.IcosahedronGeometry(1,0)
@@ -260,9 +279,14 @@ export function resort({clock,box,part,post,sign,solid,wood,cement,tiles,plaster
     box(cement,0xcfbca0,s*29,1.085,.5,7,.11,36)
     // Twin reflecting pools with stepped coping and raised fountains.
     const px=10*s
-    box(basin,0x11666e,px,1.39,23,8,.24,14)
-    solid(px,23,8.8,14.8)
+    box(basin,0x11666e,px,poolLevel-.12,23,8,.24,14)
+    solid(px,23,2.1,2.1)
     for(const k of [-1,1]){
+      for(const [run,top] of [[1.12,1.296],[.78,1.492]]){
+        const height=top-1.06
+        box(cement,cream,px+k*(4+run*.5),1.06+height*.5,23,run,height,14+2*run)
+        box(cement,cream,px,1.06+height*.5,23+k*(7+run*.5),8,height,run)
+      }
       box(cement,cream,px+k*4.19,1.33,23,.46,.58,14.85)
       box(cement,cream,px,1.33,23+k*7.19,8,.58,.46)
       box(iron,green,px+k*4.43,1.42,23,.06,.13,14.86)

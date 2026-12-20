@@ -1,12 +1,14 @@
 import * as T from 'three'
 import {scale} from './scale.js'
 import {waterOptics} from './waterOptics.js'
+import {poolInset,poolLevel} from './pools.js'
 
 // The channel has one vertex per atlas unit and drops into the sea
 // along its last seven columns. Match the mesh between those vertices.
 export const channelHeight=x=>.39-.43*T.MathUtils.smoothstep(x,36,43)
 const streamSpeed=.64
 const impacts=Array.from({length:6},()=>new T.Vector4(0,0,-10,0))
+export const poolImpacts=impacts
 let nextImpact=0
 export function disturbRiver(point,time,power){
   impacts[nextImpact].set(point.x,point.z,time,power)
@@ -44,6 +46,7 @@ export function poolEntry(index,u){
   return new T.Vector3(px,pz,width*.5)
 }
 export function waterLevel(x,z){
+  if(z>16&&z<30&&poolInset(x,z)>.075)return poolLevel
   const u=x/scale,v=z/scale
   if(u< -24||u>44||v< -38.7||v> -7)return 0
   const radius=Math.hypot(u,v)

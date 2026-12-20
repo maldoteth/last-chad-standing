@@ -4,6 +4,7 @@ import {shelfShadows} from './causeway.js'
 import {regions,inLake,summitZ,crossingWalk} from './highlands.js'
 import {pineContact} from './pines.js'
 import {waterLevel,driftRiver} from './current.js'
+import {poolInset,poolLevel} from './pools.js'
 import {islandRadar} from './islandRadar.js'
 import {gateDistance,circuitStart,foundryStop} from './roads.js'
 import {followRim} from './rimTrail.js'
@@ -2361,6 +2362,7 @@ function render(now){
     }
     if(underTruss(cam.position)||inGarden(cam.position))cam.position.y=Math.min(3.95,cam.position.y)
     if(me.swim)cam.position.y=Math.max(cam.position.y,me.water+.63)
+    if(poolInset(cam.position.x,cam.position.z)>-.45)cam.position.y=Math.max(cam.position.y,poolLevel+.35)
     if(inRiver&&riverUnderpass(cam.position.x,cam.position.z)){
       cam.position.y=Math.min(cam.position.y,height(cam.position.x,cam.position.z)-.71)
     }

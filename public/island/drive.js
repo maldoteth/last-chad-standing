@@ -4,6 +4,7 @@ import {islandAsset} from './islandAsset.js'
 import {duneBuggy} from './buggy.js'
 import {catchFirelight} from './ventLight.js'
 import {land} from './field.js'
+import {poolInset} from './pools.js'
 import {coast,molten,bay} from './scale.js'
 import {inLake,summitZ,crownPitch} from './highlands.js'
 import {furnaceGuide,northAxis,circuitGuide,foundryGuide,foundryStop} from './roads.js'
@@ -178,6 +179,7 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
     for(const offset of [0,1.06,-1.06]){
       const px=x+dx*offset,pz=z+dz*offset
       const floor=land(px,pz),gate=pz-summitZ
+      if(poolInset(px,pz)>-1.42)return false
       if(!Number.isFinite(floor)||floor<.13||abs(floor-y)>.81||molten(px,pz)||inLake(px,pz)||bay(px,pz)||
          (gate>250&&gate<650&&abs(px)>19&&abs(px)<46)||!free(probe.set(px,floor,pz),1.04))return false
       for(const side of [-.87,.87]){
