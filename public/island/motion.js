@@ -1697,18 +1697,18 @@ export function bindMotion(model,bones,get,cc){
       }
       // The toe joint sets the pivot arc, but the actual pressure pad
       // moves with the skinned boot as the heel rolls up. Keep that
-      // patch in place until the knee starts coming back down.
+      // patch in place as the heel unwinds. The other foot cannot
+      // take weight until landKick records the grounded stance.
       let pinned=false
-      if(!striking&&phase>=.305&&phase<.824){
+      if(!striking&&phase>=.305&&!touchdown[i]){
         const pad=new V()
         if(floorPoints[i].sample(new V(),pad)){
-          if(!forefoot&&phase<.5)forefoot=pad.clone()
-          if(forefoot){
+          if(!forefoot)forefoot=pad.clone()
+          else{
             const drift=forefoot.clone().sub(pad)
             drift.y=0
             const distance=drift.length()
-            const hold=1-ramp(.69,.824)
-            if(distance>.0003&&hold>0){
+            if(distance>.0003){
               // Keep the ball planted through the strike. If a collision
               // carries the hip too far, slide the contact only by the
               // excess so recoil cannot pull the foot back to a stale mark.
@@ -1717,7 +1717,7 @@ export function bindMotion(model,bones,get,cc){
                 forefoot.addScaledVector(drift,reach/distance-1)
                 drift.multiplyScalar(reach/distance)
               }
-              at.addScaledVector(drift,hold)
+              at.add(drift)
               pinned=true
             }
           }
@@ -1779,6 +1779,7 @@ export function bindMotion(model,bones,get,cc){
         pinned=true
         touchdown[i]=null
         if(striking)landingPad=null
+        else forefoot=null
       }
       const gap=floorPoints[i](at,ground)-floor
       if(!Number.isFinite(gap))continue
@@ -1843,7 +1844,10 @@ export function bindMotion(model,bones,get,cc){
       }
     }
     const pivot=ramp(.19,.32)*(1-ramp(.69,.874))
-    if(planted&&pivot>0){
+    // Let the standing knee absorb the return until the two-foot
+    // landing solver has taken over the full reach correction.
+    const supportLoad=ramp(.19,.32)*(1-ramp(.843,kickPlant))
+    if(planted&&supportLoad>0){
       // Follow the performer's lateral transfer over the planted ankle.
       // Preserve the forward drive calculated from the opponent's range.
       // Hand off before the returning boot needs its own ground target.
@@ -1862,7 +1866,8 @@ export function bindMotion(model,bones,get,cc){
       const flex=T.MathUtils.clamp(source?.supportBend?.(phase)??minimum,minimum,.79)
       const end=legs[support][2].getWorldPosition(new V())
       const settle=legDrop(support,planted,end,flex)
-      drop=Math.max(drop,pivot*T.MathUtils.clamp(settle,0,.082*supportLength))
+      const supportDrop=supportLoad*T.MathUtils.clamp(settle,0,.082*supportLength)
+      drop=phase>.843?drop+supportDrop:Math.max(drop,supportDrop)
     }
     model.position.y-=drop
     for(let i=0;i<2;i++){
