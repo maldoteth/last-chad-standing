@@ -2123,7 +2123,7 @@ function render(now){
       for(const actor of [me,rival]){
         const a=actor.attack
         if(a?.kind!=='j'||a.target!==(actor===me?rival:me))continue
-        punchArc=Math.max(punchArc,T.MathUtils.smoothstep(a.age/a.duration,.31,.89))
+        punchArc=Math.max(punchArc,T.MathUtils.smoothstep(a.age/a.duration,.29,.77))
       }
     }else punchArc*=Math.exp(-poseDt*6)
     // Keep an established two-shot through a guarded sidestep. Fade
@@ -2262,8 +2262,15 @@ function render(now){
           (1-T.MathUtils.smoothstep(slope,.09,.38))*(1-T.MathUtils.smoothstep(range,1.6,2.4))
         const room=depth*(1-crowd)*T.MathUtils.smoothstep(duel,.37,.92)
         lowShot=kickAngle*room*kickView
-        const shoulderView=.29+T.MathUtils.lerp(-.18,.58,punchArc)*shoulder
-        const orbit=T.MathUtils.lerp(shoulderView,falling?0:.32*depth-.205*lowShot,kickView)
+        // Swing in angle space so the return of the first glove carries
+        // the eye behind the near shoulder. Keep half a metre between
+        // projected centrelines as the pair step into each other.
+        const limit=Math.acos(clamp(.5/Math.max(.5,range)))
+        const turn=T.MathUtils.lerp(.11,Math.min(.99,limit),punchArc)
+        const shoulderView=Math.tan(T.MathUtils.lerp(Math.atan(.29),turn,shoulder))
+        // The hand blend already releases during a chamber. Only mix
+        // the remaining profile offset here to avoid damping it twice.
+        const orbit=shoulderView+kickView*((falling?0:.32*depth-.205*lowShot)-.29)
         side.addScaledVector(axis,orbit*(1-crowd)).normalize()
       }
       shot.lerp(side,1-Math.exp(-poseDt*7)).normalize()
