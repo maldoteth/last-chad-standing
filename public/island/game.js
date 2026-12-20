@@ -5,6 +5,7 @@ import {regions,inLake,summitZ,crossingWalk} from './highlands.js'
 import {pineContact} from './pines.js'
 import {waterLevel,driftRiver} from './current.js'
 import {poolInset,poolLevel} from './pools.js'
+import {hotelArcade} from './scale.js'
 import {islandRadar} from './islandRadar.js'
 import {gateDistance,circuitStart,foundryStop} from './roads.js'
 import {followRim} from './rimTrail.js'
@@ -1717,6 +1718,7 @@ function finishShot(dt){
     to.y=2.59+rise*1.44
   }
   cam.position.lerp(to,1-Math.exp(-dt*7))
+  if(hotelArcade(cam.position.x,cam.position.z))cam.position.y=Math.min(3.77,cam.position.y)
   if(underTruss(cam.position)||inGarden(cam.position))cam.position.y=Math.min(3.95,cam.position.y)
   if(passage(cam.position.x,cam.position.z)){
     cam.position.y=T.MathUtils.clamp(cam.position.y,section(cam.position.z)+.39,section(cam.position.z)+2.18)
@@ -2283,6 +2285,7 @@ function render(now){
     }
     function clearAt(s,ray=back,margin=0){
       test.copy(head).addScaledVector(ray,s)
+      if(hotelArcade(test.x,test.z))test.y=Math.min(test.y,3.77)
       if(inRiver&&riverUnderpass(test.x,test.z)){
         const roof=height(test.x,test.z)-.56
         test.y=Math.min(test.y,roof-.15-margin)
@@ -2363,6 +2366,7 @@ function render(now){
     if(underTruss(cam.position)||inGarden(cam.position))cam.position.y=Math.min(3.95,cam.position.y)
     if(me.swim)cam.position.y=Math.max(cam.position.y,me.water+.63)
     if(poolInset(cam.position.x,cam.position.z)>-.45)cam.position.y=Math.max(cam.position.y,poolLevel+.35)
+    if(hotelArcade(cam.position.x,cam.position.z))cam.position.y=Math.min(3.77,cam.position.y)
     if(inRiver&&riverUnderpass(cam.position.x,cam.position.z)){
       cam.position.y=Math.min(cam.position.y,height(cam.position.x,cam.position.z)-.71)
     }
