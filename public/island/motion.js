@@ -767,7 +767,7 @@ export function bindMotion(model,bones,get,cc){
   const heelPad=new V(),toePad=new V(),bootAxis=new V(),rollAxis=new V()
   const stepTurn=new Q(),parentTurn=new Q(),bankTurn=new Q()
   const groundTurn=new Q(),padRise={rear:0,front:0,even:0,ankle:bootAxis}
-  function followGround(i,at,surface,phase,weight,goal,planted){
+  function followGround(i,at,surface,phase,weight,goal,planted,settle=false){
     if(!floorPoints[i].sample(heelPad,toePad))return
     const boot=legs[i][2],ankle=boot.getWorldPosition(bootAxis)
     heelPad.sub(ankle)
@@ -786,6 +786,14 @@ export function bindMotion(model,bones,get,cc){
     const even=(1-T.MathUtils.smoothstep(error,.012,.044))*
       (1-T.MathUtils.smoothstep(Math.abs(grade),.46,.78))
     let pitch=-Math.atan(grade)*even
+    // Measure the animated boot before adding the slope. A planted
+    // lead foot settles flatter than the rear foot, which stays ready
+    // to push off. Leave the kick pivot and airborne roll untouched.
+    if(settle&&planted){
+      const tilt=Math.atan2(toePad.y-heelPad.y,span)
+      const retained=T.MathUtils.clamp(tilt,i?-.16:-.055,.035)
+      pitch+=T.MathUtils.clamp(tilt-retained,-.28,.28)*even*planted
+    }
     if(phase>0&&phase<1){
       // Roll off the forefoot going forward and reverse the roll
       // when retreating. Side steps and pivots stay close to level.
@@ -817,15 +825,18 @@ export function bindMotion(model,bones,get,cc){
   }
   function guardFoot(i,at,surface,phase,weight,goal,planted=0){
     if(i===0)model.updateMatrixWorld(true)
-    const grade=followGround(i,at,surface,phase,weight,goal,planted)
-    if(!grade)return
-    const {rear,front,even,ankle}=grade
-    // Preserve the lowest pad's clearance through the roll.
-    const low=Math.min(heelPad.y,toePad.y)
-    heelPad.applyQuaternion(stepTurn)
-    toePad.applyQuaternion(stepTurn)
-    at.y+=T.MathUtils.clamp(low-Math.min(heelPad.y-rear*even*weight,toePad.y-front*even*weight),-.06,.06)
+    const grade=followGround(i,at,surface,phase,weight,goal,planted,true)
+    if(grade){
+      const {rear,front,even}=grade
+      // Preserve the lowest pad's clearance through the roll.
+      const low=Math.min(heelPad.y,toePad.y)
+      heelPad.applyQuaternion(stepTurn)
+      toePad.applyQuaternion(stepTurn)
+      at.y+=T.MathUtils.clamp(low-Math.min(heelPad.y-rear*even*weight,toePad.y-front*even*weight),-.06,.06)
+    }
+    // Even on level ground the ankle height depends on the boot mesh.
     if(planted){
+      const ankle=grade?.ankle??legs[i][2].getWorldPosition(bootAxis)
       const bottom=floorPoints[i](at,ground)
       const neutral=surface+legs[i][3]
       if(Number.isFinite(bottom)){
