@@ -521,11 +521,11 @@ function drive(sport){
   else message(low?'Stick to steer • Assist follows the road':'WASD or arrows • Q road assist • Space brake • E exit')
 }
 const wallContact={x:0,z:0,depth:0}
-function free(p,pad=.65,overRail=false,camera=false){
-  if(ride.obstruction?.(p,pad))return false
+function free(p,pad=.65,overRail=false,camera=false,contact=null){
+  if(ride.obstruction?.(p,pad,false,0,contact))return false
   if(!camera&&world.coastRocks.blocked(p.x,p.z,pad,terrainLevel))return false
-  return !pineContact(p,pad)&&!world.blocks.some(b=>!(camera&&b.palm)&&!(overRail&&b.rail)&&(!b.deck||p.y<4.59)&&boxContact(p.x-b.x,p.z-b.z,b.w,b.d,pad)&&
-    !(camera&&b.span&&p.y+pad<spanUnderside(p.x,p.z,pad)))
+  return !pineContact(p,pad)&&!world.blocks.some(b=>!(camera&&b.palm)&&!(overRail&&b.rail)&&(!b.deck||p.y<4.59)&&
+    boxContact(p.x-b.x,p.z-b.z,b.w,b.d,pad,contact)&&!(camera&&b.span&&p.y+pad<spanUnderside(p.x,p.z,pad)))
 }
 // Stay on the surface approached by the player. A swimmer entering
 // from the side must never snap up onto the road near an abutment.
