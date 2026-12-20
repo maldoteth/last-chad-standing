@@ -248,7 +248,7 @@ function needsPose(f){
 performance.mark('island-rigs')
 let me=roster[0],selection=0,crowd=0,duel=0,manualUntil=0,kickView=0,kickRate=0,wideUntil=0,handView=0
 let landingPartner=null,landingUntil=0
-let punchPartner=null,punchUntil=0,kickAngle=0
+let punchPartner=null,punchUntil=0,punchArc=0,kickAngle=0
 const shot=new V(),bridgeAim=new V()
 let bridgeShoulder=0
 const portraits=['Luchador','BMF Fighter','Dave','John','BMF Blue','Malik','Mike']
@@ -713,7 +713,7 @@ function reset(){
     if(drop.route==='rim')pitch=.095
   }
   boom=Infinity;railLift=0;headroom=0;facePan=0;faceTilt=0;crowd=0;duel=0;kickView=0;wideUntil=0;handView=0;manualUntil=0;shot.set(0,0,0)
-  punchPartner=null;punchUntil=0
+  punchPartner=null;punchUntil=0;punchArc=0
   const spawns=[[-76.96,127.3],[-212,83],[-136,-110],[-97,-202],[137,-20],[199,113],[104,250]]
   craterView=spanView=gateView=kickRate=kickAngle=0
   frameGate(0,0,0,true)
@@ -2080,8 +2080,19 @@ function render(now){
        me.evade>0||rival.evade>0||me.heldBy||rival.heldBy){
       punchPartner=null;punchUntil=0
     }else if(exchange&&range<1.78){
+      if(punchPartner!==rival)punchArc=0
       punchPartner=rival;punchUntil=elapsed+.115
     }else if(punchPartner!==rival||elapsed>=punchUntil)punchPartner=null
+    // Let the first extension read in profile. Round the shoulder as
+    // the glove comes back, holding that angle across a linked counter.
+    // Pose time stops during contact, so the lens holds with the wrist.
+    if(punchPartner&&punchPartner===rival){
+      for(const actor of [me,rival]){
+        const a=actor.attack
+        if(a?.kind!=='j'||a.target!==(actor===me?rival:me))continue
+        punchArc=Math.max(punchArc,T.MathUtils.smoothstep(a.age/a.duration,.31,.89))
+      }
+    }else punchArc*=Math.exp(-poseDt*6)
     // Keep an established two-shot through a guarded sidestep. Fade
     // out as the player backs out of striking range or starts running.
     const shuffle=automatic&&me.block&&me.evade<=0&&!me.heldBy&&!reducedCamera.matches&&
@@ -2218,7 +2229,8 @@ function render(now){
           (1-T.MathUtils.smoothstep(slope,.09,.38))*(1-T.MathUtils.smoothstep(range,1.6,2.4))
         const room=depth*(1-crowd)*T.MathUtils.smoothstep(duel,.37,.92)
         lowShot=kickAngle*room*kickView
-        const orbit=T.MathUtils.lerp(.29+.44*shoulder,falling?0:.32*depth-.205*lowShot,kickView)
+        const shoulderView=.29+T.MathUtils.lerp(-.18,.58,punchArc)*shoulder
+        const orbit=T.MathUtils.lerp(shoulderView,falling?0:.32*depth-.205*lowShot,kickView)
         side.addScaledVector(axis,orbit*(1-crowd)).normalize()
       }
       shot.lerp(side,1-Math.exp(-poseDt*7)).normalize()
@@ -2550,23 +2562,24 @@ function render(now){
         visibleFaces++
         highest=Math.max(highest,rim)
       }
-      // Compose the exchange down to the upper thighs. Near and
-      // far hips project differently as the camera rounds a shoulder.
-      // Use both poses so a taller opponent cannot crop the weight
-      // transfer of the shorter fighter out of the punch.
+      // Move from the upper thighs to the waist during close boxing.
+      // Measure each belt along the posed torso so a slip or a height
+      // mismatch keeps the shorter fighter's weight transfer in view.
       let belt=Infinity
       if(hands>0&&visibleFaces===2){
         const hip=new V(),other=new V()
+        const boxingFit=T.MathUtils.smoothstep(hands,.18,.72)
         for(const actor of [me,rival]){
           const [leftLeg,rightLeg]=actor.targets.legs
           leftLeg[0].getWorldPosition(hip).lerp(rightLeg[0].getWorldPosition(other),.5)
-          hip.y-=.088
+          hip.lerp(actor.targets.chest.getWorldPosition(other),.22*boxingFit)
+          hip.y-=.088*(1-boxingFit)
           hip.sub(cam.position).applyQuaternion(inverse)
           if(hip.z<-.28)belt=Math.min(belt,Math.atan2(hip.y,-hip.z))
         }
         if(belt<highest){
           const span=Math.min(1.38,(highest-belt)*.5)
-          const fit=T.MathUtils.clamp(.88*tangent/Math.tan(span),.89,1.35)
+          const fit=T.MathUtils.clamp((.88+.044*boxingFit)*tangent/Math.tan(span),.89,1.35)
           portraitZoom=T.MathUtils.lerp(1,fit,hands)
         }
       }
@@ -2681,7 +2694,7 @@ function render(now){
       // Ease out of the punch close-up as the knee rises. Only a
       // framing constraint should force an immediate change of lens.
       const targetZoom=Math.min(zoom,ceiling)
-      const rate=targetZoom<cam.zoom?14:4.8
+      const rate=targetZoom<cam.zoom?14:4.8+3.6*hands
       const ease=T.MathUtils.lerp(cam.zoom,targetZoom,1-Math.exp(-poseDt*rate))
       shotZoom(Math.abs(targetZoom-ease)<.0005?targetZoom:Math.min(ease,ceiling))
     }else{
