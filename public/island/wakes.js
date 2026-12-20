@@ -1,5 +1,6 @@
 import * as T from 'three'
-import {waterLevel} from './current.js'
+import {waterLevel,disturbRiver} from './current.js'
+import {earth,riverUnderpass} from './field.js'
 import {scale} from './scale.js'
 import {swashHeight} from './sandTracks.js'
 
@@ -154,7 +155,8 @@ export function wakes(scene,low,bed,passage,fluid,onBeach){
           tracks.set(boot,prev)
         }
         const {x,z}=point
-        const water=waterLevel(x,z),ground=swimming&&channelBed?channelBed(x,z):bed(x,z),radius2=x*x+z*z
+        const water=waterLevel(x,z),radius2=x*x+z*z
+        const ground=swimming&&riverUnderpass(x,z)?earth(x,z):swimming&&channelBed?channelBed(x,z):bed(x,z)
         // The run-up is a thin film painted onto the sloping beach.
         // Use the crest to decide which steps are wet, then emit from
         // the sand itself rather than a horizontal plane above it.
@@ -186,6 +188,7 @@ export function wakes(scene,low,bed,passage,fluid,onBeach){
             if(stroke)item.p.lerpVectors(prev.p,point,(level-prev.p.y)/(point.y-prev.p.y))
             item.power=Math.min(1.19,.49+.064*speed+.047*Math.abs(velocity.y))
             if(stroke&&!entering)item.power*=.66
+            if(stroke&&water>0)disturbRiver(item.p,time,item.power)
             item.wash=wash
             if(wash)item.power*=.28+.58*T.MathUtils.smoothstep(depth,0,.15)
             item.v.copy(velocity).multiplyScalar(.105).clampLength(0,1.07)

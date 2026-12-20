@@ -4,6 +4,25 @@ import {scale} from './scale.js'
 // The channel has one vertex per atlas unit and drops into the sea
 // along its last seven columns. Match the mesh between those vertices.
 export const channelHeight=x=>.39-.43*T.MathUtils.smoothstep(x,36,43)
+const streamSpeed=.64
+const impacts=Array.from({length:6},()=>new T.Vector4(0,0,-10,0))
+let nextImpact=0
+export function disturbRiver(point,time,power){
+  impacts[nextImpact].set(point.x,point.z,time,power)
+  nextImpact=(nextImpact+1)%impacts.length
+}
+// The same bend and downstream speed drive the swimmer and the ripples.
+export function driftRiver(p,bank,seconds){
+  const u=p.x/scale
+  if(bank>=1.46||u< -16||u>=44)return
+  const run=u+16
+  const slope=3.045*Math.exp(-.145*run)+.3255*Math.cos(.31*run)
+  const strength=T.MathUtils.smoothstep(run,0,3)*(1-T.MathUtils.smoothstep(u,36,44))*
+    (1-.76*T.MathUtils.smoothstep(bank,.38,1.46))
+  const travel=seconds*streamSpeed*strength/Math.hypot(1,slope)
+  p.x+=travel
+  p.z+=slope*travel
+}
 export const falls=[[-18.54,-37.37,1.41,5.25],[-17.95,-37.49,.88,6.3],[-16.32,-37.59,1.84,6.82],[-14.46,-37.56,1.36,5.98],[-13.82,-37.32,.79,4.72]]
 // Seconds since release at the lip, shared by falling ribbons and
 // the rings moving out from their impact on the pool.
@@ -96,12 +115,14 @@ export function current(floor,time){
   const water=new T.MeshStandardMaterial({color:0x1b504b,roughness:.39,metalness:.014})
   water.onBeforeCompile=shader=>{
     shader.uniforms.flow=time
+    shader.uniforms.riverHits={value:impacts}
     shader.uniforms.bedLevel={value:bed}
     shader.uniforms.fallSites={value:falls.map((_,i)=>poolEntry(i,.5))}
     shader.uniforms.chuteTiming={value:falls.map(([x,,,h])=>
       new T.Vector2(Math.sqrt(2*(4*h-channelHeight(x))/9.81),x*scale*5.71))}
     shader.fragmentShader=chutePulse+`
     uniform float flow;
+    uniform vec4 riverHits[6];
     uniform sampler2D bedLevel;
     uniform vec3 fallSites[5];
     uniform vec2 chuteTiming[5];
@@ -129,7 +150,8 @@ export function current(floor,time){
       vec2 tangent=normalize(vec2(1.,3.045*bend+.3255*cos(run*.31)));
       // Express propagation in metres per second. Let slower
       // pockets shear away from the centre of the current.
-      float along=p.x+.8*p.z-flow*.27;
+      float downstream=smoothstep(0.,3.,run)*(1.-smoothstep(36.,44.,p.x));
+      float along=p.x+.8*p.z-flow*${streamSpeed}/6.5;
       float crossFlow=(p.z+14.+21.*bend-1.05*sin(run*.31))*tangent.x;
       vec2 st=vec2(along,crossFlow);
       float swell=eddy(st*vec2(1.2,3.8));
@@ -167,6 +189,23 @@ export function current(floor,time){
         wash/=max(1.,weight);
       }
       vec2 wave=tangent*(chop-.5+.82*(riffle-.5))+across*(swell-.5+grain-.5);
+      wave*=.69+.31*downstream;
+      // Transport each hand entry with the current. The reflected bank
+      // bends around the ripple even after the initial splash subsides.
+      float churn=0.;
+      for(int i=0;i<6;i++){
+        vec4 hit=riverHits[i];
+        float age=flow-hit.z;
+        if(age<0.||age>1.26)continue;
+        vec2 delta=p.xz*6.5-hit.xy-tangent*(age*downstream*${streamSpeed});
+        float d2=dot(delta,delta);
+        if(d2>4.)continue;
+        float radius=sqrt(d2);
+        float front=radius-.08-1.28*age;
+        float energy=hit.w*(1.-smoothstep(.0,1.26,age))*exp(-22.*front*front);
+        wave+=delta/max(.04,radius)*sin(23.*front)*energy*1.35;
+        churn+=energy*smoothstep(.28,.78,grain)*(.84-.52*age);
+      }
       wave+=.54*wash;
       normal=normalize(normal+mat3(viewMatrix)*vec3(wave.x,0.,wave.y)*(.18+.17*surge));
       float sky=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),3.);
@@ -189,6 +228,7 @@ export function current(floor,time){
       float bubbles=surge*(.17+.29*band+.29*grain+.24*lace)+edge*lace*(.21+.79*riffle)
         +drift*(.05+.27*streak)*(.26+.74*resolved);
       bubbles+=whitewater*(.14+.26*riffle);
+      bubbles+=churn;
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.56,.7,.66),clamp(bubbles,0.,1.));
     `).replace('#include <opaque_fragment>',`
       // Compress the reflected sun on the shallow upstream bend.
