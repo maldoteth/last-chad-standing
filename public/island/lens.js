@@ -542,7 +542,16 @@ export function lens(renderer,camera,low,branchMask,weather){
         float stem=limbCover(p,vec2(2.84,-.74),joint,.094,.047,softness);
         float tip=limbCover(p,joint,vec2(.61,.48)+sway,.048,.009,softness);
         float shoot=limbCover(p,joint,vec2(1.12,1.07)+sway,.033,.007,softness);
-        return max(stem,max(tip,shoot));
+        float bank=max(stem,max(tip,shoot));
+        // A second bough crosses the bright split in the upper crown.
+        // Its offshoots fan out from a shared, wind-driven joint.
+        vec2 elbow=vec2(1.81,1.39)+.46*sway;
+        vec2 endPoint=vec2(.93,1.57)+sway;
+        float limb=limbCover(p,vec2(3.21,1.86),elbow,.103,.057,softness);
+        float spur=limbCover(p,elbow,vec2(1.31,.91)+sway,.036,.009,softness);
+        float twig=limbCover(p,elbow,endPoint,.058,.015,softness);
+        float bud=limbCover(p,mix(elbow,endPoint,.56),vec2(1.09,1.86)+sway,.024,.006,softness);
+        return max(bank,max(max(limb,spur),max(twig,bud)));
       }
       float shaftLength(vec3 ray,float distanceLimit,float floorY){
         vec2 centre=eyePosition.x<0.?groveSite:jungleSite;
@@ -773,7 +782,10 @@ export function lens(renderer,camera,low,branchMask,weather){
               // at shoulder height. Project the same strip down onto
               // the ground so the light stays put during an orbit.
               vec2 groveOffset=projected(world)-(world.x<0.?groveSite:jungleSite);
-              branchCover=forkCover(groveOffset,.021+.053*penumbra)*
+              // The low branch casts a tighter edge on a raised glove
+              // than on the floor. Keep the shadow stable in an orbit.
+              float penumbraWidth=.013+.011*clamp(2.-(world.y-groundY),0.,2.);
+              branchCover=forkCover(groveOffset,penumbraWidth)*
                 opening*woodlandFocus*(1.-blur);
               float branchEdge=.19*(leaves-.5)+.37*(crown-.5)+.047*sin(clock*.81+twig.y);
               float bandDistance=abs(canopyBand(groveOffset)+branchEdge);
@@ -846,11 +858,10 @@ export function lens(renderer,camera,low,branchMask,weather){
             sun=max(sun,crownBreak*sunward);
             // A solid limb occludes every opening in the upper crown.
             // Keep sky and ground bounce in the shaded strip.
-            float transmission=1.-.96*branchCover;
-            float leafPass=1.-.84*sprayCover;
-            sun*=transmission;
-            directGap*=transmission;
-            crownBreak*=transmission;
+            // Integrate partial branch coverage after shaping the light.
+            // Applying it before the squared beam terms darkens the edge
+            // at a different rate for each opening.
+            float leafPass=(1.-.84*sprayCover)*(1.-branchCover);
             float shaping=nearClearing*aboveFloor*reliable*(1.-blur);
             // A turning shoulder changes incidence, not the size of
             // the canopy opening. Shape the light after the nonlinear
@@ -950,7 +961,7 @@ export function lens(renderer,camera,low,branchMask,weather){
             // Use the surface response only where depth is continuous.
             float shoulder=shaping*brightGap*mix(wrap,keySide,litSide);
             float silver=shoulder*smoothstep(.35,1.42,energy);
-            float pale=.115+.11*sun+.17*brightGap+.28*silver;
+            float pale=.115+.11*sun*leafPass+.17*brightGap+.28*silver;
             lit=mix(lit,vec3(energy),pale+.19*clearBeam*smoothstep(.42,1.52,energy));
             float compression=2.35+1.12*woodlandFocus-.68*brightGap;
             float rolloff=inversesqrt(1.+mix(compression,1.08-.48*beamCore,shoulder)*excess);
@@ -997,7 +1008,7 @@ export function lens(renderer,camera,low,branchMask,weather){
               soft+=lightDust*(1.-.87*gap);
             }
             float shadeFloor=1.-smoothstep(.012,.19,energy);
-            lit*=1.-.26*shadeFloor*woodlandFocus*(1.-sun);
+            lit*=1.-.26*shadeFloor*woodlandFocus*(1.-sun*leafPass);
             c=mix(c,mix(lit,soft,smoothstep(.28,.91,blur)*.84+.16*distant),woods);
           }
         }
