@@ -8,6 +8,7 @@ import {profile} from './caldera.js'
 import {outerHeight,causewayHeight,regions,summitZ} from './highlands.js'
 import {reefHeight} from './headlands.js'
 import {spanHeight} from './viaduct.js'
+import {poolFloor,poolInset} from './pools.js'
 
 const N=512,width=110*scale
 const smooth=T.MathUtils.smoothstep
@@ -28,6 +29,10 @@ function relief(x,z){
   for(const [cx,cz,rx,rz,y] of pads){
     const d=Math.max(Math.abs(cx-x)-rx,Math.abs(cz-z)-rz)
     if(d<8)h=T.MathUtils.lerp(y,h,smooth(d,0,8))
+  }
+  if(z>16&&z<30&&Math.abs(x)<14){
+    const inset=poolInset(x,z)
+    if(inset>0)h=Math.min(h,poolFloor(inset))
   }
   // Cut the bed after grading paths so a flat pad cannot dam a bend.
   // Keep the banks at wading depth and continue below the sea at the mouth.
@@ -165,6 +170,10 @@ export function riverUnderpass(x,z){
     Math.abs(x-221)<4.2&&Math.abs(z+91)<24.05)
 }
 export function groundBelowSpan(x,z){
+  if(z>14&&z<32&&Math.abs(x)<16){
+    const bottom=poolFloor(poolInset(x,z))
+    if(bottom!==null)return bottom
+  }
   const radius=Math.hypot(x,z)
   if(radius>260){
     const crossing=causewayHeight(x,z)
