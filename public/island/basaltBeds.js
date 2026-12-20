@@ -12,6 +12,17 @@ export function basaltShelves(root,material,lips,low,width=1,height=1){
       uv.push(x*.1,z*.1)
     }
   }
+  function join(prev,ring,j,count){
+    if(prev)for(let k=1;k<ring.length;k++){
+      face(prev[k-1],ring[k-1],prev[k])
+      face(prev[k],ring[k-1],ring[k])
+    }
+    if(j===0||j===count)for(let k=2;k<ring.length;k++){
+      if(j===0)face(ring[0],ring[k-1],ring[k])
+      else face(ring[0],ring[k],ring[k-1])
+    }
+    return ring
+  }
   const ports=lips.map(([a,w])=>{
     const centre=a<0?a+2*PI:a
     // Reserve room for the lateral motion of a ribbon at its foot.
@@ -46,16 +57,28 @@ export function basaltShelves(root,material,lips,low,width=1,height=1){
         const point=(radius,rise)=>[sin(a)*radius,y+rise,cos(a)*radius]
         const ring=[point(34,h+.85),point(r+.63,h),point(r,.56*h),
           point(r+.23+.21*chip,-.32*h),point(r+1.42,-h),point(34,-h-1.6)]
-        if(prev)for(let k=1;k<ring.length;k++){
-          face(prev[k-1],ring[k-1],prev[k])
-          face(prev[k],ring[k-1],ring[k])
-        }
-        if(j===0||j===count)for(let k=2;k<ring.length;k++){
-          if(j===0)face(ring[0],ring[k-1],ring[k])
-          else face(ring[0],ring[k],ring[k-1])
-        }
-        prev=ring
+        prev=join(prev,ring,j,count)
       }
+    }
+  }
+  // A narrow crown parts the sheet. Carry the fractured underside
+  // back into the cliff so it remains solid from below the bridge.
+  for(const [a,w,h,v] of lips){
+    if(!v)continue
+    const radius=17.8+3.9*v+9.3*v**6
+    const centre=.4*cos(8*v+a)
+    const level=3.15+h*v
+    let prev
+    for(let j=0;j<=8;j++){
+      const t=j/4-1,edge=Math.abs(t)
+      const chip=.17*sin(27*t+a)
+      const x=centre+t*w*.29
+      const tip=radius-2.03+1.57*edge+chip
+      const top=level+.83-1.83*edge+.24*t+chip
+      const point=(r,y)=>[sin(a)*r+cos(a)*x,y,cos(a)*r-sin(a)*x]
+      const ring=[point(34,top+1),point(tip+.64,top),point(tip,top-.58),
+        point(tip+.32,level-2.18+.45*t+chip),point(radius+2,level-3.1+edge),point(34,level-4)]
+      prev=join(prev,ring,j,8)
     }
   }
   const geometry=new T.BufferGeometry()
