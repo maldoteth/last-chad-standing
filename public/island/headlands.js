@@ -39,6 +39,7 @@ export function headlands(scene,low,sun,stone){
   const clamp=x=>T.MathUtils.clamp(x,0,1)
   const smooth=T.MathUtils.smoothstep
   const colour=new T.Color()
+  const wornStone=new T.Color(.32,.259,.175)
   const material=new T.ShaderMaterial({
     uniforms:{stone:{value:stone},sun:{value:sun}},
     vertexShader:`attribute vec3 tint;
@@ -90,10 +91,23 @@ export function headlands(scene,low,sun,stone){
   stacks.forEach(([x,z,rx,rz,h,angle,form],i)=>{
     const ca=cos(angle),sa=sin(angle)
     const inner=i>=outerCount
-    const res=form?(low?36:64):inner?(low?20:36):(low?32:56)
+    const res=form==='bench'?(low?52:80):form?(low?36:64):inner?(low?20:36):(low?32:56)
+    // Swing around the detached stack on the landward side. Work in
+    // metres across the trail so the narrower eastern shelf still
+    // carries two fighters. Reserve the same corridor for tree roots.
+    const sign=Math.sign(x)
+    function trail(run,v){
+      const bend=sign*(.39+.074*sin(5*run+i))*(1-smooth(run,-.57,.32))
+      const width=1.84+.52*cos(7*run+i)**2+.64*(1-smooth(run,-.91,-.6))
+      return (1-smooth(abs(v-bend)*rz*6.5,width,width+2.85))*
+        smooth(run,-1.32,-1.12)*(1-smooth(run,.34,.54))
+    }
     if(form==='bench'){
-      const offset=.36*rx*Math.sign(x)
-      benches.push([(x+offset*ca)*6.5,(z+offset*sa)*6.5])
+      const offset=.36*rx*sign
+      benches.push([(x+offset*ca)*6.5,(z+offset*sa)*6.5,(px,pz)=>{
+        const dx=px/6.5-x,dz=pz/6.5-z
+        return trail(sign*(dx*ca+dz*sa)/rx,(dz*ca-dx*sa)/rz)>.73
+      }])
     }
     function level(u,v){
       const rough=.078*sin(7*u+i)*cos(8*v+2*u)+.048*sin(16*v+5*u+i)+.037*cos(21*u-13*v)
@@ -112,14 +126,20 @@ export function headlands(scene,low,sun,stone){
         const phase=layer-Math.floor(layer)
         const step=.084*crest*(smooth(phase,.32,.61)-phase)
         const base=-1.23+foot*1.52+h*(bed+step+.046*foot*sin(19*run+4*across))
-        if(!form||edge>.93)return base
+        if(!form||form!=='bench'&&edge>.93)return base
         // Keep the tidal apron and channel width. The high seaward
         // slab survives on one bank, leaving a broken fin opposite.
         const inland=(1-smooth(edge,.69,.93))*smooth(base,.08,.51)
         if(form==='bench'){
           const rim=hypot((run-.36)*1.84,v)+.31*rough
           const bench=h*(.89+.047*run-.064*v+.053*rough)
-          return T.MathUtils.lerp(base,bench,inland*(1-smooth(rim,.36,.67)))
+          const slab=T.MathUtils.lerp(base,bench,inland*(1-smooth(rim,.36,.67)))
+          // Start beneath swimming depth and round over onto the pine
+          // shelf. Shallow ribs across the grade follow the tilted beds.
+          const climb=smooth(run,-1.13,.34)
+          const rib=.039*sin(36*run+4*v+i)+.078*rough
+          const ramp=T.MathUtils.lerp(-.69,bench,climb)+rib*sin(PI*climb)
+          return T.MathUtils.lerp(slab,ramp,trail(run,v))
         }
         // Intersect two tilted faults to make a short broad shoulder
         // and a higher, narrower tooth. Offset the ledges on each side.
@@ -179,6 +199,11 @@ export function headlands(scene,low,sun,stone){
       const variation=sin(p.getX(j)*2.3)*cos(p.getZ(j)*3.7)
       const grass=smooth(slope+.08*variation,.71,.958)*smooth(y,.55,2.4)
       colour.setRGB(.226,.181,.135).lerp(new T.Color(.083,.136,.045),grass)
+      if(form==='bench'){
+        const dx=p.getX(j)-x,dz=p.getZ(j)-z
+        const wear=trail(sign*(dx*ca+dz*sa)/rx,(dz*ca-dx*sa)/rz)
+        colour.lerp(wornStone,wear*smooth(y,-.12,.66)*(.65+.2*variation))
+      }
       colour.multiplyScalar((.78+.22*variation)*(.46+.54*smooth(y,0,1.65)))
       colour.toArray(colors,j*3)
     }
