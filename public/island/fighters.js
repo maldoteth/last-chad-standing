@@ -603,10 +603,11 @@ function kneeVolume(targets){
           int limb=dot(fromLeft,fromLeft)<dot(fromRight,fromRight)?0:1;
           vec3 radial=limb==0?fromLeft:fromRight;
           float restRadius=length(radial);
-          if(restRadius<.41 && dot(skinWeight,skinWeight)<.9999){
+          if(restRadius<.61 && dot(skinWeight,skinWeight)<.9999){
             // Move the pivot onto the shaft of the thigh or shin away
             // from the joint. Fade before the hip and ankle take over.
-            vec3 shaft=dot(radial,kneeUpper[limb])>0.?kneeUpper[limb]:kneeLower[limb];
+            bool thighSide=dot(radial,kneeUpper[limb])>0.;
+            vec3 shaft=thighSide?kneeUpper[limb]:kneeLower[limb];
             float along=clamp(dot(radial,shaft)/max(.001,dot(shaft,shaft)),0.,1.);
             vec3 spoke=radial-shaft*along*smoothstep(.096,.19,restRadius);
             float shaftMask=(1.-smoothstep(.52,.81,along))*(1.-smoothstep(.32,.41,restRadius));
@@ -615,6 +616,16 @@ function kneeVolume(targets){
             anterior*=inversesqrt(max(.001,dot(anterior,anterior)));
             float front=smoothstep(-.073,.037,dot(spoke,anterior));
             float recover=mix(.31,.91,front)*shaftMask*(1.-smoothstep(.14,.20,length(spoke)));
+            // The thigh rolls under the pelvis when a kick chambers.
+            // Keep the cross section about its own shaft, fading at
+            // the hip socket and where both legs share the inseam.
+            if(thighSide){
+              float separate=abs(length(fromLeft)-length(fromRight));
+              float thigh=smoothstep(.35,.68,along)*(1.-smoothstep(.81,1.,along));
+              thigh*=smoothstep(.006,.045,separate)*(1.-smoothstep(.15,.205,length(spoke)));
+              thigh*=1.-smoothstep(.55,.61,restRadius);
+              recover=max(recover,.82*thigh);
+            }
             if(recover>.0001){
               mat3 blendRotation=mat3(boneMatX)*skinWeight.x+mat3(boneMatY)*skinWeight.y+
                 mat3(boneMatZ)*skinWeight.z+mat3(boneMatW)*skinWeight.w;
@@ -626,6 +637,7 @@ function kneeVolume(targets){
               }
               vec3 correction=(rotation-blendRotation)*spoke;
               float limit=mix(.034,.016,smoothstep(.11,.23,restRadius));
+              if(thighSide)limit+=.009*smoothstep(.44,.75,along);
               recover*=min(1.,limit/max(.0001,length(correction)));
               kneeOffset=mat3(bindMatrixInverse)*correction*recover;
               kneeFrame=mat3(bindMatrixInverse)*(rotation-blendRotation)*mat3(bindMatrix)*recover;
@@ -667,7 +679,11 @@ function guardLighting(model,targets){
   // Isolate uniforms per actor while reusing the compiled program.
   const materials=new Map()
   model.traverse(o=>{
-    if(!o.isMesh||!/Skin|Body/.test(o.material.name))return
+    // Fit the separate shorts and the underlying leg with the same
+    // deformation in the colour and depth passes. Preserve the lining.
+    if(!o.isMesh)return
+    const shorts=o.isSkinnedMesh&&o.geometry.hasAttribute('hemInset')
+    if(!shorts&&!/Skin|Body/.test(o.material.name))return
     if(o.isSkinnedMesh&&!o.customDepthMaterial)o.customDepthMaterial=knees.depth
     const source=o.material
     if(!materials.has(source)){
