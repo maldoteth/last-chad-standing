@@ -1,6 +1,9 @@
 // Atlas coordinates describe geography. Fighters, buildings, stairs and
 // props stay in metres while open country separates the district origins.
 export const scale=6.5
+export function hotelArcade(x,z){
+  return z>=-30.2&&z<=-18.2&&Math.abs(Math.abs(x)-20)<=15.25
+}
 export const coast=3200,initialWall=3240,warning=90,closing=1080
 export const anchors=[
   [0,0],[-16,40],[-24,27],[-33,12],[-36,-3],[-21,-18],

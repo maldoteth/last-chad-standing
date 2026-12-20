@@ -231,11 +231,64 @@ export function resort({clock,box,part,post,sign,solid,wood,cement,tiles,plaster
       part(flower,leaves, i%3?0x38582a:0xd22b53,x+1.84*Math.sin(a),y-.49-i*.053,z+1.99,.56,.32,.39,a)
     }
   }
+  // Keep the five-metre central bay open from the arcade to the rear
+  // garden. The side rooms still support the upper storey and towers.
+  function hall(s){
+    const centre=17.5*s
+    const wall=(u,z,w,d)=>{
+      box(plaster,clay,u*s,3.35,z,w,4.7,d)
+      solid(u*s,z,w,d)
+    }
+    wall(7.5,-26,5,8)
+    wall(30,-26,10,8)
+    box(plaster,clay,20*s,7.83,-26,30,4.28,8)
+    for(const z of [-29.8,-22.2]){
+      for(const u of [12.5,22.5])wall(u,z,5,.4)
+      part(span,plaster,cream,centre,4.02,z,1,1,1)
+      for(const dz of [-.3,.3])part(surround,cement,cream,centre,4.02,z+dz,1,1,1)
+      for(const u of [15,20])column(u*s,z,4.47)
+    }
+    box(wood,ink,centre,5.83,-18.12,3.66,.66,.16)
+    sign(s<0?'RECEPTION':'PALM LOUNGE',centre,5.83,-18.025,3.46)
+    // Inlaid floor guide continues across both thresholds.
+    for(const k of [-1,1]){
+      box(tiles,green,centre+k*1.76,1.28,-24.12,.19,.01,11.8)
+      box(cement,ink,centre+k*1.94,1.28,-24.12,.065,.01,11.8)
+    }
+    for(let i=0;i<11;i++)box(tiles,i%2?green:ink,centre,1.28,-29.4+i*1.05,.51,.01,.51,Math.PI/4)
+    for(const u of [12.5,17.5,22.5]){
+      box(wood,ink,u*s,5.52,-26,.21,.23,7.3)
+      post(iron,ink,u*s,5.13,-26,.035,.68)
+      post(iron,green,u*s,4.84,-26,.46,.12)
+      post(glow,0xffdc98,u*s,4.72,-26,.29,.21)
+    }
+    for(const side of [-1,1]){
+      const u=17.5+side*7.42
+      box(wood,ink,s*u,1.93,-26,.14,1.31,7.2)
+      box(wood,green,s*u,2.61,-26,.19,.1,7.2)
+      for(let j=0;j<12;j++)box(wood,clay,s*(u-side*.085),1.96,-29.26+.59*j,.055,1.1,.07)
+      if(s<0&&side<0){
+        // Slatted front desk and brass service bell.
+        box(wood,green,-12.76,1.81,-26,1.16,1.07,4.44)
+        box(cement,cream,-12.76,2.39,-26,1.37,.13,4.6)
+        solid(-12.76,-26,1.37,4.6)
+        for(let j=0;j<24;j++)box(wood,ink,-12.15,1.81,-28.08+.18*j,.074,.96,.066)
+        post(iron,0xd3a152,-12.46,2.53,-25.1,.12,.16)
+        post(iron,ink,-12.46,2.63,-25.1,.04,.05)
+      }else{
+        const seat=s*(u-side*.7)
+        box(wood,ink,seat,1.45,-26,1.23,.33,4.52)
+        solid(seat,-26,1.23,4.52)
+        for(let j=-1;j<=1;j++){
+          box(plaster,cream,seat,1.73,-26+1.49*j,1.15,.24,1.46)
+          box(plaster,green,seat+s*side*.44,2.04,-26+1.49*j,.29,.8,1.46)
+        }
+      }
+    }
+  }
   for(const s of [-1,1]){
     const x=20*s
-    // Eight metre deep guest blocks behind a walkable arcade.
-    box(plaster,clay,x,5.47,-26,30,9,8)
-    solid(x,-26,30,8)
+    hall(s)
     for(const y of [1.13,5.79,9.99]){
       box(cement,cream,x,y,-24.2,30.5,.29,12)
       box(wood,ink,x,y+.18,-18.27,30.6,.11,.18)
@@ -250,7 +303,7 @@ export function resort({clock,box,part,post,sign,solid,wood,cement,tiles,plaster
       part(span,plaster,cream,cx,4.02,-18.7,1,1,1)
       part(surround,cement,0xeccba3,cx,4.02,-18.4,1,1,1)
       box(cement,cream,cx,5.57,-18.35,.32,.29,.19)
-      opening(cx,-21.98,2.66,s,true)
+      if(j!==2)opening(cx,-21.98,2.66,s,true)
       opening(cx,-20.17,7.28,s,j===2||j===4&&s<0)
       box(plaster,j%2?clay:0xedc69a,cx,7.91,-21.07,5,4.03,1.86)
       box(glow,0xffdb90,u,3.32,-18.3,.17,.37,.23)

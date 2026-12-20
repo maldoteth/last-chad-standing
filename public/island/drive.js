@@ -5,7 +5,7 @@ import {duneBuggy} from './buggy.js'
 import {catchFirelight} from './ventLight.js'
 import {land} from './field.js'
 import {poolInset} from './pools.js'
-import {coast,molten,bay} from './scale.js'
+import {coast,molten,bay,hotelArcade} from './scale.js'
 import {inLake,summitZ,crownPitch} from './highlands.js'
 import {furnaceGuide,northAxis,circuitGuide,foundryGuide,foundryStop} from './roads.js'
 import {bridgeCeiling} from './viaduct.js'
@@ -594,6 +594,7 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
       }
       let length=far
       for(let d=1.6;d<far;d+=.45){
+        if(hotelArcade(p.x-dx*d,p.z-dz*d))slope=Math.min(slope,(3.77-p.y-1.85)/d)
         probe.set(p.x-dx*d,p.y+1.85+slope*d,p.z-dz*d)
         if(!free(probe,.27,false,true)||land(probe.x,probe.z)>probe.y-.35){
           length=Math.max(1.1,d-.47);break
@@ -602,6 +603,7 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
       boom=Math.min(length,lerp(boom,length,1-exp(-dt*5)))
       const lift=Math.max(0,3.8-boom)*.43
       cam.position.set(p.x-dx*boom,p.y+1.85+boom*slope+lift,p.z-dz*boom)
+      if(hotelArcade(cam.position.x,cam.position.z))cam.position.y=Math.min(3.77,cam.position.y)
       const lead=Math.min(3,boom*.55)*(rear?1:Math.max(0,cos(orbit)))
       const preview=smooth(boom,2.4,5.6)*clamp(cam.aspect,.52,1)
       const aimX=p.x+lerp(dx,aheadX,preview)*lead

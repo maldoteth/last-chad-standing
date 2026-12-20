@@ -3,7 +3,7 @@ import {coastalGround,promenade,palmyLift} from './southern.js'
 import {grade,road} from './west.js'
 import * as T from 'three'
 import {height,groundLevel,gallery,zones,bank as riverBank} from './world.js'
-import {scale,bay,bayLevel,bridge,pier,spawn,region} from './scale.js'
+import {scale,bay,bayLevel,bridge,pier,spawn,region,hotelArcade} from './scale.js'
 import {profile} from './caldera.js'
 import {outerHeight,causewayHeight,regions,summitZ} from './highlands.js'
 import {reefHeight} from './headlands.js'
@@ -170,6 +170,7 @@ export function riverUnderpass(x,z){
     Math.abs(x-221)<4.2&&Math.abs(z+91)<24.05)
 }
 export function groundBelowSpan(x,z){
+  if(hotelArcade(x,z))return 1.28
   if(z>14&&z<32&&Math.abs(x)<16){
     const bottom=poolFloor(poolInset(x,z))
     if(bottom!==null)return bottom
