@@ -4,12 +4,13 @@ import {Vector3,Vector4} from 'three'
 // the current camera so pans and a change of framing cannot smear a fist.
 export function shutter(camera){
   const segments=[0,1].map(()=>({
+    socket:new Vector3(),socketMotion:new Vector3(),socketUV:new Vector4(),
     joint:new Vector3(),tip:new Vector3(),motion:new Vector4(),radius:0,
     toe:new Vector3(),toeMotion:new Vector3(),
     jointUV:new Vector4(),tipUV:new Vector4(),toeUV:new Vector4()
   }))
   const history=new WeakMap()
-  const start=new Vector3(),end=new Vector3()
+  const socket=new Vector3(),deltaSocket=new Vector3(),start=new Vector3(),end=new Vector3()
   const deltaA=new Vector3(),deltaB=new Vector3(),toe=new Vector3(),deltaToe=new Vector3()
   let frame=0
   function project(point,previous,out,dt,exposure){
@@ -33,6 +34,7 @@ export function shutter(camera){
       const kick=!blocking&&action.kind==='k'
       const side=blocking?fighter.guardArm:(kick?action.round:action.cross)?1:0
       const chain=kick?fighter.targets.legs[side]:fighter.targets.arms[side]
+      chain[0].getWorldPosition(socket)
       chain[1].getWorldPosition(start)
       chain[2].getWorldPosition(end)
       // The second segment follows either the forefoot or the fist.
@@ -65,20 +67,24 @@ export function shutter(camera){
           const minimum=prev.impact==null?1:.19
           exposure=(minimum+(2-minimum)*span*span*(3-2*span))/110
         }
+        // The socket turns with the body even when the striking pad
+        // stops at contact. Keep a little of the follow-through.
+        project(socket,prev.socket,deltaSocket,dt,Math.max(exposure,.006))
         project(start,prev.start,deltaA,dt,exposure)
         project(end,prev.end,deltaB,dt,exposure)
         if(hasTip)project(toe,prev.toe,deltaToe,dt,exposure)
         else deltaToe.copy(deltaB)
-        if(Math.max(deltaB.lengthSq(),deltaA.lengthSq(),deltaToe.lengthSq())>.000012){
+        if(Math.max(deltaB.lengthSq(),deltaA.lengthSq(),deltaToe.lengthSq(),deltaSocket.lengthSq())>.000012){
           const s=segments[count++]
+          s.socket.copy(socket);s.socketMotion.copy(deltaSocket)
           s.joint.copy(start);s.tip.copy(end)
           s.toe.copy(toe);s.toeMotion.copy(deltaToe)
           s.motion.set(deltaA.x,deltaA.y,deltaB.x,deltaB.y)
           s.radius=kick?.172:.136
         }
       }
-      if(!prev)history.set(action,{frame,start:start.clone(),end:end.clone(),toe:toe.clone()})
-      else {prev.frame=frame;prev.start.copy(start);prev.end.copy(end);prev.toe.copy(toe)}
+      if(!prev)history.set(action,{frame,socket:socket.clone(),start:start.clone(),end:end.clone(),toe:toe.clone()})
+      else {prev.frame=frame;prev.socket.copy(socket);prev.start.copy(start);prev.end.copy(end);prev.toe.copy(toe)}
     }
     return count
   }
