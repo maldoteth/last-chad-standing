@@ -2076,12 +2076,17 @@ function render(now){
         handRelease=T.MathUtils.smoothstep(elapsed-rival.resetUntil+handReset,-.135,handReset)
       }
     }
-    const handTarget=(boxing?1-prepare:.46*pocket)*(1-handRelease)
+    // At arm's length the gloves stay up between strikes. Keep that
+    // exchange in view until the fighters separate or start a kick.
+    const guardPocket=covering?pocket*(1-T.MathUtils.smoothstep(me.moving,.2,.85)):0
+    const handTarget=(boxing?1-prepare:.46*pocket+.29*guardPocket)*(1-handRelease)
     const handRate=wide||winding?12:boxing||handRelease>0?9:handTarget>handView?3.5:2
     handView=T.MathUtils.lerp(handView,handTarget,1-Math.exp(-poseDt*handRate))
     // Keep the planted heel inside the frame when a block becomes a
     // kick. Close the same distance as before once punches take over.
-    const goal=reducedCamera.matches||wide?1:covering ? .79-.64*handView*(1-handRelease) : .64*prepare
+    const guardWidth=.79-.39*guardPocket
+    const goal=reducedCamera.matches||wide?1:covering
+      ?T.MathUtils.lerp(guardWidth,.15,handView*(1-handRelease)):.64*prepare
     // A kick can start while the lens is still moving in for a cross.
     // Stop that inward travel and clear the frame during the chamber.
     if(leg&&kickRate<0)kickRate=0
