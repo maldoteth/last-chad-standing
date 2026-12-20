@@ -1,3 +1,72 @@
+import * as T from 'three'
+
+// Draw a broken shelf between neighbouring lava sheets. Sections run
+// from the buried back of the slab over its crown and under the lip.
+// Both chambers use the same local coordinates as the falling streams.
+export function basaltShelves(root,material,lips,low,width=1,height=1){
+  const {sin,cos,PI}=Math
+  const positions=[],uv=[]
+  function face(a,b,c){
+    for(const [x,y,z] of [a,b,c]){
+      positions.push(x*width,y*height,z*width)
+      uv.push(x*.1,z*.1)
+    }
+  }
+  const ports=lips.map(([a,w])=>{
+    const centre=a<0?a+2*PI:a
+    // Reserve room for the lateral motion of a ribbon at its foot.
+    const half=Math.asin((w*.5+1.16)/17.8)
+    return [centre-half,centre+half]
+  }).sort((a,b)=>a[0]-b[0])
+  // Keep the entire southern tunnel open. Two overlapping outlets
+  // share a single cut through the rock.
+  const gaps=[]
+  let start=.81
+  for(const [left,right] of [...ports,[2*PI-.81,2*PI]]){
+    if(left-start>.15)gaps.push([start,left])
+    start=Math.max(start,right)
+  }
+  for(const [lo,hi] of gaps){
+    for(let layer=0;layer<4;layer++){
+      const seed=lo*29+layer*7.7
+      const centre=(lo+hi)*.5+.18*(hi-lo)*sin(seed)
+      const half=Math.min(.38,(hi-lo)*(.32+.15*cos(seed*1.7)))
+      const left=Math.max(lo,centre-half),right=Math.min(hi,centre+half)
+      const count=Math.max(4,Math.ceil((right-left)*(low?10:21)))
+      const level=7.6+layer*5.45+1.65*sin(seed*.58)
+      let prev
+      for(let j=0;j<=count;j++){
+        const t=j/count,a=left+(right-left)*t
+        const chip=sin(39*a+seed)*cos(16*a-seed)
+        const end=1-Math.pow(sin(PI*t),.55)
+        const r=16.5+layer*.87+4.4*end+1.31*sin(a*12+seed)+.72*chip
+        const y=level+1.68*sin(5*a+lo)+.53*cos(17*a)+.28*chip+
+          (t-.5)*2.34*cos(seed)
+        const h=(1.34+.77*cos(a*8-seed)**2)*(1-.59*end)
+        const point=(radius,rise)=>[sin(a)*radius,y+rise,cos(a)*radius]
+        const ring=[point(34,h+.85),point(r+.63,h),point(r,.56*h),
+          point(r+.23+.21*chip,-.32*h),point(r+1.42,-h),point(34,-h-1.6)]
+        if(prev)for(let k=1;k<ring.length;k++){
+          face(prev[k-1],ring[k-1],prev[k])
+          face(prev[k],ring[k-1],ring[k])
+        }
+        if(j===0||j===count)for(let k=2;k<ring.length;k++){
+          if(j===0)face(ring[0],ring[k-1],ring[k])
+          else face(ring[0],ring[k],ring[k-1])
+        }
+        prev=ring
+      }
+    }
+  }
+  const geometry=new T.BufferGeometry()
+  geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3))
+  geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+  geometry.computeVertexNormals()
+  const shelves=new T.Mesh(geometry,material)
+  shelves.castShadow=shelves.receiveShadow=true
+  root.add(shelves)
+}
+
 // Use one continuous projection across the cut faces. The stock mesh
 // UVs restart on each column and squeeze the relief along tall shafts.
 export function basaltFace(shader,origin,frequency){

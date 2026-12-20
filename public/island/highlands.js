@@ -4,7 +4,7 @@ import {gradeRoads,laneFinish} from './roads.js'
 import {gradeSalt,saltMaterial,saltX,saltZ} from './saltSteps.js'
 import {valeX,valeZ,scour as valleyFloor,fallout,ashFlakes} from './ashVale.js'
 import {updateVentLight,vaultShade} from './ventLight.js'
-import {basaltBeds,basaltFace} from './basaltBeds.js'
+import {basaltBeds,basaltFace,basaltShelves} from './basaltBeds.js'
 import {causeway,brokenLip} from './causeway.js'
 import {gateArches} from './gateArches.js'
 import {furnaceGalleries} from './furnaceGalleries.js'
@@ -994,6 +994,7 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
   spires.forEach((m,i)=>grove.setMatrixAt(i,m))
   grove.receiveShadow=grove.castShadow=true
   throat.add(grove)
+  basaltShelves(throat,basalt,lips,low,lavaWidth,lavaHeight)
   causeway(throat,stone,clock,true)
   // Keep the crossing clear down its centre. Stack broken scales of
   // basalt below the lip, then scatter smaller chips at shoe height.
