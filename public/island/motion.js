@@ -196,6 +196,10 @@ export function bindMotion(model,bones,get,cc){
     return [bone('upperarm','Upperarm')||fore.parent,fore,bone('hand','Hand')]
   })
   const collars=[get('clavicle_l','L_Clavicle').o,get('clavicle_r','R_Clavicle').o]
+  const armSpans=arms.map(([upper,fore,hand])=>{
+    const elbow=fore.getWorldPosition(new V())
+    return elbow.distanceTo(upper.getWorldPosition(new V()))+elbow.distanceTo(hand.getWorldPosition(new V()))
+  })
   const headBind=get('head','Head')
   const knuckles=[get('middle_01_l','L_Mid1').o,get('middle_01_r','R_Mid1').o]
   const targets={head:headBind.o,headHeight:headBind.p.y,chest:get('spine_03','Spine02').o,arms,knuckles}
@@ -1703,29 +1707,43 @@ export function bindMotion(model,bones,get,cc){
   // different rigs. All stroke targets are relative to the live joints.
   function swimPose(f){
     const w=f.swim,pace=f.paddle,beat=f.stroke
-    const lean=(.22+.88*pace)*w
-    const roll=.19*pace*Math.sin(beat)*w
+    // Let the land clip fall away with depth. Leave the clip history
+    // intact so the first step out of the shallows can blend back in.
+    for(const [bone,track] of tracks)bone.quaternion.slerp(track.rest,w)
+    model.position.x*=1-w
+    const lean=(.22+1.02*pace)*w
+    const roll=.13*pace*Math.sin(beat-.35)*w
+    const twist=.32*pace*Math.sin(beat+.31)*w
     model.rotation.x+=lean
     model.rotation.z+=roll
+    waist.quaternion.premultiply(new Q().setFromAxisAngle(swivel,twist))
+    const breath=T.MathUtils.smoothstep(Math.sin(beat+.45),.25,.98)*pace*w
+    neck.head.quaternion.premultiply(new Q().setFromAxisAngle(neck.turn,.51*breath-twist))
     neck.head.quaternion.premultiply(new Q().setFromAxisAngle(neck.pitch,-.82*lean))
     const head=targets.head.getWorldPosition(new V())
     const shift=head.clone().sub(f.p).applyQuaternion(f.root.quaternion.clone().invert())
     model.position.z+=w*(.47*pace-shift.z)
-    model.position.y+=w*(f.surfaceY+.245+.04*Math.cos(2*beat)-head.y)
+    model.position.y+=w*(f.surfaceY+.245-.075*pace+.045*breath+.027*Math.cos(2*beat)-head.y)
     const local=(x,y,z)=>new V(x,y,z).applyQuaternion(f.root.quaternion)
     for(let i=0;i<2;i++){
       const side=i?-1:1,a=beat+i*Math.PI
-      const lift=Math.max(0,Math.sin(a))
+      const swing=Math.sin(a),sweep=Math.cos(a)
+      const lift=Math.max(0,swing),pull=Math.max(0,-swing)
       const shoulder=arms[i][0].getWorldPosition(new V())
-      const reach=local(side*(.39-.23*pace+.09*Math.sin(a)),
-        -.22+.09*Math.sin(a)+pace*(.11+.31*Math.sin(a)),
-        .18-.14*pace-(.19+.38*pace)*Math.cos(a))
-      const elbow=local(side*.41,-.27+.79*lift*pace,-.19)
-      solve(...arms[i],shoulder.addScaledVector(reach,supportLength),w,elbow,false,true)
+      // The wrist trails a raised elbow on recovery, enters ahead of
+      // the shoulder and sweeps under the chest on the power stroke.
+      const reach=local(side*(.56+.13*swing),-.32+.13*swing,.26-.27*sweep)
+      reach.lerp(local(side*(.11+.36*lift-.17*pull),
+        -.23+.38*lift-.55*pull,.055-.9*sweep-.13*lift*lift),pace).clampLength(0,.985)
+      const elbow=local(side*.56,-.27+pace*(.42+.82*lift),-.19-.31*lift*pace)
+      solve(...arms[i],shoulder.addScaledVector(reach,armSpans[i]),w,elbow,false,true)
       const [hip,knee,boot]=legs[i]
-      const flutter=Math.sin(beat*3+i*Math.PI)
-      const ankle=hip.getWorldPosition(new V()).addScaledVector(local(side*.135,
-        -.76+.47*pace+.13*flutter,-.21-.61*pace+.054*flutter),supportLength)
+      const kick=beat*3+i*Math.PI
+      const flutter=Math.sin(kick-.48)
+      const fold=.5+.5*Math.cos(kick)
+      const trail=local(side*.135,-.76+.13*flutter,-.21+.054*flutter)
+      trail.lerp(local(side*.092,-.18+.16*flutter,-.96+.084*fold),pace).clampLength(0,.992)
+      const ankle=hip.getWorldPosition(new V()).addScaledVector(trail,supportLength)
       solve(hip,knee,boot,ankle,w,local(side*.12,-pace,.98-pace*.7),true)
     }
     soles.fill(null)
