@@ -273,7 +273,7 @@ export function current(floor,time,gravel){
       // reflected scene where whitewater covers the moving surface.
       vec3 worldEye=toEye*mat3(viewMatrix);
       float slope=clamp(dot(wave,worldEye.xz)*.36+.12*(chop-.5),-.24,.24);
-      gl_FragColor.a=mix(.35+slope,1.,smoothstep(.11,.68,bubbles));
+      gl_FragColor.a=mix(.35+slope*.21/waterRayScale(p.xz*6.5),1.,smoothstep(.11,.68,bubbles));
     `)
   }
   return water

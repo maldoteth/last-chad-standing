@@ -1,5 +1,6 @@
 import {clearings,lightSites} from './clearings.js'
 import {shutter} from './shutter.js'
+import {reflectionRange} from './waterOptics.js'
 import {cloudLayer} from './horizon.js'
 import {ridgeX,ridgeZ} from './scale.js'
 import * as T from 'three'
@@ -100,6 +101,7 @@ export function lens(renderer,camera,low,branchMask,weather){
       void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}`,
     fragmentShader:`varying vec2 vUv;
       ${lightSites}
+      ${reflectionRange}
       ${cloudLayer}
       uniform sampler2D color,depthMap;
       uniform float nearClip,focus;
@@ -237,11 +239,11 @@ export function lens(renderer,camera,low,branchMask,weather){
       // Start on the reflected horizon. The depth at that point tells
       // us how far back toward the waterline to place a nearby bank.
       // Both samples come from the original scene, before lens effects.
-      vec3 coastReflection(vec3 water,vec3 site,float slope,float waterDepth){
+      vec3 coastReflection(vec3 water,vec3 site,float slope,float waterDepth,float rayScale){
         vec3 ray=normalize(site-eyePosition);
         float grazing=1.-smoothstep(.04,.41,-ray.y);
         if(grazing<=0.)return water;
-        ray.y=-ray.y+.21*(slope-.35);
+        ray.y=-ray.y+rayScale*(slope-.35);
         vec4 projected=seaProjection*vec4(ray,0.);
         if(projected.w<=.01||ray.y<=0.)return water;
         vec2 horizon=.5+.5*projected.xy/projected.w;
@@ -489,9 +491,16 @@ export function lens(renderer,camera,low,branchMask,weather){
               float river=max(0.,.39-.43*smoothstep(234.,279.5,world.x));
               if(abs(world.y-river)<abs(world.y))level=river;
             }
-            float confidence=1.-smoothstep(.04,.48,abs(world.y-level));
+            // Use the reconstructed crest nearby. Beyond the moving
+            // grid, return to mean sea level before depth loses precision.
+            float ocean=smoothstep(242.,277.,length(world.xz));
+            float reach=length(world.xz-eyePosition.xz);
+            float swell=ocean*(1.-smoothstep(${low?'20.,34.':'33.,56.'},reach));
+            float relief=clamp(world.y-level,-.20,.20)*swell;
+            float confidence=1.-smoothstep(.04,.48,abs(world.y-level-relief));
             confidence*=1.-smoothstep(.03,.36,blur);
-            c=mix(c,coastReflection(c,vec3(world.x,level,world.z),scenePixel.a,seaDepth),confidence);
+            vec3 surfacePoint=vec3(world.x,level+relief,world.z);
+            c=mix(c,coastReflection(c,surfacePoint,scenePixel.a,seaDepth,waterRayScale(world.xz)),confidence);
           }
           if(moving>0&&z<5.5)c=integrate(world,c,z);
           if(depth<1.&&focus<100.){
