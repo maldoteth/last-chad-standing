@@ -160,6 +160,47 @@ export function bindMotion(model,bones,get,cc){
     const u=1-f.flinch/.18
     return (f.guardImpact?.response??1)*T.MathUtils.smoothstep(u,0,.24)*(1-T.MathUtils.smoothstep(u,.29,.88))
   }
+  // Predict the same ankle target during the chamber that the leg
+  // will meet at extension. Only the live solve may lock the point.
+  function kickMark(f,forward,hip,sweep=.076,cover=1){
+    const attack=f.attack,target=attack.target,body=target.targets
+    const side=new V(-forward.z,0,forward.x)
+    if(attack.rib||!attack.round){
+      const mark=body.chest.getWorldPosition(new V())
+      mark.addScaledVector(forward,attack.rib?-ribOffset(f):-.306)
+      mark.y-=attack.rib?.081:.061
+      if(attack.rib)mark.addScaledVector(side,sweep)
+      coverAnkle(mark,attack,forward,cover)
+      return mark
+    }
+    // At short range wrap around the cheek. A raised wrist only
+    // intercepts the kick if it actually overlaps that arc.
+    const mark=body.head.getWorldPosition(new V()).addScaledVector(forward,-.235)
+    mark.y-=.018
+    const tight=1-T.MathUtils.smoothstep(hip.distanceTo(mark)/height,.56,.89)
+    const arc=tight*1.14
+    mark.addScaledVector(forward,.235*(1-Math.cos(arc)))
+    mark.addScaledVector(side,.235*Math.sin(arc))
+    mark.y+=tight*.046
+    if(target.block&&target.en>7){
+      const glove=body.arms[0][2].getWorldPosition(new V())
+      const shielding=1-T.MathUtils.smoothstep(glove.distanceTo(mark),.32,.51)
+      glove.addScaledVector(forward,-.164).addScaledVector(side,.076)
+      glove.y+=.016
+      mark.lerp(glove,shielding)
+    }
+    return mark
+  }
+
+  // Only forward travel can change after the support foot plants.
+  function kickDrive(f,hip,forward,length,min,max){
+    const span=kickMark(f,forward,hip).sub(hip)
+    const along=span.dot(forward)
+    const crossSq=Math.max(0,span.lengthSq()-along*along)
+    const reach=Math.sqrt(Math.max(0,length*length-crossSq))
+    return T.MathUtils.clamp(along-reach,min,max)
+  }
+
   // The supporting knee starts yielding before the shoulders reverse.
   // Apply the return in fighter space even when the pelvis is side-on.
   function kickBrake(f,phase){
@@ -427,45 +468,10 @@ export function bindMotion(model,bones,get,cc){
       // The instep extends beyond the ankle, especially on the heavy
       // wrestling boots. Leave room under the forearm for the toe.
       const instep=attack.rib?ribOffset(f):0
-      const goal=attack.rib?contact(body.chest,instep,-.081)
-        :attack.round?contact(body.head,.235,-.018):contact(body.chest,.306,-.061)
-      if(attack.rib&&!locked){
-        const sweep=.23-.154*ramp(.29,.512)
-        goal.addScaledVector(new V(-forward.z,0,forward.x),sweep)
-        attack.contact=goal.clone()
-      }else if(attack.round&&!locked){
-        // At close range the instep travels around the near cheek.
-        // Follow the circular surface instead of folding the shin back.
-        const hip=legs[1][0].getWorldPosition(new V())
-        const tight=1-T.MathUtils.smoothstep(hip.distanceTo(goal)/height,.56,.89)
-        const arc=tight*1.14
-        goal.addScaledVector(forward,.235*(1-Math.cos(arc)))
-        goal.addScaledVector(new V(-forward.z,0,forward.x),.235*Math.sin(arc))
-        goal.y+=tight*.046
-        attack.contact=goal.clone()
-      }
-      // Close the lead forearm over the ribs as a low kick unfolds.
-      // Work from the defender's chest so the arm never follows a
-      // retreating foot. Leave the opposite glove at the jaw.
-      if((attack.rib||!attack.round)&&!locked){
-        coverAnkle(goal,attack,forward,ramp(.24,.426)*(1-ramp(.548,.731)))
-        attack.contact=goal.clone()
-      }
-      // A raised wrist is the first surface the high kick encounters.
-      // Keep the ankle on the outside of the glove and let the instep
-      // continue past it. Pin the contact before the defender recoils.
-      if(attack.round&&!attack.rib&&!locked&&target.block&&target.en>7){
-        const glove=body.arms[0][2].getWorldPosition(new V())
-        const extent=glove.distanceTo(goal)
-        const shielding=1-T.MathUtils.smoothstep(extent,.32,.51)
-        if(shielding>0){
-          glove.addScaledVector(forward,-.164)
-          glove.addScaledVector(new V(-forward.z,0,forward.x),.076)
-          glove.y+=.016
-          goal.lerp(glove,shielding)
-          attack.contact=goal.clone()
-        }
-      }
+      const goal=locked?locked.clone():kickMark(f,forward,
+        attack.round&&!attack.rib?legs[1][0].getWorldPosition(new V()):null,
+        .23-.154*ramp(.29,.512),ramp(.24,.426)*(1-ramp(.548,.731)))
+      if(!locked)attack.contact=goal.clone()
       // Recoil starts at contact. Draw the heel back under a raised
       // knee before dropping the thigh, with a shorter rebound on a miss.
       // The guard can catch the boot anywhere in the contact window.
@@ -2361,20 +2367,9 @@ export function bindMotion(model,bones,get,cc){
           // some bend at the knee, including against a short, low guard.
           if(phase<.39||f.attack.ribDrive==null){
             const hip=legs[1][0].getWorldPosition(new V())
-            const mark=f.attack.target.targets.chest.getWorldPosition(new V())
             const forward=new V(0,0,1).applyQuaternion(f.root.quaternion)
             hip.addScaledVector(forward,limit-model.position.z)
-            mark.addScaledVector(forward,-ribOffset(f))
-            mark.y-=.081
-            // Project the final instep sweep before the pelvis commits.
-            // Only the forward component can change over the pivot.
-            mark.addScaledVector(new V(-forward.z,0,forward.x),.076)
-            coverAnkle(mark,f.attack,forward,1)
-            const span=mark.sub(hip)
-            const along=span.dot(forward)
-            const crossSq=Math.max(0,span.lengthSq()-along*along)
-            const reach=Math.sqrt(Math.max(0,(.956*supportLength)**2-crossSq))
-            const drive=T.MathUtils.clamp(along-reach,-.184,.078)
+            const drive=kickDrive(f,hip,forward,.956*supportLength,-.184,.078)
             f.attack.ribDrive=T.MathUtils.lerp(f.attack.ribDrive??drive,drive,1-Math.exp(-dt*24))
           }
           push=f.attack.ribDrive*ramp(.196,.461)*(1-ramp(.533,.813))
@@ -2384,11 +2379,10 @@ export function bindMotion(model,bones,get,cc){
           // impact so the opponent's recoil cannot drag the hip forward.
           if(phase<.41||f.attack.hipDrive==null){
             const hip=legs[0][0].getWorldPosition(new V())
-            const mark=f.attack.target.targets.chest.getWorldPosition(new V())
-            mark.addScaledVector(new V(0,0,1).applyQuaternion(f.root.quaternion),-.307)
-            mark.y-=.061
-            const needed=hip.distanceTo(mark)-supportLength*.947
-            f.attack.hipDrive=T.MathUtils.clamp(needed,-.081,.123)
+            const forward=new V(0,0,1).applyQuaternion(f.root.quaternion)
+            hip.addScaledVector(forward,limit-model.position.z)
+            const drive=kickDrive(f,hip,forward,.947*supportLength,-.081,.123)
+            f.attack.hipDrive=T.MathUtils.lerp(f.attack.hipDrive??drive,drive,1-Math.exp(-dt*24))
           }
           push=f.attack.hipDrive*ramp(.22,.465)*(1-ramp(.54,.78))
         }
@@ -2400,11 +2394,9 @@ export function bindMotion(model,bones,get,cc){
             const hip=legs[1][0].getWorldPosition(new V())
             const other=f.attack.target
             const guarded=other.block&&other.en>7
-            const mark=(guarded?other.targets.arms[0][2]:other.targets.head).getWorldPosition(new V())
             const forward=new V(0,0,1).applyQuaternion(f.root.quaternion)
             hip.addScaledVector(forward,limit-model.position.z)
-            mark.addScaledVector(forward,-.18)
-            mark.y+=.015
+            const mark=kickMark(f,forward,hip)
             const slack=.966*supportLength-hip.distanceTo(mark)
             const shift=T.MathUtils.clamp(slack*1.15,0,guarded?.204:.149)
             f.attack.settle=T.MathUtils.lerp(f.attack.settle??shift,shift,1-Math.exp(-dt*28))
