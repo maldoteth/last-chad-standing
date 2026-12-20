@@ -350,7 +350,8 @@ export function bindMotion(model,bones,get,cc){
         const excess=turn-T.MathUtils.clamp(turn,-limit,limit)
         bend.applyAxisAngle(axis,-excess*open*guide)
       }
-      if(bend.lengthSq()>.5)kick.kneePlane={axis:axis.clone(),bend:bend.clone(),radius,age:kick.age}
+      // The cover and toe corrections can still move this knee.
+      // Record the final hinge in settleKnees after both passes.
     }
     const joint=axis.multiplyScalar(projection).addScaledVector(bend,radius)
     aim(thigh,knee.clone().sub(hip),joint)
@@ -818,8 +819,10 @@ export function bindMotion(model,bones,get,cc){
     const plantedTurn=T.MathUtils.smoothstep(phase,.19,.32)*(1-T.MathUtils.smoothstep(phase,.69,.874))
     for(const [hip,knee,ankle] of legs){
       const joint=knee.getWorldPosition(new V())
-      const upper=joint.clone().sub(hip.getWorldPosition(new V())).normalize()
-      const lower=ankle.getWorldPosition(new V()).sub(joint).normalize()
+      const socket=hip.getWorldPosition(new V())
+      const tip=ankle.getWorldPosition(new V())
+      const upper=joint.clone().sub(socket).normalize()
+      const lower=tip.clone().sub(joint).normalize()
       const sole=ankle.getWorldQuaternion(new Q())
       const thighQ=hip.getWorldQuaternion(new Q()),shinQ=knee.getWorldQuaternion(new Q())
       const lateral=hinges.get(hip).right.clone().applyQuaternion(thighQ)
@@ -828,6 +831,32 @@ export function bindMotion(model,bones,get,cc){
         T.MathUtils.smoothstep(Math.abs(axis.dot(lateral)),0,.16)
       if(axis.dot(lateral)<0)axis.negate()
       const shared=lateral.lerp(axis.normalize(),flex).normalize()
+      if(support>=0&&ankle===legs[1-support][2]&&phase>.18&&phase<.76){
+        const line=tip.sub(socket).normalize()
+        const bend=joint.sub(socket).projectOnPlane(line)
+        const radius=bend.length()
+        const last=attack.kneePlane
+        const dt=last?attack.age-last.age:Infinity
+        // The pad can stop the boot while the pelvis is still turning.
+        // Carry the previous side of the knee onto the new leg axis.
+        // Only damp excess twist while the leg is nearly straight.
+        if(dt>=0&&dt<.12&&last.axis.dot(line)>.5&&last.side){
+          const carry=last.side.clone().applyQuaternion(new Q().setFromUnitVectors(last.axis,line))
+          const side=shared.clone().projectOnPlane(line)
+          if(side.lengthSq()>.25){
+            const turn=Math.atan2(line.dot(carry.clone().cross(side)),carry.dot(side))
+            const limit=dt*(attack.guarded?6.4:10.2)
+            const excess=turn-T.MathUtils.clamp(turn,-limit,limit)
+            const guide=T.MathUtils.smoothstep(phase,.25,.39)*(1-T.MathUtils.smoothstep(phase,.57,.72))
+            shared.applyAxisAngle(line,-excess*guide*(1-flex))
+          }
+        }
+        if(radius>.0001&&line.lengthSq()>.99){
+          const side=shared.clone().projectOnPlane(line)
+          attack.kneePlane={axis:line,bend:bend.normalize(),radius,age:attack.age,
+            side:side.lengthSq()>.25?side.normalize():null}
+        }
+      }
       // As the knee straightens its bend plane becomes ambiguous.
       // Share the boot's turn across the thigh and shin, keeping
       // the planted sole fixed. Use the rig's own neutral boot roll.
