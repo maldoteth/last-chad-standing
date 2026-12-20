@@ -1450,19 +1450,11 @@ function ocean(scene,low,reefs,outer,mooring,washMap){
   shoals.magFilter=shoals.minFilter=T.LinearFilter
   shoals.wrapS=shoals.wrapT=T.RepeatWrapping
   shoals.needsUpdate=true
-  // Cut the dry bunker stairwell out of the mesh. The sea stays at
-  // y=0, so its world-space opening needs no per-fragment discard.
-  const surface=new T.BufferGeometry(),seaPoints=[],seaFaces=[]
-  const edgesX=[-9300,195-2.13,195+2.13,9300]
-  const edgesZ=[-9300,120.25-4.7,120.25+4.7,9300]
-  for(const z of edgesZ)for(const x of edgesX)seaPoints.push(x,0,z)
-  for(let row=0;row<3;row++)for(let col=0;col<3;col++){
-    if(row===1&&col===1)continue
-    const a=4*row+col
-    seaFaces.push(a,a+4,a+1,a+1,a+4,a+5)
-  }
-  surface.setAttribute('position',new T.Float32BufferAttribute(seaPoints,3))
-  surface.setIndex(seaFaces)
+  // The outside row stretches to the horizon. Keep the inner lattice
+  // on whole world metres as the camera moves so crests never swim
+  // with the lens. The last few rows ease back to the distant plane.
+  const cells=low?68:112
+  const surface=new T.PlaneGeometry(cells,cells,cells,cells).rotateX(-Math.PI/2)
   const n=64,data=new Uint8Array(n*n)
   // UNORM keeps linear filtering available on mobile WebGL as well.
   const field=new T.DataTexture(data,n,n,T.RedFormat)
@@ -1472,8 +1464,41 @@ function ocean(scene,low,reefs,outer,mooring,washMap){
       rockLine:{value:washMap.map},capeLine:{value:washMap.cape},
       swimmer:{value:new T.Vector4(0,0,0,0)},swimPower:{value:0},
       tugFromWorld:{value:mooring.inverse},tugPosition:{value:mooring.position}},
-    vertexShader:`varying vec3 wp;void main(){wp=position;gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);}`,
-    fragmentShader:waterOptics+runup+`varying vec3 wp;uniform float t;uniform sampler2D field,shoals,reefs;
+    vertexShader:`uniform float t;
+      uniform sampler2D shoals;
+      uniform vec4 swimmer;
+      varying vec3 wp;
+      varying vec2 swellSlope;
+      void main(){
+        vec2 grid=position.xz;
+        const float rim=${(cells/2).toFixed(1)};
+        vec2 site=floor(cameraPosition.xz)+grid;
+        site=mix(site,sign(grid)*9300.,step(vec2(rim-.5),abs(grid)));
+        wp=vec3(site.x,0.,site.y);
+        swellSlope=vec2(0.);
+        float reach=length(site-cameraPosition.xz);
+        float coast=length(site);
+        float fade=(1.-smoothstep(.59*rim,rim-2.,reach))*smoothstep(242.,277.,coast);
+        if(fade>0.){
+          // Slow the vertical motion on the sand and let the existing
+          // run-up own the thin film at the water's edge.
+          float bed=(texture2D(shoals,site/715.+.5).r-.5)*2.5;
+          float shoal=mix(smoothstep(.015,.55,bed),1.,smoothstep(312.,338.,coast));
+          // Hand ripples and the bow wake sit on the swimming plane.
+          // Keep the immediate stroke area level while pitching the
+          // incoming face of the swell beyond the wake.
+          float wakeRoom=smoothstep(2.2,5.6,distance(site,swimmer.xy));
+          float strength=fade*(.16+.84*shoal)*wakeRoom;
+          vec2 wind=vec2(.36,.47),crossSea=vec2(-.64,.53);
+          float a=dot(site,wind)+2.26*t;
+          float b=dot(site,crossSea)+2.71*t;
+          float crest=sin(a);
+          wp.y=strength*(.122*crest+.028*(crest*crest-.5)+.058*sin(b));
+          swellSlope=strength*((.122+.056*crest)*cos(a)*wind+.058*cos(b)*crossSea);
+        }
+        gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);
+      }`,
+    fragmentShader:waterOptics+runup+`varying vec3 wp;varying vec2 swellSlope;uniform float t;uniform sampler2D field,shoals,reefs;
     uniform highp sampler2D seabed;
     uniform sampler2D rockLine,capeLine;
     uniform vec4 swimmer;
@@ -1541,12 +1566,15 @@ function ocean(scene,low,reefs,outer,mooring,washMap){
       if(abs(wp.x+163.)<40.&&abs(wp.z-92.)<25.)bed=2.3;
       float depth=bed;
       if(length(p)>48.)depth=mix(bed,shelfDepth(wp.xz),smoothstep(48.,52.,length(p)));
+      depth+=wp.y;
+      N=normalize(N-vec3(swellSlope.x,0.,swellSlope.y));
       // Recover the depth gradient in metres before branching on surf.
       // The signed determinant keeps the shore direction fixed when
       // the camera crosses the break or turns back towards the beach.
       vec2 dxSea=dFdx(wp.xz),dzSea=dFdy(wp.xz);
       float areaSea=dxSea.x*dzSea.y-dxSea.y*dzSea.x;
-      vec2 slopeSea=dFdx(depth)*vec2(dzSea.y,-dzSea.x)+dFdy(depth)*vec2(-dxSea.y,dxSea.x);
+      float bedDepth=depth-wp.y;
+      vec2 slopeSea=dFdx(bedDepth)*vec2(dzSea.y,-dzSea.x)+dFdy(bedDepth)*vec2(-dxSea.y,dxSea.x);
       slopeSea*=sign(areaSea)/max(1.e-9,abs(areaSea));
       // Across the inner sandbar a pixel can cover only a few mm
       // of the byte depth map. Centre the slope on a whole texel
@@ -1743,6 +1771,8 @@ function ocean(scene,low,reefs,outer,mooring,washMap){
       float ripple=clamp(dot(N.xz,eye.xz)*1.8+.18*(chop-.5)+.095*(roll-.5),-.25,.25);
       float whitewater=clamp(mix(wash+breaker*.79,churn*1.24,resolvedSea)+foam,0.,1.);
       float seaMask=mix(.35+ripple,1.,smoothstep(.16,.88,max(whitewater,haze)));
+      // The stairwell remains dry as the lattice translates over it.
+      if(abs(wp.x-195.)<2.13&&abs(wp.z-120.25)<4.7)discard;
       gl_FragColor=vec4(mix(col,vec3(.34,.472,.516),haze),seaMask);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
@@ -1751,6 +1781,7 @@ function ocean(scene,low,reefs,outer,mooring,washMap){
   // Let opaque silhouettes and land fill depth before evaluating
   // the swell and its four neighbouring normal samples.
   const water=new T.Mesh(surface,mat)
+  water.frustumCulled=false
   water.renderOrder=6
   scene.add(water)
   // Project soft foam particles along the same contour used by the beach.
@@ -1826,10 +1857,10 @@ function ocean(scene,low,reefs,outer,mooring,washMap){
   return {fluid,update(t,dt,player){
     mat.uniforms.t.value=t
     mat.uniforms.swimPower.value=player?.swim?player.swim*player.paddle:0
-    if(player?.swim){
+    if(player){
       const a=player.root.rotation.y
       mat.uniforms.swimmer.value.set(player.p.x,player.p.z,sin(a),cos(a))
-    }
+    }else mat.uniforms.swimmer.value.set(0,0,0,0)
     if(t<next||!dt)return
     next=t+.05
     fluid.step(.05,null,{swell:{x:.12,z:-.7,length:4}})
