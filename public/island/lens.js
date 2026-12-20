@@ -640,6 +640,7 @@ export function lens(renderer,camera,low,branchMask,weather){
             float directGap=0.;
             float crownBreak=0.;
             float branchCover=0.;
+            float sprayCover=0.;
             float skyWindow=1.;
             // Distance above the clearing belongs to the surface.
             // Orbiting over a shoulder must not move the light up a leg.
@@ -659,6 +660,16 @@ export function lens(renderer,camera,low,branchMask,weather){
               // camera movement and the rotation of a fighter's torso.
               vec2 spray=bough+vec2(.081*(leaves-.5),.074*(crown-.5));
               float lower=leafShadow(spray*.416+vec2(.23,.41),2.82+penumbra-.19*shoulderZone);
+              // A low spray sits beneath both gaps. Use the same leaf
+              // silhouette across all rays of direct light, even where
+              // a gap in the upper crown opens onto a second sunbeam.
+              // A shorter distance to the receiver sharpens its edge.
+              vec2 closeSpray=mat2(.8,-.6,.6,.8)*spray;
+              closeSpray.y+=.045*sin(1.47*clock+closeSpray.x*2.1);
+              float lowLeaves=leafShadow(closeSpray*.68+vec2(.34,.58),
+                2.95+penumbra-.82*aboveFloor);
+              sprayCover=smoothstep(.08,.81,lowLeaves)*
+                opening*woodlandFocus*(1.-blur);
               float cluster=pattern(mat2(.67,-.74,.74,.67)*bough*vec2(4.3,6.1));
               float windowLight=smoothstep(.43,.71,.64*cluster+.29*leaves+.07*detail);
               lower*=1.-.84*windowLight;
@@ -745,7 +756,7 @@ export function lens(renderer,camera,low,branchMask,weather){
             sun=max(sun,crownBreak*sunward);
             // A solid limb occludes every opening in the upper crown.
             // Keep sky and ground bounce in the shaded strip.
-            float transmission=1.-.96*branchCover;
+            float transmission=(1.-.96*branchCover)*(1.-.92*sprayCover);
             sun*=transmission;
             directGap*=transmission;
             crownBreak*=transmission;
@@ -779,6 +790,10 @@ export function lens(renderer,camera,low,branchMask,weather){
             float litSide=posed*aboveFloor*opening;
             float keySide=smoothstep(-.19,.66,incidence);
             directSun*=mix(1.,.52+1.23*keySide,litSide);
+            // Hold the cool sky fill under the leaves while the open
+            // parts of the beam reach the pale shoulder of the film curve.
+            float clearBeam=litSide*openSun*sunward;
+            directSun*=1.+.87*clearBeam;
             skylit*=1.-.26*litSide*(1.-keySide);
             skylit*=1.-.19*shaping*(1.-sunward)*(1.-skyWindow);
             // Keep cool diffuse light on the side turned away from
@@ -827,7 +842,8 @@ export function lens(renderer,camera,low,branchMask,weather){
             // Use the surface response only where depth is continuous.
             float shoulder=shaping*brightGap*wrap;
             float silver=shoulder*smoothstep(.35,1.42,energy);
-            lit=mix(lit,vec3(energy),.115+.11*sun+.17*brightGap+.28*silver);
+            float pale=.115+.11*sun+.17*brightGap+.28*silver;
+            lit=mix(lit,vec3(energy),pale+.19*clearBeam*smoothstep(.42,1.52,energy));
             float compression=2.35+1.12*woodlandFocus-.68*brightGap;
             float rolloff=inversesqrt(1.+mix(compression,1.08-.48*beamCore,shoulder)*excess);
             lit*=mix(1.,rolloff,mix(sun,1.,woodlandFocus));
