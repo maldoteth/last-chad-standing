@@ -81,7 +81,7 @@ export function wakes(scene,low,bed,passage,sea,onBeach,bank){
           gl_FragColor=vec4(tint,(.43*trough+.58*crest)*power*broken*(1.-smoothstep(.08,.92,age)));
         }
       }`
-  }),limit+16+trail.length)
+  }),limit+32+trail.length)
   rings.name='Surface wakes'
   rings.frustumCulled=false;rings.visible=false
   rings.instanceMatrix.setUsage(T.DynamicDrawUsage)
@@ -171,8 +171,17 @@ export function wakes(scene,low,bed,passage,sea,onBeach,bank){
     let dirty=false
     for(const f of fighters){
       if(f.p.y>(f.water??0)+.62||f.p.distanceToSquared(eye)>196||passage(f.p.x,f.p.z))continue
-      for(let i=0;i<f.targets.legs.length;i++){
-        const swimming=f.swim>.4
+      // Track hands before the last wading step leaves the bed. The
+      // separate bone histories preserve the first wrist crossing and
+      // the last lower-leg wake, including when climbing back out.
+      const pull=T.MathUtils.smoothstep(f.swim||0,.18,.64)
+      const step=1-T.MathUtils.smoothstep(f.swim||0,.32,.72)
+      const legs=f.targets.legs.length
+      for(let limb=0;limb<legs+f.targets.arms.length;limb++){
+        const swimming=limb>=legs
+        const strength=swimming?pull:step
+        if(strength<=.001)continue
+        const i=swimming?limb-legs:limb
         const [, ,boot,sole]=swimming?f.targets.arms[i]:f.targets.legs[i]
         const pad=f.targets.feet[i]
         if(swimming)boot.getWorldPosition(point)
@@ -210,7 +219,7 @@ export function wakes(scene,low,bed,passage,sea,onBeach,bank){
         const wet=depth>(wash?0:-.018)&&point.y<level+.045
         if(wet&&!wash&&(!swimming||gap>-.16)){
           const yaw=!swimming&&pad.valid?Math.atan2(pad.front.x-pad.rear.x,pad.front.z-pad.rear.z):f.root.rotation.y
-          stamp({x,y:water,z},.24,.39,yaw,0,.72,1)
+          stamp({x,y:water,z},.24,.39,yaw,0,.72*strength,1)
         }
         // A fast hand can cross the surface in one render. Interpolate
         // the crossing instead of following the hand below the water.
@@ -221,7 +230,7 @@ export function wakes(scene,low,bed,passage,sea,onBeach,bank){
           const speed=velocity.length()
           if(speed<25&&(stroke?speed>.54:speed>1.1&&(prev.p.y>level+.035||velocity.y<-.61||speed>2.4))){
             prev.rest=time+(stroke?.14:.235)
-            if(stroke)strokeSound?.(point,speed,entering)
+            if(stroke)strokeSound?.(point,speed*strength,entering)
             if(reduced.matches){
               prev.frame=frame;prev.p.copy(point)
               continue
@@ -233,7 +242,7 @@ export function wakes(scene,low,bed,passage,sea,onBeach,bank){
             // surface once and keeps its launch elevation in flight.
             const launch=stroke?item.p.y:level
             if(!wash)item.p.y=water
-            item.power=Math.min(1.19,.49+.064*speed+.047*Math.abs(velocity.y))
+            item.power=strength*Math.min(1.19,.49+.064*speed+.047*Math.abs(velocity.y))
             if(stroke&&!entering)item.power*=.66
             if(stroke&&water>0)disturbRiver(item.p,time,item.power)
             item.wash=wash
