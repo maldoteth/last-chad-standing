@@ -285,9 +285,24 @@ export function magma(root,stone,clock,low,eruption=clock){
   const lakeUniforms={...uniforms,eruption,sources:{value:sources},vents:{value:vents}}
   const surface=lakeLevel+undertow+`
       uniform vec4 sources[5];
-      float surfaceRise(vec2 basin,out float wash){
+      float surfaceRise(vec2 basin,out float wash,out vec2 surgeOffset,out vec2 tilt){
         float rise=poolHeight(basin,clock,eruption);
         wash=0.;
+        surgeOffset=vec2(0.);
+        // The slow background roll also sets the resting plane of a raft.
+        float u=basin.x*.85+clock,v=basin.y*.63-clock*.74;
+        tilt=vec2(.153*cos(u)*cos(v),-.1134*sin(u)*sin(v))
+          +.067*cos(basin.y*2.+basin.x+clock)*vec2(1.,2.);
+        for(int i=0;i<2;i++){
+          vec2 offset=basin-vents[i].xy;
+          float r=length(offset);
+          if(r>7.)continue;
+          float age=mod(eruption+vents[i].z,vents[i].w);
+          vec2 radial=offset/max(.36,r);
+          float pulse=ring(r,age)*smoothstep(0.,.19,age);
+          surgeOffset+=.22*pulse*radial;
+          tilt-=1.0788*(r-1.37*age)*pulse*radial;
+        }
         float stretch=length(modelMatrix[1].xyz);
         for(int i=0;i<5;i++){
           vec4 port=sources[i];
@@ -298,10 +313,18 @@ export function magma(root,stone,clock,low,eruption=clock){
           vec2 axis=port.xy/17.8;
           float inward=-dot(offset,axis);
           float along=dot(offset,vec2(axis.y,-axis.x));
-          float run=length(vec2(inward,along/(.91+.14*port.z)));
+          float width=.91+.14*port.z;
+          float run=length(vec2(inward,along/width));
           float reach=smoothstep(-3.,.1,inward)*(1.-smoothstep(1.1,6.6,run))*
             (1.-smoothstep(36.,64.,dot(offset,offset)));
-          float crest=sin(arrival(port.w,eruption,stretch,run));
+          float phase=arrival(port.w,eruption,stretch,run);
+          float crest=sin(phase);
+          // Along the oval front, move the crust forward at the crest
+          // and back in the trough. The gradient tips the loose slabs.
+          vec2 outward=(-axis*inward+vec2(axis.y,-axis.x)*along/(width*width))/max(.51,run);
+          vec2 push=reach*cos(phase)*outward;
+          surgeOffset+=.31*push;
+          tilt+=.305*3.72*.28*pow(stretch,.115)*push;
           float roll=reach*(.5+.5*crest);
           wash=max(wash,roll);
           rise+=reach*(.21*crest+.19*roll);
@@ -311,16 +334,17 @@ export function magma(root,stone,clock,low,eruption=clock){
   const lake=new T.ShaderMaterial({
     uniforms:lakeUniforms,
     vertexShader:surface+`
-      varying vec2 basin;varying float wash;
+      varying vec2 basin,transport;varying float wash;
       void main(){
         vec3 p=position;basin=p.xz;
-        p.y+=surfaceRise(basin,wash);
+        vec2 tilt;
+        p.y+=surfaceRise(basin,wash,transport,tilt);
         gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
       }`,
-    fragmentShader:field+pressure+`varying vec2 basin;varying float wash;uniform vec4 sources[5];
+    fragmentShader:field+pressure+`varying vec2 basin,transport;varying float wash;uniform vec4 sources[5];
       void main(){
         float t=clock*.14;
-        vec2 p=basin;
+        vec2 p=basin-transport;
         float d=60.;
         for(int i=0;i<5;i++)d=min(d,length(p-sources[i].xy));
         float surge=1.-smoothstep(.4,5.,d);
@@ -404,11 +428,18 @@ export function magma(root,stone,clock,low,eruption=clock){
         float phase=raft.z+eruption*.47;
         vec2 centre=raft.xy+vec2(.48*sin(phase),.34*cos(phase*.79));
         float wash;
-        float h=surfaceRise(centre,wash);
+        vec2 transport,gradient;
+        float h=surfaceRise(centre,wash,transport,gradient);
+        centre+=transport;
         float a=.27*sin(.64*phase),c=cos(a),s=sin(a);
         vec2 offset=mat2(c,s,-s,c)*position.xz;
-        float tilt=dot(offset,vec2(.113*cos(phase),.083*sin(phase*1.7)));
-        vec3 p=vec3(centre.x+offset.x,position.y+h+tilt,centre.y+offset.y);
+        // Rotate the whole slab onto the tangent plane without stretching
+        // the raised rim. Follow the height at the displaced centre.
+        gradient/=max(1.,length(gradient)/.34);
+        h+=dot(gradient,transport);
+        vec3 up=normalize(vec3(-gradient.x,1.,-gradient.y));
+        vec3 across=normalize(vec3(1.,gradient.x,0.));
+        vec3 p=vec3(centre.x,h,centre.y)+across*offset.x+up*position.y+cross(across,up)*offset.y;
         stoneSite=position+vec3(raft.x,0.,raft.y);
         heat=vec2(rimHeat,wash);
         gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
