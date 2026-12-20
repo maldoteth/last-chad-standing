@@ -25,7 +25,7 @@ export function grade(x,z,h){
 }
 export function road(x,z){
   return (Math.abs(x+108)<=6&&z>=-60&&z<=244)||
-    (x>=-253&&x<=-114&&Math.abs(z-92)<=5.6)
+    (x>=-264&&x<=-114&&Math.abs(z-92)<=(x< -254?3.8:5.6))
 }
 export function west(scene,blocks,surface,wind,low){
   const iron=surface('cracked_concrete',1),tar=surface('asphalt_02',1)
@@ -96,6 +96,12 @@ export function west(scene,blocks,surface,wind,low){
       // diagonals out of the truck lane and filter them at a distance.
       vec2 bay=vec2(site.x-(${foundryStop.toFixed(1)}),site.z-92.);
       float pixel=max(fwidth(bay.x),fwidth(bay.y));
+      if(site.x< -251.&&abs(bay.y)<3.8){
+        float shade=1.-smoothstep(3.,5.5,abs(site.x+257.));
+        float row=abs(mod(site.x+257.,2.67)-1.335);
+        float lamp=exp(-1.77*row*row-.62*pow(abs(abs(bay.y)-1.55),2.));
+        diffuseColor.rgb*=mix(vec3(1.),vec3(.36,.33,.31)+vec3(.65,.46,.24)*lamp,shade);
+      }
       if(abs(bay.x)<15.&&abs(bay.y)<4.8){
         float side=abs(bay.y);
         float edge=clamp(pixel,.014,.29);
@@ -181,6 +187,7 @@ export function west(scene,blocks,surface,wind,low){
     }
   }
   for(const s of [-1,1])solid(-162,92+s*5.28,80,.45)
+  build(tar,0x897e72,-259,.75,92,10,.56,7.6)
   for(const start of [-122,-162]){
     const arch=u=>2+12*Math.sin(Math.PI*u)
     for(let i=0;i<20;i++){
@@ -251,20 +258,37 @@ export function west(scene,blocks,surface,wind,low){
   sign(-128,7.38,92,7.21,'LEE’S PARK',Math.PI/2)
   // Workshops frame the arrival court. The original market remains
   // accessible from the north lane below the water tower.
-  function shed(x,z,w,d,h,color){
-    solid(x,z,w,d)
-    build(zinc,color,x,1+h/2,z,w,h,d)
+  function shed(x,z,w,d,h,color,opening=0){
+    const lintel=7.65
+    if(opening){
+      const flank=(d-opening)/2
+      for(const side of [-1,1]){
+        const centre=z+side*(opening+flank)/2
+        solid(x,centre,w,flank)
+        build(zinc,color,x,1+h/2,centre,w,h,flank)
+      }
+      build(zinc,color,x,(1+h+lintel)/2,z,w,1+h-lintel,opening)
+    }else{
+      solid(x,z,w,d)
+      build(zinc,color,x,1+h/2,z,w,h,d)
+    }
     build(iron,black,x,1+h,z,w+.82,.44,d+.82)
     for(const s of [-1,1]){
       for(let i=0;i<w;i+=.48)build(paint,color,x-w/2+i,h*.5+1,z+s*d/2,.09,h,.14)
-      for(let i=0;i<d;i+=.46)build(paint,color,x+w/2,h*.5+1,z-d/2+i,.15,h,.088)
+      if(s>0)for(let i=0;i<d;i+=.46){
+        const base=Math.abs(i-d/2)<opening/2+.05?lintel:1
+        build(paint,color,x+w/2,(h+1+base)/2,z-d/2+i,.15,h+1-base,.088)
+      }
       for(let i=0;i<w-2;i+=3){
         build(paint,black,x-w/2+i+1.5,h*.71+1,z+s*(d/2+.12),2.24,1.47,.18)
         for(let j=0;j<3;j++)build(bulbs,(i+j)%4?0x564638:0xffbd69,x-w/2+i+.84+j*.66,h*.71+1,z+s*(d/2+.23),.57,1.13,.068)
       }
       for(const t of [-1,1])build(paint,black,x+t*w/2,h*.5+1,z+s*d/2,.42,h+.6,.42)
     }
-    for(const v of [1.5,h*.46,h+.48])build(paint,black,x+w/2+.13,v,z,.33,.28,d+.8)
+    for(const v of [1.5,h*.46,h+.48]){
+      if(opening&&v<lintel)continue
+      build(paint,black,x+w/2+.13,v,z,.33,.28,d+.8)
+    }
   }
   const lip=new T.CylinderGeometry(1.71,1.71,1.17,32,1,true)
   const lining=new T.MeshStandardMaterial({roughness:.89,side:T.DoubleSide})
@@ -314,7 +338,7 @@ export function west(scene,blocks,surface,wind,low){
     }
   }
   stackDrift(scene,wind,zinc.map,low)
-  shed(-257,92,9,19,24,0x503a32)
+  shed(-257,92,9,19,24,0x503a32,7.6)
   for(const y of [12,17,22]){
     build(iron,0x55483d,-245,y,92,23,.67,16)
     for(const h of [.87,1.58])build(paint,gold,-233.4,y+h,92,.1,.1,16)
@@ -323,14 +347,39 @@ export function west(scene,blocks,surface,wind,low){
   }
   // The receiving bay sits in the sightline all the way across the river.
   // Set the shutter back behind a pair of flanged jambs and a rain hood.
-  solid(millDoor,92,.39,7.68)
-  build(paint,black,-252.43,4.72,92,.22,7.56,8.48)
-  for(let i=0;i<24;i++){
+  // Leave the bottom of the roller shutter above the truck clearance.
+  // The illuminated ribs continue through the mill to the shore exit.
+  build(paint,black,millDoor-.1,7.58,92,.22,1.84,8.48)
+  for(let i=19;i<24;i++){
     const y=1.21+i*.292
-    build(paint,i===9||i===10?gold:0x684636,-252.27,y,92,.14,.255,7.63)
-    if(i>18)for(const side of [-1,1])
+    build(paint,i===19?gold:0x684636,-252.27,y,92,.14,.255,7.63)
+    for(const side of [-1,1])
       build(bulbs,i===19?0xffbc53:0xed712d,-252.19,y,92+side*1.8,.047,.14,3.33)
   }
+  for(const x of [-253,-255.65,-258.35,-261]){
+    build(girder,oxide,x,7.31,92,.34,.64,7.6)
+    build(paint,black,x,6.98,92,.54,.08,7.6)
+    for(const side of [-1,1]){
+      const z=92+side*3.79
+      build(girder,black,x,4.02,z,.41,6,.19)
+      for(let j=0;j<4;j++)build(paint,gold,x,1.26+.41*j,z,.43,.19,.21)
+      build(girder,oxide,x,6.21,z-side*.78,.22,.21,2.18,0,box,-side*Math.PI/4)
+      build(paint,black,x,6.86,92+side*1.55,.31,.16,2.17)
+      build(bulbs,0xffdb94,x,6.76,92+side*1.55,.21,.057,1.97)
+    }
+  }
+  for(const s of [-1,1]){
+    const z=92+s*3.77
+    build(iron,grey,-257,1.41,z,9,.78,.2)
+    solid(-257,z,9,.2)
+    build(paint,gold,-257,1.82,z,9,.06,.22)
+    for(const y of [4.23,4.68]){
+      build(paint,y>4.5?rust:grey,-257,y,z-s*.21,.119,8.98,.119,Math.PI/2,pipe)
+      for(const x of [-254,-257,-260])build(iron,black,x,y,z-s*.21,.17,.1,.17,Math.PI/2,pipe)
+    }
+    build(paint,gold,-258.4,1.041,92+s*2.21,10.8,.015,.096)
+  }
+  sign(-261.55,8.8,92,6.5,'04   /   STEEL BRIDGE',-Math.PI/2)
   for(const s of [-1,1]){
     const z=92+s*4.08
     solid(-252.17,z,.66,.64)
