@@ -1455,6 +1455,16 @@ function ocean(scene,low,reefs,outer,mooring,washMap){
   // with the lens. The last few rows ease back to the distant plane.
   const cells=low?68:112
   const surface=new T.PlaneGeometry(cells,cells,cells,cells).rotateX(-Math.PI/2)
+  // Spread the wind sea and the cross swell over neighbouring bearings.
+  // Their crests meet and separate as the faster components pass.
+  // Keep the vertex shader and the buoyancy samples on one spectrum.
+  const spectrum=[
+    // horizontal wave vector (rad/m), angular speed, amplitude, second harmonic
+    [.36,.47,2.26,.084,.018],
+    [.13,.56,2.34,.039,.006],
+    [-.64,.53,2.71,.036,.003],
+    [-.75,.19,2.62,.023,.001]
+  ]
   // The hand and head samples use the same metre grid as the water.
   // Interpolate across the actual triangle diagonal, including when
   // a stroke crosses a grid line on the way out of the water.
@@ -1472,8 +1482,12 @@ function ocean(scene,low,reefs,outer,mooring,washMap){
       const shallow=T.MathUtils.smoothstep(depth,.015,.55)
       strength*=.16+.84*T.MathUtils.lerp(shallow,1,T.MathUtils.smoothstep(r,312,338))
     }
-    const crest=sin(.36*x+.47*z+2.26*t)
-    return strength*(.122*crest+.028*(crest*crest-.5)+.058*sin(-.64*x+.53*z+2.71*t))
+    let height=0
+    for(const [kx,kz,speed,amplitude,harmonic] of spectrum){
+      const crest=sin(kx*x+kz*z+speed*t)
+      height+=amplitude*crest+harmonic*(crest*crest-.5)
+    }
+    return strength*height
   }
   function swellHeight(x,z,t){
     const i=Math.floor(x),j=Math.floor(z),u=x-i,v=z-j
@@ -1485,6 +1499,12 @@ function ocean(scene,low,reefs,outer,mooring,washMap){
     uniform float t;
     uniform sampler2D shoals;
     const float rim=${(cells/2).toFixed(1)};
+    vec3 waveBand(vec2 site,vec2 k,float speed,float amplitude,float harmonic){
+      float phase=dot(site,k)+speed*t;
+      float crest=sin(phase);
+      float height=amplitude*crest+harmonic*(crest*crest-.5);
+      return vec3(height,(amplitude+2.*harmonic*crest)*cos(phase)*k);
+    }
     vec3 swellAt(vec2 site){
       float reach=length(site-cameraPosition.xz);
       float coast=length(site);
@@ -1493,12 +1513,8 @@ function ocean(scene,low,reefs,outer,mooring,washMap){
       float bed=(texture2D(shoals,site/715.+.5).r-.5)*2.5;
       float shoal=mix(smoothstep(.015,.55,bed),1.,smoothstep(312.,338.,coast));
       float strength=fade*(.16+.84*shoal);
-      vec2 wind=vec2(.36,.47),crossSea=vec2(-.64,.53);
-      float a=dot(site,wind)+2.26*t;
-      float b=dot(site,crossSea)+2.71*t;
-      float crest=sin(a);
-      float h=.122*crest+.028*(crest*crest-.5)+.058*sin(b);
-      return strength*vec3(h,(.122+.056*crest)*cos(a)*wind+.058*cos(b)*crossSea);
+      return strength*(${spectrum.map(([kx,kz,speed,amplitude,harmonic])=>
+        `waveBand(site,vec2(${kx},${kz}),${speed},${amplitude},${harmonic})`).join('+')});
     }`
   const n=64,data=new Uint8Array(n*n)
   // UNORM keeps linear filtering available on mobile WebGL as well.
@@ -1636,7 +1652,12 @@ function ocean(scene,low,reefs,outer,mooring,washMap){
       float edge=depth+.46*h+.026*(roll-.5)+.054*(chop-.5);
       // Shoaling waves travel towards decreasing depth. Vary their
       // arrival along the coast and let old foam fragment behind them.
-      float phase=edge*10.8+t*1.44+3.7*roll+.49*chop;
+      // Stagger the breaking point along the beach. The broader
+      // patches travel with the swell while the fine froth drains.
+      float groupSea=.5;
+      if(surf>.001)groupSea+=
+        (swellNoise(wp.xz*vec2(.31,.43)+vec2(.36,.28)*t)-.5)*(1.-smoothstep(.07,.31,footprint));
+      float phase=edge*10.8+t*1.44+3.7*roll+.49*chop+1.86*(groupSea-.5);
       float surf=(1.-smoothstep(.18,.72,depth))*(1.-smoothstep(.06,.32,footprint));
       // Let the swell steepen over a beach, but leave the separate
       // rock wash in charge at a cliff or a sharp change of bed.
@@ -1659,12 +1680,13 @@ function ocean(scene,low,reefs,outer,mooring,washMap){
       }
       float lip=smoothstep(.62,.985,cos(phase));
       float laceMask=smoothstep(.24,.76,.53*chop+.47*froth+.12*(roll-.5));
-      float breaker=surf*lip*(.16+.84*laceMask);
+      float breakStrength=smoothstep(.22,.63,.64*groupSea+.36*roll);
+      float breaker=surf*lip*(.16+.84*laceMask)*(.17+.83*breakStrength);
       // The trailing foam thins as the crest passes. Open clear windows
       // in the returning water instead of painting the whole depth band.
       float spentWave=.5+.5*cos(phase-1.18);
       float streak=.48*chop+.34*froth+.18*roll;
-      float wash=surf*smoothstep(.38,.93,spentWave)*smoothstep(.31,.73,streak);
+      float wash=surf*smoothstep(.38,.93,spentWave)*smoothstep(.31,.73,streak)*(.42+.58*breakStrength);
       wash=max(wash,(.12+.34*spentWave)*(1.-smoothstep(.01,.12,edge))*laceMask);
       // On the advancing face the normal tips towards dry land.
       float steepness=(.11+.095*lip)*beach*mix(.56,1.,laceMask);
