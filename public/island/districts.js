@@ -344,13 +344,34 @@ export function districts(stage,blocks,surface,low,riverbed){
   gardens({box,part,post,wood,tiles,iron,cement,fabric,solid,sign,glow,citrus})
   area=null
   const clad=freight(part,low)
-  function cargo(x,z,c,stack=0,base=height(x,z)){
+  function cargo(x,z,c,stack=0,base=height(x,z),open=false){
     const y=base+stack*2.56
-    if(!stack)solid(x,z,2.5,5.5)
-    box(iron,c,x,y+1.27,z,2.46,2.52,5.49)
+    if(open){
+      // Recess the liner behind the corrugated exterior. The apron
+      // continues through both ends without a step at the threshold.
+      box(iron,c,x,y+2.47,z,2.46,.12,5.49)
+      for(const side of [-1,1]){
+        solid(x+side*1.196,z,.23,5.58)
+        box(iron,0x646864,x+side*1.19,y+1.21,z,.08,2.42,5.44)
+        box(iron,dark,x+side*1.12,y+.14,z,.08,.28,5.43)
+        box(iron,0xd19332,x+side*.93,y+.008,z,.075,.014,5.5)
+        for(let j=-3;j<=3;j++){
+          box(iron,c,x+side*1.119,y+1.28,z+j*.79,.067,2.25,.1)
+        }
+        // Portal lintels and recessed lamps mark both approaches.
+        box(iron,dark,x,y+2.42,z+side*2.73,2.52,.21,.14)
+        for(let j=-4;j<=4;j++)
+          box(iron,0xf2ab37,x+j*.255,y+2.42,z+side*2.81,.122,.19,.021,0,.43)
+        box(iron,dark,x,y+2.36,z+side*1.68,1.08,.1,.24)
+        box(glow,0xffe6b3,x,y+2.3,z+side*1.68,.92,.035,.15)
+      }
+    }else{
+      if(!stack)solid(x,z,2.5,5.5)
+      box(iron,c,x,y+1.27,z,2.46,2.52,5.49)
+    }
     clad(x,y,z,c)
-    if(!stack)box(cement,0x908671,x,y-.21,z,2.63,.48,5.74)
-    for(const side of [-1,1]){
+    if(!stack&&!open)box(cement,0x908671,x,y-.21,z,2.63,.48,5.74)
+    if(!open)for(const side of [-1,1]){
       for(const dx of [-1.1,-.89,-.68,-.31,-.1,.1,.31,.68,.89,1.1]){
         box(iron,c,x+dx,y+1.28,z+side*2.755,.09,2.29,.049)
       }
@@ -375,6 +396,7 @@ export function districts(stage,blocks,surface,low,riverbed){
         }
       }
       for(const h of [.1,2.49])box(iron,dark,x+s*1.23,y+h,z,.14,.12,5.6)
+      if(open)continue
       for(let i=-2;i<=2;i++)box(iron,cream,x+i*.5,y+1.25,z+s*2.79,.049,2.41,.06)
       box(iron,cream,x+.7,y+1.82,z+s*2.82,.48,.3,.04)
     }
