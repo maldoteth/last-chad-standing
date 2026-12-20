@@ -1843,6 +1843,19 @@ export function bindMotion(model,bones,get,cc){
     }
     const pivot=ramp(.19,.32)*(1-ramp(.69,.874))
     if(planted&&pivot>0){
+      // Follow the performer's lateral transfer over the planted ankle.
+      // Preserve the forward drive calculated from the opponent's range.
+      // Hand off before the returning boot needs its own ground target.
+      const balance=ramp(.26,.393)*(1-ramp(.603,.756))
+      if(balance>0&&source?.supportSide){
+        const centre=legs[0][0].getWorldPosition(new V()).lerp(legs[1][0].getWorldPosition(new V()),.5)
+        const across=new V(1,0,0).applyQuaternion(f.root.quaternion)
+        const offset=planted.clone().sub(centre).dot(across)/supportLength
+        const error=offset-source.supportSide(phase)
+        const transfer=.076*supportLength*Math.tanh(error/.105)*balance
+        model.position.x+=transfer
+        for(const foot of returningFeet)if(foot.at)foot.adjust=true
+      }
       const load=ramp(.24,.4)*(1-ramp(.56,.74))
       const minimum=.24+load*(f.attack.round?.16:.09)
       const flex=T.MathUtils.clamp(source?.supportBend?.(phase)??minimum,minimum,.79)
