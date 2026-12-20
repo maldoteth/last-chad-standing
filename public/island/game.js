@@ -535,7 +535,7 @@ function channelClear(x,z){
 }
 function place(f,x,z){
   f.p.set(x,height(x,z),z)
-  f.swim=f.stroke=f.paddle=0
+  f.swim=f.stroke=f.paddle=f.surfaceY=0
   f.glide=new V()
   f.reading=null
   f.guardTime=0
@@ -1498,6 +1498,8 @@ function update(dt){
     }
     f.swim=swim
     f.water=water
+    // Keep buoyancy separate from the depth test and river current.
+    f.surfaceY=swim&&water===0?world.sea.swellHeight(f.p.x,f.p.z,time):water
     f.p.y=swim>0?Math.max(bed,water-1.22):bed
     // Advance a stride only by the portion that survived collision.
     // Impacts, separation and the moving fence cannot cause footsteps.
@@ -2099,7 +2101,7 @@ function render(now){
     kickAngle=T.MathUtils.lerp(kickAngle,chamber,1-Math.exp(-poseDt*(chamber>kickAngle?14:8)))
     let lowShot=0
     const head=me.p.clone();head.y+=1.37
-    if(me.swim)head.y=Math.max(head.y,me.water+.46)
+    if(me.swim)head.y=Math.max(head.y,me.surfaceY+.46)
     const aim=head.clone().addScaledVector(facing(),1.7)
     if(rival&&duel>.001){
       const axis=rival.p.clone().sub(me.p);axis.y=0;axis.normalize()
@@ -2367,7 +2369,7 @@ function render(now){
       cam.position.y=Math.min(cam.position.y,section(cam.position.z)+2.21)
     }
     if(underTruss(cam.position)||inGarden(cam.position))cam.position.y=Math.min(3.95,cam.position.y)
-    if(me.swim)cam.position.y=Math.max(cam.position.y,me.water+.63)
+    if(me.swim)cam.position.y=Math.max(cam.position.y,me.surfaceY+.63)
     if(poolInset(cam.position.x,cam.position.z)>-.45)cam.position.y=Math.max(cam.position.y,poolLevel+.35)
     if(hotelArcade(cam.position.x,cam.position.z))cam.position.y=Math.min(3.77,cam.position.y)
     if(inRiver&&riverUnderpass(cam.position.x,cam.position.z)){
