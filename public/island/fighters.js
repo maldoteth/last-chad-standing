@@ -319,6 +319,11 @@ function rig(model){
     }
   }
   const motion=bindMotion(model,bones,get,cc)
+  // The head bone axes differ across the two roster rigs. Retain the
+  // bind-space directions so the light follows the final neck pose.
+  const headFrame=get('head','Head').q.clone().invert()
+  motion.targets.browAxis=new V(0,1,0).applyQuaternion(headFrame)
+  motion.targets.noseAxis=new V(0,0,1).applyQuaternion(headFrame)
   model.userData.contactRig=motion
   const spine=joint(get('spine_01','Spine01')),head=joint(get('head','Head'))
   const limbs=[1,-1].map(s=>{

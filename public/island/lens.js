@@ -35,6 +35,10 @@ export function lens(renderer,camera,low,branchMask,weather){
   const guards=Array.from({length:4},()=>({
     elbow:new T.Vector3(),wrist:new T.Vector3(),fist:new T.Vector3()
   }))
+  const faces=Array.from({length:2},()=>({
+    pivot:new T.Vector3(),up:new T.Vector3(),forward:new T.Vector3(),scale:1
+  }))
+  const headFrame=new T.Quaternion()
   function sampleGuards(fighters){
     let first=null,second=null,a=25,b=25
     for(const f of fighters){
@@ -45,6 +49,19 @@ export function lens(renderer,camera,low,branchMask,weather){
     let count=0
     for(const actor of [first,second]){
       if(!actor)continue
+      const {head,browAxis,noseAxis,headHeight}=actor.targets
+      const face=faces[count/2]
+      head.getWorldPosition(face.pivot)
+      head.getWorldQuaternion(headFrame)
+      if(browAxis&&noseAxis){
+        face.up.copy(browAxis).applyQuaternion(headFrame)
+        face.forward.copy(noseAxis).applyQuaternion(headFrame)
+      }else{
+        face.up.set(0,1,0)
+        face.forward.set(0,0,1).applyQuaternion(actor.root.quaternion)
+      }
+      face.scale=T.MathUtils.clamp((headHeight??1.61)/1.61,.83,1.22)
+      if(low){count+=2;continue}
       for(let side=0;side<2;side++){
         const [,elbow,wrist]=actor.targets.arms[side]
         const arm=guards[count++]
@@ -88,7 +105,7 @@ export function lens(renderer,camera,low,branchMask,weather){
   }
   const uniforms={
     ...weather.uniforms,
-    guards:{value:guards},guardCount:{value:0},
+    guards:{value:guards},guardCount:{value:0},faces:{value:faces},
     ashBasin:{value:new T.Vector4()},ashStrength:{value:0},heatMotion:{value:0},
     fallMouths:{value:lips.map(([a,w,h])=>new T.Vector4(Math.sin(a),Math.cos(a),w,h))},
     limbs:{value:exposure.segments},moving:{value:0},sweepBounds:{value:sweepBounds},
@@ -125,10 +142,22 @@ export function lens(renderer,camera,low,branchMask,weather){
       uniform Limb limbs[2];
       uniform vec4 sweepBounds[2];
       uniform int moving;
+      struct FaceFrame {vec3 pivot;vec3 up;vec3 forward;float scale;};
+      uniform FaceFrame faces[2];
+      uniform int guardCount;
+      // Confine the bounce to the front of the posed head. A tilted
+      // chin moves the receiver, while the sky remains in world space.
+      float faceReceiver(vec3 point,FaceFrame face){
+        vec3 local=(point-face.pivot)/face.scale;
+        float front=dot(local,face.forward);
+        float rise=dot(local,face.up);
+        float side=dot(local,cross(face.up,face.forward));
+        vec3 q=vec3(side/.139,(rise-.066)/.182,(front-.081)/.112);
+        return (1.-smoothstep(.42,1.22,dot(q,q)))*smoothstep(-.032,.048,front);
+      }
       #ifdef LIGHT_SCATTER
       struct Guard {vec3 elbow;vec3 wrist;vec3 fist;};
       uniform Guard guards[4];
-      uniform int guardCount;
       // The key already casts a shadow. Remove only the diffuse fill
       // hidden by a nearby forearm or glove on the outward hemisphere.
       // The centre of a surface's own limb lies behind its normal.
@@ -807,6 +836,17 @@ export function lens(renderer,camera,low,branchMask,weather){
             float skyLoss=sun*leafPass*min(1.,exposure);
             float underside=1.-smoothstep(-.74,.19,up);
             vec3 reflected=vec3(.092,.066,.042)*shaping*underside*(1.-skyLoss);
+            if(shaping>.01&&guardCount>0){
+              float receiver=faceReceiver(world,faces[0]);
+              if(guardCount>2)receiver=max(receiver,faceReceiver(world,faces[1]));
+              // Diffuse sky from the clearing wraps over the brow.
+              // Ground bounce reaches the jaw even under a high guard.
+              // Both still pass through the moving arm occlusion below.
+              float indirect=receiver*shaping*(1.-skyLoss)*
+                (1.-smoothstep(.34,1.21,albedoLight));
+              skylit+=vec3(.26,.31,.36)*indirect*(.42+.58*skyView)*(.71+.29*skyWindow);
+              reflected+=vec3(.17,.123,.093)*indirect*(.28+.72*underside);
+            }
             #ifdef LIGHT_SCATTER
             if(shaping>.01&&guardCount>0){
               vec3 surfaceDir=plane*inversesqrt(max(1.e-20,area2));
@@ -951,7 +991,7 @@ export function lens(renderer,camera,low,branchMask,weather){
     const jungle=1-T.MathUtils.smoothstep(distance,29,65)
     const canopy=.81+.17*(1-T.MathUtils.smoothstep(distance,6,19))
     uniforms.woods.value=focus>100?0:(menu?.26:1)*Math.max(grove,canopy*jungle)
-    uniforms.guardCount.value=!low&&uniforms.woods.value>.001?sampleGuards(fighters):0
+    uniforms.guardCount.value=uniforms.woods.value>.001&&focus<7?sampleGuards(fighters):0
     renderer.getDrawingBufferSize(size)
     target.setSize(warm?160:size.x,warm?90:size.y)
     uniforms.pixel.value.set(size.y/size.x,1).multiplyScalar(low?.0022:.0029)
