@@ -1,5 +1,43 @@
 import {MathUtils,Vector3} from 'three'
 
+const profiles=new WeakMap()
+
+// Sweep a vertical body against the same tapered sections seen by
+// the camera. The widest part of the buried flare stays underground.
+export function palmContact(tree,p,pad,out){
+  const profile=profiles.get(tree)
+  if(!profile)return false
+  const reach=profile.trunkReach+pad
+  if(Math.abs(p.x-tree.x)>reach||Math.abs(p.z-tree.z)>reach)return false
+  // Spawn searches use zero until the location has been accepted.
+  const floor=p.y||tree.stem.base
+  const top=floor+1.82
+  let deepest=0
+  for(const {a,b,dx,dz,r,dr} of profile.sections){
+    if(a.y>=top)break
+    if(b.y<=floor)continue
+    const lo=Math.max(floor-a.y,0),hi=Math.min(top,b.y)-a.y
+    const x=p.x-a.x,z=p.z-a.z
+    const speed2=dx*dx+dz*dz
+    // Minimise distance to the bark. A widening section can touch
+    // above the closest point on its centreline, a taper below it.
+    let t=dr>0?hi:lo
+    if(speed2>dr*dr+1e-10){
+      const shift=dr*Math.abs(x*dz-z*dx)/Math.sqrt(speed2-dr*dr)
+      t=MathUtils.clamp((x*dx+z*dz+shift)/speed2,lo,hi)
+    }
+    const u=x-dx*t,v=z-dz*t,d=Math.hypot(u,v)
+    const depth=pad+r+dr*t-d
+    if(depth<=deepest)continue
+    if(!out)return true
+    deepest=depth
+    out.x=d>1e-6?u/d:1
+    out.z=d>1e-6?v/d:0
+    out.depth=depth
+  }
+  return deepest>0
+}
+
 // Prefer an unobstructed two-shot over cutting a hole in a trunk.
 // Evaluate short arcs on the current side of the exchange. Retain the
 // last choice until a different angle has a clear advantage.
@@ -26,7 +64,9 @@ export function palmOrbit(blocks){
       spread=Math.max(spread,Math.hypot(point.x-tree.x,point.z-tree.z)+radius)
       lowest=Math.min(lowest,point.y-radius)
     }
-    return {x:tree.x,z:tree.z,sections,fans,spread,lowest,trunkReach}
+    const profile={x:tree.x,z:tree.z,sections,fans,spread,lowest,trunkReach}
+    profiles.set(tree,profile)
+    return profile
   })
   const up=new Vector3(0,1,0),eye=new Vector3(),ray=new Vector3()
   const nearby=[],previous=new Vector3(),travel=new Vector3(),ahead=new Vector3()
@@ -187,7 +227,12 @@ export function palmOrbit(blocks){
         }
       }
     }
-    angle=MathUtils.lerp(angle,next,1-Math.exp(-dt*(next?8:5)))
+    const step=MathUtils.lerp(angle,next,1-Math.exp(-dt*(next?8:5)))
+    // A clear destination may be across a post from the lens. Avoid
+    // starting a detour that immediately retracts the camera boom.
+    if(next&&Math.abs(step-angle)>.001&&!clear(ray.copy(back).applyAxisAngle(up,step),distance)){
+      angle=MathUtils.lerp(angle,0,1-Math.exp(-dt*5))
+    }else angle=step
     if(Math.abs(angle)<.001){angle=0;return}
     back.applyAxisAngle(up,angle)
   }
