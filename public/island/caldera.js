@@ -1,6 +1,7 @@
 import {causeway,brokenLip} from './causeway.js'
 import {magma,lips,vents,fallMotion,sprayCentre,sprayPower} from './magma.js'
 import {gradeRim} from './rimTrail.js'
+import {basaltBeds} from './basaltBeds.js'
 import * as T from 'three'
 import {ridgeX,ridgeZ,shelfRadius} from './scale.js'
 const {sin,cos,hypot,abs,PI}=Math
@@ -46,12 +47,13 @@ export function caldera(scene,stone,low){
       vec3 rockMix=abs(normalize(cross(dFdx(p),dFdy(p))));
       rockMix=pow(rockMix,vec3(4.));rockMix/=max(.001,rockMix.x+rockMix.y+rockMix.z);
       vec3 shale=texture2D(map,p.yz*.24).rgb*rockMix.x+texture2D(map,p.xz*.24).rgb*rockMix.y+texture2D(map,p.xy*.24).rgb*rockMix.z;
-      float seam=sin(p.y*4.2+p.x*.69+shale.r*8.+sin(p.z*.8));
-      diffuseColor.rgb*=vec3(.51)+shale*2.7;
-      diffuseColor.rgb*=.74+.26*smoothstep(-1.,-.7,seam);
+      vec3 bedSite=p;
+      float bedGrain=shale.r;
+      ${basaltBeds}
+      diffuseColor.rgb*=(vec3(.51)+shale*2.7)*bedLight;
       float heat=(1.-smoothstep(3.,21.,p.y))*(1.-smoothstep(21.,41.,length(p.xz)));
       vec3 face=normal*mat3(viewMatrix);
-      float recess=.61+.39*smoothstep(-1.,-.68,seam);
+      float recess=bedLight;
       totalEmissiveRadiance+=vec3(1.,.086,.008)*heat*heat*(.15+.85*diffuseColor.r)*(.7-.51*face.y)*recess;
       // Integrate the nearby luminous sheet along the height of the
       // wall. Use its actual bend and width to shade the basalt faces.
