@@ -1,4 +1,5 @@
 import {MathUtils,Quaternion,Vector3} from 'three'
+import {kickPlant} from './kicks.js'
 
 // The capture uses centimetres and an arbitrary room heading. Sample
 // segment directions only, leaving stride, contact and limb lengths
@@ -22,6 +23,7 @@ function extract({skeleton,clip},side){
   const supportToe=skeleton.bones.find(b=>b.name===support+'ToeBase')?.position
   const stance=[hips,track(support+'UpLeg'),hinge,track(support+'Foot')]
   const socket=skeleton.bones.find(b=>b.name===support+'UpLeg')?.position
+  const strikeSocket=bone('UpLeg')?.position
   const pivotSpan=femur&&tibia&&femur.length()+tibia.length()
   const hasStance=supportToe&&stance.every(Boolean)
   // Follow the striking side from the pelvis to the wrist. Height
@@ -46,7 +48,8 @@ function extract({skeleton,clip},side){
   const frames=[]
   let peak=0,best=-Infinity
   for(let i=0;i<hips.times.length;i++){
-    const q=new Quaternion().fromArray(hips.values,i*4)
+    const pelvis=new Quaternion().fromArray(hips.values,i*4)
+    const q=pelvis.clone()
       .multiply(new Quaternion().fromArray(upper.values,i*4))
     const a=thigh.clone().applyQuaternion(q)
     const b=shin.clone().applyQuaternion(q.multiply(new Quaternion().fromArray(lower.values,i*4)))
@@ -87,7 +90,7 @@ function extract({skeleton,clip},side){
         across=guard.sub(strike).applyQuaternion(rot).normalize()
       }
     }
-    let sole=null,offset=null
+    let sole=null,offset=null,clearance=null
     if(hasStance){
       const rot=new Quaternion(),part=new Quaternion()
       // Reconstruct the supporting ankle relative to the pelvis. Its
@@ -99,9 +102,18 @@ function extract({skeleton,clip},side){
         if(segments[j])base.add(segments[j].clone().applyQuaternion(rot))
       }
       if(socket&&pivotSpan)offset=Math.hypot(base.x,base.z)/pivotSpan
-      sole=supportToe.clone().normalize().applyQuaternion(rot)
+      sole=supportToe.clone().applyQuaternion(rot)
+      if(strikeSocket&&socket&&pivotSpan&&toe&&foot){
+        // Compare both soles in the same pelvis-relative frame. A tilted
+        // pelvis or crouching support knee can lower a folded leg to ground.
+        const heel=strikeSocket.clone().applyQuaternion(pelvis).add(a).add(b)
+        const ball=toe.clone().applyQuaternion(q.multiply(part.fromArray(foot.values,i*4)))
+        const floor=base.y+Math.min(-.065*pivotSpan,sole.y)
+        clearance=(heel.y+Math.min(-.065*length,ball.y)-floor)/length
+      }
+      sole.normalize()
     }
-    frames.push({a:a.normalize(),b:b.normalize(),end,flex,ankle,reach,lift,hand,bend,torso,across,sole,offset})
+    frames.push({a:a.normalize(),b:b.normalize(),end,flex,ankle,reach,lift,hand,bend,torso,across,sole,offset,clearance})
   }
   if(best<.68||peak<4||peak>frames.length-5)return null
   const forward=frames[peak].end
@@ -117,11 +129,23 @@ function extract({skeleton,clip},side){
   // Trim the approach and the hold after touchdown, keeping the
   // different takeoff and recovery durations of the performer.
   let start=peak-3,finish=peak+3
-  while(start>0&&frames[start].end.y>-.86&&peak-start<19)start--
-  while(finish<frames.length-1&&frames[finish].end.y>-.86&&finish-peak<19)finish++
+  const airborne=frame=>frame.clearance===null?frame.end.y>-.86:frame.clearance>.045
+  while(start>0&&airborne(frames[start])&&peak-start<19)start--
+  while(finish<frames.length-1&&airborne(frames[finish])&&finish-peak<19)finish++
+  // Use one playback speed through contact even when the approach and
+  // recoil contain different numbers of samples. Ease to rest at plant.
+  const contact=.48
+  const rise=(peak-start)/contact,fall=(finish-peak)/(kickPlant-contact)
+  const speed=2*rise*fall/(rise+fall)
   const frameAt=t=>{
-    const f=t<.48?MathUtils.lerp(start,peak,t/.48):MathUtils.lerp(peak,finish,(t-.48)/.52)
-    return MathUtils.clamp(f,start,finish)
+    if(t<=0)return start
+    if(t>=kickPlant)return finish
+    const early=t<contact
+    const duration=early?contact:kickPlant-contact
+    const u=(early?t:t-contact)/duration,v=1-u
+    const from=early?start:peak,to=early?peak:finish
+    const tangent=v*(early?rise:speed)-u*(early?speed:0)
+    return MathUtils.clamp(MathUtils.lerp(from,to,u*u*(3-2*u))+duration*u*v*tangent,from,to)
   }
   const capture=t=>{
     const f=frameAt(t)
