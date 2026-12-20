@@ -1,6 +1,6 @@
 import {intercept,bootGuard,gloveSurface} from './guard.js'
 import {footprints} from './soles.js'
-import {land as ground} from './field.js'
+import {land as ground,earth,riverUnderpass,groundBelowSpan} from './field.js'
 import {kickClip,kickPlant,kickSettle} from './kicks.js'
 import {kickSources} from './kickSources.js'
 import * as T from 'three'
@@ -1131,7 +1131,7 @@ export function bindMotion(model,bones,get,cc){
   const landings=[null,null]
   const axisX=new V(1,0,0)
   const axisY=new V(0,1,0)
-  function runContact(f,phase,sprintWeight){
+  function runContact(f,phase,sprintWeight,weight=1){
     const angle=phase*Math.PI*2
     const forward=new V(0,0,1).applyQuaternion(f.root.quaternion)
     // The loaded leg sets pelvis height before the swing foot clears
@@ -1183,7 +1183,7 @@ export function bindMotion(model,bones,get,cc){
         const continuous=1-T.MathUtils.smoothstep(Math.abs(groundY-ahead),.11,.2)
         const pitch=T.MathUtils.clamp(Math.atan2(groundY-ahead,.17),-.47,.47)*continuous
         const axis=axisX.clone().applyQuaternion(f.root.quaternion)
-        const rotation=new Q().setFromAxisAngle(axis,pitch*load)
+        const rotation=new Q().setFromAxisAngle(axis,pitch*load*weight)
         const parent=boot.parent.getWorldQuaternion(new Q())
         boot.quaternion.premultiply(parent.clone().invert().multiply(rotation).multiply(parent))
         // Use the rolled boot's lowest vertex, including the studs,
@@ -1195,12 +1195,12 @@ export function bindMotion(model,bones,get,cc){
         }
         const flex=T.MathUtils.lerp(.34,.26,sprintWeight)*load
         const sink=T.MathUtils.clamp(legDrop(i,end,original,flex),0,.085)*load
-        model.position.y-=sink
+        model.position.y-=sink*weight
       }
       const posed=boot.getWorldPosition(new V())
       if(end.distanceToSquared(posed)>1e-6){
         const pole=load>.01?loadedKnee(f,i,end,posed,.64*load):null
-        solve(hip,knee,boot,end,1,pole)
+        solve(hip,knee,boot,end,weight,pole)
       }
     }
   }
@@ -1873,6 +1873,7 @@ export function bindMotion(model,bones,get,cc){
   // Blend from an upright scull into a head-up crawl. Place the head
   // after rolling the body so the mouth stays above the waterline on
   // different rigs. All stroke targets are relative to the live joints.
+  const swimBed=(x,z)=>riverUnderpass(x,z)?earth(x,z):groundBelowSpan(x,z)
   function swimPose(f){
     const w=f.swim,pace=f.paddle,beat=f.stroke
     // Let the land clip fall away with depth. Leave the clip history
@@ -1912,14 +1913,26 @@ export function bindMotion(model,bones,get,cc){
       const trail=local(side*.135,-.76+.13*flutter,-.21+.054*flutter)
       trail.lerp(local(side*.092,-.18+.16*flutter,-.96+.084*fold),pace).clampLength(0,.992)
       const ankle=hip.getWorldPosition(new V()).addScaledVector(trail,supportLength)
-      solve(hip,knee,boot,ankle,w,local(side*.12,-pace,.98-pace*.7),true)
+      const pole=local(side*.12,-pace,.98-pace*.7)
+      solve(hip,knee,boot,ankle,w,pole,true)
+      // The trailing foot can still be over the bank after the shoulders
+      // are afloat. Check the actual boot against the bed under that foot,
+      // excluding bridge decks above the swimmer.
+      const at=boot.getWorldPosition(new V())
+      const bed=swimBed(at.x,at.z)
+      if(at.y<bed+.34&&bed<f.water+.08){
+        const gap=bed-floorPoints[i](at,swimBed)
+        if(gap>0&&Number.isFinite(gap)){
+          at.y+=Math.min(.31*supportLength,gap)
+          solve(hip,knee,boot,at,T.MathUtils.smoothstep(w,0,.18),null,true,false)
+        }
+      }
     }
     soles.fill(null)
     facingAtPlant.fill(null)
     plantWeight=0
     stepping=-1
     lastBase.copy(f.p)
-    landings.fill(null)
     previous.fill(null)
   }
   const previous=[null,null],lastFoot=[new V(),new V()]
@@ -2185,6 +2198,11 @@ export function bindMotion(model,bones,get,cc){
       current.lerp(model.position.lerp(offset,weight),blend)
       model.position.copy(current)
       if(f.swim>0&&!f.attack&&!f.heldBy&&!f.fall&&f.down==null&&!f.preview){
+        // Keep the last weighted footfall through the first pull. The
+        // shoulder lean and the swimming legs then take over together.
+        if(running&&f.swim<.55&&!riverUnderpass(f.p.x,f.p.z)&&Math.abs(ground(f.p.x,f.p.z)-f.p.y)<.12)
+          runContact(f,phase,sprint,1-T.MathUtils.smoothstep(f.swim,.035,.55))
+        else landings.fill(null)
         swimPose(f)
         return
       }
