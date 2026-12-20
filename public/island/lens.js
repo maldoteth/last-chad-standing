@@ -1,6 +1,7 @@
 import {clearings,lightSites} from './clearings.js'
 import {shutter} from './shutter.js'
 import {reflectionRange} from './waterOptics.js'
+import {poolLevel} from './pools.js'
 import {cloudLayer} from './horizon.js'
 import {ridgeX,ridgeZ} from './scale.js'
 import {fallMotion,lips,lavaHeight,lavaWidth} from './magma.js'
@@ -638,11 +639,12 @@ export function lens(renderer,camera,low,branchMask,weather){
         }
         if(z<62.&&blur<.99)c*=mix(cavity(z),1.,max(blur,smoothstep(30.,62.,z)));
         {
-          if(scenePixel.a<.82&&abs(world.y)<.87&&eyePosition.y>.1&&blur<.36&&focus<60.){
+          bool resortPool=abs(abs(world.x)-10.)<4.02&&abs(world.z-23.)<7.02&&abs(world.y-${poolLevel})<.055;
+          if(scenePixel.a<.82&&(abs(world.y)<.87||resortPool)&&eyePosition.y>.1&&blur<.36&&focus<60.){
             float seaDepth=nearClip/(1.-depth+depth*nearClip/farClip);
             // Reconstructed sea level loses precision at shallow angles.
             // Feather uncertainty over depth instead of clipping a row.
-            float level=0.;
+            float level=resortPool?${poolLevel}:0.;
             if(world.x> -156.&&world.x<286.&&world.z> -252.&&world.z< -45.){
               float river=max(0.,.39-.43*smoothstep(234.,279.5,world.x));
               if(abs(world.y-river)<abs(world.y))level=river;

@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {poolImpacts} from './current.js'
-import {poolLevel} from './pools.js'
+import {poolLevel,basinSlope,basinBottom,waterEdge} from './pools.js'
 import {waterOptics} from './waterOptics.js'
 
 // Leave the centre lines open from the garden gate through the north loggia.
@@ -70,7 +70,9 @@ export function resort({clock,box,part,post,sign,solid,wood,cement,tiles,plaster
     shader.uniforms.poolTime=clock
     shader.uniforms.poolHits={value:poolImpacts}
     shader.fragmentShader=waterOptics+'uniform float poolTime;uniform vec4 poolHits[6];\n'+shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
-      vec2 p=((vec4(-vViewPosition,0.)*viewMatrix).xyz+cameraPosition).xz;
+      vec3 basinSite=(vec4(-vViewPosition,0.)*viewMatrix).xyz+cameraPosition;
+      vec2 p=basinSite.xz;
+      bool swimmingLane=abs(basinSite.y-${poolLevel})<.012;
       vec2 uv=vec2(abs(p.x)-10.,p.y-23.);
       float r=length(uv);
       // Fold the basin into twelve sectors and measure from the nearest
@@ -83,17 +85,12 @@ export function resort({clock,box,part,post,sign,solid,wood,cement,tiles,plaster
       float wake=abs(r-1.56);
       float ripple=sin(19.*wake-5.5*poolTime)*exp(-.73*wake)+localWave;
       float caustic=sin(uv.x*8.+sin(uv.y*3.+poolTime))+sin(uv.y*7.+cos(uv.x*3.-poolTime));
-      vec2 cell=abs(fract(uv*3.+.032*caustic+.038*ripple)-.5);
       float edge=min(4.-abs(uv.x),7.-abs(uv.y));
       float shore=smoothstep(0.,1.8,edge);
       float web=1.-smoothstep(.0,.21,abs(caustic+.24*ripple));
       float ring=pow(clamp(ripple,0.,1.),3.);
       diffuseColor.rgb*=.46+.38*shore+.84*ring+.36*web;
       diffuseColor.rgb+=vec3(.029,.077,.056)*(1.-shore)*smoothstep(.0,.19,edge);
-      float border=smoothstep(.15,.19,edge)*(1.-smoothstep(.47,.51,edge));
-      float mosaic=step(.5,fract((uv.x+uv.y)*3.+.031*caustic));
-      diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.012,.061,.092),vec3(.115,.33,.31),mosaic),border*.76);
-      diffuseColor.rgb+=vec3(.011,.027,.021)*smoothstep(.46,.5,max(cell.x,cell.y));
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.62,.85,.82),aeration*(.72+.21*localWave));
     `).replace('#include <normal_fragment_begin>',`#include <normal_fragment_begin>
       vec2 crosswind=vec2(dot(uv,vec2(2.7,3.1)),dot(uv,vec2(-5.4,2.2)));
@@ -115,9 +112,40 @@ export function resort({clock,box,part,post,sign,solid,wood,cement,tiles,plaster
       }
       slope*=1.-.46*smoothstep(23.,56.,length(vViewPosition));
       normal=normalize(normal+mat3(viewMatrix)*vec3(slope.x,0.,slope.y));
-      float reflection=dielectric(clamp(dot(normal,normalize(vViewPosition)),0.,1.));
+      vec3 poolEye=normalize(vViewPosition);
+      float reflection=dielectric(clamp(dot(normal,poolEye),0.,1.));
+      // Intersect the refracted sightline with the same four sloping
+      // banks and level bed that support the swimmer's feet.
+      vec3 below=refract(-poolEye,normal,.75)*mat3(viewMatrix);
+      vec2 travel=below.xz*vec2(sign(p.x),1.);
+      vec2 extent=vec2(4.,7.)-${waterEdge};
+      vec2 farBank=(extent-uv)/max(vec2(.001),travel-below.y/${basinSlope});
+      vec2 nearBank=(extent+uv)/max(vec2(.001),-travel-below.y/${basinSlope});
+      vec2 bankRay=min(farBank,nearBank);
+      float bedRay=${(poolLevel-basinBottom).toFixed(3)}/max(.01,-below.y);
+      float path=swimmingLane?max(0.,min(bedRay,min(bankRay.x,bankRay.y))):0.;
+      vec2 floorSite=uv+travel*path;
+      vec2 tile=floorSite*3.;
+      vec2 pixelWidth=clamp(fwidth(tile),vec2(.01),vec2(.5));
+      vec2 joint=smoothstep(.46-pixelWidth,.46+pixelWidth,abs(fract(tile)-.5));
+      float detail=1.-smoothstep(.22,.49,max(pixelWidth.x,pixelWidth.y));
+      float borderGap=min(4.-abs(floorSite.x),7.-abs(floorSite.y));
+      float border=smoothstep(.15,.19,borderGap)*(1.-smoothstep(.47,.51,borderGap));
+      float mosaic=mod(floor(tile.x)+floor(tile.y),2.);
+      vec3 pattern=mix(vec3(.012,.061,.092),vec3(.115,.33,.31),mix(.5,mosaic,detail));
+      diffuseColor.rgb=mix(diffuseColor.rgb,pattern,border*.76);
+      diffuseColor.rgb+=vec3(.019,.048,.036)*max(joint.x,joint.y)*detail;
+      vec3 transmission=exp(-path*vec3(.87,.34,.23));
+      diffuseColor.rgb=mix(vec3(.009,.105,.122),diffuseColor.rgb,transmission);
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.39,.61,.68),.67*reflection);
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.66,.93,.92),clamp(churn,0.,.78));
+    `).replace('#include <opaque_fragment>',`
+      #include <opaque_fragment>
+      if(swimmingLane){
+        vec3 reflected=reflect(-poolEye,normal)*mat3(viewMatrix);
+        float rise=reflected.y-(poolEye*mat3(viewMatrix)).y;
+        gl_FragColor.a=mix(.35+clamp(rise/.21,-.25,.25),1.,smoothstep(.13,.77,max(aeration,churn)));
+      }
     `)
   }
   const flower=new T.IcosahedronGeometry(1,0)
