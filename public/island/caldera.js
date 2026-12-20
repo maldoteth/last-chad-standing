@@ -1,7 +1,7 @@
 import {causeway,brokenLip} from './causeway.js'
 import {magma,lips,vents,fallMotion,sprayCentre,sprayPower} from './magma.js'
 import {gradeRim} from './rimTrail.js'
-import {basaltBeds} from './basaltBeds.js'
+import {basaltBeds,basaltFace} from './basaltBeds.js'
 import * as T from 'three'
 import {ridgeX,ridgeZ,shelfRadius} from './scale.js'
 const {sin,cos,hypot,abs,PI}=Math
@@ -39,14 +39,13 @@ export function caldera(scene,stone,low,tunnel=[]){
   basalt.onBeforeCompile=s=>{
     s.uniforms.fallTime=clock
     s.uniforms.falls={value:falls}
+    s.fragmentShader=basaltFace(s.fragmentShader,'vec3(130.,0.,-221.)','.24')
     s.fragmentShader=fallMotion+`uniform float fallTime;
       uniform vec4 falls[${falls.length}];
     `+s.fragmentShader.replace('#include <emissivemap_fragment>',`
       #include <emissivemap_fragment>
-      vec3 p=(vec4(-vViewPosition,0.)*viewMatrix).xyz+cameraPosition-vec3(130.,0.,-221.);
-      vec3 rockMix=abs(normalize(cross(dFdx(p),dFdy(p))));
-      rockMix=pow(rockMix,vec3(4.));rockMix/=max(.001,rockMix.x+rockMix.y+rockMix.z);
-      vec3 shale=texture2D(map,p.yz*.24).rgb*rockMix.x+texture2D(map,p.xz*.24).rgb*rockMix.y+texture2D(map,p.xy*.24).rgb*rockMix.z;
+      vec3 p=rockSite;
+      vec3 shale=rockGrain;
       vec3 bedSite=p;
       float bedGrain=shale.r;
       ${basaltBeds}

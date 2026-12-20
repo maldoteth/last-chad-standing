@@ -4,7 +4,7 @@ import {gradeRoads,laneFinish} from './roads.js'
 import {gradeSalt,saltMaterial,saltX,saltZ} from './saltSteps.js'
 import {valeX,valeZ,scour as valleyFloor,fallout,ashFlakes} from './ashVale.js'
 import {updateVentLight,vaultShade} from './ventLight.js'
-import {basaltBeds} from './basaltBeds.js'
+import {basaltBeds,basaltFace} from './basaltBeds.js'
 import {causeway,brokenLip} from './causeway.js'
 import {gateArches} from './gateArches.js'
 import {furnaceGalleries} from './furnaceGalleries.js'
@@ -807,14 +807,12 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
     s.uniforms.chamberTime=clock
     s.uniforms.fallSeconds=tide
     s.uniforms.outlets={value:outlets}
-    s.fragmentShader=spillLight+s.fragmentShader
+    s.fragmentShader=spillLight+basaltFace(s.fragmentShader,'vec3(0.,0.,-2028.)','.17')
     s.fragmentShader='uniform float chamberTime;\n'+s.fragmentShader.replace('#include <emissivemap_fragment>',`
       #include <emissivemap_fragment>
-      vec3 vaultPos=(vec4(-vViewPosition,0.)*viewMatrix).xyz+cameraPosition-vec3(0.,0.,-2028.);
-      vec3 facets=abs(normalize(cross(dFdx(vaultPos),dFdy(vaultPos))));
-      facets*=facets;facets/=max(.001,dot(facets,vec3(1.)));
-      vec3 chips=texture2D(map,vaultPos.zy*.17).rgb*facets.x+
-        texture2D(map,vaultPos.xz*.17).rgb*facets.y+texture2D(map,vaultPos.xy*.17).rgb*facets.z;
+      vec3 vaultPos=rockSite;
+      vec3 facets=rockWeight;
+      vec3 chips=rockGrain;
       vec3 bedSite=vaultPos*.33;
       float bedGrain=chips.g;
       ${basaltBeds}
