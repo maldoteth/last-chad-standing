@@ -1332,13 +1332,19 @@ export function build(scene,low){
     const crossing=westSpan||driving&&Math.abs(eye.x)<21&&Math.abs(Math.abs(eye.z)-286)<82
     const anchor=tour?.centre??(crossing?player.p:eye)
     const span=tour?.span??(crossing?38:eye.y>11?29:16)
-    const depth=tour?Math.max(105,span+48):80
+    // Include the summit in the light path over the approach without
+    // widening the shadow texels around a fighter or a passing car.
+    const peakRange=hypot(anchor.x,anchor.z-summitZ)
+    const localDepth=tour?Math.max(105,span+48):80
+    const depth=peakRange<1180?Math.max(1160,localDepth):localDepth
+    const farPlane=depth+localDepth
     const step=2*span/key.shadow.mapSize.x
-    if(key.shadow.camera.right!==span){
-      Object.assign(key.shadow.camera,{left:-span,right:span,top:span,bottom:-span,far:depth*2})
+    const rangeChanged=key.shadow.camera.far!==farPlane
+    if(key.shadow.camera.right!==span||rangeChanged){
+      Object.assign(key.shadow.camera,{left:-span,right:span,top:span,bottom:-span,far:farPlane})
       key.shadow.camera.updateProjectionMatrix()
       key.shadow.normalBias=tour?step*.72:.009
-      key.shadow.bias=tour?-.00024:-.00016
+      key.shadow.bias=(tour?-.00024:-.00016)*2*localDepth/farPlane
     }
     // Orbit shots stay inside a fixed patch of shadow texels. Reuse
     // that patch until the district changes, then resume live shadows
@@ -1346,7 +1352,7 @@ export function build(scene,low){
     const snap=v=>step*Math.round(v/step)
     const center=key.target.position
     const moved=tour&&center.distanceToSquared(anchor)>step*step
-    key.shadow.needsUpdate=!tour||key.shadow.autoUpdate||moved
+    key.shadow.needsUpdate=!tour||key.shadow.autoUpdate||moved||rangeChanged
     key.shadow.autoUpdate=!tour
     center.set(0,0,0)
     center.addScaledVector(lightRight,snap(anchor.dot(lightRight)))
