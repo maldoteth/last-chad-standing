@@ -210,18 +210,41 @@ export function west(scene,blocks,surface,wind,low){
       }
       if(y>7&&i%2===0){
         build(paint,black,x,y+.4,92,.39,.3,10.56)
-        build(wood,0x78432d,x,y+.21,90+i%3,2.9,.088,6.77,.09*Math.sin(i))
       }
     }
   }
   for(const start of [-122,-162]){
     for(let j=0;j<6;j++){
       const u=8+j*4,x=start-u-2
-      const y=2.4+12*Math.sin(Math.PI*(u+2)/40)
-      const tilt=Math.atan2(12*(Math.sin(Math.PI*u/40)-Math.sin(Math.PI*(u+4)/40)),4)
+      // Join the actual crossbeam centres. The crest of the curved
+      // arch sits above this straight chord between suspension points.
+      const near=2.4+12*Math.sin(Math.PI*u/40)
+      const far=2.4+12*Math.sin(Math.PI*(u+4)/40)
+      const y=(near+far)/2,tilt=Math.atan2(near-far,4)
+      const span=Math.hypot(4,near-far)
       for(const s of [-1,1]){
-        const span=4/Math.cos(tilt)
         build(girder,0x614740,x,y,92,Math.hypot(span,10.24),.16,.19,tilt,box,0,s*Math.atan2(10.24,span))
+      }
+      // Remnants of the overhead timber walk. Support both ends on
+      // the steelwork and leave daylight through the missing boards.
+      const bay=j+(start===-122?0:6)
+      const centre=92+(start===-122?-1.27:1.27)
+      for(const side of [-1,1]){
+        const z=centre+side*2.35
+        build(girder,oxide,x,y-.48,z,span+.08,.22,.14,tilt)
+        build(girder,rust,x,y-.38,z,span+.08,.048,.3,tilt)
+        build(paint,black,x+2,near-.3,z,.26,.56,.27)
+        if(j===5)build(paint,black,x-2,far-.3,z,.26,.56,.27)
+      }
+      const count=Math.round(span/.34),pitch=span/count
+      for(let k=0;k<count;k++){
+        const seed=bay*47+k*13
+        if(((bay===2||bay===9)&&k>1&&k<count-2)||Math.sin(seed*1.73)>.78)continue
+        const t=(k+.5)/count
+        const overhang=.44+.28*Math.sin(seed*.94)
+        const tint=[0x724432,0x875738,0x58372a,0x94623d][seed%4]
+        build(wood,tint,x+2-4*t,near+(far-near)*t-.31,
+          centre+.13*Math.cos(seed),pitch-.023,.095,5.12+overhang,tilt)
       }
     }
   }
