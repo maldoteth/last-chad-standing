@@ -145,6 +145,7 @@ export function pineWoods(scene,bark,map,wind,low,terrain,benches=[]){
   const trunk=new T.CylinderGeometry(.035,.27,15,7).translate(0,6.8,0)
   const detail=crown(true),silhouette=crown(false)
   const tiles=new Map()
+  const bankTrees=[]
   stems.clear()
   let seed=13973
   const random=()=> (seed=seed*16807%2147483647)/2147483647
@@ -189,6 +190,7 @@ export function pineWoods(scene,bark,map,wind,low,terrain,benches=[]){
         tree.coastal=true
       }
       const cell=key(floor(x/12),floor(z/12)),tile=key(floor(x/144),floor(z/144))
+      if(!ledge&&x< -375&&x> -882&&Math.abs(z)<420)bankTrees.push({tree,cell,tile})
       for(const [grid,id] of [[stems,cell],[tiles,tile]]){
         if(!grid.has(id))grid.set(id,[])
         grid.get(id).push(tree)
@@ -228,6 +230,35 @@ export function pineWoods(scene,bark,map,wind,low,terrain,benches=[]){
   // Use the exposed shelf test on the rock itself. The mainland
   // surface at these roots can be several metres under water.
   for(const [x,z] of benches)stand(x,z,5.8,4.5,32,true,true)
+  // Let three winding clearings descend from the western ridges.
+  // Thin after seeding so rejected neighbours and the random sequence
+  // in the other districts stay unchanged. Keep the rock benches intact.
+  for(const {tree,cell,tile} of bankTrees){
+    const {x,z,angle}=tree
+    const inland=-x-440
+    const bend=9*sin(.032*inland)+4*cos(.073*inland+.037*z)
+    const north=Math.abs(z+89+.47*inland-bend)-(17+6*cos(.041*inland))
+    const centre=Math.abs(z+14+.09*inland+.66*bend)-(9+3*sin(.052*inland))
+    const south=Math.abs(z-63-.38*inland-bend)-(26+8*sin(.024*inland))
+    const margin=Math.min(north,centre,south)
+    const shelter=T.MathUtils.smoothstep(inland,-80,6)*(1-T.MathUtils.smoothstep(inland,295,442))
+    const edge=T.MathUtils.smoothstep(margin,-4,23)
+    const growth=1-shelter*(1-edge)
+    if(growth<.08+.68*(angle/6.28)){
+      for(const [grid,id] of [[stems,cell],[tiles,tile]]){
+        const group=grid.get(id)
+        group.splice(group.indexOf(tree),1)
+        if(!group.length)grid.delete(id)
+      }
+      continue
+    }
+    // Young stands on exposed edges share lighter, lower crowns.
+    // Retain the individual variation inside each group.
+    const standAge=.5+.27*cos(.047*x+.062*z)+.23*sin(.036*x-.085*z)
+    const age=T.MathUtils.lerp(1,(.68+.46*standAge)*(.48+.52*edge),shelter)
+    tree.scale*=age
+    tree.tint*=1+.34*(1-age)
+  }
   // Cut the lookout clearing after seeding the woods so the rest of
   // the island keeps its tree positions. Clear both collision and art.
   for(const [grid,size] of [[stems,12],[tiles,144]]){
