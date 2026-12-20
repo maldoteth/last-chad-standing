@@ -3,6 +3,7 @@ import {kickPlant,kickSettle} from './kicks.js'
 import {shelfShadows} from './causeway.js'
 import {regions,inLake,summitZ,crossingWalk} from './highlands.js'
 import {pineContact} from './pines.js'
+import {boxContact} from './boxContact.js'
 import {waterLevel,driftRiver} from './current.js'
 import {poolInset,poolLevel} from './pools.js'
 import {hotelArcade} from './scale.js'
@@ -519,10 +520,11 @@ function drive(sport){
   else if(drop?.route==='steel')message(low?'Hold Gas • Brake at the foundry':'W to drive • Space to brake at the foundry • E to exit')
   else message(low?'Stick to steer • Assist follows the road':'WASD or arrows • Q road assist • Space brake • E exit')
 }
+const wallContact={x:0,z:0,depth:0}
 function free(p,pad=.65,overRail=false,camera=false){
   if(ride.obstruction?.(p,pad))return false
   if(!camera&&world.coastRocks.blocked(p.x,p.z,pad,terrainLevel))return false
-  return !pineContact(p,pad)&&!world.blocks.some(b=>!(camera&&b.palm)&&!(overRail&&b.rail)&&(!b.deck||p.y<4.59)&&Math.abs(p.x-b.x)<b.w+pad&&Math.abs(p.z-b.z)<b.d+pad&&
+  return !pineContact(p,pad)&&!world.blocks.some(b=>!(camera&&b.palm)&&!(overRail&&b.rail)&&(!b.deck||p.y<4.59)&&boxContact(p.x-b.x,p.z-b.z,b.w,b.d,pad)&&
     !(camera&&b.span&&p.y+pad<spanUnderside(p.x,p.z,pad)))
 }
 // Stay on the surface approached by the player. A swimmer entering
@@ -1412,10 +1414,11 @@ function update(dt){
         }
         continue
       }
-      if(dx>0&&dz>0){
-        if(dx<dz)f.p.x+=Math.sign(x||1)*dx
-        else f.p.z+=Math.sign(z||1)*dz
-        if(f!==me){f.p.x+=Math.sign(-z||1)*dt*2;f.p.z+=Math.sign(x||1)*dt*2}
+      if(dx>0&&dz>0&&boxContact(x,z,b.w,b.d,.4,wallContact)){
+        const {x:nx,z:nz,depth}=wallContact
+        const detour=f===me?0:dt*2
+        f.p.x+=nx*depth-nz*detour
+        f.p.z+=nz*depth+nx*detour
       }
     }
     ride.obstruction?.(f.p,.4,true,f===me?0:dt*2)

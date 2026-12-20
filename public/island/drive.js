@@ -9,6 +9,7 @@ import {coast,molten,bay,hotelArcade} from './scale.js'
 import {inLake,summitZ,crownPitch} from './highlands.js'
 import {furnaceGuide,northAxis,circuitGuide,foundryGuide,foundryStop} from './roads.js'
 import {bridgeCeiling} from './viaduct.js'
+import {boxContact} from './boxContact.js'
 import {wheelDust,tyreSurface,hardSurface} from './wheelDust.js'
 
 const {sin,cos,hypot,abs,exp}=Math
@@ -106,6 +107,7 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
   }
   // Use the parked chassis axes. A diagonal car should not block an
   // empty corner, and a high camera can pass above the roof.
+  const parkedContact={x:0,z:0,depth:0}
   function obstruction(p,pad,slide=false,detour=0){
     for(const entry of fleet)if(overlap(entry,p,pad,slide,detour))return true
     return false
@@ -116,11 +118,12 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
     if(abs(x)>5||abs(z)>5||p.y-centre.y>2+pad||p.y<centre.y-1)return false
     const c=cos(angle),s=sin(angle)
     const across=x*c+z*s,along=x*s-z*c
-    const side=1.09+pad-abs(across),end=(parked.suspension?1.52:1.99)+pad-abs(along)
-    if(side<=0||end<=0)return false
+    if(!boxContact(across,along,1.09,parked.suspension?1.52:1.99,pad,slide?parkedContact:null))return false
     if(slide){
-      const a=Math.sign(across||1)*(side<end?side:detour)
-      const b=Math.sign(along||1)*(side<end?detour:end)
+      const {x:nx,z:nz,depth}=parkedContact
+      const turn=detour*Math.sign(nx*along-nz*across||1)
+      const a=nx*depth-nz*turn
+      const b=nz*depth+nx*turn
       p.x+=a*c+b*s;p.z+=a*s-b*c
     }
     return true
