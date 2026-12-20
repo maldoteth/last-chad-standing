@@ -844,6 +844,10 @@ function streetParking(){
     const shoulder=Math.random()<.5?-6:6
     sites.push([px+cos(heading)*shoulder+sin(heading)*9,pz+sin(heading)*shoulder-cos(heading)*9,heading,false,'circuit'])
   }
+  // Fill gaps only where the other parking attempts left no car nearby.
+  sites.push([-112,176,PI,true,'local'],[-112,-38,0,true,'local'],
+    [6,-266,PI,true,'local'],[-6,269,0,true,'local'],
+    [209,-61,PI,false,'local'],[14,38,1.56,false,'local'])
   ride.scatter?.(sites,radius,alive)
 }
 $('go').onclick=()=>{
@@ -1823,6 +1827,7 @@ function finishShot(dt){
 
 function hud(){
   const exploring=drop?.route==='roam'
+  const pickup=exploring&&!ride.active&&!me.swim?ride.closestParking(me.p,260):null
   const exitHint=exploring?(low?'Tap Exit car to explore':'E to exit and explore'):(low?'Tap Exit car to fight':'E to exit and fight')
   $('stats').textContent=drop?.pair?'1 VS 1   /   '+portraits[(selection+1)%portraits.length]:alive.length+' LEFT   /   '+ko+' KO'
   $('status').textContent=district(me.p.x,me.p.z)[0]+' • '+(elapsed<warning?'Cage in '+Math.ceil(warning-elapsed)+'s':radius>5.5?Math.round(radius)+' m':elapsed<warning+closing+23?'Final cage':'Overtime')
@@ -1861,6 +1866,10 @@ function hud(){
         hint=low?'Brake on the shelf • Tap Exit car to fight':'Brake on the shelf • E to fight'
       }else if(ride.active&&along>42)hint='Lava lake • '+Math.ceil(along-42)+' m'
     }
+    if(!hint&&pickup&&!waitingCar&&!inTunnel&&!onRoute){
+      const distance=Math.ceil(me.p.distanceTo(pickup.group.position))
+      hint='Parked '+pickup.label+' • '+distance+' m'
+    }
     $('notice').textContent=hint||(trail&&me.p.y>65.4?'Tidy Mountain • 66 m summit':trail&&elapsed<5?'Follow the lights uphill':Math.abs(me.p.x-130)<9&&me.p.z< -154&&me.p.z> -231&&radius<284?'Exit south through the arch':inTunnel&&radius<246?'Cage closing • Exit via Bay 01':'')
   }
   $('health').value=me.hp;$('energy').value=me.en
@@ -1871,7 +1880,7 @@ function hud(){
   }
   if(ride.active||exploring){
     drawIsland(ctx,mapScale,{p:me.p,yaw:ride.active?ride.angle:yaw,speed:ride.active?ride.speed:0,
-      radius,alive,me,exploring,parked:ride.parking,gate:portal.gate.visible?portal.destination:null})
+      radius,alive,me,exploring,parked:ride.parking,pickup,gate:portal.gate.visible?portal.destination:null})
     return
   }
   drawIsland(ctx,mapScale)
