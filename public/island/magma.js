@@ -2,7 +2,9 @@ import * as T from 'three'
 import {brokenCorner,fallenArch,rockCycles,impactStation} from './gateArches.js'
 
 // The same lips feed the cataracts, the hot upwellings and the ejecta.
-export const lips=[[-2.48,5.8,29],[-2.32,2.1,24],[2.04,4.2,27],[2.93,3.7,36],[-1.3,3,22]]
+// The optional last coordinate locates a rock spur above the lake as
+// a fraction of the full drop. Basalt and lava share that elevation.
+export const lips=[[-2.48,5.8,29,.68],[-2.32,2.1,24],[2.04,4.2,27,.49],[2.93,3.7,36],[-1.3,3,22]]
 // Invert distance = launch speed * time + gravity * time² / 2.
 // The same parcel passes a point on the stream and lights the rock
 // beside it. Distance is measured from each lip in world metres.
@@ -593,22 +595,41 @@ export function magma(root,stone,clock,low,eruption=clock){
       }`
   })
   const jets=[],peels=[],flow=[]
-  for(const [a,w,h] of lips){
-    // Keep the 62 falling rows and the droplet release indices intact.
+  for(const [a,w,h,spur] of lips){
+    // Duplicate the central edge on split falls. Both halves meet at
+    // the lip and apron without a triangle stretching across the gap.
     // Negative sheet coordinates measure travel across the lake.
     const apronRows=low?7:13
-    const geo=new T.PlaneGeometry(w,h,18,62+apronRows)
+    const stride=spur?20:19
+    const geo=new T.PlaneGeometry(w,h,stride-1,62+apronRows)
+    if(spur){
+      const indices=geo.getIndex().array
+      geo.setIndex(Array.from(indices).filter((_,j)=>Math.floor(j/6)%19!==9))
+    }
     const p=geo.attributes.position
     geo.setAttribute('lipHeight',new T.BufferAttribute(new Float32Array(p.count).fill(h),1))
     geo.setAttribute('lipWidth',new T.BufferAttribute(new Float32Array(p.count).fill(w),1))
     for(let i=0;i<p.count;i++){
-      const row=Math.floor(i/19)
-      const v=Math.max(0,1-row/62),u=p.getX(i)/w
+      const row=Math.floor(i/stride),column=i%stride
+      const right=column>9
+      const v=Math.max(0,1-row/62),u=(column-(spur&&right?1:0))/18-.5
+      geo.attributes.uv.setX(i,u+.5)
       geo.attributes.uv.setY(i,row>62?(62-row)/apronRows:v)
       p.setY(i,h*(v-.5))
       const ridge=Math.sin(31*u+a)+.33*Math.cos(73*u-4*v)
       p.setZ(i,17.8+v*3.9+v**6*9.3+.24*ridge+.11*Math.sin(v*13+a))
-      p.setX(i,p.getX(i)+.4*Math.cos(8*v+a))
+      let x=u*w+.4*Math.cos(8*v+a)
+      if(spur){
+        const below=spur-v
+        const open=T.MathUtils.smoothstep(below,-.085,.054)*T.MathUtils.smoothstep(v,.035,spur-.18)
+        const side=right?1:-1
+        // Compress the inner margins as the current splits. Throw one
+        // tongue out from the wall and let the other hug the rock.
+        const outer=side*Math.sign(a)
+        x+=side*open*(.25*w+.29+.24*outer)*(1-.93*Math.abs(u))
+        p.setZ(i,p.getZ(i)-open*(.88+.67*outer)*(.91+.17*Math.cos(u*11)))
+      }
+      p.setX(i,x)
     }
     geo.computeBoundingSphere()
     geo.boundingSphere.radius+=6
@@ -617,7 +638,7 @@ export function magma(root,stone,clock,low,eruption=clock){
     root.add(stream)
     for(let i=0;i<(low?9:27);i++){
       const row=16+Math.floor(31*((i*.618+2+a*.21)%1))
-      const index=row*19+9+(i%2?1:-1)*(1+i%4)
+      const index=row*stride+9+(i%2?1:-1)*(1+i%4)+(spur&&i%2?1:0)
       peels.push(p.getX(index),p.getY(index)+stream.position.y,p.getZ(index),geo.attributes.uv.getX(index))
       flow.push(geo.attributes.uv.getY(index),h,a,i*.731+4+a)
     }
