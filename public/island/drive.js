@@ -29,6 +29,17 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
   let loadFactor=0,guide=false
   let rearSlip=0,scrubLeft=0,scrubRight=0
   const fleet=[]
+  const namesByType={'hatchback-sports':'sports hatch','sedan-sports':'sports sedan',
+    'suv-luxury':'luxury SUV',suv:'SUV'}
+  function closestParking(p,range,sport=false){
+    let best=range*range,match=null
+    for(const entry of fleet){
+      if(sport==='buggy'?!entry.vehicle.suspension:sport&&!entry.vehicle.sport)continue
+      const d=p.distanceToSquared(entry.group.position)
+      if(d<best){best=d;match=entry}
+    }
+    return match
+  }
   // Keep the contact shade directly below each tyre even when braking
   // pitches the body forward. Share one draw across nearby vehicles.
   const shade=new T.InstancedMesh(new T.PlaneGeometry(2,2).rotateX(-Math.PI/2),
@@ -118,7 +129,7 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
     group.rotation.copy(rotation)
     group.add(vehicle.model)
     scene.add(group)
-    fleet.push({group,vehicle,heading})
+    fleet.push({group,vehicle,heading,label:namesByType[vehicle.name]??'buggy'})
   }
   // Use the parked chassis axes. A diagonal car should not block an
   // empty corner, and a high camera can pass above the roof.
@@ -226,6 +237,16 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
       prior=y
     }
     return abs(steps)
+  }
+  // Check a door landing before adding the parked car to the obstacles.
+  function access(p,heading){
+    for(const side of [-1,1]){
+      const x=p.x+side*1.86*cos(heading),z=p.z+side*1.86*sin(heading)
+      const y=land(x,z)
+      if(y>=.13&&abs(y-p.y)<=.39&&poolInset(x,z)<-1.12&&!molten(x,z)&&!inLake(x,z)&&
+        free(probe.set(x,y,z),.59))return true
+    }
+    return false
   }
   // Integrate the rear tyre contact arc, then move the body origin
   // back from the axle. This also preserves the pivot in reverse.
@@ -344,15 +365,20 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
       const p=new T.Vector3(),body=new T.Group()
       let foundry=false,buggies=0
       for(const [x,z,heading,marked,area] of sites){
+        if(area==='local'&&closestParking(p.set(x,land(x,z),z),32))continue
         for(let attempt=0;attempt<6;attempt++){
           const across=(Math.random()-.5)*(marked?.36:attempt?3:1)
           const along=(Math.random()-.5)*(marked?.74:attempt?12:2)
           const px=x+cos(heading)*across+sin(heading)*along
           const pz=z+sin(heading)*across-cos(heading)*along
           p.set(px,land(px,pz),pz)
-          const face=heading+(Math.random()-.5)*(marked?.09:.24)
+          let face=heading+(Math.random()-.5)*(marked?.09:.24)
           if(players.some(f=>f.p.distanceToSquared(p)<25)||
-            !fits(px,p.y,pz,face,radius)||clearance(px,pz,face,radius,6)<6)continue
+            !fits(px,p.y,pz,face,radius)||!access(p,face))continue
+          if(clearance(px,pz,face,radius,6)<6){
+            if(clearance(px,pz,face,radius,-6)<6)continue
+            face+=Math.PI
+          }
           let vehicle
           const byBridge=area==='foundry'&&!foundry
           if(byBridge||area==='circuit'&&buggies<3&&Math.random()<.42){
@@ -377,21 +403,13 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
         }
       }
     },
+    closestParking,
     nearby(p,sport=false){
-      selected=null
-      let best=3.2**2
-      for(const entry of fleet){
-        if(sport==='buggy'?!entry.vehicle.suspension:sport&&!entry.vehicle.sport)continue
-        const d=p.distanceToSquared(entry.group.position)
-        if(d<best){best=d;selected=entry}
-      }
+      selected=closestParking(p,3.2,sport)
       return !!selected
     },
     get parkedAt(){return selected?.group.position},
-    get parkedName(){
-      return ({'hatchback-sports':'sports hatch','sedan-sports':'sports sedan',
-        'suv-luxury':'luxury SUV',suv:'SUV'})[selected?.vehicle.name]??'buggy'
-    },
+    get parkedName(){return selected?.label},
     get speed(){return speed},
     // Predict where the body will pass a runner, using the same rear
     // axle arc as step(). Limit the forecast through tight corners.

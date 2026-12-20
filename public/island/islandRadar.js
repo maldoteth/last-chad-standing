@@ -5,7 +5,7 @@ import {drawRoads,drivingRoads} from './roads.js'
 
 // Keep the bonnet towards the top of the display while the camera
 // orbits. Reserve more room ahead, reversing the offset in reverse.
-function drivingMap(ctx,whole,core,{p,yaw,speed,radius,alive,me,exploring,parked,gate}){
+function drivingMap(ctx,whole,core,{p,yaw,speed,radius,alive,me,exploring,parked,pickup,gate}){
   const scale=145/(98+Math.abs(speed)*3.9)
   const centre=150+44*Math.tanh(speed*.23)
   ctx.save()
@@ -41,6 +41,33 @@ function drivingMap(ctx,whole,core,{p,yaw,speed,radius,alive,me,exploring,parked
     ctx.fillStyle='#142d39'
     ctx.fillRect(-5,-6,10,4)
     ctx.fillRect(-5,4,10,3)
+    ctx.restore()
+  }
+  if(pickup){
+    // Keep the bearing in the same rotating frame as the roads.
+    const dx=pickup.group.position.x-p.x,dz=pickup.group.position.z-p.z
+    const range=Math.hypot(dx,dz)*scale
+    ctx.save()
+    ctx.translate(p.x,p.z)
+    ctx.rotate(Math.atan2(dx,-dz))
+    ctx.scale(1/scale,1/scale)
+    ctx.translate(0,-Math.min(107,range))
+    ctx.beginPath()
+    if(range>107){
+      ctx.moveTo(0,-15)
+      ctx.lineTo(13,10)
+      ctx.lineTo(0,5)
+      ctx.lineTo(-13,10)
+      ctx.closePath()
+    }else ctx.arc(0,0,18,0,Math.PI*2)
+    ctx.strokeStyle='#10212a'
+    ctx.lineJoin='round'
+    ctx.lineWidth=7
+    ctx.stroke()
+    ctx.fillStyle=ctx.strokeStyle='#ffcb59'
+    ctx.lineWidth=3
+    if(range>107)ctx.fill()
+    else ctx.stroke()
     ctx.restore()
   }
   if(gate){
