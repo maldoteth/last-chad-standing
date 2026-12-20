@@ -549,6 +549,7 @@ export function lens(renderer,camera,low,branchMask,weather){
             float sun=max(smoothstep(.543,.652,shade+(.047-.034*woodlandFocus)*opening),
               beam*opening*(1.-.38*woodlandFocus))*(1.-.91*rim);
             float directGap=0.;
+            float crownBreak=0.;
             float skyWindow=1.;
             // Distance above the clearing belongs to the surface.
             // Orbiting over a shoulder must not move the light up a leg.
@@ -598,6 +599,13 @@ export function lens(renderer,camera,low,branchMask,weather){
               // Low growth breaks up the direct beam below the waist.
               // Keep the fill and the existing flecks of sun on the floor.
               float understory=smoothstep(.71,1.39,world.y-groundY+.17*(leaves-.5));
+              // The open centre of the split admits direct sun even
+              // where the high canopy texture is dense. Retain the
+              // sharp shadows of the lower spray across that opening.
+              float coreWidth=.26+.12*windowLight;
+              float openBand=1.-smoothstep(coreWidth,coreWidth+.29,bandDistance);
+              crownBreak=openBand*opening*(1.-.94*lower)*(.91+.09*detail)
+                *understory*woodlandFocus*(1.-blur)*(1.-.91*rim);
               float fringeLight=smoothstep(.26-.16*windowLight,.83-.21*windowLight,spill)*understory;
               shaft=max(shaft,fringeLight*throughLeaves);
               shaft*=mix(.24+.27*leaves,.97,understory);
@@ -641,6 +649,8 @@ export function lens(renderer,camera,low,branchMask,weather){
             // Wrap the key over shoulders and raised knees. A turned
             // forearm keeps its sky fill when the direct beam falls away.
             float wrap=smoothstep(-.32,.82,incidence);
+            float sunward=smoothstep(.04,.72,incidence)*reliable;
+            sun=max(sun,crownBreak*sunward);
             float shaping=nearClearing*aboveFloor*reliable*(1.-blur);
             // A turning shoulder changes incidence, not the size of
             // the canopy opening. Shape the light after the nonlinear
@@ -662,6 +672,11 @@ export function lens(renderer,camera,low,branchMask,weather){
             skylit*=1.-.34*closeLight*smoothstep(.045,.31,albedoLight);
             vec3 directSun=vec3(2.66,2.61,2.31)*keyLight;
             directSun+=vec3(1.38,1.24,.96)*directGap*directGap;
+            // Both openings share a single source. Keep a shoulder
+            // turning away from the beam under the cool sky fill.
+            float beamCore=crownBreak*crownBreak*sunward;
+            directSun=max(directSun,vec3(5.8,5.48,4.59)*beamCore);
+            skylit*=1.-.19*shaping*(1.-sunward)*(1.-skyWindow);
             // Keep cool diffuse light on the side turned away from
             // the gap. A raised arm also picks up warm ground bounce
             // on its underside, strongest just below the direct beam.
@@ -698,7 +713,7 @@ export function lens(renderer,camera,low,branchMask,weather){
             float silver=shoulder*smoothstep(.35,1.42,energy);
             lit=mix(lit,vec3(energy),.115+.11*sun+.17*brightGap+.28*silver);
             float compression=2.35+1.12*woodlandFocus-.68*brightGap;
-            float rolloff=inversesqrt(1.+mix(compression,1.08,shoulder)*excess);
+            float rolloff=inversesqrt(1.+mix(compression,1.08-.48*beamCore,shoulder)*excess);
             lit*=mix(1.,rolloff,mix(sun,1.,woodlandFocus));
             lit+=skylight(world)*vec3(1.,.96,.76);
             // Dilute the projected shadow on heavily defocused pixels.
@@ -726,10 +741,10 @@ export function lens(renderer,camera,low,branchMask,weather){
             // the same curve to defocused foliage on either side of
             // a depth edge so an orbit cannot outline the branches.
             soft=mix(soft,air,haze*.52*(1.-.94*gap));
-            soft*=mix(1.,.72+.49*smoothstep(.16,.76,gap),woodlandFocus);
+            soft*=mix(1.,.61+.84*smoothstep(.16,.76,gap),woodlandFocus);
             // Hold the opening behind the dark understory in daylight,
             // tapering the lift where the sky is already near white.
-            soft+=vec3(.39,.405,.306)*sunlitAir*(1.-.73*gap);
+            soft+=vec3(.47,.481,.357)*sunlitAir*(1.-.73*gap);
             // Stop the beam at the visible surface. In defocus, average
             // the air column with the same taps that resolved the bark.
             if(woodlandFocus>.001){
