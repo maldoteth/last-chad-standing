@@ -588,6 +588,9 @@ export function build(scene,low){
     return leafPoints.length/3-1
   }
   const ribs=low?15:22
+  // Fit each side separately. One large sphere around both tips would
+  // steer the camera away from open air below the midrib.
+  const fanSamples=Array.from({length:12},()=>[])
   for(let i=0;i<=ribs;i++){
     const f=i/ribs,x=f*3.15,y=2.46*f-3.06*f*f
     const stem=.036*(1-f)+.009
@@ -622,6 +625,9 @@ export function build(scene,low){
         const back=leaflet(ridgeX,ridgeY,side*reach*.54,light*1.14,.5,.54)
         faces.push(a,b,ridge,a,ridge,c,back,b,d,c,ridge,e,back,d,e)
       }
+      const sample=fanSamples[2*Math.floor(f*6)+(side>0?1:0)]
+      for(let j=a*3;j<leafPoints.length;j+=3)
+        sample.push(new V().fromArray(leafPoints,j))
       // All corners of this blade share one proximity sample. Leave
       // the long central stalk continuous through neighbouring blades.
       const cx=x+sweep*.59+width*.33,cy=y+.022-droop*.2,cz=side*reach*.54
@@ -650,6 +656,13 @@ export function build(scene,low){
   // wind excursion before batching so tips can enter the frame first.
   frond.computeBoundingSphere()
   frond.boundingSphere.radius+=.42
+  // Build once from the same folds, tapered tips and worn edges seen
+  // in this quality setting. Leave a small allowance for tip flutter.
+  const fanBounds=fanSamples.map(points=>{
+    const bound=new T.Sphere().setFromPoints(points)
+    bound.radius+=.035+.13*(bound.center.x/3.15)**2
+    return bound
+  })
   function crownLeaves(x,y,z,size,angle,count,tints){
     const fans=[]
     // Young spears stand above the spreading fans. Older leaves
@@ -663,11 +676,9 @@ export function build(scene,low){
       add(frond,tint,x,y,z,scale,scale,scale,i*2.4+angle,elevation)
       // Sample the low fans with their actual planting transform.
       // Leave the wind to the blade shader so gusts cannot shake the view.
-      if(age>.49)for(let k=0;k<=5;k++){
-        const f=.4+.12*k
-        const point=new V(3.15*f,2.46*f-3.06*f*f,0).applyMatrix4(dummy.matrix)
-        const radius=scale*(.24+.32*sin(PI*f))
-        fans.push({point,radius})
+      if(age>.49)for(const bound of fanBounds){
+        const point=bound.center.clone().applyMatrix4(dummy.matrix)
+        fans.push({point,radius:scale*bound.radius})
       }
     }
     return fans

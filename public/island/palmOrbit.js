@@ -84,7 +84,9 @@ export function palmOrbit(blocks){
     for(const {point,radius} of tree.fans){
       const dx=point.x-actor.x,dy=point.y-actor.y-1.48,dz=point.z-actor.z
       const t=MathUtils.clamp((dx*x+dy*y+dz*z)/lengthSq,0,1)
-      const gap=Math.hypot(dx-x*t,dy-y*t,dz-z*t)-radius
+      const distanceSq=(dx-x*t)**2+(dy-y*t)**2+(dz-z*t)**2
+      if(distanceSq>=(radius+.48-.12*t)**2)continue
+      const gap=Math.sqrt(distanceSq)-radius
       foliage=Math.max(foliage,1-MathUtils.smoothstep(gap,-.1,.48-.12*t))
       if(foliage===1)break
     }
