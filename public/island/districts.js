@@ -13,6 +13,7 @@ import {airPlant} from './airPlant.js'
 import {launch} from './launch.js'
 import {freight} from './freight.js'
 import {current,channelHeight,falls as chutes,poolEntry,chutePulse,sprayRock} from './current.js'
+import {bankShape} from './riverStone.js'
 import {gardens} from './gardens.js'
 import {pumpHouse} from './pumpHouse.js'
 import {footbridge} from './trails.js'
@@ -23,7 +24,7 @@ import {height,groundLevel,riverZ,fallsBridgeZ} from './world.js'
 
 const {sin,cos,PI}=Math
 const tau=PI*2
-export function districts(stage,blocks,surface,low,riverbed,riverMaps){
+export function districts(stage,blocks,surface,low,riverbed,riverMaps,bankFinish){
   let area=0
   const scene={add(o){
     if(area!=='wild')placeDistrict(o,area)
@@ -557,11 +558,12 @@ export function districts(stage,blocks,surface,low,riverbed,riverMaps){
     spanDeck(b,{box,post,wood:timber,iron,glow,rail})
   }
   // Fractured stone shelves mark the shallow end of the plunge pool.
+  const blocksByShape=Array.from({length:low?3:6},(_,i)=>bankShape(i,false,low))
   for(let j=0;j<34;j++){
     const a=j*2.4,x=-117+cos(a)*(10.6+1.42*sin(j)),z=-201.5+sin(a)*(9.35+1.5*cos(j))
     if(Math.abs(x+117)<3.25||Math.abs(z+201.5)<2.66)continue
     const r=.69+.49*sin(j*.78)**2
-    part(rock,stone,j%3?0x44524a:0x666354,x,earth(x,z)-.24,z,r*1.59,r*.77,r,a,.16)
+    part(blocksByShape[j%blocksByShape.length],bankFinish,j%3?0x88978c:0xb4a780,x,earth(x,z)-.24,z,r*1.59,r*.77,r,a,.16)
     solid(x,z,r*1.53,r*1.6)
   }
   crossing=x=>Math.abs(x-221)>3.78&&{axis:'x',line:x/scale,centre:-14,span:3.8}
@@ -574,7 +576,9 @@ export function districts(stage,blocks,surface,low,riverbed,riverMaps){
     const z=riverZ(x)+(i%2?1:-1)*(1.46+.45*sin(i*6.1))
     if(Math.abs(z-fallsBridgeZ)<1.55&&Math.abs(x+12)<5)continue
     const size=.17+.14*(1+sin(i*5.3))
-    part(rock,stone,0x766e5b,x,height(x,z)-.18,z,size*1.6,size,size,i)
+    // Wild placements scale horizontal dimensions into metres. Leave
+    // these unblocked ledges low enough to cross at the water's edge.
+    part(blocksByShape[i%blocksByShape.length],bankFinish,0xa99d83,x,height(x,z)-.18,z,size*.77,size,size*.59,i)
   }
   // Basalt, glowing caldera fissures and the falls.
   const turbulence=`
