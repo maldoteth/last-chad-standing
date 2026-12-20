@@ -170,6 +170,17 @@ function belfry({box,post,part,plaster,iron,wood,cloth}){
 
 const stackCount=(side,lane,row)=>1+((row+lane+(side>0?1:0))%3)
 const freightRow=j=>222+7*j+(j>=2?3:0)
+// Keep the short daylight break between each pair inside the camera
+// corridor. The two containers still have independent steel walls.
+const freightPasses=[{x:83,start:freightRow(0),end:freightRow(1)},
+  {x:125,start:freightRow(2),end:freightRow(3)}]
+export function freightPass(x,z,pad=0){
+  if(z<219-pad||z>249+pad)return null
+  for(const lane of freightPasses){
+    if(abs(x-lane.x)<1.32+pad&&z>lane.start-2.8-pad&&z<lane.end+2.8+pad)return lane
+  }
+  return null
+}
 // Lash each corner to a mast on the container below. The centre of
 // the loading lane stays clear for vehicles and the ferry approach.
 function freightCanvas({part,box,post,iron,clock}){
@@ -494,7 +505,8 @@ export function southern({box,post,part,sign,solid,rail,cargo,wood,iron,tiles,pl
         const z=freightRow(j)
         if((lane===1&&j===1)||(lane===0&&j===3))continue
         const n=stackCount(side,lane,j)
-        for(let k=0;k<n;k++)cargo(x,z,stripe[(j+lane+k+(side>0?2:0))%4],k,.71)
+        const open=freightPass(x,z)
+        for(let k=0;k<n;k++)cargo(x,z,stripe[(j+lane+k+(side>0?2:0))%4],k,.71,k===0&&!!open)
       }
       for(const s of sides)for(let i=0;i<8;i++)box(iron,ochre,x+s*1.76,.722,221+i*3.62,.095,.015,2.62)
     }

@@ -7,6 +7,7 @@ import {boxContact} from './boxContact.js'
 import {waterLevel,driftRiver} from './current.js'
 import {poolInset,poolLevel} from './pools.js'
 import {hotelArcade} from './scale.js'
+import {freightPass} from './southern.js'
 import {islandRadar} from './islandRadar.js'
 import {gateDistance,circuitStart,foundryStop} from './roads.js'
 import {followRim} from './rimTrail.js'
@@ -1799,6 +1800,7 @@ function finishShot(dt){
     to.y=2.59+rise*1.44
   }
   cam.position.lerp(to,1-Math.exp(-dt*7))
+  if(freightPass(cam.position.x,cam.position.z,.22))cam.position.y=Math.min(2.77,cam.position.y)
   if(hotelArcade(cam.position.x,cam.position.z))cam.position.y=Math.min(3.77,cam.position.y)
   if(underTruss(cam.position)||inGarden(cam.position))cam.position.y=Math.min(3.95,cam.position.y)
   if(passage(cam.position.x,cam.position.z)){
@@ -2401,8 +2403,22 @@ function render(now){
       back.y=Math.max(0,pitch)
       back.normalize()
     }
+    // Let the lens follow the slot between the steel walls. Blend
+    // through the entrances and leave manual orbit under player control.
+    const lane=freightPass(me.p.x,me.p.z,1.45)
+    if(lane&&elapsed>manualUntil&&!drag&&!reducedCamera.matches&&!falling){
+      const gap=Math.min(me.p.z-lane.start+4.25,lane.end+4.25-me.p.z)
+      const weight=T.MathUtils.smoothstep(gap,0,1.72)*
+        (1-T.MathUtils.smoothstep(Math.abs(me.p.x-lane.x),.74,1.12))
+      const previousEnd=cam.position.z-head.z
+      const sign=(Math.abs(back.z)<.55&&Math.abs(previousEnd)>.32?previousEnd:back.z)<0?-1:1
+      const corridor=new V((lane.x-head.x)/Math.max(1,distance),.145,sign).normalize()
+      back.lerp(corridor,weight).normalize()
+      aim.x=T.MathUtils.lerp(aim.x,lane.x,weight*.76)
+    }
     function clearAt(s,ray=back,margin=0){
       test.copy(head).addScaledVector(ray,s)
+      if(freightPass(test.x,test.z,.22+margin))test.y=Math.min(test.y,2.77-margin)
       if(hotelArcade(test.x,test.z))test.y=Math.min(test.y,3.77)
       if(inRiver&&riverUnderpass(test.x,test.z)){
         const roof=height(test.x,test.z)-.56
@@ -2484,6 +2500,7 @@ function render(now){
     if(underTruss(cam.position)||inGarden(cam.position))cam.position.y=Math.min(3.95,cam.position.y)
     if(me.swim)cam.position.y=Math.max(cam.position.y,me.surfaceY+.63)
     if(poolInset(cam.position.x,cam.position.z)>-.45)cam.position.y=Math.max(cam.position.y,poolLevel+.35)
+    if(freightPass(cam.position.x,cam.position.z,.22))cam.position.y=Math.min(2.77,cam.position.y)
     if(hotelArcade(cam.position.x,cam.position.z))cam.position.y=Math.min(3.77,cam.position.y)
     if(inRiver&&riverUnderpass(cam.position.x,cam.position.z)){
       cam.position.y=Math.min(cam.position.y,height(cam.position.x,cam.position.z)-.71)
