@@ -187,7 +187,7 @@ export async function loadRoster(progress){
             vec3 site=(vec4(-vViewPosition,0.)*viewMatrix).xyz+cameraPosition;
             float trees=1.-smoothstep(4.,12.,gladeDistance(site.xz));
             if(trees>.001){
-              vec3 opening=mat3(viewMatrix)*normalize(vec3(-.52,.87,-.44));
+              vec3 opening=mat3(viewMatrix)*gladeSun();
               float incidence=dot(normal,opening);
               float top=smoothstep(-.14,.97,incidence);
               // Projected gaps also cross the side facing away from the
@@ -227,6 +227,9 @@ export async function loadRoster(progress){
                 *cover*vec3(.84,.96,1.);
             }
             #include <opaque_fragment>
+            #ifdef OPAQUE
+              if(trees>.001)gl_FragColor.a=gladeAlpha(normal*mat3(viewMatrix));
+            #endif
           `)
         }
       }else if(o.material.isMeshStandardMaterial&&!o.material.transparent&&!/Cornea|Eye|Teeth/.test(o.material.name)){
@@ -241,6 +244,9 @@ export async function loadRoster(progress){
             if(opening>.001)outgoingLight+=opening*skyReturn(normal,normalize(vViewPosition),
               roughnessFactor,diffuseColor.rgb,outgoingLight);
             #include <opaque_fragment>
+            #ifdef OPAQUE
+              if(opening>.001)gl_FragColor.a=gladeAlpha(normal*mat3(viewMatrix));
+            #endif
           `)
         }
       }

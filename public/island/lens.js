@@ -560,12 +560,18 @@ export function lens(renderer,camera,low,branchMask,weather){
             vec3 alongX=dFdx(world),alongY=dFdy(world);
             vec3 plane=cross(alongX,alongY);
             float area2=dot(plane,plane);
-            vec3 facingSun=normalize(vec3(-.52,.87,-.44));
+            vec3 facingSun=gladeSun();
             float incidence=dot(plane,facingSun)*inversesqrt(max(1.e-20,area2));
             // Ignore derivatives spanning a silhouette or a gap between
             // glove and cheek. Those pixels belong to different surfaces.
             float span2=max(dot(alongX,alongX),dot(alongY,alongY));
             float reliable=(1.-smoothstep(.0004,.0049,span2))*smoothstep(1.e-18,1.e-15,area2);
+            // Use the posed material normal for the key. Depth gradients
+            // still describe the geometric plane for contact shadows.
+            // Reject mixed samples at silhouettes and in the far blur.
+            float posed=smoothstep(1.06,1.125,scenePixel.a)*reliable*
+              (1.-smoothstep(.025,.25,blur))*woodlandFocus;
+            incidence=mix(incidence,gladeIncidence(scenePixel.a),posed);
             vec2 uv=sunPlane(world);
             float crown=clearing(uv);
             // Smaller gaps interrupt even a broad patch of shade. Shear
@@ -726,6 +732,12 @@ export function lens(renderer,camera,low,branchMask,weather){
             // turning away from the beam under the cool sky fill.
             float beamCore=crownBreak*crownBreak*sunward;
             directSun=max(directSun,vec3(5.8,5.48,4.59)*beamCore);
+            // Separate the shoulder facing the gap from the fighter
+            // turned away from it. The same branch cuts both beams.
+            float litSide=posed*aboveFloor*opening;
+            float keySide=smoothstep(-.19,.66,incidence);
+            directSun*=mix(1.,.52+1.23*keySide,litSide);
+            skylit*=1.-.26*litSide*(1.-keySide);
             skylit*=1.-.19*shaping*(1.-sunward)*(1.-skyWindow);
             // Keep cool diffuse light on the side turned away from
             // the gap. A raised arm also picks up warm ground bounce
