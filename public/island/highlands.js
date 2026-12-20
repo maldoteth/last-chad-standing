@@ -329,19 +329,62 @@ export function inRampFlow(x,z,pad){
   return outerHeight(edge,z)<=outerHeight(0,z)-rampChannel.drop||
     outerHeight(edge,sample)<=outerHeight(0,sample)-rampChannel.drop
 }
+// A route includes its two dry tongues and the outer bank between
+// them. Treat each half of a tongue as part of the nearer bank.
+function outerRoute(x,v){
+  if(abs(x)<rampChannel.centre||abs(x)>42)return null
+  return bankRoutes.find(([s,a,b])=>x*s>0&&v>=a-10&&v<=b+10)
+}
+function bankAim(route,x,v,tx,tz,outward,escaping){
+  const [side,a,b]=route
+  const near=outward?19:34,far=outward?34:19
+  // Compare the entire detour. Once on a tongue, finish crossing
+  // there even if the opponent moves past the midpoint of the path.
+  const distance=z=>hypot(side*x-near,v-z)+hypot(side*tx-far,tz-z)
+  const onTongue=side*x>21&&side*x<31&&Math.min(abs(v-a),abs(v-b))<7
+  const end=onTongue?(abs(v-a)<abs(v-b)?a:b):
+    escaping||distance(b)<distance(a)?b:a
+  const aligned=abs(v-end)<2.5
+  const lane=aligned||onTongue?far:near
+  return [side*lane,end]
+}
 // The shelf is wider than the bridge, and the tunnel widens again
 // beyond its foot. Keep the opponent's actual lateral position whenever
 // the line of approach fits through both ends of the narrow span.
 export function crossingWalk(walk,from,target,escaping){
   const x=from.x,v=from.z-summitZ
   if(v< -42||v>650||abs(x)>42)return
-  const onStone=causewayHeight(x,from.z)!==null
-  const inGate=v>=235&&abs(x)<=21
-  if(!onStone&&!inGate)return
   const u=target.z-summitZ
+  const here=outerRoute(x,v),there=escaping?null:outerRoute(target.x,u)
+  // Follow the bank when both fighters share it. A straight line
+  // between the two inner corners can cut through the molten strip.
+  if(here&&here===there){
+    const side=here[0]
+    if(abs(u-v)>6&&abs(x)<32)walk.set(side*34-x,0,0)
+    else if(abs(u-v)>6&&abs(target.x)<32)walk.set(side*34-x,0,u-v)
+    else walk.set(target.x-x,0,u-v)
+    return
+  }
+  if(here){
+    const [exit,z]=bankAim(here,x,v,target.x,u,false,escaping)
+    walk.set(exit-x,0,z-v)
+    return
+  }
+  const onStone=causewayHeight(x,from.z)!==null
+  const inGate=v>=235&&abs(x)<rampChannel.centre
+  if(!onStone&&!inGate)return
   const chase=!escaping&&(causewayHeight(target.x,target.z)!==null||
-    u>=235&&u<=650&&abs(target.x)<=21)
-  const tx=chase?target.x:0,tz=chase?u:668
+    u>=235&&u<=650&&abs(target.x)<rampChannel.centre)
+  const aim=there?bankAim(there,x,v,target.x,u,true,false):null
+  let tx=aim?aim[0]:chase?target.x:0
+  const tz=aim?aim[1]:chase?u:668
+  // Step off the inner lip before turning along the channel. The
+  // same rule in reverse keeps the pursuit dry on the final approach.
+  if(abs(x)>21&&abs(tz-v)>5){
+    walk.set(Math.sign(x)*19-x,0,0)
+    return
+  }
+  if(!there&&abs(tx)>21&&abs(tz-v)>5)tx=Math.sign(tx)*19
   const dx=tx-x,dz=tz-v
   // Pass through the near mouth first. Aim a little beyond each
   // opening so the approach never stalls exactly on its boundary.
