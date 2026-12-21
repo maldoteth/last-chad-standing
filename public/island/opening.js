@@ -100,14 +100,17 @@ export function openIsland(){
   const layer=byId('breakthrough'),bay=byId('islandPlate'),cast=byId('castPlate')
   const fist=byId('impactFist'),meter=byId('loadMeter'),phase=byId('phase')
   const portrait=matchMedia('(orientation:portrait)')
-  let playing=false,loaded=false,closed=false,cutAt=0
+  let playing=false,loaded=false,closed=false,cutAt=0,recovery
   function chooseCast(){
     const url=portrait.matches?'/island/portrait.jpg':'/island/cast.jpg'
     cast.src=url
     intro.style.setProperty('--art','url('+url+')')
   }
   function release(){
+    if(closed)return
     closed=true
+    clearTimeout(recovery)
+    document.body.removeAttribute('data-revealing-match')
     progress.disconnect()
     portrait.removeEventListener('change',chooseCast)
     document.removeEventListener('island:first-frame',impact)
@@ -153,11 +156,14 @@ export function openIsland(){
   }
 
   async function impact(){
+    clearTimeout(recovery)
+    document.body.setAttribute('data-revealing-match','')
     meter.value=10
     byId('loadInfo').hidden=true
     try{
       if(!reduced.matches){
-        // Even a warm match should leave the two panels readable before impact.
+        // Let the first WebGL frame reach the compositor before timing the punch.
+        await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
         await delay(Math.max(0,480-(performance.now()-cutAt)))
         if(closed)return
         performance.mark('island-impact')
@@ -168,7 +174,9 @@ export function openIsland(){
           {opacity:0,transform:'translate(-50%,-50%) scale(2.5)'}
         ],{duration:640})
         await delay(145)
+        if(closed)return
         fracture(byId('panels'))
+        performance.mark('island-shards')
         await delay(520)
       }
     }finally{
@@ -187,7 +195,7 @@ export function openIsland(){
     cover.inert=false
     go.click()
     // Keep pause and recovery controls reachable even after a context loss.
-    setTimeout(()=>{if(!closed)release()},8000)
+    recovery=setTimeout(()=>{if(!closed)release()},8000)
   }
   function enter(){
     if(closed||playing)return

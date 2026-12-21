@@ -4,13 +4,13 @@ on:
     inputs:
       scene:
         type: choice
-        options: [shore, guard, crater]
+        options: [shore, guard, crater, opening]
         default: shore
 permissions:
   contents: read
 jobs:
   playback:
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.scene == 'opening' && 'ubuntu-24.04' || 'ubuntu-latest' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -21,10 +21,18 @@ jobs:
             public/island/motion.js
             public/island/game.js
             public/island/magma.js
+            public/island/opening.js
           sparse-checkout-cone-mode: false
           persist-credentials: false
       - run: python -m pip install playwright==1.55.0 Pillow==11.3.0
+      - name: Record the full game entrance
+        if: inputs.scene == 'opening'
+        run: |
+          python -m pip install imageio-ffmpeg==0.6.0
+          python -m playwright install ffmpeg
+          python -u checks/opening.py
       - run: python -u checks/shore.py
+        if: inputs.scene != 'opening'
         env:
           SCENE: ${{ inputs.scene }}
       - uses: actions/upload-artifact@v4

@@ -6,7 +6,11 @@
 <link rel="preload" as="fetch" href="/island/scenery/sky.hdr" crossorigin>
 <link rel="preload" as="fetch" href="/island/roster/Luchador.glb" crossorigin>
 <title>Last Chad Standing • Island Royale</title>
+<script>
+if(new URLSearchParams(location.search).has('opening'))document.documentElement.classList.add('loading-intro')
+</script>
 <style>
+.loading-intro #cover{visibility:hidden}
 *{box-sizing:border-box;touch-action:none;user-select:none}
 body{background:#07161c;color:#fff;margin:0;overflow:hidden;font:700 14px Arial,sans-serif}
 canvas{display:block}#world,#hud,#cover,#hurt{position:fixed;inset:0}
@@ -102,7 +106,6 @@ meter::-webkit-meter-optimum-value{background:#dcff49}#energy::-webkit-meter-opt
   </div>
   <nav><strong><img id="siteFist" alt="LCS" width="42" height="42"></strong>
     <a href="/docs" target="_top">Documentation</a>
-    <a href="https://lcsdeck.com" target="_blank" rel="noopener">Deck ↗</a>
   </nav>
   <div class="pitch">
     <h1><img id="siteTitle" alt="Last Chad Standing" width="1920" height="640"></h1>
@@ -154,6 +157,7 @@ if(new URLSearchParams(location.search).has('opening')){
     document.getElementById('cover').inert=false
   }
 }
+document.documentElement.classList.remove('loading-intro')
 import('/island/game.js').then(()=>entry?.ready()).catch(error=>{
   entry?.failed()
   if(window.reportError)window.reportError(error)

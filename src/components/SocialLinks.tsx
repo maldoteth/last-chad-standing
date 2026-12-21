@@ -1,6 +1,6 @@
 
 import React from 'react';
-import { Instagram, Globe, Layers, BookOpen, Joystick } from 'lucide-react';
+import { Instagram, BookOpen, Joystick } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { cn } from '@/lib/utils';
 
@@ -26,11 +26,6 @@ const defaultSocialLinks: SocialLink[] = [
     name: "Instagram",
     icon: <Instagram className="w-6 h-6" />,
     url: "https://www.instagram.com/lastchadstanding/"
-  },
-  {
-    name: "Deck",
-    icon: <Layers className="w-6 h-6" />,
-    url: "https://lcsdeck.com"
   },
   {
     name: "Documentation",
