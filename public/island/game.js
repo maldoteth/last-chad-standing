@@ -2093,6 +2093,8 @@ function kickChamber(attack){
 }
 function render(now){
   const dt=T.MathUtils.clamp((now-last)*.001,0,.08);last=now
+  // Keep the first match frame behind the shards without advancing opponents.
+  if(document.body.hasAttribute('data-revealing-match'))return
   const showing=opening&&!opening.hidden
   if(showing&&$('rosterView')&&!opening.classList.contains('live'))return
   if(showing&&still&&openingAge>0&&!resized)return

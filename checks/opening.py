@@ -9,14 +9,15 @@ from playwright.sync_api import sync_playwright
 
 out = Path("playback")
 out.mkdir(exist_ok=True)
-size = {"width": 800, "height": 450}
+size = {"width": 640, "height": 360}
 with tempfile.TemporaryDirectory() as temp, sync_playwright() as pw:
     browser = pw.chromium.launch(channel="chrome", args=["--enable-unsafe-swiftshader"])
     context = browser.new_context(viewport=size, record_video_dir=temp,
                                   record_video_size=size, reduced_motion="no-preference")
     page = context.new_page()
     page.set_default_timeout(240000)
-    page.on("pageerror", lambda error: print("Page error", error))
+    errors = []
+    page.on("pageerror", lambda error: (errors.append(str(error)), print("Page error", error)))
     video = page.video
     try:
         with page.expect_response("**/island/opening.js") as opening:
@@ -37,8 +38,8 @@ with tempfile.TemporaryDirectory() as temp, sync_playwright() as pw:
         page.keyboard.up("w")
         page.wait_for_timeout(1500)
         order = [marks[name] for name in ("island-playable","island-first-match-frame",
-                                         "island-impact","island-breakthrough")]
-        assert order == sorted(order)
+                                         "island-impact","island-shards","island-breakthrough")]
+        assert order == sorted(order) and not errors, errors
     finally:
         context.close()
         browser.close()
@@ -47,6 +48,10 @@ with tempfile.TemporaryDirectory() as temp, sync_playwright() as pw:
             subprocess.run([ffmpeg, "-loglevel", "error", "-y", *args], check=True)
         encode("-i", str(video.path()), "-c:v", "libx264", "-pix_fmt", "yuv420p",
                "-crf", "17", "-movflags", "+faststart", str(out / "opening.mp4"))
+        encode("-i", str(out / "opening.mp4"), "-vf",
+               "mpdecimate=hi=768:lo=320:frac=0.1:max=24,setpts=N/(20*TB)",
+               "-r", "20", "-c:v", "libx264", "-crf", "17", "-movflags", "+faststart",
+               str(out / "highlights.mp4"))
         # A compact review sheet includes the actual recorded frames around impact.
         encode("-i", str(out / "opening.mp4"), "-vf",
                "mpdecimate=hi=768:lo=320:frac=0.1,scale=256:144,tile=4x6:padding=2",
