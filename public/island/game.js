@@ -43,6 +43,8 @@ function resize(){
   renderer.setSize(innerWidth,innerHeight)
 }
 window.onresize=resize;resize()
+let resized=false
+window.addEventListener('resize',()=>{resized=true})
 const spray=impacts(scene,low)
 const scree=rockfall(scene,low)
 // Start the roster transfers before generating the terrain. Neither
@@ -1979,6 +1981,38 @@ ride.preload().then(()=>{
 performance.mark('island-playable')
 let last=performance.now()
 const reducedCamera=matchMedia('(prefers-reduced-motion: reduce)')
+const opening=$('opening')
+let still=reducedCamera.matches,openingAge=0,openingExit=0
+if(opening&&!opening.hidden){
+  const toggle=$('motionToggle')
+  const setStill=value=>{
+    still=value
+    toggle.textContent=still?'Play motion':'Pause motion'
+    if(still)$('world').style.opacity='1'
+  }
+  setStill(still)
+  toggle.hidden=false
+  toggle.onclick=()=>setStill(!still)
+  reducedCamera.addEventListener('change',event=>setStill(event.matches))
+}
+
+function openingShot(dt){
+  const portrait=cam.aspect<1
+  const previous=openingAge
+  openingAge+=dt
+  const beat=openingAge%7
+  if(Math.floor(previous/7)!==Math.floor(openingAge/7))select(1)
+  // Dip through black between fighters while keeping the title readable.
+  $('world').style.opacity=String(T.MathUtils.smoothstep(Math.min(openingAge<7?1:beat,7-beat),0,.38))
+  const arc=Math.sin(beat*.68-.9)
+  const distance=(portrait?1.95:1.55)+.82*(1-T.MathUtils.smoothstep(beat,0,4))
+  cam.position.set(-78.36+arc*.52,me.p.y+1.15+.48*Math.cos(beat*.65),130+distance)
+  cam.lookAt(-78-(portrait?0:Math.min(1.35,cam.aspect*distance*.29)),me.p.y+(portrait?.94:1.26),130)
+  me.bar.visible=false
+  me.pose(time,0,cam)
+  opening.classList.add('live')
+  openingExit=1
+}
 // Drift onto the fighter's shoulder before either side can attack.
 // Match the normal chase camera at the end and release immediately on
 // input, including a tap that starts and ends between rendered frames.
@@ -2047,6 +2081,9 @@ function kickChamber(attack){
 }
 function render(now){
   const dt=T.MathUtils.clamp((now-last)*.001,0,.08);last=now
+  const showing=opening&&!opening.hidden
+  if(showing&&still&&openingAge>0&&!resized)return
+  resized=false
   if(mix)mix.update(me.p,listenerRight.set(1,0,0).applyQuaternion(cam.quaternion),time,state==='fight')
   mix?.motor?.(ride.active&&state==='fight'?ride.speed:null,ride.loadFactor,ride.engineType,ride.tyreContacts,cam)
   if(state==='paused')return
@@ -2821,10 +2858,21 @@ function render(now){
     strideTime=finishPose(dt)
   }else if(state==='map'){
     atlas.render(time)
+  }else if(state==='menu'&&showing){
+    openingShot(dt)
   }else if(state==='menu'){
     const distance=cam.aspect<1?2.6:1.53
+    const from=openingExit?cam.position.clone():null
+    const orientation=openingExit?cam.quaternion.clone():null
     cam.position.set(-78.36+sin(time*.24)*.16,me.p.y+1.28+sin(time*.42)*.055,130+distance)
     cam.lookAt(-78-Math.min(.91,cam.aspect*.47),me.p.y+1.25,130)
+    if(openingExit){
+      $('world').style.opacity=''
+      openingExit=still?0:Math.max(0,openingExit-dt*1.6)
+      const retain=Math.exp(-7*dt)*Math.min(1,openingExit*5)
+      cam.position.lerp(from,retain)
+      cam.quaternion.slerp(orientation,retain)
+    }
     me.bar.visible=false;me.pose(time,0,cam)
   }
   for(const f of roster){
