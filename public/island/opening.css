@@ -113,32 +113,73 @@
   #opening p { font-size: 11px }
   #opening footer { height: 62px; padding-top: 10px }
 }
-@media (prefers-reduced-motion: no-preference) {
-  .assembled #siteTitle { animation: arrive .48s 1.24s cubic-bezier(.16,1,.3,1) backwards }
-  #opening.assembled p { animation: arrive .42s 1.42s backwards }
-  .assembled .openingActions, .assembled #matchMenu { animation: arrive .42s 1.55s backwards }
-  @keyframes arrive { from { opacity: 0; transform: translateY(16px) } }
+#opening .planes {
+  position:absolute; inset:0; overflow:hidden; pointer-events:none; perspective:120vw;
+  background:radial-gradient(ellipse at 42% 88%,#634732,#141b28 50%,#030714);
 }
-#opening .planes, .planes > * {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-  object-fit: cover;
-  object-position: var(--crop,center 30%);
+.planes > * { position:absolute; display:block }
+#islandPlate,#mountains,#grandstand {
+  inset:0; width:100%; height:100%; object-fit:cover; object-position:60% 50%;
 }
-.planes { perspective: 1000px; background: #ffd5ad }
-.planes i {
-  display: none;
-  background: var(--art) var(--crop,center 30%) / cover no-repeat;
+#mountains,#grandstand {
+  background:url(/island/panorama.jpg) 60% center / cover;
+  visibility:hidden;
 }
-#opening.live .planes { display: none }
-#opening.waiting .pitch { visibility: hidden }
-#opening.waiting #castPlate { opacity: 0 }
-#opening .rear { clip-path: polygon(55% 0,100% 0,100% 100%,38% 100%) }
-#opening .middle { clip-path: polygon(24% 0,56% 0,39% 100%,7% 100%) }
-#opening .front { clip-path: polygon(0 0,25% 0,8% 100%,0 100%) }
+#mountains { clip-path:polygon(0 41%,16% 33%,27% 32%,36% 38%,43% 33%,56% 24%,64% 30%,78% 12%,91% 19%,100% 9%,100% 100%,0 100%) }
+#grandstand { clip-path:polygon(0 55%,27% 65%,49% 53%,50% 42%,62% 40%,64% 49%,82% 48%,84% 41%,94% 46%,95% 55%,100% 58%,100% 100%,0 100%) }
+#castPlate {
+  width:min(56vw,99vh); bottom:-5%; left:-3%;
+  mask:url(/island/fighters-alpha.png) center / 100% 100%;
+}
+#palmPlate {
+  width:min(39vw,65vh); left:-31%; bottom:-15%;
+  mask:url(/island/palm-alpha.png) center / 100% 100%;
+}
+#opening.live .planes { display:none }
+#opening.waiting :is(.pitch,#castPlate,#palmPlate) { visibility:hidden }
+#opening:not(.live) .pitch { width:52%; right:1%; top:13% }
+#opening .pitch { isolation:isolate }
+#siteTitle { filter:drop-shadow(0 0 2px #fff3dc) drop-shadow(0 5px 3px #201005a6) }
+#opening:not(.live) p { color:white; text-shadow:0 2px 3px black,0 0 12px black }
+@media (orientation:portrait) {
+  #castPlate { width:min(108vw,62vh); bottom:-3%; left:50%; translate:-50% 0 }
+  #palmPlate { left:-24%; width:57vw; bottom:-9% }
+  #opening:not(.live) .pitch { top:max(58px,8vh); right:2%; width:96% }
+  #opening:not(.live) #siteTitle { max-height:15vh }
+}
+@media (max-height:500px) and (orientation:landscape) {
+  #opening:not(.live) .pitch { top:15% }
+  #opening:not(.live) #siteTitle { max-height:26vh }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .assembled .planes > * { animation: stack 3.2s cubic-bezier(.5,0,.24,1) both }
+  .assembled #islandPlate { --depth:translate3d(27%,-8%,-32vw) rotateY(-36deg) scale(.8) }
+  .assembled #mountains { --depth:translate3d(16%,0,-16vw) rotateY(-36deg) scale(.8) }
+  .assembled #grandstand { --depth:translate3d(5%,3%,0) rotateY(-36deg) scale(.8) }
+  .assembled #castPlate { --depth:translate3d(19%,-8%,6vw) rotateY(-31deg) scale(.85); animation-name:cutout }
+  .assembled #palmPlate { --depth:translate3d(68%,-17%,15vw) rotateY(-25deg) scale(.8); animation-name:cutout }
+  .assembled #mountains,.assembled #grandstand { visibility:visible }
+  .assembled .pitch { animation:stamp .5s 2.94s backwards }
+  .assembled .openingActions,.assembled #matchMenu { animation:stamp .38s 3.4s backwards }
+  .assembled h1 { position:relative; overflow:hidden }
+  .assembled h1::after {
+    content:""; position:absolute; inset:0;
+    background:linear-gradient(115deg,transparent 44%,#fff5b9ef 50%,transparent 56%);
+    mix-blend-mode:screen; animation:glint .74s 3.25s both;
+  }
+  @keyframes stack {
+    0%,19% { transform:scale(1.035) }
+    47%,68% { transform:var(--depth); box-shadow:0 0 0 2px #ffcf82,0 18px 40px #000b }
+    100% { transform:none }
+  }
+  @keyframes cutout {
+    0%,21% { opacity:0; transform:translateX(-130%) rotateY(-70deg) }
+    47%,68% { opacity:1; transform:var(--depth) }
+    100% { transform:none }
+  }
+  @keyframes stamp { from { opacity:0; transform:scale(1.28) translateY(-10%) } }
+  @keyframes glint { from { transform:translateX(-80%) } to { transform:translateX(80%) } }
+}
 #matchMenu {
   margin-top: 1.5vh;
   padding: 9px 14px;
@@ -197,26 +238,7 @@
   height: 6px;
   accent-color: #ffb528;
 }
-@media (prefers-reduced-motion:no-preference) {
-  .assembled .planes i { display: block }
-  .assembled .rear { animation: slideIn .72s .36s backwards }
-  .assembled .middle { animation: slideIn .72s .58s backwards }
-  .assembled .front { animation: slideIn .72s .8s backwards }
-  .assembled #castPlate { animation: settle 1.54s }
-  .assembled h1 { position: relative; overflow: hidden }
-  .assembled h1::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(115deg,transparent 42%,#fff5b9df 50%,transparent 58%);
-    mix-blend-mode: screen;
-    animation: glint .68s 1.68s both;
-  }
-  @keyframes slideIn {
-    from { transform: translate3d(-38%,12%,-480px) rotateY(48deg); opacity: 0 }
-    45% { opacity: 1 }
-    to { transform: none }
-  }
-  @keyframes settle { 0%,95% { opacity: 0 } 100% { opacity: 1 } }
-  @keyframes glint { from { transform: translateX(-80%) } to { transform: translateX(80%) } }
-}
+#breakthrough { background:#15131a }
+#breakthrough.broken { background:transparent }
+#impactFist { width:min(82vw,80vh); filter:none; mask:url(/island/knuckles-alpha.png) center / 100% 100% }
+#panels { transform-origin:55% 52% }

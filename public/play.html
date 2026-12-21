@@ -101,8 +101,10 @@ meter::-webkit-meter-optimum-value{background:#dcff49}#energy::-webkit-meter-opt
 <section id="opening" hidden aria-label="Last Chad Standing">
   <div class="planes" aria-hidden="true">
     <img id="islandPlate" alt="">
+    <div id="mountains"></div>
+    <div id="grandstand"></div>
     <img id="castPlate" alt="">
-    <i class="rear"></i><i class="middle"></i><i class="front"></i>
+    <img id="palmPlate" alt="">
   </div>
   <nav><strong><img id="siteFist" alt="LCS" width="42" height="42"></strong>
     <a href="/docs" target="_top">Documentation</a>
@@ -132,7 +134,7 @@ meter::-webkit-meter-optimum-value{background:#dcff49}#energy::-webkit-meter-opt
 if(new URLSearchParams(location.search).has('opening')){
   const sheet=document.createElement('link')
   sheet.rel='stylesheet'
-  sheet.href='/island/opening.css?breakthrough'
+  sheet.href='/island/opening.css?depth'
   document.head.append(sheet)
 }
 </script>
@@ -149,7 +151,7 @@ if(new URLSearchParams(location.search).has('opening')){
 let entry
 if(new URLSearchParams(location.search).has('opening')){
   try{
-    const {openIsland}=await import('/island/opening.js')
+    const {openIsland}=await import('/island/opening.js?depth')
     entry=openIsland()
   }catch(error){
     console.warn('Opening unavailable',error)
