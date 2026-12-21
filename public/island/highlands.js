@@ -222,19 +222,26 @@ function soundRidge(x,z,base){
   // Cut the exposed beds at a common elevation. Adding their heights
   // to the rolling watershed repeats every underlying peak at the rim.
   // The scarp faces the sea. The inland side has a long dip slope.
-  function bed(cx,cz,lean,span,height,dip,north,south){
+  function bed(cx,cz,lean,span,height,dip,north,south,peak,relief){
     const u=z-cz+.19*fold
     const v=x-cx-lean*u-.67*fold
-    const roof=height+dip*u+.12*v+3.4*sin(.047*u+.021*v)+.14*fold
-    const wall=height+Math.min(54-1.63*v,71+.61*v)
+    // Two intersecting ridges rise out of each bed. The leading edge
+    // falls away faster than the long dip slope behind the peak.
+    const along=u-peak+.32*v
+    const cross=v+24+.24*along
+    const summit=relief-abs(along)*.68-max(.83*cross,-.32*cross)
+    const spur=.57*relief-abs(along+span*.73-.47*cross)*.59-.46*abs(cross-19)
+    const crown=max(0,summit,spur)
+    const roof=height+dip*u+.12*v+3.4*sin(.047*u+.021*v)+.14*fold+crown
+    const wall=height+Math.min(54-1.63*v,71+.61*v)+.65*crown
     const ends=height+Math.min(north*(span+u),south*(span-u))
     return Math.min(roof,wall,ends)
   }
   const skyline=max(
-    bed(-1140,-347,.25,117,185,-.19,.76,1.27),
-    bed(-1044,-139,-.29,76,237,.33,1.24,2.4),
-    bed(-1088,112,.14,132,212,-.23,1.92,.64),
-    bed(-975,333,-.42,83,164,.09,.76,1.42))
+    bed(-1140,-347,.25,117,185,-.19,.76,1.27,19,51),
+    bed(-1044,-139,-.29,76,237,.33,1.24,2.4,28,63),
+    bed(-1088,112,.14,132,212,-.23,1.92,.64,-43,78),
+    bed(-975,333,-.42,83,164,.09,.76,1.42,6,39))
   const split=abs(z+43-.37*(x+1040)+.26*fold)
   const pass=(1-smooth(split,6,54))*(1-smooth(abs(x+1040),62,194))
   const ledge=skyline-51*pass
@@ -250,7 +257,9 @@ function soundRidge(x,z,base){
   const cut=(1-smooth(gully,.04,.74))*smooth(crest,9,47)*(1-smooth(crest,130,220))
   const fluting=abs(sin(.067*z-.021*x+.028*fold))
   const chimney=(1-smooth(fluting,.06,.71))*smooth(crest,62,132)*smooth(x,-1170,-995)
-  const exposed=1-smooth(base+crest-ledge,-62,-6)
+  // Where the blended surface meets the rock bed, keep the full
+  // channel depth. Fade it out on the lower slopes below the bed.
+  const exposed=upper*smooth(base+crest-ledge,-62,-6)
   const gullies=(18+11*smooth(crest,40,120))*cut+16*chimney
   return edge*max(0,crest-gullies*(.19+.81*exposed))
 }
