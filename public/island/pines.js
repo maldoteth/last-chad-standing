@@ -152,7 +152,8 @@ export function pineWoods(scene,bark,map,wind,low,terrain,benches=[]){
   const trunk=new T.CylinderGeometry(.035,.27,15,7).translate(0,6.8,0)
   const detail=crown(true),silhouette=crown(false)
   const tiles=new Map()
-  const bankTrees=[]
+  const westernTrees=[]
+  const treeLine=(x,z)=>151+21*sin(.023*z+.012*x)+11*cos(.061*z-.024*x)
   stems.clear()
   let seed=13973
   const random=()=> (seed=seed*16807%2147483647)/2147483647
@@ -166,7 +167,7 @@ export function pineWoods(scene,bark,map,wind,low,terrain,benches=[]){
       if(gully){
         // Leave the exposed ridges and the open shore above the ford
         // bare. End each stand against the rock, below the skyline.
-        const limit=151+21*sin(.023*z+.012*x)+11*cos(.061*z-.024*x)
+        const limit=treeLine(x,z)
         if(y<8||y>limit||Math.abs(outerHeight(x-3,z)-y)>1.65||
           Math.abs(outerHeight(x,z-3)-y)>1.65)continue
       }
@@ -191,7 +192,8 @@ export function pineWoods(scene,bark,map,wind,low,terrain,benches=[]){
       const tree={x,y,z,scale:.72+random()*.81,angle:random()*6.28,tint:.71+random()*.4}
       // Short, wind-pruned crowns on exposed shelves above the sound.
       // Use the same scale for trunk collision and the distant canopy.
-      if(x< -686&&x> -1530&&Math.abs(z)<690&&y>96){
+      const ridge=x< -686&&x> -1530&&Math.abs(z)<690&&y>96
+      if(ridge){
         const exposure=T.MathUtils.smoothstep(y+15*sin(.028*z+.017*x),96,185)
         tree.scale*=1-.62*exposure
         tree.tint*=1+.19*exposure
@@ -204,7 +206,8 @@ export function pineWoods(scene,bark,map,wind,low,terrain,benches=[]){
         tree.coastal=true
       }
       const cell=key(floor(x/12),floor(z/12)),tile=key(floor(x/144),floor(z/144))
-      if(!ledge&&x< -375&&x> -882&&Math.abs(z)<420)bankTrees.push({tree,cell,tile})
+      const bank=x< -375&&x> -882&&Math.abs(z)<420
+      if(!ledge&&(bank||ridge))westernTrees.push({tree,cell,tile,bank,ridge})
       for(const [grid,id] of [[stems,cell],[tiles,tile]]){
         if(!grid.has(id))grid.set(id,[])
         grid.get(id).push(tree)
@@ -258,13 +261,15 @@ export function pineWoods(scene,bark,map,wind,low,terrain,benches=[]){
   // Let three winding clearings descend from the western ridges.
   // Thin after seeding so rejected neighbours and the random sequence
   // in the other districts stay unchanged. Keep the rock benches intact.
-  for(const {tree,cell,tile} of bankTrees){
-    const {x,z,angle}=tree
+  for(const {tree,cell,tile,bank,ridge} of westernTrees){
+    const {x,y,z,angle}=tree
     const inland=-x-440
-    const margin=clearingMargin(x,z)
-    const shelter=T.MathUtils.smoothstep(inland,-80,6)*(1-T.MathUtils.smoothstep(inland,295,442))
-    const edge=T.MathUtils.smoothstep(margin,-4,23)
-    const growth=1-shelter*(1-edge)
+    const shelter=bank?T.MathUtils.smoothstep(inland,-80,6)*(1-T.MathUtils.smoothstep(inland,295,442)):0
+    const edge=bank?T.MathUtils.smoothstep(clearingMargin(x,z),-4,23):1
+    // Older mainland stands cross the same scarps as the gully trees.
+    // Thin both over the last 22 metres below the wind-exposed crest.
+    const cover=ridge?T.MathUtils.smoothstep(treeLine(x,z)-y,0,22):1
+    const growth=cover*(1-shelter*(1-edge))
     if(growth<.08+.68*(angle/6.28)){
       for(const [grid,id] of [[stems,cell],[tiles,tile]]){
         const group=grid.get(id)
@@ -273,6 +278,7 @@ export function pineWoods(scene,bark,map,wind,low,terrain,benches=[]){
       }
       continue
     }
+    if(!bank)continue
     // Young stands on exposed edges share lighter, lower crowns.
     // Retain the individual variation inside each group.
     const standAge=.5+.27*cos(.047*x+.062*z)+.23*sin(.036*x-.085*z)
