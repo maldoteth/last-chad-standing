@@ -633,6 +633,8 @@ function place(f,x,z){
   f.waveSlope=new V()
   f.water=waterLevel(x,z)
   f.glide=new V()
+  f.wakeVelocity=new V()
+  f.wakePower=0
   f.reading=null
   f.guardTime=0
   f.guardImpact=null
@@ -1483,8 +1485,10 @@ function update(dt){
       }
     }
     const strideX=f.p.x,strideZ=f.p.z
-    const wading=f.p.y<Math.max(.36,f.water??0)&&!passage(f.p.x,f.p.z)
-    const pace=f.swim>0?3.6-1.42*f.swim:(f.block?2:5)*(wading?.72:1)
+    // Let the legs meet resistance as they submerge. At .74 m the
+    // walking pace meets the shallow end of the swimming blend.
+    const immersion=passage(f.p.x,f.p.z)?0:T.MathUtils.smoothstep(f.water-f.p.y,.035,.74)
+    const pace=f.swim>0?3.6-1.42*f.swim:(f.block?2:5)*(1-.28*immersion)
     if(f.swim>0){
       // Each arm pulls once per cycle. Drag carries the swimmer through
       // recovery, then dissipates the remaining speed after release.
@@ -1623,7 +1627,24 @@ function update(dt){
     const moved=Math.min(inputSpeed,travel/(speed*Math.max(dt,.00001)))
     f.moving=moved<.045?0:Math.abs(moved-1)<.001?1:moved
     f.paddle=T.MathUtils.lerp(f.paddle,swim?Math.min(1,inputSpeed,f.glide.length()/2):0,1-Math.exp(-dt*5))
-    if(swim)f.stroke+=dt*(2.45+3.1*f.paddle)+travel*.48
+    if(swim){
+      f.stroke+=dt*(2.45+3.1*f.paddle)+travel*.48
+      // Measure motion after sliding past posts and banks. Let the bow
+      // follow the remaining glide through a turn or an input release.
+      if(dt>0){
+        const dx=f.p.x-strideX,dz=f.p.z-strideZ
+        const rate=Math.min(travel/dt,f.glide.length(),3.6)/Math.max(.00001,Math.hypot(dx,dz))
+        const follow=1-Math.exp(-dt*12)
+        f.wakeVelocity.x+=(dx*rate-f.wakeVelocity.x)*follow
+        f.wakeVelocity.z+=(dz*rate-f.wakeVelocity.z)*follow
+      }
+      const flow=T.MathUtils.smoothstep(f.wakeVelocity.length(),.08,2.25)
+      // The underwater arm accelerates at mid-pull, between hand entries.
+      f.wakePower=swim*flow*(.82-.18*f.paddle*cos(2*f.stroke))
+    }else{
+      f.wakeVelocity.setScalar(0)
+      f.wakePower=0
+    }
     const previousClock=f.clock
     f.clock+=dt*f.moving*(f.block||f.shortStep?speed*PI/.265:10)
     const stride=Math.max(0,Math.floor((f.clock-.67)/PI)+1)

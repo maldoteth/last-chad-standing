@@ -2152,10 +2152,11 @@ function ocean(scene,low,reefs,outer,mooring,washMap,film){
   let next=0
   return {fluid,swellHeight,waveVertex,shoals,update(t,dt,player){
     mat.uniforms.t.value=t
-    mat.uniforms.swimPower.value=player?.swim?player.swim*player.paddle:0
-    if(player){
-      const a=player.root.rotation.y
-      mat.uniforms.swimmer.value.set(player.p.x,player.p.z,sin(a),cos(a))
+    mat.uniforms.swimPower.value=player?.swim?player.wakePower:0
+    if(player?.wakePower>0){
+      const {x,z}=player.wakeVelocity
+      const speed=Math.hypot(x,z)
+      mat.uniforms.swimmer.value.set(player.p.x,player.p.z,x/speed,z/speed)
     }else mat.uniforms.swimmer.value.set(0,0,0,0)
     if(t<next||!dt)return
     next=t+.05
