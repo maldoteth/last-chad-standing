@@ -24,7 +24,27 @@ export function grade(x,z,h){
   return T.MathUtils.lerp(-3.5,ground,T.MathUtils.smoothstep(cut,0,6))
 }
 const pressX=-236.45
+const archStarts=[-122,-162]
+const archHeight=metres=>2+12*Math.sin(Math.PI*metres/40)
+const entryX=archStarts[0]-6,entryY=7.38,entryWidth=7.21
+const entryHalfHeight=entryWidth*112/1024
 export function pressCeiling(x,z){
+  // Follow the underside of each four-metre chord, including the
+  // suspended walk. Ease down before the eye reaches a beam or sign.
+  if(x> -203&&x< -119&&Math.abs(z-92)<6.1){
+    const gap=Math.max(0,Math.abs(x-entryX)-.6)
+    let roof=entryY-entryHalfHeight-.49+.17*gap*gap
+    for(const start of archStarts){
+      const station=start-x
+      if(station<0||station>40)continue
+      const along=T.MathUtils.clamp(station,8,32)
+      const a=Math.min(28,4*Math.floor(along/4))
+      const y=T.MathUtils.lerp(archHeight(a),archHeight(a+4),(along-a)/4)
+      const end=Math.max(0,Math.abs(station-along)-.65)
+      roof=Math.min(roof,y-.75+.16*end*end)
+    }
+    return roof
+  }
   if(Math.abs(x-pressX)>5)return Infinity
   const end=Math.max(0,Math.abs(Math.abs(z-92)-16)-6.3)
   return 5.38+end*end
@@ -67,6 +87,17 @@ export function west(scene,blocks,surface,wind,low){
       diffuseColor.rgb*=.79+.41*stone+.32*silt-.24*trail;
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.132,.066,.029),shoulder*(.42+.46*silt));
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.125,.108,.087)*(1.-.91*cut),steelBand);
+      // Worn enamel breaks at the expansion strips. Filter across the
+      // paint as well as along the road at shallow driving angles.
+      float across=abs(roadway.y);
+      float blur=max(.008,.5*fwidth(roadway.y));
+      float stripe=1.-smoothstep(.078-blur,.078+blur,abs(across-4.51));
+      float dash=1.-smoothstep(.069-blur,.069+blur,across);
+      float endGap=abs(mod(roadway.x,4.)-2.);
+      dash*=1.-smoothstep(1.06-pixelWidth,1.06+pixelWidth,endGap);
+      float fleck=smoothstep(.04,.31,stone+.16*silt);
+      float paint=max(stripe,dash)*fleck*(1.-steelBand)*(1.-smoothstep(.08,.27,blur));
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.74,.665,.49),paint*.83);
     `).replace('#include <roughnessmap_fragment>',`
       #include <roughnessmap_fragment>
       roughnessFactor=mix(.92-.19*trail,.42,steelBand);
@@ -151,7 +182,7 @@ export function west(scene,blocks,surface,wind,low){
     obj.position.set(x,y,z);obj.rotation.set(rx,ry,rz,order);obj.scale.set(w,h,d);obj.updateMatrix()
     batches.get(key).items.push([obj.matrix.clone(),new T.Color(color)])
   }
-  function sign(x,y,z,w,label,angle){
+  function sign(x,y,z,w,label,angle,single=false){
     const canvas=document.createElement('canvas')
     canvas.width=1024;canvas.height=224
     const c=canvas.getContext('2d')
@@ -160,7 +191,7 @@ export function west(scene,blocks,surface,wind,low){
     c.font='bold 115px Arial';c.fillStyle='#fff9df';c.textAlign='center'
     c.fillText(label,512,153,945)
     const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4
-    const plate=new T.Mesh(new T.PlaneGeometry(w,w*224/1024),new T.MeshBasicMaterial({map,side:T.DoubleSide}))
+    const plate=new T.Mesh(new T.PlaneGeometry(w,w*224/1024),new T.MeshBasicMaterial({map,side:single?T.FrontSide:T.DoubleSide}))
     plate.position.set(x,y,z);plate.rotation.y=angle;scene.add(plate)
   }
   for(let i=0;i<76;i++){
@@ -208,10 +239,9 @@ export function west(scene,blocks,surface,wind,low){
   }
   for(const s of [-1,1])solid(-162,92+s*5.28,80,.45)
   build(tar,0x897e72,-259,.75,92,10,.56,7.6)
-  for(const start of [-122,-162]){
-    const arch=u=>2+12*Math.sin(Math.PI*u)
+  for(const start of archStarts){
     for(let i=0;i<20;i++){
-      const x=start-2*i,y=arch(i/20),b=arch((i+1)/20)
+      const x=start-2*i,y=archHeight(i*2),b=archHeight(i*2+2)
       const a=Math.atan2(y-b,2),len=Math.hypot(2,b-y)
       for(const s of [-1,1]){
         const z=92+5.17*s
@@ -240,13 +270,13 @@ export function west(scene,blocks,surface,wind,low){
       }
     }
   }
-  for(const start of [-122,-162]){
+  for(const start of archStarts){
     for(let j=0;j<6;j++){
       const u=8+j*4,x=start-u-2
       // Join the actual crossbeam centres. The crest of the curved
       // arch sits above this straight chord between suspension points.
-      const near=2.4+12*Math.sin(Math.PI*u/40)
-      const far=2.4+12*Math.sin(Math.PI*(u+4)/40)
+      const near=.4+archHeight(u)
+      const far=.4+archHeight(u+4)
       const y=(near+far)/2,tilt=Math.atan2(near-far,4)
       const span=Math.hypot(4,near-far)
       for(const s of [-1,1]){
@@ -275,7 +305,16 @@ export function west(scene,blocks,surface,wind,low){
       }
     }
   }
-  sign(-128,7.38,92,7.21,'LEE’S PARK',Math.PI/2)
+  // Bolt the two sign faces to the uprights at the six-metre station.
+  build(girder,oxide,entryX,entryY,92,.18,2*entryHalfHeight+.12,entryWidth+.14)
+  for(const s of [-1,1]){
+    build(girder,grey,entryX,entryY+s*.56,92,.14,.12,10.36)
+    const z=92+s*5.17
+    build(girder,rust,entryX,entryY,z,.32,1.93,.36)
+    for(const h of [-.56,.56])build(paint,grey,entryX,entryY+h,z,.082,.48,.082,Math.PI/2,pipe)
+  }
+  sign(entryX+.1,entryY,92,entryWidth,'LEE’S PARK',Math.PI/2,true)
+  sign(entryX-.1,entryY,92,entryWidth,'WITTERINGS   →',-Math.PI/2,true)
   // Workshops frame the arrival court. The original market remains
   // accessible from the north lane below the water tower.
   function shed(x,z,w,d,h,color,opening=0,cross=false){
