@@ -80,7 +80,7 @@ export async function woodland(scene,blocks,low,random,loadMap,wind,trail){
   const leafDepth=new T.MeshDepthMaterial({
     depthPacking:T.RGBADepthPacking,map:leaf.map,alphaTest:leaf.alphaTest,side:T.DoubleSide
   })
-  leaf.onBeforeCompile=leafDepth.onBeforeCompile=shader=>{
+  leafDepth.onBeforeCompile=shader=>{
     shader.uniforms.groveTime=wind
     shader.vertexShader='uniform float groveTime;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
       vec3 origin=instanceMatrix[3].xyz;
@@ -89,6 +89,28 @@ export async function woodland(scene,blocks,low,random,loadMap,wind,trail){
       float flex=uv.y*(.024+.043*smoothstep(2.,8.,origin.y));
       transformed.z+=flex*gust;
       transformed.x+=flex*.45*sin(phase+uv.x*4.);
+    `)
+  }
+  leaf.onBeforeCompile=(shader,renderer)=>{
+    leafDepth.onBeforeCompile(shader,renderer)
+    if(low)return
+    // Thin leaves pass some of the light hitting the far side. Use
+    // the incident light after shadowing, so a trunk still cuts the
+    // sunlight and the wind and depth passes keep a common silhouette.
+    shader.fragmentShader=shader.fragmentShader.replace('#include <lights_physical_pars_fragment>',`
+      #include <lights_physical_pars_fragment>
+      void lightLeaf(const in IncidentLight light, const in vec3 point,
+        const in vec3 n, const in vec3 viewDir, const in vec3 coatNormal,
+        const in PhysicalMaterial surface, inout ReflectedLight result){
+        RE_Direct_Physical(light,point,n,viewDir,coatNormal,surface,result);
+        float back=max(0.,-dot(n,light.direction));
+        float forwardScatter=max(0.,-dot(viewDir,light.direction));
+        float transmitted=back*(.32+.46*forwardScatter*forwardScatter);
+        result.directDiffuse+=light.color*transmitted*BRDF_Lambert(
+          surface.diffuseColor*vec3(1.,.92,.48));
+      }
+      #undef RE_Direct
+      #define RE_Direct lightLeaf
     `)
   }
   const trunk=new T.CylinderGeometry(.38,1,1,12,10)
