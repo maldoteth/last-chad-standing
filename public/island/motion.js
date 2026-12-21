@@ -1383,6 +1383,8 @@ export function bindMotion(model,bones,get,cc){
     return load*(1+(i?-1:1)*landingSide*bias)
   }
   const guardPressure=new V()
+  const stanceTargets=[new V(),new V()]
+  let guardRise=0
   function stance(f,dt,moving,release,guardLoad,landingLoad){
     if(f.preview||f.down!=null||f.fall>0||moving>.06||f.evade>0||release>=1||dt<=0){
       plantWeight=0
@@ -1398,7 +1400,13 @@ export function bindMotion(model,bones,get,cc){
       base.y=0
       transfer=T.MathUtils.clamp(base.dot(guardPressure)/Math.max(.24,base.length()),-guardLoad,guardLoad)
     }
-    let drop=0
+    // Both feet constrain a single pelvis. The guard tuck, shoulder
+    // slip and two overlapping impacts can all lower it in one pose.
+    // Preserve room for the first catch and yield further under load.
+    const brace=planted?T.MathUtils.smoothstep(guardPhase,0,1)*(1-release):0
+    // Replace the carried height only once both feet can be measured.
+    if(planted)model.position.y-=guardRise
+    let drop=0,rise=0,room=Infinity
     for(let i=0;i<2;i++){
       const [,,boot,sole]=legs[i]
       const p=boot.getWorldPosition(new V())
@@ -1409,25 +1417,43 @@ export function bindMotion(model,bones,get,cc){
       }
       const surface=T.MathUtils.clamp(foothold(f.p,anchor,.23),f.p.y-.23,f.p.y+.23)
       anchor.y=surface+sole
+      const target=stanceTargets[i].copy(anchor)
       if(planted){
         pivotBoot(i,f.root.rotation.y,0)
-        guardFoot(i,anchor,surface,0,weight,null,1)
+        guardFoot(i,target,surface,0,weight,null,1)
+        anchor.y=target.y
+        // Rolling off the front of the boot moves the ankle. Include
+        // that displacement in reach without moving the foot anchor.
+        const share=i?transfer:-transfer
+        if(share<0)guardRoll(i,target,-share*weight)
         const slope=T.MathUtils.smoothstep(Math.abs(surface-f.p.y),.008,.06)
         const pressure=landingPressure(i,landingLoad)
         const reachWeight=Math.max(slope,stanceShift,guardLoad,pressure)
-        const load=Math.max(pressure,guardLoad+(i?transfer:-transfer)*.55)
-        if(reachWeight)drop=Math.max(drop,reachWeight*legDrop(i,anchor,p,.28+.16*load))
+        const load=Math.max(pressure,guardLoad+share*.55)
+        if(reachWeight||brace){
+          const reach=legDrop(i,target,p,.28+.16*load)
+          drop=Math.max(drop,reachWeight*reach)
+          if(brace){
+            room=Math.min(room,-reach)
+            const flex=.94+.32*T.MathUtils.clamp(load,0,1)
+            rise=Math.max(rise,-legDrop(i,target,p,flex))
+          }
+        }
       }
+    }
+    // On a slope the downhill leg can reach full extension first.
+    // Prefer contact there, even if the uphill knee has to fold more.
+    if(planted){
+      guardRise=weight*brace*Math.max(0,Math.min(room,rise,.095*supportLength))
+      model.position.y+=guardRise
     }
     model.position.y-=Math.min(drop,.1)*weight
     for(let i=0;i<2;i++){
-      const [hip,knee,boot]=legs[i],anchor=soles[i]
+      const [hip,knee,boot]=legs[i],target=stanceTargets[i]
       const p=boot.getWorldPosition(new V())
       const steer=planted&&facingAtPlant[i]!=null
         ? .69*T.MathUtils.smoothstep(Math.abs(angleGap(f.root.rotation.y-facingAtPlant[i])),.025,.38):0
-      const target=anchor.clone()
       const share=i?transfer:-transfer
-      if(share<0)guardRoll(i,target,-share*weight)
       const pole=loadedKnee(f,i,target,p,Math.max(landingPressure(i,landingLoad),
         guardLoad+.38*share,steer,planted?.42*stanceShift:0),planted)
       solve(hip,knee,boot,target,weight,pole)
@@ -2086,6 +2112,7 @@ export function bindMotion(model,bones,get,cc){
       if(dt<0||dt>.16||f.preview||f.down!=null)guardPhase=0
       else guardPhase=T.MathUtils.clamp(guardPhase+dt*(defending?9:-6.8),0,1)
       const guard=T.MathUtils.smoothstep(guardPhase,0,1)
+      if(dt<0||dt>.16||f.preview||f.fall||f.heldBy||f.down!=null||f.swim||f.stun>0)guardRise=0
       let name='Punch_Jab',phase=0,weight=1,drive=0,heave=0,carry=0
       const kicking=f.attack?.kind==='k'&&f.down==null
       const support=f.attack?.round?0:1
@@ -2645,6 +2672,10 @@ export function bindMotion(model,bones,get,cc){
       // The landing pass owns both feet through the final kick frame.
       // Let stance inherit its anchors instead of locking a raised toe.
       const release=kicking?ramp(.01,.155):0
+      // Hand the last guard height to the opening step or counter.
+      // Apply it before those solvers measure their own leg reach.
+      guardRise=Math.max(0,guardRise-Math.max(0,dt)*.72*supportLength)
+      model.position.y+=guardRise
       if(!shuffle(f,dt,moving,bridging)&&!catchStep(f)){
         if(bridging)punchStep(f,f.link.from,1,moving,landingLoad)
         else if(f.attack?.feet&&f.down==null)punchStep(f,f.attack,progress,moving,landingLoad)
