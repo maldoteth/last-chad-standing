@@ -1,4 +1,5 @@
 import {MathUtils,Vector3} from 'three'
+import {captureData} from './captureData.js'
 
 // Keep the timing between joints, but let each fighter's own guard
 // determine the final pad position and the width of the parry.
@@ -63,14 +64,7 @@ function measure({skeleton,clip},side,middle){
 const blocks=new Map()
 async function load(side,name,middle=false){
   try{
-    const [response,{BVHLoader},{inflateSync}]=await Promise.all([
-      fetch('/island/capture/'+name+'.bvh.deflate',{signal:AbortSignal.timeout(8000)}),
-      import('three/addons/loaders/BVHLoader.js'),
-      import('three/addons/libs/fflate.module.js')
-    ])
-    if(!response.ok)throw new Error('HTTP '+response.status)
-    const bytes=inflateSync(new Uint8Array(await response.arrayBuffer()))
-    const data=new BVHLoader().parse(new TextDecoder().decode(bytes))
+    const data=await captureData(name)
     blocks.set(side+(middle?'Middle':'High'),measure(data,side,middle))
   }catch(error){
     console.warn('Using base guard for '+name,error)

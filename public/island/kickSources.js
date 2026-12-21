@@ -1,5 +1,6 @@
 import {MathUtils,Quaternion,Vector3} from 'three'
 import {kickPlant} from './kicks.js'
+import {captureData} from './captureData.js'
 
 // The capture uses centimetres and an arbitrary room heading. Sample
 // segment directions only, leaving stride, contact and limb lengths
@@ -259,22 +260,14 @@ function extract({skeleton,clip},side){
 
 export async function kickSources(){
   const files=['Male2_G17_PushKickLeft','Male2_G9_RoundhouseRightT2','Male2_G15_RoundhouseBodyRight']
-  try{
-    const {BVHLoader}=await import('three/addons/loaders/BVHLoader.js')
-    return await Promise.all(files.map(async (name,i)=>{
-      try{
-        const response=await fetch('/island/capture/'+name+'.bvh',{signal:AbortSignal.timeout(6000)})
-        if(!response.ok)throw new Error('HTTP '+response.status)
-        const sample=extract(new BVHLoader().parse(await response.text()),i?'Right':'Left')
-        if(!sample)throw new Error('No extended kick')
-        return sample
-      }catch(error){
-        console.warn('Using authored kick for '+name,error)
-        return null
-      }
-    }))
-  }catch(error){
-    console.warn('Using authored kicks',error)
-    return []
-  }
+  return Promise.all(files.map(async (name,i)=>{
+    try{
+      const sample=extract(await captureData(name,false),i?'Right':'Left')
+      if(!sample)throw new Error('No extended kick')
+      return sample
+    }catch(error){
+      console.warn('Using authored kick for '+name,error)
+      return null
+    }
+  }))
 }
