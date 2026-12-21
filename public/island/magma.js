@@ -677,7 +677,7 @@ export function magma(root,stone,clock,low,eruption=clock){
         gl_FragColor=vec4(lava+(shell+clinker)*vec3(.066,.026,.016)*fine,1.);
       }`
   })
-  const jets=[],peels=[],flow=[]
+  const jets=[],peels=[],flow=[],fumeSites=[],fumeCycles=[]
   for(const [a,w,h,spur] of lips){
     // Duplicate the central edge on split falls. Both halves meet at
     // the lip and apron without a triangle stretching across the gap.
@@ -724,6 +724,19 @@ export function magma(root,stone,clock,low,eruption=clock){
     const stream=new T.Mesh(geo,spill)
     stream.rotation.y=a;stream.position.y=h*.5+3.15
     root.add(stream)
+    // Sample the rolled lip and both edges of the split over a spur.
+    // Keep the birth sites on actual vertices at either mesh resolution.
+    const clouds=low?10:24
+    for(let i=0;i<clouds+(spur?clouds:0);i++){
+      const split=i>=clouds
+      const k=i%clouds,side=k%2?1:-1
+      const v=split?spur-.034-.057*Math.sin(k*4.3)**2:.976-.048*Math.cos(k*3.1+a)**2
+      const lane=split?.03+.14*Math.sin(k*2.7)**2:.88*((k*.618034)%1)
+      const column=half+side*Math.round(half*lane)+(spur&&side>0?1:0)
+      const index=Math.round(rows*(1-v))*stride+column
+      fumeSites.push(p.getX(index),p.getY(index)+stream.position.y,p.getZ(index),geo.attributes.uv.getX(index))
+      fumeCycles.push(geo.attributes.uv.getY(index),h,a,(k*.381966+.17*a+2)%1)
+    }
     for(let i=0;i<(low?9:27);i++){
       const row=Math.floor(rows*(.258+.5*((i*.618+2+a*.21)%1)))
       const index=row*stride+half+(i%2?1:-1)*(1+i%4)*(half/9)+(spur&&i%2?1:0)
@@ -735,6 +748,67 @@ export function magma(root,stone,clock,low,eruption=clock){
       jets.push(17.8*Math.sin(a),17.8*Math.cos(a),i*.736%1,r*Math.cos(angle),r*Math.sin(angle),.32+2.08*(i*.329%1)**3)
     }
   }
+  // Gas initially follows the falling melt, then separates and rises
+  // in the updraft. Use the same time and length scales as the spray.
+  const fumes=new T.InstancedBufferGeometry()
+  const sheet=new T.PlaneGeometry(1,1)
+  fumes.setIndex(sheet.index)
+  fumes.setAttribute('position',sheet.attributes.position)
+  fumes.setAttribute('birth',new T.InstancedBufferAttribute(new Float32Array(fumeSites),4))
+  fumes.setAttribute('cycle',new T.InstancedBufferAttribute(new Float32Array(fumeCycles),4))
+  fumes.instanceCount=fumeSites.length/4
+  const wisps=new T.Mesh(fumes,new T.ShaderMaterial({
+    transparent:true,depthWrite:false,uniforms:{eruption,stone:uniforms.stone},
+    vertexShader:fallMotion+curtain+`
+      attribute vec4 birth,cycle;
+      uniform float eruption;
+      varying vec2 offset;
+      varying float age,phase,light,visibility;
+      void main(){
+        float stretch=length(modelMatrix[1].xyz);
+        float span=length(modelMatrix[0].xyz);
+        float height=cycle.y;
+        float drop=height*(1.-cycle.x);
+        phase=cycle.w*19.+cycle.z+cycle.x*7.;
+        float lifetime=2.95+.56*sin(phase);
+        age=fract(eruption/lifetime+cycle.w);
+        float t=age*lifetime;
+        float travel=lavaPhase(drop*stretch,height*stretch,(eruption-t)*sqrt(stretch));
+        float seed=(modelMatrix[3].y+stretch*(3.15+.5*height))*4.3;
+        vec3 p=curtainSite(birth.xyz,vec2(birth.w,cycle.x),seed,travel);
+        float carried=.14*(1.-exp(-t*7.));
+        p.y+=t*t*(.81+.22*sin(phase))-carried*sqrt(4./stretch+19.62*drop);
+        p.z-=t*(1.63+.42*sin(phase+t));
+        p.x+=t*(1.46*(birth.w-.5)+.57*cos(phase+t*2.));
+        p.xz=mat2(cos(cycle.z),-sin(cycle.z),sin(cycle.z),cos(cycle.z))*p.xz;
+        vec4 eye=modelViewMatrix*vec4(p,1.);
+        float width=span*(1.44+5.9*age)*(.95+.22*cos(phase));
+        visibility=smoothstep(.35,1.3,-eye.z/width);
+        light=.81+.19*sin(travel);
+        offset=position.xy;
+        eye.xy+=offset*width*vec2(1.,1.24);
+        gl_Position=projectionMatrix*eye;
+      }`,
+    fragmentShader:`
+      uniform sampler2D stone;
+      varying vec2 offset;
+      varying float age,phase,light,visibility;
+      void main(){
+        vec2 q=offset;
+        float turn=phase+age*1.72;
+        vec2 uv=mat2(cos(turn),sin(turn),-sin(turn),cos(turn))*q;
+        vec2 eddy=texture2D(stone,uv*.29+vec2(phase,age*.17)).rg;
+        float grit=texture2D(stone,uv*.73+eddy*.14-vec2(0.,age*.38)).g;
+        float cloud=1.-smoothstep(.06,.49,length(q)+.18*(eddy.r-.4)+.09*(grit-.4));
+        cloud*=1.-smoothstep(.38,.5,length(q));
+        float fade=smoothstep(0.,.12,age)*(1.-smoothstep(.37,1.,age));
+        float glow=light*(1.-smoothstep(.04,.64,age+.29*q.y));
+        vec3 tint=mix(vec3(.104,.079,.075),vec3(1.7,.34,.048),glow);
+        gl_FragColor=vec4(tint*(.72+eddy.g),cloud*fade*visibility*(.12+.31*grit));
+      }`
+  }))
+  wisps.frustumCulled=false
+  root.add(wisps)
   const shower=new T.BufferGeometry(),data=new T.InterleavedBuffer(new Float32Array(jets),6)
   shower.setAttribute('position',new T.InterleavedBufferAttribute(data,3,0))
   shower.setAttribute('burst',new T.InterleavedBufferAttribute(data,3,3))
@@ -939,5 +1013,5 @@ export function magma(root,stone,clock,low,eruption=clock){
   }))
   returns.frustumCulled=false
   root.add(returns)
-  return near=>{rain.visible=returns.visible=rocks.visible=splash.visible=spray.visible=near}
+  return near=>{wisps.visible=rain.visible=returns.visible=rocks.visible=splash.visible=spray.visible=near}
 }
