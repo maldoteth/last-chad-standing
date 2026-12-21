@@ -4,6 +4,8 @@
 
 The roadside coupes use the Car Concept paint and upholstery variants Carmine, Pearl and Graphite.
 
+The six files in kit/engine are [Racing car engine sound loops](https://opengameart.org/content/racing-car-engine-sound-loops) by domasx2, [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The WAV files are unchanged from this [archived copy](https://github.com/yashimosh/border-run/tree/38d6afa442a06bbd414f21ac05c0f1b4d08bd705/public/sfx/engine).
+
 The stone shapes and material in riverStone.js adapt [Salmon Run geometry.js and world.wgsl](https://github.com/petergpt/salmon-run/tree/47a7e3463c0968861c001becc584ace90245aae0/src) under the MIT notice in waterOptics.js. The unmodified rock and rockN textures use [Mossy Rock](https://polyhaven.com/a/mossy_rock) by Rob Tuytel (CC0).
 
 The river and surf use [Salmon Run](https://github.com/petergpt/salmon-run/tree/47a7e3463c0968861c001becc584ace90245aae0) surface height, foam, gravel, gravel normal and riverbank environment maps (river-*.jpg). Shader adaptations from water.wgsl, base.wgsl and world.wgsl share the MIT notice in waterOptics.js. Original CC0 materials include [Monbachtal Riverbank](https://polyhaven.com/a/monbachtal_riverbank) by Andreas Mischok and [River Small Rocks](https://polyhaven.com/a/river_small_rocks) by Rob Tuytel and Rico Cilliers.

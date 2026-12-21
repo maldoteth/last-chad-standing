@@ -160,12 +160,64 @@ export function soundscape(ctx){
     src.loop=true;src.start(0,random()*4)
     return {src,filter,tread,scrub,resonance,pan}
   }
+  // Load on first drive. A late decode belongs to the sound bank,
+  // never to a car the player may have already left.
+  const revs=Array.from({length:6},(_,i)=>({file:i?'loop_'+i+'_0':'loop_0'}))
+  function loadRevs(){
+    for(const clip of revs){
+      if(clip.buffer||clip.loading)continue
+      clip.loading=true
+      fetch('/island/kit/engine/'+clip.file+'.wav').then(response=>{
+        if(!response.ok)throw new Error('Missing engine loop')
+        return response.arrayBuffer()
+      }).then(data=>ctx.decodeAudioData(data)).then(buffer=>{
+        // Match perceived level across recordings without flattening
+        // the exhaust pulses within any individual loop.
+        const pcm=buffer.getChannelData(0)
+        let energy=0
+        for(let i=0;i<pcm.length;i++)energy+=pcm[i]*pcm[i]
+        clip.trim=Math.min(3,.16/Math.max(.001,Math.sqrt(energy/pcm.length)))
+        clip.buffer=buffer
+      }).catch(()=>{}).finally(()=>{clip.loading=false})
+    }
+  }
+  function exhaust(engine,t,type,rev,push){
+    const tuning=type==='sport'?1.04:type==='buggy'?.93:.8
+    const position=rev*(revs.length-1)
+    let power=0
+    for(const [i,clip] of revs.entries()){
+      const gap=position-i
+      const weight=Math.abs(gap)<1?Math.cos(gap*Math.PI*.5):0
+      let voice=engine.loops[i]
+      if(!voice&&weight>0&&clip.buffer){
+        const src=ctx.createBufferSource(),amp=ctx.createGain()
+        src.buffer=clip.buffer
+        src.loop=true
+        amp.gain.value=0
+        src.connect(amp);amp.connect(engine.intake)
+        src.playbackRate.value=tuning*(1+.115*gap)
+        src.start(t)
+        voice=engine.loops[i]={src,amp}
+      }
+      if(!voice)continue
+      power+=weight*weight
+      voice.amp.gain.setTargetAtTime(weight*clip.trim,t,.036)
+      voice.src.playbackRate.setTargetAtTime(tuning*(1+.115*Math.max(-1,Math.min(1,gap))),t,.043)
+    }
+    // Close the intake on a lift or shift, keeping the quieter low
+    // exhaust note audible while the tyres roll through the change.
+    engine.intake.frequency.setTargetAtTime(540+rev*1450+push*(1350+rev*2450),t,.047)
+    engine.exhaust.gain.setTargetAtTime(.135+.115*rev+.145*push,t,.04)
+    return Math.min(1,power)
+  }
   let engine=null,lastRev=-1
   function motor(speed,load=0,type='suv',tyreContacts,camera){
     const t=ctx.currentTime
     if(speed==null){
       if(engine){
         engine.level.gain.setTargetAtTime(0,t,.025)
+        engine.exhaust.gain.setTargetAtTime(0,t,.025)
+        for(const voice of engine.loops)voice?.src.stop(t+.16)
         for(const voice of engine.tyres){
           voice.tread.gain.setTargetAtTime(0,t,.025)
           voice.scrub.gain.setTargetAtTime(0,t,.025)
@@ -176,31 +228,47 @@ export function soundscape(ctx){
       return
     }
     if(!engine){
+      loadRevs()
+      const intake=ctx.createBiquadFilter(),output=ctx.createGain()
+      intake.type='lowpass';intake.Q.value=.53
+      output.gain.value=0
+      intake.connect(output);output.connect(effects)
       const src=ctx.createOscillator(),level=ctx.createGain(),tone=ctx.createBiquadFilter()
       const partials=type==='buggy'?[0,.49,.38,.28,.43,.09,.16,.13,.19]:
         type==='sport'?[0,.29,.58,.21,.33,.14,.26,.08,.14]:[0,.66,.23,.47,.12,.17,.22,.07,.095]
       src.setPeriodicWave(ctx.createPeriodicWave(new Float32Array(9),new Float32Array(partials)))
+      src.frequency.value=type==='sport'?44:type==='buggy'?39:31
       level.gain.value=0
       src.connect(tone);tone.connect(level);level.connect(effects)
       src.start()
-      engine={src,level,tone,tyres:Array.from({length:4},tyreVoice),gear:0,shiftEnd:0};lastRev=-1
+      engine={src,level,tone,intake,exhaust:output,loops:[],tyres:Array.from({length:4},tyreVoice),
+        gear:0,shiftEnd:0,blipEnd:0};lastRev=-1
     }
     if(t-lastRev<.04)return
     lastRev=t
     const v=Math.abs(speed)
     // Keep a lower downshift threshold so a held speed cannot chatter
     // between ratios. Unload the engine briefly on each upshift.
-    if(speed<=0)engine.gear=0
+    if(speed<=0){
+      engine.gear=0
+      engine.blipEnd=engine.shiftEnd=0
+    }
     else if(v>[8,16,23,Infinity][engine.gear]){
       engine.gear++;engine.shiftEnd=t+.115
-    }else if(v<[0,6.4,13.8,20.6][engine.gear])engine.gear--
+    }else if(v<[0,6.4,13.8,20.6][engine.gear]){
+      engine.gear--
+      if(v>3)engine.blipEnd=t+.145
+    }
     const gear=[1,1.54,2.16,2.79][engine.gear]
-    const push=t<engine.shiftEnd?0:load
+    const blip=Math.max(0,(engine.blipEnd-t)/.145)
+    const push=t<engine.shiftEnd?0:Math.max(load,.44*blip)
+    const rev=Math.min(1,.9*v/(gear*10.6)+.081*push+.084*blip)
+    const recorded=exhaust(engine,t,type,rev,push)
     const idle=type==='sport'?44:type==='buggy'?39:31
     const pulse=idle+v*(type==='sport'?13.2:10.7)/gear+push*7+1.3*sin(13*t)
     engine.src.frequency.setTargetAtTime(pulse,t,.072)
     engine.tone.frequency.setTargetAtTime(135+pulse*(1.9+2.6*push),t,.056)
-    engine.level.gain.setTargetAtTime(.042+.024*Math.min(1,v/9)+.041*push,t,.046)
+    engine.level.gain.setTargetAtTime((.042+.024*Math.min(1,v/9)+.041*push)*(1-.89*recorded),t,.046)
     // Let the tyres coast through shifts and throttle lift. Each side
     // crosses a verge at its own time and follows the camera on look-back.
     const contacts=v>.1?tyreContacts?.(camera):null
