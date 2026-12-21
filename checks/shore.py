@@ -96,10 +96,27 @@ with sync_playwright() as pw:
             page.expect_response("**/island/magma.js") as magma, \
             page.expect_response("**/island/motion.js") as motion, \
             page.expect_response("**/island/game.js") as game:
-        page.goto("https://lastchadstanding.com/play", wait_until="domcontentloaded")
+        route = "/play?opening" if scene == "guard" else "/play"
+        page.goto("https://lastchadstanding.com" + route, wait_until="domcontentloaded")
     for module, response in [("world", source), ("motion", motion), ("game", game), ("magma", magma)]:
         assert response.value.body() == Path(f"public/island/{module}.js").read_bytes(), module
     print("Published modules match", scene)
+    if scene == "guard":
+        # Capture the opening in the same game instance as the guarded exchange.
+        page.wait_for_selector("#opening:not(.waiting):not(.assembled) #enterIsland")
+        page.screenshot(path=out / "title.jpg")
+        page.click("#enterIsland")
+        page.wait_for_function("performance.getEntriesByName('island-breakthrough').length === 1")
+        marks = page.evaluate("""() => ['island-playable','island-first-match-frame',
+          'island-impact','island-breakthrough'].map(key=>performance.getEntriesByName(key)[0].startTime)""")
+        print("Ready, drawn, impact, revealed (ms)", marks)
+        assert marks == sorted(marks)
+        page.wait_for_selector("#hud:not([hidden])", state="attached")
+        page.screenshot(path=out / "match.jpg")
+        page.evaluate("""() => {
+          document.querySelector('#pause').click()
+          document.querySelector('#leave').click()
+        }""")
     page.wait_for_selector("#go:enabled", state="attached")
     page.evaluate("""async () => {
       const {Object3D} = await import('three')
