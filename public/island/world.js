@@ -145,10 +145,21 @@ export const height=(x,z)=>{
 }
 // One moving waterline on both sides of the sand and sea intersection.
 const runup=`
-  float swashHeight(vec2 p,float time){
+  // The lip passes the zero-depth contour on the rising half-cycle.
+  // Oblique wave groups stagger the arrival and split the leading edge.
+  vec2 shorePulse(vec2 p,float time){
     float cycle=sin(dot(p,vec2(.107,-.163))+.68*time);
-    float crest=.5+.5*sin(time*1.43+.64*cycle+.31*sin(dot(p,vec2(.61,.45))));
-    return .012+(.193+.052*cycle)*crest*crest;
+    float flank=sin(dot(p,vec2(.61,.45))-.37*time+.56*cycle);
+    float split=sin(dot(p,vec2(-1.27,.83))+.51*time+1.23*flank);
+    float phase=time*1.43+.64*cycle+.54*flank+.18*split;
+    return vec2(phase,.188+.045*cycle+.022*flank+.013*split);
+  }
+  float pulseReach(vec2 pulse){
+    float crest=.5+.5*sin(pulse.x);
+    return .012+pulse.y*crest*crest;
+  }
+  float swashHeight(vec2 p,float time){
+    return pulseReach(shorePulse(p,time));
   }
 `
 export function build(scene,low){
@@ -1855,6 +1866,18 @@ function ocean(scene,low,reefs,outer,mooring,washMap,film){
       // rock wash in charge at a cliff or a sharp change of bed.
       float beach=surf*smoothstep(.008,.047,gradeSea)*(1.-smoothstep(.36,.86,gradeSea));
       float pushSea=cos(phase);
+      float liftSea=sin(phase);
+      float run=0.;
+      if(depth<.56&&length(p)>39.){
+        vec2 pulse=shorePulse(wp.xz,t);
+        run=pulseReach(pulse);
+        // Blend the two directions around the cycle, never the angles.
+        // Opposing crests cancel in patches as the swell shoals.
+        float joinWave=beach*smoothstep(39.,42.,length(p))*(1.-smoothstep(.11,.54,depth));
+        float arrival=pulse.x+10.8*depth+.47*(chop-.5);
+        pushSea=mix(pushSea,cos(arrival),joinWave);
+        liftSea=mix(liftSea,sin(arrival),joinWave);
+      }
       float resolvedSea=beach*(1.-smoothstep(.012,.076,footprint));
       if(resolvedSea>.001){
         // Carry the film with the crest, then draw it back down the
@@ -1862,7 +1885,7 @@ function ocean(scene,low,reefs,outer,mooring,washMap,film){
         // around bends where adjacent current directions diverge.
         vec2 q1,q2;
         vec2 velocity=onshore*(.93*pushSea-.19)+.21*N.xz;
-        vec2 filmSite=wp.xz-.41*onshore*sin(phase);
+        vec2 filmSite=wp.xz-.41*onshore*liftSea;
         float weight=filmFlow(filmSite,t,vec2(.036,-.052),velocity,q1,q2);
         vec2 gain=filmContrast(length(q2-q1),weight);
         float web=(mix(noiseSea(q1*2.7),noiseSea(q2*2.7),weight)-.5)*gain.x;
@@ -1871,19 +1894,19 @@ function ocean(scene,low,reefs,outer,mooring,washMap,film){
         if(filmReady>.5)film=mix(film,foamFilm(q1,q2,weight,gain,filmLod),.81*capillary);
         froth=mix(froth,film,.82*resolvedSea);
       }
-      float lip=smoothstep(.62,.985,cos(phase));
+      float lip=smoothstep(.62,.985,pushSea);
       float laceMask=smoothstep(.24,.76,.53*chop+.47*froth+.12*(roll-.5));
       float breakStrength=smoothstep(.22,.63,.64*groupSea+.36*roll);
       float breaker=surf*lip*(.16+.84*laceMask)*(.17+.83*breakStrength);
       // The trailing foam thins as the crest passes. Open clear windows
       // in the returning water instead of painting the whole depth band.
-      float spentWave=.5+.5*cos(phase-1.18);
+      float spentWave=.5+.5*(pushSea*cos(1.18)+liftSea*sin(1.18));
       float streak=.48*chop+.34*froth+.18*roll;
       float wash=surf*smoothstep(.38,.93,spentWave)*smoothstep(.31,.73,streak)*(.42+.58*breakStrength);
       wash=max(wash,(.12+.34*spentWave)*(1.-smoothstep(.01,.12,edge))*laceMask);
       // On the advancing face the normal tips towards dry land.
       float steepness=(.11+.095*lip)*beach*mix(.56,1.,laceMask);
-      N.xz-=onshore*steepness*sin(phase);
+      N.xz-=onshore*steepness*liftSea;
       N=normalize(N);
       vec3 sky=vec3(.55,.74,.86);
       vec3 col=mix(vec3(.034,.265,.209),vec3(.006,.046,.087),smoothstep(.08,1.82,depth+.24*roll));
@@ -1921,7 +1944,6 @@ function ocean(scene,low,reefs,outer,mooring,washMap,film){
         resolvedSea*(1.-smoothstep(.18,.75,froth))*(1.-.7*lip));
       col=mix(col,foamLight,churn);
       if(depth<.56&&length(p)>39.){
-        float run=swashHeight(wp.xz,t);
         // A falling wave drains seaward in fingers. Let a fresh crest
         // flood those channels instead of retracing the outgoing foam.
         float falling=smoothstep(-.012,.025,swashHeight(wp.xz,t-.16)-run);
@@ -1953,7 +1975,7 @@ function ocean(scene,low,reefs,outer,mooring,washMap,film){
         float bank=texture2D(rockLine,wp.xz/768.+.5).r;
         if(bank>.01){
           float gap=2.5*sqrt(max(0.,1.-bank));
-          float surge=swashHeight(wp.xz,t)*4.+.31*h;
+          float surge=(depth<.56?run:swashHeight(wp.xz,t))*4.+.31*h;
           float reach=.37+1.16*surge+.37*roll+.29*(chop-.5);
           float film=1.-smoothstep(.2,1.08+surge,gap);
           float crest=1.-smoothstep(.045,.31,abs(gap-reach+.22*(froth-.5)));

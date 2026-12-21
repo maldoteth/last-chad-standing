@@ -3,8 +3,10 @@ import * as T from 'three'
 // World metres and the same clock as swashHeight in the shore material.
 export function swashHeight(x,z,time){
   const cycle=Math.sin(.107*x-.163*z+.68*time)
-  const crest=.5+.5*Math.sin(time*1.43+.64*cycle+.31*Math.sin(.61*x+.45*z))
-  return .012+(.193+.052*cycle)*crest*crest
+  const flank=Math.sin(.61*x+.45*z-.37*time+.56*cycle)
+  const split=Math.sin(-1.27*x+.83*z+.51*time+1.23*flank)
+  const crest=.5+.5*Math.sin(time*1.43+.64*cycle+.54*flank+.18*split)
+  return .012+(.188+.045*cycle+.022*flank+.013*split)*crest*crest
 }
 
 // Reconstruct the strip exposed by the retreating crest. Each older
