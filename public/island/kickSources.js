@@ -90,7 +90,7 @@ function extract({skeleton,clip},side){
         across=guard.sub(strike).applyQuaternion(rot).normalize()
       }
     }
-    let sole=null,offset=null,clearance=null,stanceVector=null,stanceAxis=null,kneeOffset=null
+    let sole=null,offset=null,clearance=null,toeDown=null,stanceVector=null,stanceAxis=null,kneeOffset=null
     if(hasStance){
       const rot=new Quaternion(),part=new Quaternion()
       // Reconstruct the supporting ankle relative to the pelvis. Its
@@ -122,11 +122,14 @@ function extract({skeleton,clip},side){
         const ball=toe.clone().applyQuaternion(q.multiply(part.fromArray(foot.values,i*4)))
         const floor=base.y+Math.min(-.065*pivotSpan,sole.y)
         clearance=(heel.y+Math.min(-.065*length,ball.y)-floor)/length
+        // Compare the ball to the heel pad rather than the ankle joint.
+        // A flat bare foot already slopes down from the ankle to the toes.
+        toeDown=Math.atan2(-ball.y-.065*length,Math.hypot(ball.x,ball.z))
       }
       sole.normalize()
     }
     frames.push({a:a.normalize(),b:b.normalize(),end,flex,ankle,reach,lift,hand,bend,torso,across,sole,
-      offset,clearance,stanceVector,stanceAxis,kneeOffset})
+      offset,clearance,toeDown,stanceVector,stanceAxis,kneeOffset})
   }
   if(best<.68||peak<4||peak>frames.length-5)return null
   const forward=frames[peak].end
@@ -177,13 +180,24 @@ function extract({skeleton,clip},side){
       across:hasCollars?sample('across'):null,sole:hasStance?sample('sole'):null}
   }
   for(const [key,name] of [['flex','supportBend'],['ankle','anklePitch'],
-    ['reach','armReach'],['lift','wristLift'],['offset','supportOffset'],['lateral','supportSide']]){
+    ['reach','armReach'],['lift','wristLift'],['offset','supportOffset'],['lateral','supportSide'],
+    ['clearance','soleGap'],['toeDown','toeDown']]){
     if(!frames.every(frame=>Number.isFinite(frame[key])))continue
     const smooth=frames.map((frame,i)=>
       .5*frame[key]+.25*(frames[Math.max(0,i-1)][key]+frames[Math.min(frames.length-1,i+1)][key]))
     capture[name]=t=>{
       const f=frameAt(t),i=Math.floor(f)
       return MathUtils.lerp(smooth[i],smooth[Math.min(i+1,finish)],f-i)
+    }
+  }
+  if(capture.soleGap&&capture.toeDown){
+    // Remove the capture's floor bias at each end independently. If
+    // trimming ran out of frames in mid-air, keep the authored landing.
+    const takeoff=capture.soleGap(0),landing=capture.soleGap(kickPlant)
+    capture.footFlight=t=>{
+      const base=t<contact?takeoff:landing
+      if(Math.abs(base)>.09)return null
+      return {gap:Math.max(0,capture.soleGap(t)-base),pitch:capture.toeDown(t)}
     }
   }
   if(frames.every(frame=>frame.stanceAxis&&frame.kneeOffset)){

@@ -1689,6 +1689,9 @@ export function bindMotion(model,bones,get,cc){
     // before sampling the lowest skinned point for floor clearance.
     model.updateMatrixWorld(true)
     const ramp=(a,b)=>T.MathUtils.smoothstep(phase,a,b)
+    const source=f.attack.round?(f.attack.rib?bodyKick:high):push
+    const flight=source?.footFlight?.(phase)
+    const follow=f.attack.done&&!f.attack.landed ? .42 : 1
     let drop=0
     for(let i=0;i<2;i++){
       const foot=returningFeet[i]
@@ -1763,7 +1766,11 @@ export function bindMotion(model,bones,get,cc){
         const weight=ramp(.811,kickPlant)*(1-T.MathUtils.smoothstep(Math.abs(surface-f.p.y),.16,.23))
         if(weight>0)followGround(i,site,surface,0,weight,null,1)
       }
-      const pad=striking&&(roll>0||landingPad)?rollSole(i,boot,roll,f.attack.round?.214:.134,false,site):null
+      const toeAngle=f.attack.round?.214:.134
+      // Land ball first so the pressure pad can remain fixed while the
+      // heel lowers. The grade is applied separately inside rollSole.
+      const pitch=flight?T.MathUtils.lerp(toeAngle,T.MathUtils.clamp(flight.pitch,.048,.34),.77*follow):toeAngle
+      const pad=striking&&(roll>0||landingPad)?rollSole(i,boot,roll,pitch,false,site):null
       if(striking&&!mark&&phase>.726&&phase<kickPlant){
         const guide=ramp(.726,.793)*(1-ramp(.852,kickPlant))
         if(clearCalf(i,at,guide))pinned=true
@@ -1803,8 +1810,18 @@ export function bindMotion(model,bones,get,cc){
       const strideLift=entryLift[i]
       const fold=T.MathUtils.smoothstep(phase,0,.269)
       const carry=T.MathUtils.lerp(strideLift,.15*airborne,fold)
-      const clearance=striking?(phase<.269?Math.max(rise,carry):Math.min(rise,sink)):
+      let clearance=striking?(phase<.269?Math.max(rise,carry):Math.min(rise,sink)):
         strideLift*(1-step)+.038*4*step*(1-step)*(1-airborne)*(1-pressure)
+      if(striking&&flight&&phase<kickPlant){
+        // Match the performer's lift in leg lengths. Fade out at the
+        // free swing on both sides so the contact solver takes over
+        // without a step. Keep stride clearance when entering at speed.
+        const early=phase<.312
+        const amount=early?ramp(.105,.219)*(1-ramp(.269,.312)):ramp(.726,.808)*follow
+        const measured=Math.min(.29*supportLength,flight.gap*supportLength)
+        const floorGap=early?Math.max(carry,.47*rise):.29*clearance
+        clearance=T.MathUtils.lerp(clearance,Math.max(floorGap,measured),.84*amount)
+      }
       const dy=clearance-gap
       // The knee is free through the swing. Only pull the ankle down
       // once the heel is passing under the pelvis on the return.
@@ -1831,7 +1848,6 @@ export function bindMotion(model,bones,get,cc){
     // pad. Pinning the toe can move the ankle away from the hip again,
     // especially for a bare foot or a pivot across a slope.
     const planted=returningFeet[support].at
-    const source=f.attack.round?(f.attack.rib?bodyKick:high):push
     // Load the standing leg while the other toe still carries pressure.
     // Keep both ankle targets fixed and fade out before strike alignment.
     const gather=ramp(0,.14)*(1-ramp(.16,.308))
