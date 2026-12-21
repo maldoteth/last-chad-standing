@@ -2592,7 +2592,8 @@ export function bindMotion(model,bones,get,cc){
       const cross=highCover*(f.crossCover||0)*(1-temple)
       const shell=Math.max(temple,jab,cross)
       if(shell){
-        const roll=.093*(cross-jab)+.122*temple
+        const shoulders=(f.crossShoulder??f.crossCover??0)-(f.jabShoulder??f.jabCover??0)
+        const roll=.093*highCover*(1-temple)*shoulders+.122*temple
         waist.quaternion.premultiply(new Q().setFromAxisAngle(swivel,roll))
         neck.head.quaternion.premultiply(new Q().setFromAxisAngle(neck.turn,-.76*roll))
         neck.head.quaternion.premultiply(new Q().setFromAxisAngle(neck.pitch,.057*shell))
@@ -2923,8 +2924,10 @@ export function bindMotion(model,bones,get,cc){
             if(!i)catchOffset.addScaledVector(new V(.042,.083,-.045),temple)
             target.add(catchOffset.multiplyScalar(height).applyQuaternion(f.root.quaternion))
           }
-          const pole=new V(side*(.13-.038*meet+(i?0:.092*temple)),-.32,
-            -.078+.057*meet).applyQuaternion(f.root.quaternion)
+          const elbowCover=i?(f.jabElbow??f.jabCover):(f.crossElbow??f.crossCover)
+          const fold=highCover*(1-temple)*(elbowCover??0)
+          const pole=new V(side*(.13-.038*fold+(i?0:.092*temple)),-.32,
+            -.078+.057*fold).applyQuaternion(f.root.quaternion)
           const hit=f.flinch>0&&f.guardArm===i?f.guardImpact:null
           const leverage=T.MathUtils.smoothstep(hit?.leverage??.64,.09,.96)
           const compression=hit?wristGive(f):0
