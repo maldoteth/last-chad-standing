@@ -1475,15 +1475,36 @@ export function bindMotion(model,bones,get,cc){
     lever.multiplyScalar(.78)
     if(!ball)ball=plant.clone().add(lever)
     const amount=T.MathUtils.smoothstep(phase,.19,.32)*(1-T.MathUtils.smoothstep(phase,.69,.874))
-    const lift=(f.attack.round?.21:.09)*amount
+    const source=f.attack.round?(f.attack.rib?bodyKick:high):push
+    const recorded=source?.heelRise?.(phase)
+    const authored=f.attack.round?.21:.09
+    let lift=authored*amount
+    let rise=(lever.length()+.081)*Math.sin(lift)
+    const heel=new V(),pad=new V()
     const axis=new V(lever.z,0,-lever.x).normalize()
+    // Transfer the change in pitch to the sole, not the ankle bone.
+    // Measure the pad's arc around the ankle before the slope pass.
+    if(Number.isFinite(recorded)&&floorPoints[support].sample(heel,pad)){
+      const line=pad.clone().sub(heel)
+      const span=Math.hypot(line.x,line.z)
+      if(span>.064&&span<.39){
+        const pitch=T.MathUtils.lerp(authored,Math.min(recorded,.41),.84)
+        lift=T.MathUtils.clamp(pitch+Math.atan2(line.y,span),-.22,.43)*amount
+        axis.set(line.z,0,-line.x).normalize()
+        const offset=pad.sub(ankle)
+        const rotated=offset.clone().applyAxisAngle(axis,lift)
+        rise=offset.y-rotated.y
+        lever.x+=rotated.x-offset.x
+        lever.z+=rotated.z-offset.z
+      }
+    }
     const roll=new Q().setFromAxisAngle(axis,lift)
     const turn=roll.clone().multiply(boot.getWorldQuaternion(new Q()))
     const shift=ball.clone().sub(lever).sub(ankle)
     shift.y=0
     const target=ankle.clone().addScaledVector(shift.clampLength(0,.134),amount)
     const y=f.p.y+T.MathUtils.clamp(ground(target.x,target.z)-f.p.y,-.26,.26)
-    target.y=T.MathUtils.lerp(ankle.y,y+sole+(lever.length()+.081)*Math.sin(lift),amount)
+    target.y=T.MathUtils.lerp(ankle.y,y+sole,amount)+rise
     // Release the ankle, knee and heel together at a ledge instead of
     // dropping all three corrections on the first frame past 20 cm.
     const hold=1-T.MathUtils.smoothstep(target.distanceTo(ankle),.15,.2)

@@ -139,6 +139,10 @@ function extract({skeleton,clip},side){
     // The runtime plants the original support leg. Preserve its signed
     // position before reflecting the left kick into the clip template.
     if(frame.stanceVector)frame.lateral=frame.stanceVector.applyAxisAngle(up,yaw).x
+    if(frame.sole){
+      const {x,y,z}=frame.sole
+      frame.supportPitch=Math.atan2(-y,Math.hypot(x,z))
+    }
     frame.stanceAxis?.applyAxisAngle(up,yaw)
     frame.kneeOffset?.applyAxisAngle(up,yaw)
     for(const dir of [frame.a,frame.b,frame.torso,frame.across,frame.sole,frame.hand,frame.bend]){
@@ -181,7 +185,7 @@ function extract({skeleton,clip},side){
   }
   for(const [key,name] of [['flex','supportBend'],['ankle','anklePitch'],
     ['reach','armReach'],['lift','wristLift'],['offset','supportOffset'],['lateral','supportSide'],
-    ['clearance','soleGap'],['toeDown','toeDown']]){
+    ['clearance','soleGap'],['toeDown','toeDown'],['supportPitch','supportPitch']]){
     if(!frames.every(frame=>Number.isFinite(frame[key])))continue
     const smooth=frames.map((frame,i)=>
       .5*frame[key]+.25*(frames[Math.max(0,i-1)][key]+frames[Math.min(frames.length-1,i+1)][key]))
@@ -189,6 +193,12 @@ function extract({skeleton,clip},side){
       const f=frameAt(t),i=Math.floor(f)
       return MathUtils.lerp(smooth[i],smooth[Math.min(i+1,finish)],f-i)
     }
+  }
+  if(capture.supportPitch){
+    // The ankle sits above the toe even with a flat foot. Remove the
+    // shallower of the two standing angles before transferring the roll.
+    const flat=Math.min(capture.supportPitch(0),capture.supportPitch(kickPlant))
+    capture.heelRise=t=>Math.max(0,capture.supportPitch(t)-flat)
   }
   if(capture.soleGap&&capture.toeDown){
     // Remove the capture's floor bias at each end independently. If
