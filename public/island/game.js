@@ -2777,7 +2777,24 @@ function render(now){
           portraitZoom=T.MathUtils.lerp(1,fit,hands)
         }
       }
-      const browEdge=Math.atan(.835*tangent/portraitZoom)
+      // On short landscape displays the meters end about 65 CSS
+      // pixels down. Reserve that corner only as a brow enters it.
+      // Use the target lens so zooming in cannot chase its own fit.
+      const openEdge=Math.atan(.835*tangent/portraitZoom)
+      let browEdge=openEdge
+      if(hands>0&&cam.aspect>1&&innerHeight<=500&&(low||innerWidth<=720)&&!$('hud').hidden){
+        const bars=12+T.MathUtils.clamp(innerWidth*.23,112,182)
+        const safe=Math.atan(Math.max(.48,1-146/innerHeight)*tangent/portraitZoom)
+        for(const p of heads){
+          if(p.z>=-.28)continue
+          const x=innerWidth*.5+(p.x-.16)*innerHeight*.5*portraitZoom/(-p.z*tangent)
+          const overlap=1-T.MathUtils.smoothstep(x,bars-12,bars+54)
+          const rim=Math.atan2(p.y,-p.z)+Math.asin(.21/Math.hypot(p.y,p.z))
+          // A taller rival in the open centre needs no extra margin.
+          const limit=safe+highest-rim
+          browEdge=Math.min(browEdge,T.MathUtils.lerp(openEdge,limit,overlap*hands))
+        }
+      }
       const wanted=T.MathUtils.clamp(highest-browEdge,0,.146)*blend
       headroom=Math.min(.146*blend,Math.max(wanted,headroom*Math.exp(-poseDt*2.75)))
       // Compose close exchanges from both animated faces. Let a slip
