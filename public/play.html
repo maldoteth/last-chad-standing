@@ -95,6 +95,11 @@ meter::-webkit-meter-optimum-value{background:#dcff49}#energy::-webkit-meter-opt
 <div id="tips">WASD Move · Drag Look · Shift Sprint · Q Portal<br>Click / J Punch · Right click / K Kick · F Grab<br>C Guard · V Dodge · H Hide HUD · Esc Pause<br>E SUV / Exit · R Sports car · G Buggy · Space Brake · B Look back</div>
 <p><a id="backSite" href="/">← Back to site</a></p></div>
 <section id="opening" hidden aria-label="Last Chad Standing">
+  <div class="planes" aria-hidden="true">
+    <img id="islandPlate" alt="">
+    <img id="castPlate" alt="">
+    <i class="rear"></i><i class="middle"></i><i class="front"></i>
+  </div>
   <nav><strong><img id="siteFist" alt="LCS" width="42" height="42"></strong>
     <a href="/docs" target="_top">Documentation</a>
     <a href="https://lcsdeck.com" target="_blank" rel="noopener">Deck ↗</a>
@@ -106,6 +111,8 @@ meter::-webkit-meter-optimum-value{background:#dcff49}#energy::-webkit-meter-opt
       <button id="enterIsland">Enter game <span aria-hidden="true">→</span></button>
       <button id="rosterView" hidden>View fighters</button>
     </div>
+    <button id="matchMenu">Fighter select &amp; map</button>
+    <div id="titleProgress" aria-hidden="true"><div></div></div>
   </div>
   <footer>
     <a href="https://x.com/lcs_game" target="_blank" rel="noopener">X</a>
@@ -113,27 +120,17 @@ meter::-webkit-meter-optimum-value{background:#dcff49}#energy::-webkit-meter-opt
     <button id="motionToggle" hidden>Pause motion</button>
   </footer>
 </section>
+<div id="breakthrough" hidden>
+  <canvas id="panels" aria-hidden="true"></canvas>
+  <img id="impactFist" alt="">
+  <div id="loadInfo"><span role="status" id="phase"></span><progress id="loadMeter" max="10" aria-label="Island loading"></progress></div>
+</div>
 <script>
-if (window.parent !== window && new URLSearchParams(location.search).has('opening')) {
-  const intro = document.getElementById('opening')
-  const sheet = document.createElement('link')
-  sheet.rel = 'stylesheet'
-  sheet.href = '/island/opening.css?ringside'
-  document.getElementById('siteTitle').src='/island/last-chad-standing.png'
-  document.getElementById('siteFist').src='/media/fa645b0b-fcbe-46f6-9054-45d5ab0929d6.png'
+if(new URLSearchParams(location.search).has('opening')){
+  const sheet=document.createElement('link')
+  sheet.rel='stylesheet'
+  sheet.href='/island/opening.css?breakthrough'
   document.head.append(sheet)
-  intro.hidden = false
-  document.getElementById('cover').inert = true
-  document.getElementById('backSite').onclick = event => {
-    event.preventDefault()
-    parent.postMessage('lcs:site', location.origin)
-  }
-  document.getElementById('enterIsland').onclick = () => {
-    intro.hidden = true
-    parent.postMessage('lcs:entered', location.origin)
-    document.getElementById('cover').inert = false
-    document.getElementById('next').focus()
-  }
 }
 </script>
 <div id="island" hidden><div id="pins"></div>
@@ -146,7 +143,19 @@ if (window.parent !== window && new URLSearchParams(location.search).has('openin
 <link rel="modulepreload" href="/island/world.js">
 <link rel="modulepreload" href="/island/motion.js">
 <script type="module">
-import('/island/game.js').catch(error=>{
+let entry
+if(new URLSearchParams(location.search).has('opening')){
+  try{
+    const {openIsland}=await import('/island/opening.js')
+    entry=openIsland()
+  }catch(error){
+    console.warn('Opening unavailable',error)
+    document.getElementById('opening').hidden=true
+    document.getElementById('cover').inert=false
+  }
+}
+import('/island/game.js').then(()=>entry?.ready()).catch(error=>{
+  entry?.failed()
   if(window.reportError)window.reportError(error)
   else console.error(error)
   document.querySelector('#atlas').hidden=true

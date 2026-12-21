@@ -76,6 +76,8 @@
     "zod": "^3.23.8"
   },
   "devDependencies": {
+    "jpeg-js": "0.4.4",
+    "pngjs": "5.0.0",
     "@esbuild-plugins/node-globals-polyfill": "^0.2.3",
     "@eslint/js": "^9.9.0",
     "@solana-program/system": "^0.10.0",

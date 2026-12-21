@@ -2937,5 +2937,10 @@ function render(now){
   const ending=state==='finish'
   draw(scene,ending?finish.focus??focus:focus,time,state==='menu',
     ending?finish.cast:state==='fight'?alive:[],ending?strideTime:dt)
+  if(state==='fight'&&document.body.hasAttribute('data-awaiting-match')){
+    document.body.removeAttribute('data-awaiting-match')
+    performance.mark('island-first-match-frame')
+    document.dispatchEvent(new Event('island:first-frame'))
+  }
 }
 renderer.setAnimationLoop(render)
