@@ -1991,7 +1991,16 @@ if(opening&&!opening.hidden){
     if(still)$('world').style.opacity='1'
   }
   setStill(still)
-  toggle.hidden=false
+  const view=$('rosterView')
+  if(view){
+    view.hidden=false
+    view.onclick=()=>{
+      const live=opening.classList.toggle('live')
+      view.textContent=live?'View poster':'View fighters'
+      toggle.hidden=!live
+      resized=true
+    }
+  }else toggle.hidden=false
   toggle.onclick=()=>setStill(!still)
   reducedCamera.addEventListener('change',event=>setStill(event.matches))
 }
@@ -2082,6 +2091,7 @@ function kickChamber(attack){
 function render(now){
   const dt=T.MathUtils.clamp((now-last)*.001,0,.08);last=now
   const showing=opening&&!opening.hidden
+  if(showing&&$('rosterView')&&!opening.classList.contains('live'))return
   if(showing&&still&&openingAge>0&&!resized)return
   resized=false
   if(mix)mix.update(me.p,listenerRight.set(1,0,0).applyQuaternion(cam.quaternion),time,state==='fight')

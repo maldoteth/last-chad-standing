@@ -1,67 +1,104 @@
+#cover[inert] { visibility: hidden }
 #opening {
+  --paper: #fcf1df;
   position: fixed;
   inset: 0;
   z-index: 20;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  padding: 18px 5vw 4vh;
-  background: linear-gradient(90deg, #020b11e8, #02131c75 45%, transparent 76%),
-              linear-gradient(#021118a8, transparent 20%, transparent 77%, #021118c9);
+  display: grid;
+  grid-template-rows: 60px 1fr 54px;
+  color: #14100e;
+  background: var(--paper);
 }
 #opening::before {
   content: "";
   position: absolute;
-  inset: 0;
+  inset: 60px 0 54px;
   z-index: -1;
-  background: #041520 url(/island/dawn.png) 65% center / cover;
-  transition: opacity 1s;
+  background: url(/island/poster.png) left center / 91% auto no-repeat;
 }
-#opening.live::before { opacity: 0 }
-@media (max-width: 380px) {
-  #opening nav strong { display: none }
+#opening nav, #opening footer {
+  display: flex;
+  align-items: center;
+  gap: clamp(10px,2vw,32px);
+  padding: 0 3vw;
+  background: var(--paper);
 }
-#cover[inert] { visibility: hidden }
-#opening nav, #opening footer { display: flex; align-items: center; gap: 2vw }
-#opening strong { font: italic 1000 28px Arial; letter-spacing: -.08em; margin-right: 1vw }
-#opening a { text-shadow: 0 1px 5px #000; padding: 9px 0 }
+#opening nav { border-bottom: 2px solid; padding-right: 130px }
+#opening footer { border-top: 2px solid }
+#opening strong { font: italic 1000 28px Arial; letter-spacing: -.08em; margin-right: auto }
+#opening a { padding-block: 10px }
 #opening a:hover { text-decoration: underline }
-#opening h1 {
-  font: italic 1000 min(8vw,15vh)/.87 Impact, 'Arial Black', sans-serif;
-  margin: 0 0 .23em;
-  letter-spacing: -.055em;
-  color: #fff9eb;
-  text-shadow: 0 4px 20px #0008;
+#opening .pitch {
+  align-self: center;
+  justify-self: end;
+  width: 40vw;
+  margin-right: 2vw;
+  text-align: center;
 }
-#opening p { font: bold clamp(16px,2vw,32px) Arial; max-width: none; margin: 0 0 1.15em }
-#enterIsland {
-  background: #ffe400;
-  color: #081012;
-  border: none;
-  border-radius: 0;
-  font: 1000 clamp(16px,1.6vw,28px) Arial;
-  padding: .8em 1.35em;
+#opening h1 { margin: 0; mix-blend-mode: multiply }
+#brushTitle { display: block; width: 100%; height: auto; max-height: 45vh; object-fit: contain }
+#opening p {
+  font: 900 clamp(15px,2.1vw,38px) Arial;
+  letter-spacing: -.04em;
+  color: inherit;
+  text-shadow: none;
+  max-width: none;
+  margin: 2vh 0 3vh;
 }
-#enterIsland:hover { background: white }
-#enterIsland:active { transform: scale(.97) }
-#motionToggle { margin-left: auto }
+#opening button { border-radius: 0; border: 2px solid; padding: 9px 14px; background: transparent }
+#opening #enterIsland {
+  background: #ff711c;
+  box-shadow: 5px 5px #14100e;
+  font: 1000 clamp(16px,1.7vw,32px) Arial;
+  padding: .75em 1.5em;
+}
+#opening button:hover, #opening #enterIsland:hover { background: #14100e; color: var(--paper) }
+#opening #enterIsland:active { transform: translate(4px,4px); box-shadow: none }
+#rosterView { margin-left: auto }
+#opening.live { background: linear-gradient(90deg,var(--paper) 40%,transparent 62%) }
+#opening.live::before { display: none }
+#opening.live .pitch { justify-self: start; margin: 0 0 0 2vw }
+@media (min-aspect-ratio: 1/1) and (max-aspect-ratio: 3/2) {
+  #opening::before { background-size: 105% auto; background-position: -7vw center }
+}
 @media (orientation: portrait) {
-  #opening { background: linear-gradient(#001018a8,transparent 25%,#00101822 40%,#000e19ee 90%) }
-  #opening nav { gap: 12px }
-  #opening strong { font-size: 21px }
-  #opening a { font-size: 11px }
-  #opening .pitch { margin-top: auto; margin-bottom: 5vh }
-  #opening h1 { font-size: min(14vw,10vh) }
+  #opening { grid-template-rows: 58px 1fr 50px }
+  #opening::before {
+    inset: 58px 0 45%;
+    background-size: 163% auto;
+    background-position: left 30%;
+    mask-image: linear-gradient(black 80%,transparent);
+  }
+  #opening .pitch, #opening.live .pitch {
+    align-self: end;
+    justify-self: center;
+    width: 92vw;
+    margin: 0 0 3vh;
+  }
+  #brushTitle { max-height: 23vh }
+  #opening p { font-size: clamp(17px,4vw,27px); margin: 1vh 0 2vh }
+  #opening.live { background: linear-gradient(transparent 35%,var(--paper) 55%) }
 }
-@media (max-height: 480px) {
-  #opening { padding-block: 8px }
-  #opening h1 { font-size: min(8vw,13vh) }
-  #opening p { margin-bottom: 8px }
-  #enterIsland { padding: .55em 1em }
+@media (max-width: 600px) {
+  #opening strong { font-size: 20px }
+  #opening nav { padding-right: 119px }
+  #opening a, #opening footer button { font-size: 11px; letter-spacing: 0 }
+  #opening footer button { padding: 9px 5px }
+}
+@media (max-width: 345px) {
+  #opening strong { display: none }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  #opening { grid-template-rows: 54px 1fr 44px }
+  #opening::before { inset-block: 54px 44px }
+  #brushTitle { max-height: 35vh }
+  #opening #enterIsland { padding: .45em 1em }
+  #opening footer button { padding: 6px }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .pitch > * { animation: rise .65s cubic-bezier(.16,1,.3,1) backwards }
-  .pitch p { animation-delay: .15s }
-  #enterIsland { animation-delay: .28s }
-  @keyframes rise { from { opacity: 0; transform: translateY(36px) } }
+  #brushTitle { animation: ink .65s ease-out backwards }
+  #opening p, #enterIsland { animation: rise .4s .35s ease-out backwards }
+  #enterIsland { animation-delay: .5s }
+  @keyframes ink { from { clip-path: inset(0 100% 0 0) } to { clip-path: inset(0) } }
+  @keyframes rise { from { opacity: 0; transform: translateY(18px) } }
 }

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 
-const key = 'lcs_island_intro_v1'
+const key = 'lcs_island_intro_v2'
 
 export default function LandingOverlay() {
   const { pathname, search } = useLocation()
