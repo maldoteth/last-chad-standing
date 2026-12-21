@@ -2657,11 +2657,15 @@ function render(now){
       // apparent radius. Follow slow shifts and catch fast recoil at the edge.
       const heads=[me,rival].map(actor=>actor.targets.head.getWorldPosition(new V()))
       const blend=T.MathUtils.smoothstep(duel,.45,.78)
-      const full=blend*(1-crowd)*T.MathUtils.smoothstep(kickView,.18,.81)
-      // Fit the moving fists independently of the boom. A kick, a
-      // crowd or portrait play still gets the wider composition.
-      const punchFit=extension*(1-crowd)*T.MathUtils.smoothstep(duel,.52,.85)*
+      // The boom can still be in the full guard position when a jab
+      // lands. Transfer the framing constraint from the soles to the
+      // gloves during extension. Carry it across the gap to the cross.
+      const heldPunch=boxing&&punchPartner===rival?
+        handView*punchArc*(1-handRelease)*(1-prepare):0
+      const punchFit=Math.max(extension,heldPunch)*(1-crowd)*T.MathUtils.smoothstep(duel,.52,.85)*
         T.MathUtils.smoothstep(cam.aspect,1.21,1.64)*(1-T.MathUtils.smoothstep(range,1.34,1.78))
+      const full=blend*(1-crowd)*T.MathUtils.smoothstep(kickView,.18,.81)*
+        (1-T.MathUtils.smoothstep(punchFit,0,.92))
       const hands=Math.max(inside,punchFit)*(1-full)
       const zoomLimit=1.35+.23*hands
       // Compose for the approaching punch lens before tightening it.
@@ -2853,9 +2857,12 @@ function render(now){
             }
           }
         }
-        if(!wide&&zoom>=1){
+        if(!wide&&(zoom>=1||punchFit>0)){
           const closeFit=Math.min(portraitZoom,Math.max(1,.94*ceiling))
-          zoom=closeFit<1?T.MathUtils.lerp(closeFit,zoom,full):Math.max(zoom,closeFit)
+          // A small residual foot-fit correction below 1 must not
+          // switch off the close lens for the whole opening strike.
+          if(zoom<1)zoom=T.MathUtils.lerp(zoom,closeFit,punchFit*(1-full))
+          else zoom=closeFit<1?T.MathUtils.lerp(closeFit,zoom,full):Math.max(zoom,closeFit)
         }
       }
       // Ease out of the punch close-up as the knee rises. Only a
