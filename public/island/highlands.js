@@ -476,6 +476,16 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
   }
   gradeRoads(terrain,heights,step,n,outerHeight)
   gradeSalt(terrain,heights,step,n)
+  // The broad offshore shelf overlaps the finer quay seabed. Dredge
+  // both the rendered surface and its collision samples past the tug.
+  for(let row=20;row<=29;row++)for(let col=5;col<=11;col++){
+    const i=(n/2+row)*stride+n/2+col
+    const z=row*step
+    const centre=104+8*sin((z-260)*.033)
+    const fade=max(smooth(abs(col*step-centre),15,39),smooth(z,338,377))
+    heights[i]=T.MathUtils.lerp(Math.min(heights[i],-2.42),heights[i],fade)
+    p.setY(i,heights[i])
+  }
   // Keep the tidal channel open beneath both arches and flatten the exits.
   for(const side of [-1,1])for(let row=20;row<=28;row++)for(let col=-3;col<=3;col++){
     const i=(n/2+side*row)*stride+n/2+col
