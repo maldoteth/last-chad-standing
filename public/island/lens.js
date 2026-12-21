@@ -562,7 +562,18 @@ export function lens(renderer,camera,low,branchMask,weather){
         float d=length(p-a-u*axis)-mix(root,tip,u);
         return 1.-smoothstep(-softness,softness,d);
       }
-      float forkCover(vec2 p,float softness){
+      // The bough texture grows from the middle of its lower edge.
+      // Anchor that point to the fork and turn its local Y up the twig.
+      float forkLeaves(vec2 p,vec2 base,vec2 tip,float level){
+        vec2 axis=tip-base;
+        vec2 local=p-base;
+        vec2 uv=vec2(dot(local,vec2(axis.y,-axis.x)),dot(local,axis))/dot(axis,axis);
+        if(abs(uv.x)>=.5||uv.y<=0.||uv.y>=1.)return 0.;
+        float edge=max(abs(uv.x),uv.y-.5);
+        float cover=textureLod(branchMask,uv+vec2(.5,0.),level).a;
+        return smoothstep(.16,.76,cover)*(1.-smoothstep(.38,.5,edge));
+      }
+      float forkCover(vec2 p,float softness,float level){
         vec2 joint=vec2(1.48,.21)+.014*vec2(sin(clock*.83),cos(clock*1.12));
         vec2 sway=.035*vec2(sin(clock*1.26),cos(clock*.87));
         float stem=limbCover(p,vec2(2.84,-.74),joint,.094,.047,softness);
@@ -573,11 +584,14 @@ export function lens(renderer,camera,low,branchMask,weather){
         // Its offshoots fan out from a shared, wind-driven joint.
         vec2 elbow=vec2(1.81,1.39)+.46*sway;
         vec2 endPoint=vec2(.93,1.57)+sway;
-        float limb=limbCover(p,vec2(3.21,1.86),elbow,.103,.057,softness);
-        float spur=limbCover(p,elbow,vec2(1.31,.91)+sway,.036,.009,softness);
-        float twig=limbCover(p,elbow,endPoint,.058,.015,softness);
-        float bud=limbCover(p,mix(elbow,endPoint,.56),vec2(1.09,1.86)+sway,.024,.006,softness);
-        return max(bank,max(max(limb,spur),max(twig,bud)));
+        vec2 bend=vec2(2.26,1.63)+.23*sway;
+        float limb=max(limbCover(p,vec2(3.21,1.86),bend,.079,.041,softness),
+          limbCover(p,bend,elbow,.041,.026,softness));
+        float twig=limbCover(p,elbow,endPoint,.027,.008,softness);
+        vec2 lowTip=vec2(1.35,.76)+sway;
+        vec2 highTip=vec2(2.58,.89)+vec2(-sway.y,sway.x);
+        float leaves=max(forkLeaves(p,elbow,lowTip,level),forkLeaves(p,bend,highTip,level));
+        return max(bank,max(max(limb,twig),leaves));
       }
       float shaftLength(vec3 ray,float distanceLimit,float floorY){
         vec2 centre=eyePosition.x<0.?groveSite:jungleSite;
@@ -823,7 +837,9 @@ export function lens(renderer,camera,low,branchMask,weather){
               // The low branch casts a tighter edge on a raised glove
               // than on the floor. Keep the shadow stable in an orbit.
               float penumbraWidth=.013+.011*clamp(2.-(world.y-groundY),0.,2.);
-              branchCover=forkCover(groveOffset,penumbraWidth)*
+              // These sprays span about 80 cm versus the 1.47 m low
+              // canopy card. Match their filter widths in world space.
+              branchCover=forkCover(groveOffset,penumbraWidth,leafLevel+.88)*
                 opening*woodlandFocus*(1.-blur);
               float branchEdge=.19*(leaves-.5)+.37*(crown-.5)+.047*sin(clock*.81+twig.y);
               float bandDistance=abs(canopyBand(groveOffset)+branchEdge);
