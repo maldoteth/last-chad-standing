@@ -122,6 +122,40 @@ export function crownPitch(eye){
   }
   return pitch
 }
+// Signed distance outside the three open runs between the sound and
+// the uplands. The tree line and rock shoulders use the same bends.
+export function clearingMargin(x,z){
+  const inland=-x-440
+  const bend=9*sin(.032*inland)+4*cos(.073*inland+.037*z)
+  const north=abs(z+89+.47*inland-bend)-(17+6*cos(.041*inland))
+  const centre=abs(z+14+.09*inland+.66*bend)-(9+3*sin(.052*inland))
+  const south=abs(z-63-.38*inland-bend)-(26+8*sin(.024*inland))
+  return Math.min(north,centre,south)
+}
+function soundBluffs(x,z,inlet,r){
+  if(x>=-406||x<=-729||abs(z)>=293||r<=inlet+5)return 0
+  // Leave one full terrain cell beyond each trail edge before
+  // raising the banks. This also keeps the waterline unchanged.
+  const open=smooth(clearingMargin(x,z),15,52)*smooth(r-inlet,5,52)
+  if(!open)return 0
+  const inland=-x-440
+  const fault=6*sin(.049*z+.021*x)+3*cos(.082*z-.041*x)
+  // Short sea cliffs rise to sloping shelves. The gentler inland
+  // ramps run out below the mountain gullies, with a second rib
+  // showing through the saddle between the two lower promontories.
+  function rib(depth,centre,width,lean,height,dip){
+    const along=z-centre-lean*inland
+    const across=inland-depth-.22*along-fault
+    const shoulder=1-smooth(abs(along+.13*across),width*.29,width)
+    const wall=smooth(across,-42,0)*(1-smooth(across,14,144))
+    const roof=height+dip*along+1.9*sin(.093*along+.034*across)+.16*fault
+    return shoulder*wall*max(0,roof)
+  }
+  const crest=max(rib(63,-173,91,-.24,21,-.064),
+    rib(88,-51,62,-.27,32,.11),rib(49,25,48,.15,18,-.087),
+    rib(141,31,71,.12,24,.053),rib(75,156,88,.19,26,-.091))
+  return crest*open*(1-smooth(abs(z),236,293))*(1-smooth(inland,221,289))
+}
 // Wind cuts gaps through the inner banks. The shallows, walking
 // surface and tree roots all sample these same ridges and coves.
 function inletBank(x,z,r,inlet,ford){
@@ -274,7 +308,7 @@ function ridge(x,z,uncut=false){
     erosion=flank*(24+8*seam+6*spur)*max(gorge,.63*feeder)
   }
   const base=2+max(0,plateau-erosion)*smooth(r,inlet,1280)*(1-smooth(r,2510,shore))
-  const land=base+soundRidge(x,z,base)
+  const land=base+soundRidge(x,z,base)+soundBluffs(x,z,inlet,r)
   const shelf=T.MathUtils.lerp(-.28+1.12*ford,land,smooth(r,inlet-54,inlet))+inletBank(x,z,r,inlet,ford)
   const outer=valleyFloor(x,z,T.MathUtils.lerp(-3,shelf,smooth(r,260,295))-7*smooth(r,shore,shore+82))
   const v=z-summitZ,d=hypot(x,v)
@@ -643,7 +677,9 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
       float seamEnd=sin(.028*m.y-.022*m.x+1.79*stratum)+
         .56*sin(.057*m.x+.044*m.y-.43*stratum);
       fissureShade*=mix(.12,1.,smoothstep(-.85,.37,seamEnd));
-      float cliffMask=smoothstep(29.,81.,hillside.y)*smoothstep(920.,1130.,d)*
+      float lowBluff=smoothstep(406.,469.,-m.x)*(1.-smoothstep(636.,729.,-m.x))*
+        (1.-smoothstep(236.,293.,abs(m.y)))*smoothstep(5.,17.,hillside.y);
+      float cliffMask=max(lowBluff,smoothstep(29.,81.,hillside.y))*smoothstep(920.,1130.,d)*
         smoothstep(.23,.71,length(faceUp.xz)+.26*(rockValue-.18)+.14*bankShade);
       cliffMask*=1.-.84*understory;
       vec3 mineral=mix(vec3(.69,.75,.81),vec3(1.35,1.12,.84),
