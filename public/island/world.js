@@ -14,7 +14,7 @@ import {scale,shift,bay,initialWall} from './scale.js'
 import {headlands} from './headlands.js'
 import {viaducts} from './viaduct.js'
 import {harbourTug} from './harbourTug.js'
-import {duneTuft,duneWind} from './dunes.js'
+import {duneTuft,duneWind,duneRunners} from './dunes.js'
 import {sandTracks,recedingSurf} from './sandTracks.js'
 import {pineWoods} from './pines.js'
 import {highlands,summitZ,outerHeight,regions} from './highlands.js'
@@ -1001,6 +1001,8 @@ export function build(scene,low){
   // Patchy dune grass and shingle just above the tide. Use the
   // rendered ground to keep the small stones buried on steep banks.
   const marram=duneTuft(low)
+  duneRunners(low,earth,(x,z)=>!corridor(x,z)&&paths.distance(x/scale,z/scale)>.86,
+    (tint,x,y,z,h,angle)=>place(marram,tint,x,y,z,h,h,h,angle))
   for(let i=0;i<(low?1540:3960);i++){
     const a=i*2.39996,r=39.3+5.7*((i*.317811)%1)
     const x=r*sin(a),z=r*cos(a)

@@ -1,10 +1,67 @@
 import * as T from 'three'
 
+// Two interrupted dune rows on the exposed beaches. Distances are
+// measured in world metres so the windward slope stays long enough
+// for a car to climb and the shorter lee side spans several ground cells.
+const {sin,cos,abs,hypot}=Math
+const smooth=T.MathUtils.smoothstep
+export function duneRise(x,z){
+  if(abs(x)<242||abs(x)>306||z< -150||z>155)return 0
+  const west=x<0
+  const extent=west?smooth(z,-150,-114)*(1-smooth(z,127,155)):
+    smooth(z,-49,-23)*(1-smooth(z,96,124))
+  if(!extent)return 0
+  const r=hypot(x,z)
+  if(r<263||r>305)return 0
+  // Keep the farm and mill approaches open from the orchard to the
+  // wet sand. Break the opposite beach at the two low passes.
+  const gap=west?Math.min(abs(z-2.5),abs(z+40),abs(z-92)):
+    Math.min(abs(z-9),abs(z-75))
+  const access=smooth(gap,4.6,11.8)*smooth(abs(x),242,254)
+  if(!access)return 0
+  const along=z+(west?0:36)
+  const bend=3.4*sin(.127*along)+1.2*cos(.31*along)
+  const outer=r-290-bend
+  const inner=r-277+.57*bend-2.7*sin(.23*along)
+  const lee=west?1:-1
+  const bank=1-smooth(abs(outer),.25,outer*lee>0?10.6:6.7)
+  const back=1-smooth(abs(inner),.3,inner*lee>0?8.7:5.8)
+  const drift=.5+.5*cos(.217*along+.66*sin(.18*r+.12*along))
+  const margin=west?smooth(abs(x),269,276):1
+  return extent*access*margin*(bank*(.32+.81*drift)+back*(.77-.54*drift))
+}
+
+// Seed runners along the crowns and taper to low straw on the slopes.
+// Read each root from the final ground triangles after the pads and
+// access lanes have been graded. Leave the existing scatter stream alone.
+export function duneRunners(low,earth,clear,plant){
+  for(const side of [-1,1])for(let i=0;i<164;i++){
+    const z=-143+1.79*i+.43*sin(i*7.9)
+    const r=273+23*((i*.618034+.37)%1)
+    const x=side*Math.sqrt(r*r-z*z)
+    const rise=duneRise(x,z)
+    if(rise<.26||!clear(x,z))continue
+    const centre=earth(x,z)
+    if(centre<.69+rise*.66)continue
+    const size=.68+.56*rise
+    const tint=i%5===0?0xc8ae67:i%3===0?0x9d9a51:0x888d49
+    const count=(low?5:10)+Math.floor(6*rise)
+    for(let k=0;k<count;k++){
+      const step=k/(count-1),t=i*3.47+k*2.39996
+      const along=sin(t)*3.1*step,across=cos(t)*1.13*step+.27*sin(2*along)
+      const px=x+(x*across-z*along)/r,pz=z+(z*across+x*along)/r
+      const y=earth(px,pz)
+      if(y<.71||duneRise(px,pz)<.12||!clear(px,pz))continue
+      const h=size*(.81+.35*cos(t*4.3)**2)*(1-.59*step)
+      plant(tint,px,y-.067*h,pz,h,t)
+    }
+  }
+}
+
 // A tuft of marram. The inner leaves stand up, while older blades
 // curl out of the tussock and turn straw-coloured towards their tips.
 export function duneTuft(low){
   const vertices=[],colors=[],indices=[]
-  const {sin,cos}=Math
   function strip(i,spray){
     const angle=i*2.39996
     const age=spray?.18:(i*.618034)%1

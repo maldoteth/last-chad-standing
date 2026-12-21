@@ -9,6 +9,7 @@ import {outerHeight,causewayHeight,regions,summitZ} from './highlands.js'
 import {reefHeight} from './headlands.js'
 import {spanHeight} from './viaduct.js'
 import {poolFloor,poolInset} from './pools.js'
+import {duneRise} from './dunes.js'
 
 const N=512,width=110*scale
 const smooth=T.MathUtils.smoothstep
@@ -25,6 +26,8 @@ function relief(x,z){
   const hills=Math.max(0,undulation+2.2)*smooth(r,21,54)*(1-smooth(r,201,259))
   const open=smooth(h,.53,1.08)*smooth(Math.abs(r-130),8,33)
   h+=open*hills
+  // Keep the wet line, shallow water and road grades unchanged.
+  if(h>.46&&r>263&&r<305)h+=duneRise(x,z)*smooth(h,.46,.91)
   // Local pads preserve the original scale of stair treads and doors.
   for(const [cx,cz,rx,rz,y] of pads){
     const d=Math.max(Math.abs(cx-x)-rx,Math.abs(cz-z)-rz)
