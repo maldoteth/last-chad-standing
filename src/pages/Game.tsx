@@ -312,9 +312,6 @@ const Game = () => {
               <a href="https://www.instagram.com/lastchadstanding/" target="_blank" rel="noopener noreferrer" className="text-muted-foreground hover:text-primary transition-colors">
                 <Instagram className="w-5 h-5" />
               </a>
-              <a href="https://lcsdeck.com" target="_blank" rel="noopener noreferrer" className="text-muted-foreground hover:text-primary transition-colors">
-                <Layers className="w-5 h-5" />
-              </a>
               <a href="/docs" className="text-muted-foreground hover:text-primary transition-colors">
                 <BookOpen className="w-5 h-5" />
               </a>
