@@ -812,21 +812,51 @@ export function magma(root,stone,clock,low,eruption=clock){
   const shower=new T.BufferGeometry(),data=new T.InterleavedBuffer(new Float32Array(jets),6)
   shower.setAttribute('position',new T.InterleavedBufferAttribute(data,3,0))
   shower.setAttribute('burst',new T.InterleavedBufferAttribute(data,3,3))
+  // Project the flight tangent onto the screen. The same arc seen
+  // head-on should stay round while a side view shows a molten tail.
+  const dropVertex=`
+    varying vec2 along;
+    varying float stretch,heat,visibility;
+    void moltenDrop(vec4 eye,vec3 speed,float diameter,float age,float fade){
+      vec3 v=mat3(modelViewMatrix)*speed;
+      float depth=max(.1,-eye.z);
+      vec2 projected=v.xy+eye.xy*v.z/depth;
+      float motion=length(projected);
+      along=motion>.0001?vec2(projected.x,-projected.y)/motion:vec2(0.,1.);
+      float scale=length(modelMatrix[0].xyz);
+      float pixels=diameter*scale/depth;
+      stretch=1.+1.42*smoothstep(1.,13.,motion/scale)*smoothstep(1.,4.,pixels);
+      gl_Position=projectionMatrix*eye;
+      gl_PointSize=clamp(pixels*sqrt(stretch),1.,28.);
+      heat=1.-smoothstep(.06,.97,age);
+      visibility=fade*smoothstep(.35,1.8,depth);
+    }`
+  const dropFragment=`
+    varying vec2 along;
+    varying float stretch,heat,visibility;
+    void main(){
+      vec2 d=gl_PointCoord-.5;
+      float y=dot(d,along);
+      float tail=(stretch-1.)*.6;
+      float x=dot(d,vec2(-along.y,along.x))*stretch*(1.-tail*y);
+      float radius=length(vec2(x,y-.05*tail));
+      float core=1.-smoothstep(.07,.31,radius);
+      float halo=exp(-19.*radius*radius)*(1.-smoothstep(.36,.45,radius));
+      vec3 color=mix(vec3(1.25,.085,.009),vec3(2.85,.94,.13),heat*core);
+      gl_FragColor=vec4(color,visibility*(.64*core+.36*halo));
+    }`
   const splash=new T.Points(shower,new T.ShaderMaterial({
     transparent:true,depthWrite:false,blending:T.AdditiveBlending,uniforms:{clock:eruption},
-    vertexShader:`attribute vec3 burst;uniform float clock;varying float energy;
+    vertexShader:`attribute vec3 burst;uniform float clock;${dropVertex}
       void main(){
-        float t=fract(position.z+clock*sqrt(1.225/burst.z));
+        float rate=sqrt(1.225/burst.z);
+        float t=fract(position.z+clock*rate);
         vec2 loc=position.xy+burst.xy*(.35+1.48*t);
         vec4 eye=modelViewMatrix*vec4(loc.x,3.43+4.*burst.z*t*(1.-t),loc.y,1.);
-        gl_Position=projectionMatrix*eye;
-        gl_PointSize=clamp(87.*length(modelMatrix[0].xyz)/max(.1,-eye.z),1.,9.);
-        energy=1.-t;
+        vec3 speed=rate*vec3(1.48*burst.x,4.*burst.z*(1.-2.*t),1.48*burst.y);
+        moltenDrop(eye,speed,54.+45.*position.z,t,smoothstep(0.,.05,t)*(1.-smoothstep(.48,1.,t)));
       }`,
-    fragmentShader:`varying float energy;void main(){
-      vec2 d=gl_PointCoord-.5;
-      gl_FragColor=vec4(3.,.18+energy*.57,.028,exp(-15.*dot(d,d))*energy);
-    }`
+    fragmentShader:dropFragment
   }))
   splash.frustumCulled=false;root.add(splash)
   const drops=[]
@@ -840,7 +870,7 @@ export function magma(root,stone,clock,low,eruption=clock){
   const spray=new T.Points(plume,new T.ShaderMaterial({
     transparent:true,depthWrite:false,blending:T.AdditiveBlending,uniforms:{clock:eruption,vents:{value:vents}},
     vertexShader:`attribute vec3 velocity;uniform vec4 vents[2];uniform float clock;
-      varying float glow;
+      ${dropVertex}
       void main(){
         vec4 vent=vents[int(position.x)];
         float age=mod(clock+vent.z,vent.w)-position.y*.59;
@@ -848,16 +878,11 @@ export function magma(root,stone,clock,low,eruption=clock){
         float t=clamp(age,0.,flight);
         vec2 point=vent.xy+velocity.xy*(.17+t);
         vec4 eye=modelViewMatrix*vec4(point.x,3.43+t*(velocity.z-4.905*t),point.y,1.);
-        gl_Position=projectionMatrix*eye;
-        gl_PointSize=clamp((46.+131.*position.z)*length(modelMatrix[0].xyz)/max(.1,-eye.z),1.,22.);
-        glow=smoothstep(0.,.09,age)*(1.-smoothstep(.51,1.,age/flight));
+        vec3 speed=vec3(velocity.x,velocity.z-9.81*t,velocity.y);
+        float fade=smoothstep(0.,.09,age)*(1.-smoothstep(.51,1.,age/flight));
+        moltenDrop(eye,speed,46.+131.*position.z,t/flight,fade);
       }`,
-    fragmentShader:`varying float glow;
-      void main(){
-        vec2 d=gl_PointCoord-.5;
-        float core=exp(-19.*dot(d,d));
-        gl_FragColor=vec4(3.1,.19+.86*glow*core,.045,glow*core);
-      }`
+    fragmentShader:dropFragment
   }))
   spray.frustumCulled=false;root.add(spray)
   // Give the heaviest droplets a rotating crust that survives the
