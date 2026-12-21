@@ -2858,19 +2858,13 @@ export function bindMotion(model,bones,get,cc){
             if(!i)catchOffset.addScaledVector(new V(.042,.083,-.045),temple)
             target.add(catchOffset.multiplyScalar(height).applyQuaternion(f.root.quaternion))
           }
-          if(f.flinch>0&&f.guardArm===i){
-            const give=wristGive(f)*(f.guardKick?1:.76)
-            const shift=new V(-side*.035,f.guardLow?-.056:.044,-.061).applyQuaternion(f.root.quaternion)
-            if(f.guardImpact){
-              shift.lerp(f.guardImpact.impulse.clone().multiplyScalar(.082),.42)
-              shift.y+=(f.guardLow?-.018:.017)+.043*f.guardImpact.lift
-            }
-            target.addScaledVector(shift,give)
-          }
           const pole=new V(side*(.13-.038*meet+(i?0:.092*temple)),-.32,
             -.078+.057*meet).applyQuaternion(f.root.quaternion)
+          const hit=f.flinch>0&&f.guardArm===i?f.guardImpact:null
+          const leverage=T.MathUtils.smoothstep(hit?.leverage??.64,.09,.96)
+          const compression=hit?wristGive(f):0
+          const give=compression*(.29+.81*leverage)
           if(brace){
-            const give=f.flinch>0?wristGive(f):0
             const offset=i?new V(-.094,-.112,.201):new V(.128,.073+.022*give,.249-.044*give)
             if(!i&&straight)offset.lerp(new V(.051,-.035+.039*give,.293-.057*give),straight)
             const anchor=i?chin:targets.chest.getWorldPosition(new V())
@@ -2912,7 +2906,6 @@ export function bindMotion(model,bones,get,cc){
           }
           const rear=i?hookBrace:0
           if(rear){
-            const give=f.flinch>0?wristGive(f):0
             const span=arms[i][1].getWorldPosition(new V()).distanceTo(arms[i][2].getWorldPosition(new V()))
             const glove=new V(-.158,.092+.028*give,.223-.046*give)
               .multiplyScalar(T.MathUtils.clamp(span/.27,.87,1.14))
@@ -2921,6 +2914,25 @@ export function bindMotion(model,bones,get,cc){
             const share=rear*(1-.5*brace)
             target.lerp(glove,share)
             pole.lerp(elbow,share)
+          }
+          if(hit){
+            // Apply contact after the rib and hook poses. A glove catch
+            // folds the wrist first. A short lever carries the same
+            // impulse into the elbow while the glove stays by the cheek.
+            const age=.18-f.flinch
+            const shift=new V(-side*.035,hit.low?-.056:.044,-.061).applyQuaternion(f.root.quaternion)
+            shift.lerp(hit.impulse.clone().multiplyScalar(.082),.42)
+            shift.y+=(hit.low?-.018:.017)+.043*hit.lift
+            const braced=Math.max(brace,rear)
+            target.addScaledVector(shift,give*(hit.kick?1:.76)*(1-.68*braced))
+            const delay=.023*leverage
+            const fold=T.MathUtils.smoothstep(age,delay,.052+delay)*
+              (1-T.MathUtils.smoothstep(age,.079+delay,.18))
+            const load=fold*hit.response*(hit.kick?1:.81)*(1-.76*leverage)
+            const push=hit.impulse.clone()
+            push.y=.42*hit.lift+(hit.low?-.24:.17)
+            pole.addScaledVector(push,.093*load)
+            target.addScaledVector(push,.026*load)
           }
           const amount=cover*T.MathUtils.lerp(i?.87:.78,.97,guard)
           solve(...arms[i],target,T.MathUtils.lerp(amount,1,Math.max(brace,rear)),pole,false,true)

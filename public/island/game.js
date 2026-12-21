@@ -1122,7 +1122,10 @@ function resolve(f,a,tip,contact){
     const prior=b.guardImpact
     const previous=prior&&elapsed-prior.at<.35?prior:null
     if(previous)previous.previous=null
-    b.guardImpact={impulse,at:elapsed,turn,shift,response,lift,straight,cross:straight&&a.cross,
+    // Glove contacts use a second segment starting at the wrist.
+    // Its local zero is already at full leverage on the forearm.
+    const leverage=a.blockSurface?.glove?1:(a.blockSurface?.along??null)
+    b.guardImpact={impulse,at:elapsed,turn,shift,response,lift,leverage,straight,cross:straight&&a.cross,
       arm:a.guardArm,kick,low:body,previous}
   }
   else{
