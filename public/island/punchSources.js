@@ -1,4 +1,5 @@
 import {MathUtils,Vector3} from 'three'
+import {captureData} from './captureData.js'
 
 // Ignore room translation. Reconstruct the performer around the pelvis
 // and express hand travel in units of their own arm span.
@@ -143,14 +144,7 @@ const captures=new Map()
 const files=['Male2_E1_JabLeft','Male2_E4_CrossRight','Male2_E9_BodyHookLeft']
 async function load(name,index){
   try{
-    const [response,{BVHLoader},{inflateSync}]=await Promise.all([
-      fetch('/island/capture/'+name+'.bvh.deflate',{signal:AbortSignal.timeout(8000)}),
-      import('three/addons/loaders/BVHLoader.js'),
-      import('three/addons/libs/fflate.module.js')
-    ])
-    if(!response.ok)throw new Error('HTTP '+response.status)
-    const bytes=inflateSync(new Uint8Array(await response.arrayBuffer()))
-    const data=new BVHLoader().parse(new TextDecoder().decode(bytes))
+    const data=await captureData(name)
     if(index===-1)bounce=measureBounce(data)
     else captures.set(index,measure(data,index===1?'Right':'Left',index===2))
   }catch(error){
