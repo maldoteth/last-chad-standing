@@ -90,7 +90,7 @@ function extract({skeleton,clip},side){
         across=guard.sub(strike).applyQuaternion(rot).normalize()
       }
     }
-    let sole=null,offset=null,clearance=null,stanceVector=null
+    let sole=null,offset=null,clearance=null,stanceVector=null,stanceAxis=null,kneeOffset=null
     if(hasStance){
       const rot=new Quaternion(),part=new Quaternion()
       // Reconstruct the supporting ankle relative to the pelvis. Its
@@ -99,7 +99,16 @@ function extract({skeleton,clip},side){
       const segments=[socket,femur,tibia]
       for(const [j,joint] of stance.entries()){
         rot.multiply(part.fromArray(joint.values,i*4))
-        if(segments[j])base.add(segments[j].clone().applyQuaternion(rot))
+        if(!segments[j])continue
+        const segment=segments[j].clone().applyQuaternion(rot)
+        if(j===1)kneeOffset=segment.clone()
+        if(j===2&&kneeOffset&&pivotSpan){
+          stanceAxis=kneeOffset.clone().add(segment).normalize()
+          // Keep the distance off the hip-to-ankle line. Normalising
+          // a nearly straight knee would amplify capture noise.
+          kneeOffset.projectOnPlane(stanceAxis).divideScalar(pivotSpan)
+        }
+        base.add(segment)
       }
       if(socket&&pivotSpan){
         offset=Math.hypot(base.x,base.z)/pivotSpan
@@ -116,7 +125,8 @@ function extract({skeleton,clip},side){
       }
       sole.normalize()
     }
-    frames.push({a:a.normalize(),b:b.normalize(),end,flex,ankle,reach,lift,hand,bend,torso,across,sole,offset,clearance,stanceVector})
+    frames.push({a:a.normalize(),b:b.normalize(),end,flex,ankle,reach,lift,hand,bend,torso,across,sole,
+      offset,clearance,stanceVector,stanceAxis,kneeOffset})
   }
   if(best<.68||peak<4||peak>frames.length-5)return null
   const forward=frames[peak].end
@@ -126,6 +136,8 @@ function extract({skeleton,clip},side){
     // The runtime plants the original support leg. Preserve its signed
     // position before reflecting the left kick into the clip template.
     if(frame.stanceVector)frame.lateral=frame.stanceVector.applyAxisAngle(up,yaw).x
+    frame.stanceAxis?.applyAxisAngle(up,yaw)
+    frame.kneeOffset?.applyAxisAngle(up,yaw)
     for(const dir of [frame.a,frame.b,frame.torso,frame.across,frame.sole,frame.hand,frame.bend]){
       if(!dir)continue
       dir.applyAxisAngle(up,yaw)
@@ -172,6 +184,14 @@ function extract({skeleton,clip},side){
     capture[name]=t=>{
       const f=frameAt(t),i=Math.floor(f)
       return MathUtils.lerp(smooth[i],smooth[Math.min(i+1,finish)],f-i)
+    }
+  }
+  if(frames.every(frame=>frame.stanceAxis&&frame.kneeOffset)){
+    capture.standingKnee=t=>{
+      const f=frameAt(t),i=Math.floor(f),next=Math.min(i+1,finish)
+      const axis=frames[i].stanceAxis.clone().lerp(frames[next].stanceAxis,f-i).normalize()
+      const bend=frames[i].kneeOffset.clone().lerp(frames[next].kneeOffset,f-i).projectOnPlane(axis)
+      return {axis,bend}
     }
   }
   // Keep the elbow offset unnormalised. A straight arm has no
