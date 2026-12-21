@@ -95,12 +95,12 @@ meter::-webkit-meter-optimum-value{background:#dcff49}#energy::-webkit-meter-opt
 <div id="tips">WASD Move · Drag Look · Shift Sprint · Q Portal<br>Click / J Punch · Right click / K Kick · F Grab<br>C Guard · V Dodge · H Hide HUD · Esc Pause<br>E SUV / Exit · R Sports car · G Buggy · Space Brake · B Look back</div>
 <p><a id="backSite" href="/">← Back to site</a></p></div>
 <section id="opening" hidden aria-label="Last Chad Standing">
-  <nav><strong>LCS</strong>
+  <nav><strong><img id="siteFist" alt="LCS" width="42" height="42"></strong>
     <a href="/docs" target="_top">Documentation</a>
     <a href="https://lcsdeck.com" target="_blank" rel="noopener">Deck ↗</a>
   </nav>
   <div class="pitch">
-    <h1><img id="brushTitle" alt="Last Chad Standing" width="1536" height="1024"></h1>
+    <h1><img id="siteTitle" alt="Last Chad Standing" width="1920" height="640"></h1>
     <p>The first MMA battle royale.</p>
     <button id="enterIsland">ENTER GAME &nbsp; →</button>
   </div>
@@ -116,8 +116,9 @@ if (window.parent !== window && new URLSearchParams(location.search).has('openin
   const intro = document.getElementById('opening')
   const sheet = document.createElement('link')
   sheet.rel = 'stylesheet'
-  sheet.href = '/island/opening.css?poster'
-  document.getElementById('brushTitle').src='/island/brush.png'
+  sheet.href = '/island/opening.css?official'
+  document.getElementById('siteTitle').src='/media/c076819c-8944-483c-9fd4-336da5ebba11.png'
+  document.getElementById('siteFist').src='/media/fa645b0b-fcbe-46f6-9054-45d5ab0929d6.png'
   document.head.append(sheet)
   intro.hidden = false
   document.getElementById('cover').inert = true

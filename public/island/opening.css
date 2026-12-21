@@ -35,8 +35,9 @@
   margin-right: 2vw;
   text-align: center;
 }
-#opening h1 { margin: 0; mix-blend-mode: multiply }
-#brushTitle { display: block; width: 100%; height: auto; max-height: 45vh; object-fit: contain }
+#opening h1 { margin: 0 }
+#siteFist { display: block; object-fit: contain }
+#siteTitle { display: block; width: 100%; height: auto; max-height: 45vh; object-fit: contain }
 #opening p {
   font: 900 clamp(15px,2.1vw,38px) Arial;
   letter-spacing: -.04em;
@@ -75,7 +76,7 @@
     width: 92vw;
     margin: 0 0 3vh;
   }
-  #brushTitle { max-height: 23vh }
+  #siteTitle { max-height: 23vh }
   #opening p { font-size: clamp(17px,4vw,27px); margin: 1vh 0 2vh }
   #opening.live { background: linear-gradient(transparent 35%,var(--paper) 55%) }
 }
@@ -91,14 +92,13 @@
 @media (max-height: 500px) and (orientation: landscape) {
   #opening { grid-template-rows: 54px 1fr 44px }
   #opening::before { inset-block: 54px 44px }
-  #brushTitle { max-height: 35vh }
+  #siteTitle { max-height: 35vh }
   #opening #enterIsland { padding: .45em 1em }
   #opening footer button { padding: 6px }
 }
 @media (prefers-reduced-motion: no-preference) {
-  #brushTitle { animation: ink .65s ease-out backwards }
+  #siteTitle { animation: rise .45s ease-out backwards }
   #opening p, #enterIsland { animation: rise .4s .35s ease-out backwards }
   #enterIsland { animation-delay: .5s }
-  @keyframes ink { from { clip-path: inset(0 100% 0 0) } to { clip-path: inset(0) } }
   @keyframes rise { from { opacity: 0; transform: translateY(18px) } }
 }
