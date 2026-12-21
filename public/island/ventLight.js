@@ -1,5 +1,5 @@
 import {Vector4} from 'three'
-import {lips,vents,sprayCentre,sprayPower,fallMotion,channelPulse} from './magma.js'
+import {lips,vents,sprayCentre,sprayPower,fallMotion,channelPulse,feedRate} from './magma.js'
 import {ridgeX,ridgeZ} from './scale.js'
 import {basketLight} from './crossingFires.js'
 
@@ -30,7 +30,7 @@ export function updateVentLight(clock,origin,scale,flowTime=clock){
   // Sample the same moving band as the rock at 43% of the tallest fall.
   const metres=drop*scale.y
   const travel=(Math.sqrt(4+19.62*.57*metres)-2)/9.81
-  const glow=.78+.12*Math.sin(3.72*(travel-flowTime)+.73*metres)+.07*Math.sin(flowTime*4.9)
+  const glow=.78+.12*Math.sin(feedRate(drop)*(travel-flowTime)+.73*metres)+.07*Math.sin(flowTime*4.9)
   sources[2].set(Math.sin(angle)*radius*scale.x,(3.15+.43*drop)*scale.y,
     origin+Math.cos(angle)*radius*scale.z,glow)
 }
