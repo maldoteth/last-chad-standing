@@ -673,13 +673,20 @@ export function build(scene,low){
       const cx=x+sweep*.59+width*.33,cy=y+.022-droop*.2,cz=side*reach*.54
       let ex=0,ey=0,ez=0
       for(let j=a*3;j<leafPoints.length;j+=3){
-        ex=Math.max(ex,Math.abs(leafPoints[j]-cx))
-        ey=Math.max(ey,Math.abs(leafPoints[j+1]-cy))
-        ez=Math.max(ez,Math.abs(leafPoints[j+2]-cz))
+        // The shader samples the gust at the centre, but each corner
+        // bends at its own x. Bound the difference in flex and phase
+        // before projecting the entire moving blade onto the near plane.
+        const px=leafPoints[j],dx=Math.abs(px-cx)
+        const flexDelta=.1*Math.abs(px*px-cx*cx)
+        const phaseDelta=.1*cx*cx*dx
+        ex=Math.max(ex,dx)
+        ey=Math.max(ey,Math.abs(leafPoints[j+1]-cy)+.236*flexDelta+
+          .246*phaseDelta+.087*Math.abs(leafPoints[j+2]))
+        ez=Math.max(ez,Math.abs(leafPoints[j+2]-cz)+.230*flexDelta+.231*phaseDelta)
       }
       for(let j=a;j<leafPoints.length/3;j++){
         leafCentres.push(cx,cy,cz)
-        leafExtents.push(ex,ey+.09*reach,ez)
+        leafExtents.push(ex,ey,ez)
       }
     }
     const next=leafPoints.length/3
@@ -695,7 +702,19 @@ export function build(scene,low){
   // Instance bounds are built from the resting frond. Include the
   // wind excursion before batching so tips can enter the frame first.
   frond.computeBoundingSphere()
-  frond.boundingSphere.radius+=.42
+  // Peak gust is .55+.72+.22. Enclose the lift, crosswind and
+  // twist at every vertex, including the stalk past the last leaflet.
+  // Cache these local corners once for the eight poolside crowns.
+  const windCorners=[],windPoint=new V()
+  for(let j=0;j<leafPoints.length;j+=3){
+    const x=leafPoints[j],y=leafPoints[j+1],z=leafPoints[j+2]
+    const dy=.0236*x*x+.087*Math.abs(z),dz=.023*x*x
+    for(const v of [y-dy,y+dy])for(const w of [z-dz,z+dz]){
+      windCorners.push(x,v,w)
+      const reach=windPoint.set(x,v,w).distanceTo(frond.boundingSphere.center)
+      frond.boundingSphere.radius=Math.max(frond.boundingSphere.radius,reach)
+    }
+  }
   // Build once from the same folds, tapered tips and worn edges seen
   // in this quality setting. Leave a small allowance for tip flutter.
   const fanBounds=fanSamples.map(points=>{
@@ -716,11 +735,12 @@ export function build(scene,low){
       add(frond,tint,x,y,z,scale,scale,scale,i*2.4+angle,elevation)
       // Sample the low fans with their actual planting transform.
       // Leave the wind to the blade shader so gusts cannot shake the view.
-      if(bounds||age>.49)for(const bound of fanBounds){
+      if(bounds)for(let j=0;j<windCorners.length;j+=3)
+        bounds.expandByPoint(windPoint.fromArray(windCorners,j).applyMatrix4(dummy.matrix))
+      if(age>.49)for(const bound of fanBounds){
         const point=bound.center.clone().applyMatrix4(dummy.matrix)
         const radius=scale*bound.radius
-        if(bounds)bounds.expandByPoint(point.clone().addScalar(radius)).expandByPoint(point.clone().addScalar(-radius))
-        if(age>.49)fans.push({point,radius})
+        fans.push({point,radius})
       }
     }
     return fans
