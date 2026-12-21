@@ -129,7 +129,7 @@ export function wakes(scene,low,bed,passage,sea,onBeach,bank){
     p.y=waterLevel(p.x,p.z)
   }
   function trailWake(f,dt){
-    if(f?.swim>.55&&f.paddle>.17){
+    if(f?.swim>.55&&f.wakePower>.045){
       const dx=f.p.x-lastStroke.x,dz=f.p.z-lastStroke.z
       const distance=Math.hypot(dx,dz)
       if(tracking&&distance>=.17&&distance<.7){
@@ -137,7 +137,7 @@ export function wakes(scene,low,bed,passage,sea,onBeach,bank){
         patch.p.set(f.p.x,f.water,f.p.z)
         patch.yaw=Math.atan2(dx,dz)
         patch.age=0
-        patch.strength=f.swim*f.paddle*(.74+.23*Math.cos(2*f.stroke))
+        patch.strength=f.wakePower
         patch.phase=2+f.stroke%(2*Math.PI)
       }
       if(!tracking||distance>=.17)lastStroke.copy(f.p)
