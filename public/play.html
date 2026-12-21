@@ -39,6 +39,14 @@ meter::-webkit-meter-optimum-value{background:#dcff49}#energy::-webkit-meter-opt
 #stick i{position:absolute;left:35px;top:35px;background:#fffb;width:40px;height:40px;border-radius:50%}
 @media(pointer:coarse),(max-width:720px){#touch{display:grid}#stick{display:block}#map{width:88px;bottom:auto;top:65px;right:12px}#bars{bottom:auto;top:55px;left:12px}#stats{top:14px;left:12px;font-size:14px}#status{top:100px;font-size:10px}#notice{top:35%;font-size:15px}#top{top:8px;right:8px}#tips{display:none}#touch button{font-size:11px;padding:14px 8px}}
 @media(max-height:500px){#cover{padding:3vw}h1{font-size:12vh}p{margin:4px 0;font-size:13px}#go{padding:11px 24px;margin:7px 0}#status{top:10px}}
+@media (orientation:landscape) and (max-height:500px) and (pointer:coarse),
+       (orientation:landscape) and (max-height:500px) and (max-width:720px){
+  #stats{top:9px;line-height:16px}
+  #bars{top:28px;width:clamp(112px,23vw,182px)}
+  #power{display:block;font-size:11px;line-height:15px}
+  #bars meter{height:12px}
+  #map{width:clamp(60px,19vh,82px);top:56px}
+}
 #choose{display:flex;align-items:center;gap:5px;margin:0 0 8px}
 #fighter{text-align:center;min-width:118px;text-transform:uppercase;letter-spacing:.08em;font-size:13px}
 #choose button{background:#090e10ab;padding:6px 13px;font-size:19px}
