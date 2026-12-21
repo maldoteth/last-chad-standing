@@ -273,23 +273,18 @@ export function rampFlows(root,stone,clock,spacing,floor,low){
   })))
 }
 
-export function magma(root,stone,clock,low,eruption=clock){
-  const uniforms={clock,stone:{value:stone.map}}
+const sources=lips.map(([a,w,h])=>new T.Vector4(17.8*Math.sin(a),17.8*Math.cos(a),w,h))
+const lakeMotion=lakeLevel+`
   // Carry the pressure at the foot of each fall into the lake. One
   // local second spans sqrt(vertical scale) seconds in the large vault.
-  const sources=lips.map(([a,w,h])=>new T.Vector4(17.8*Math.sin(a),17.8*Math.cos(a),w,h))
-  const undertow=fallMotion+`
     float arrival(float height,float pulse,float stretch,float run){
       float metres=height*stretch;
       // Widen the surge in the deeper vault. Keep the crest resolved
       // on the coarse lake grid even when the fall is 400 metres tall.
       return lavaPhase(metres,metres,pulse*sqrt(stretch)-run*.28*pow(stretch,.115));
     }
-  `
-  const lakeUniforms={...uniforms,eruption,sources:{value:sources},vents:{value:vents}}
-  const surface=lakeLevel+undertow+`
       uniform vec4 sources[5];
-      float surfaceRise(vec2 basin,out float wash,out vec2 surgeOffset,out vec2 tilt){
+      float surfaceRise(vec2 basin,float stretch,out float wash,out vec2 surgeOffset,out vec2 tilt){
         float rise=poolHeight(basin,clock,eruption);
         wash=0.;
         surgeOffset=vec2(0.);
@@ -307,7 +302,6 @@ export function magma(root,stone,clock,low,eruption=clock){
           surgeOffset+=.22*pulse*radial;
           tilt-=1.0788*(r-1.37*age)*pulse*radial;
         }
-        float stretch=length(modelMatrix[1].xyz);
         for(int i=0;i<5;i++){
           vec4 port=sources[i];
           vec2 offset=basin-port.xy;
@@ -335,6 +329,39 @@ export function magma(root,stone,clock,low,eruption=clock){
         }
         return rise;
       }`
+
+// Both wall shaders already include lavaPhase. Sample in the same local
+// coordinates as the lake grid, including the tall chamber's slower swell.
+export function lakeContact(shader,clock,eruption=clock){
+  Object.assign(shader.uniforms,{clock,eruption,sources:{value:sources},vents:{value:vents}})
+  return lakeMotion+`
+    vec3 lavaContact(vec3 site,float stretch,vec3 facing,vec3 grain,float bed){
+      float radius=length(site.xz);
+      if(radius>=27.8||site.y>6.8||site.y<2.8)return vec3(0.);
+      float wash;
+      vec2 transport,tilt;
+      float level=3.4+surfaceRise(site.xz,stretch,wash,transport,tilt);
+      // Hot material collects against the upstream side and drains
+      // down fractures. Break the line on dry ridges above the pool.
+      float runup=max(0.,-dot(facing.xz,transport))+.12*wash;
+      float channel=1.-smoothstep(.42,.93,bed);
+      float lip=site.y-level-runup-.19*channel-.23*(grain.r-.15);
+      float film=1.-smoothstep(.015,.19,lip);
+      float scale=1.-smoothstep(.11,.65,lip);
+      float charred=smoothstep(.04,.31,grain.g+.13*channel);
+      float slope=clamp(.65-.48*facing.y-.28*dot(tilt,facing.xz),.15,1.);
+      float glow=exp(-1.47*max(0.,lip))*slope*(.32+.94*grain.r);
+      float molten=film*(.33+.67*charred)+scale*channel*.52;
+      vec3 hot=vec3(2.8,.51,.041)*molten+vec3(1.02,.108,.007)*glow;
+      return hot*(1.-smoothstep(26.6,27.8,radius))*(1.-smoothstep(5.8,6.8,site.y));
+    }
+  `
+}
+
+export function magma(root,stone,clock,low,eruption=clock){
+  const uniforms={clock,stone:{value:stone.map}}
+  const lakeUniforms={...uniforms,eruption,sources:{value:sources},vents:{value:vents}}
+  const surface=fallMotion+lakeMotion
   const lake=new T.ShaderMaterial({
     uniforms:lakeUniforms,
     vertexShader:surface+`
@@ -342,7 +369,7 @@ export function magma(root,stone,clock,low,eruption=clock){
       void main(){
         vec3 p=position;basin=p.xz;
         vec2 tilt;
-        p.y+=surfaceRise(basin,wash,transport,tilt);
+        p.y+=surfaceRise(basin,length(modelMatrix[1].xyz),wash,transport,tilt);
         gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
       }`,
     fragmentShader:field+pressure+`varying vec2 basin,transport;varying float wash;uniform vec4 sources[5];
@@ -433,7 +460,7 @@ export function magma(root,stone,clock,low,eruption=clock){
         vec2 centre=raft.xy+vec2(.48*sin(phase),.34*cos(phase*.79));
         float wash;
         vec2 transport,gradient;
-        float h=surfaceRise(centre,wash,transport,gradient);
+        float h=surfaceRise(centre,length(modelMatrix[1].xyz),wash,transport,gradient);
         centre+=transport;
         float a=.27*sin(.64*phase),c=cos(a),s=sin(a);
         vec2 offset=mat2(c,s,-s,c)*position.xz;
@@ -521,7 +548,7 @@ export function magma(root,stone,clock,low,eruption=clock){
           vec2 site=radial*p.z+vec2(radial.y,-radial.x)*p.x;
           float wash;
           vec2 offset,tilt;
-          float level=surfaceRise(site,wash,offset,tilt);
+          float level=surfaceRise(site,length(modelMatrix[1].xyz),wash,offset,tilt);
           float roll=sin(3.14159*fan);
           float rib=.13*tongue+.11*sin(travel+side*7.);
           float mound=.48*(1.-fan)+roll*(.21+rib+.29*wash);

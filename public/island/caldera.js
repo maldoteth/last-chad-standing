@@ -1,5 +1,5 @@
 import {causeway,brokenLip} from './causeway.js'
-import {magma,lips,vents,fallMotion,sprayCentre,sprayPower} from './magma.js'
+import {magma,lips,vents,fallMotion,sprayCentre,sprayPower,lakeContact} from './magma.js'
 import {gradeRim} from './rimTrail.js'
 import {basaltBeds,basaltFace,basaltShelves} from './basaltBeds.js'
 import * as T from 'three'
@@ -40,7 +40,7 @@ export function caldera(scene,stone,low,tunnel=[]){
     s.uniforms.fallTime=clock
     s.uniforms.falls={value:falls}
     s.fragmentShader=basaltFace(s.fragmentShader,'vec3(130.,0.,-221.)','.24')
-    s.fragmentShader=fallMotion+`uniform float fallTime;
+    s.fragmentShader=fallMotion+lakeContact(s,clock)+`uniform float fallTime;
       uniform vec4 falls[${falls.length}];
     `+s.fragmentShader.replace('#include <emissivemap_fragment>',`
       #include <emissivemap_fragment>
@@ -53,6 +53,7 @@ export function caldera(scene,stone,low,tunnel=[]){
       float heat=(1.-smoothstep(3.,21.,p.y))*(1.-smoothstep(21.,41.,length(p.xz)));
       vec3 face=normal*mat3(viewMatrix);
       float recess=bedLight;
+      totalEmissiveRadiance+=lavaContact(p,1.,face,shale,recess);
       totalEmissiveRadiance+=vec3(1.,.086,.008)*heat*heat*(.15+.85*diffuseColor.r)*(.7-.51*face.y)*recess;
       // Integrate the nearby luminous sheet along the height of the
       // wall. Use its actual bend and width to shade the basalt faces.
