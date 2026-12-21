@@ -1469,6 +1469,7 @@ export function bindMotion(model,bones,get,cc){
       const along=line.dot(axis)
       const offAxis=line.addScaledVector(axis,-along).lengthSq()
       const reach=Math.sqrt(Math.max(0,(.94*span)**2-offAxis))
+      a.guardRoom=along-reach
       // Do not chase an opponent who moves out of range or pull the
       // torso back farther than the extra forward drive in this clip.
       a.shortening=T.MathUtils.clamp(reach-along,0,.135)*
@@ -2218,27 +2219,6 @@ export function bindMotion(model,bones,get,cc){
         }
         if(gather)neck.head.quaternion.premultiply(new Q().setFromAxisAngle(neck.pitch,-.64*gather))
       }
-      // On a straight the chest travels over the lead leg before the
-      // glove reaches its target. Keep the weight there through contact
-      // and bring the head back behind the guard during retraction.
-      if((name==='Punch_Jab'||name==='Punch_Cross')&&f.attack?.kind==='j'&&
-        !f.preview&&!f.heldBy&&!f.fall&&f.down==null&&f.stun<=0){
-        const transfer=ramp(.055,.414)*(1-ramp(.486,.864))
-        if(transfer){
-          const line=arms[0][0].getWorldPosition(new V()).lerp(arms[1][0].getWorldPosition(new V()),.5)
-          line.sub(legs[0][0].getWorldPosition(new V()).lerp(legs[1][0].getWorldPosition(new V()),.5))
-          const forward=new V(0,0,1).applyQuaternion(f.root.quaternion)
-          const tilt=Math.atan2(line.dot(forward),Math.max(.22,line.y))
-          // Measure after clip blending so an already pitched torso
-          // doesn't double up the lean on the second punch of a combo.
-          const lean=transfer*T.MathUtils.clamp((f.attack.cross?.315:.253)-tilt,0,.29)
-          const right=axisX.clone().applyQuaternion(f.root.quaternion)
-          const local=right.clone().applyQuaternion(waist.parent.getWorldQuaternion(new Q()).invert())
-          waist.quaternion.premultiply(new Q().setFromAxisAngle(local,lean))
-          right.applyQuaternion(neck.head.parent.getWorldQuaternion(new Q()).invert())
-          neck.head.quaternion.premultiply(new Q().setFromAxisAngle(right,-.72*lean))
-        }
-      }
       offset.fromArray(clip.root[a]).lerp(nextRoot.fromArray(clip.root[b]),u)
       if(sprint){
         sprintRoot.fromArray(fastRoot[first]).lerp(nextRoot.fromArray(fastRoot[second]),fraction)
@@ -2528,6 +2508,34 @@ export function bindMotion(model,bones,get,cc){
       if(f.attack?.kind==='j'&&f.down==null&&!f.heldBy&&f.stun<=0){
         punchSlip(f,progress)
         checkDrive(f,progress)
+      }
+      // On a straight the chest travels over the lead leg before the
+      // glove reaches its target. Keep the weight there through contact
+      // and bring the head back behind the guard during retraction.
+      if((name==='Punch_Jab'||name==='Punch_Cross')&&f.attack?.kind==='j'&&
+        !f.preview&&!f.heldBy&&!f.fall&&f.down==null&&f.stun<=0){
+        const transfer=ramp(.055,.414)*(1-ramp(.486,.864))
+        if(transfer){
+          const line=arms[0][0].getWorldPosition(new V()).lerp(arms[1][0].getWorldPosition(new V()),.5)
+          line.sub(legs[0][0].getWorldPosition(new V()).lerp(legs[1][0].getWorldPosition(new V()),.5))
+          const forward=new V(0,0,1).applyQuaternion(f.root.quaternion)
+          const tilt=Math.atan2(line.dot(forward),Math.max(.22,line.y))
+          // Measure after clip blending so an already pitched torso
+          // doesn't double up the lean on the second punch of a combo.
+          let lean=transfer*T.MathUtils.clamp((f.attack.cross?.315:.253)-tilt,0,.29)
+          // Check the gap after the entry step. Hold the last measurement
+          // through contact so the head never chases a recoiling glove.
+          if(f.attack.guardRoom!=null){
+            const travel=Math.max(.2,line.y)*lean
+            const freedom=T.MathUtils.smoothstep(f.attack.guardRoom,-.045,.012+travel)
+            lean*=.12+.88*freedom
+          }
+          const right=axisX.clone().applyQuaternion(f.root.quaternion)
+          const local=right.clone().applyQuaternion(waist.parent.getWorldQuaternion(new Q()).invert())
+          waist.quaternion.premultiply(new Q().setFromAxisAngle(local,lean))
+          right.applyQuaternion(neck.head.parent.getWorldQuaternion(new Q()).invert())
+          neck.head.quaternion.premultiply(new Q().setFromAxisAngle(right,-.72*lean))
+        }
       }
       if(heave>0){
         model.position.y+=.178*heave
