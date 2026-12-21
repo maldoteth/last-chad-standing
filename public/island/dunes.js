@@ -5,6 +5,7 @@ import * as T from 'three'
 // for a car to climb and the shorter lee side spans several ground cells.
 const {sin,cos,abs,hypot}=Math
 const smooth=T.MathUtils.smoothstep
+const westPasses=[2.5,-40,92],eastPasses=[9,75]
 export function duneRise(x,z){
   if(abs(x)<242||abs(x)>306||z< -150||z>155)return 0
   const west=x<0
@@ -15,8 +16,8 @@ export function duneRise(x,z){
   if(r<263||r>305)return 0
   // Keep the farm and mill approaches open from the orchard to the
   // wet sand. Break the opposite beach at the two low passes.
-  const gap=west?Math.min(abs(z-2.5),abs(z+40),abs(z-92)):
-    Math.min(abs(z-9),abs(z-75))
+  let gap=Infinity
+  for(const centre of west?westPasses:eastPasses)gap=Math.min(gap,abs(z-centre))
   const access=smooth(gap,4.6,11.8)*smooth(abs(x),242,254)
   if(!access)return 0
   const along=z+(west?0:36)
@@ -35,6 +36,32 @@ export function duneRise(x,z){
 // Read each root from the final ground triangles after the pads and
 // access lanes have been graded. Leave the existing scatter stream alone.
 export function duneRunners(low,earth,clear,plant){
+  // Sand scoured flat at each pass still carries runners. Grow them
+  // outwards from small sheltered stands, thinning towards the track.
+  for(const side of [-1,1])for(const centre of side<0?westPasses:eastPasses){
+    for(const edge of [-1,1])for(let i=0;i<6;i++){
+      const phase=centre*1.17+edge*4.7+side*2.7+i*2.4
+      const radius=274+i*4.4+1.62*sin(phase)
+      const offset=3.46+2.42*cos(phase*1.8)**2
+      const size=.92+.68*sin(phase*3.1)**2
+      const count=low?7:13
+      for(let j=0;j<count;j++){
+        const spread=Math.sqrt(j/count),turn=phase+j*2.39996
+        const run=2.61*cos(turn)*spread
+        const distance=offset+1.28*sin(turn)*spread+.47*sin(run+phase)
+        if(distance<2.8)continue
+        const z=centre+edge*distance,r=radius+run
+        const x=side*Math.sqrt(r*r-z*z)
+        if(!clear(x,z))continue
+        const y=earth(x,z)
+        if(y<.48||y>3.1)continue
+        const vigour=smooth(y,.48,.95)*smooth(distance,2.8,4.6)
+        const h=size*(.46+.64*vigour)*(1-.53*spread**3)*(.87+.22*cos(turn*5)**2)
+        const tint=vigour<.32?0xc6a663:j%4===0?0xb5ab59:i%2?0x889447:0x9ca354
+        plant(tint,x,y-.065*h,z,h,turn)
+      }
+    }
+  }
   for(const side of [-1,1])for(let i=0;i<164;i++){
     const z=-143+1.79*i+.43*sin(i*7.9)
     const r=273+23*((i*.618034+.37)%1)
