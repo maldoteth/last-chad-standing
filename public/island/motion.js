@@ -306,15 +306,29 @@ export function bindMotion(model,bones,get,cc){
       const front=hinges.get(thigh).front.clone().applyQuaternion(thigh.getWorldQuaternion(new Q()))
       front.applyQuaternion(transport).projectOnPlane(axis)
       const confidence=T.MathUtils.smoothstep(bend.length(),.018,.088)
-      if(pole)bend.lerp(pole,amount).projectOnPlane(axis)
-      if(front.lengthSq()>.001&&(confidence<1||front.dot(bend)<=0)){
+      if(front.lengthSq()>.001&&(pole||confidence<1||front.dot(bend)<=0)){
         front.normalize()
         bend.normalize()
         const agreement=front.dot(bend)
         const angle=Math.atan2(axis.dot(front.clone().cross(bend)),agreement)
-        const steer=pole?T.MathUtils.lerp(confidence,1,amount):confidence
         const trust=T.MathUtils.smoothstep(agreement,-.96,-.24)
-        bend.copy(front).applyAxisAngle(axis,angle*steer*trust)
+        let turn=angle*confidence*trust
+        if(pole){
+          // A knee offset shrinks to zero at extension. Interpolate
+          // signed angles about the same kneecap reference instead
+          // of mixing that offset with a unit direction.
+          const target=pole.clone().projectOnPlane(axis)
+          if(target.lengthSq()>1e-8){
+            target.normalize()
+            const facing=front.dot(target)
+            const desired=Math.atan2(axis.dot(front.clone().cross(target)),facing)
+            turn=T.MathUtils.lerp(turn,desired*T.MathUtils.smoothstep(facing,-.96,-.24),amount)
+          }
+        }
+        bend.copy(front).applyAxisAngle(axis,turn)
+      }else if(pole){
+        const target=pole.clone().projectOnPlane(axis)
+        if(target.lengthSq()>1e-8)bend.normalize().lerp(target.normalize(),amount)
       }
       if(pivot){
         // Steer only after carrying the hinge onto the new ankle axis.
@@ -582,7 +596,7 @@ export function bindMotion(model,bones,get,cc){
           // On a short arc the thigh must open to the side before the
           // instep reaches a high guard. Roll the hinge around the leg
           // axis without shifting either endpoint of the kick.
-          const tight=1-T.MathUtils.smoothstep(hip.distanceTo(destination)/supportLength,.72,.966)
+          const tight=1-T.MathUtils.smoothstep(hip.distanceTo(destination)/legLengths[1],.72,.966)
           const turn=axis.dot(hinge.clone().cross(side))
           pole=hinge.applyAxisAngle(axis,1.28*turn*tight*weight*open)
           // A low chamber sends the shin up beneath the chin. Bring
@@ -882,8 +896,11 @@ export function bindMotion(model,bones,get,cc){
       ankle.quaternion.copy(ankle.parent.getWorldQuaternion(new Q()).invert().multiply(sole))
     }
   }
-  const supportLength=legs[1][0].getWorldPosition(new V()).distanceTo(legs[1][1].getWorldPosition(new V()))+
-    legs[1][1].getWorldPosition(new V()).distanceTo(legs[1][2].getWorldPosition(new V()))
+  const legLengths=legs.map(([hip,knee,ankle])=>{
+    const joint=knee.getWorldPosition(new V())
+    return hip.getWorldPosition(new V()).distanceTo(joint)+ankle.getWorldPosition(new V()).distanceTo(joint)
+  })
+  const supportLength=(legLengths[0]+legLengths[1])*.5
   // In stance, keep each boot on its own patch of terrain. Blend in
   // over the last step and release the rear foot for forward drive.
   const soles=[null,null]
@@ -1685,6 +1702,7 @@ export function bindMotion(model,bones,get,cc){
     return true
   }
   function landKick(f,phase,support,landingLoad){
+    const plantedLength=legLengths[support]
     // Leave extension to align(). Set the returning boot's pitch
     // before sampling the lowest skinned point for floor clearance.
     model.updateMatrixWorld(true)
@@ -1725,7 +1743,7 @@ export function bindMotion(model,bones,get,cc){
               // Keep the ball planted through the strike. If a collision
               // carries the hip too far, slide the contact only by the
               // excess so recoil cannot pull the foot back to a stale mark.
-              const reach=.067*supportLength
+              const reach=.067*plantedLength
               if(distance>reach){
                 forefoot.addScaledVector(drift,reach/distance-1)
                 drift.multiplyScalar(reach/distance)
@@ -1818,7 +1836,7 @@ export function bindMotion(model,bones,get,cc){
         // without a step. Keep stride clearance when entering at speed.
         const early=phase<.312
         const amount=early?ramp(.105,.219)*(1-ramp(.269,.312)):ramp(.726,.808)*follow
-        const measured=Math.min(.29*supportLength,flight.gap*supportLength)
+        const measured=Math.min(.29,flight.gap)*legLengths[i]
         const floorGap=early?Math.max(carry,.47*rise):.29*clearance
         clearance=T.MathUtils.lerp(clearance,Math.max(floorGap,measured),.84*amount)
       }
@@ -1855,9 +1873,9 @@ export function bindMotion(model,bones,get,cc){
       const centre=legs[0][0].getWorldPosition(new V()).lerp(legs[1][0].getWorldPosition(new V()),.5)
       const toward=planted.clone().sub(centre)
       toward.y=0
-      const gap=toward.length()-supportLength*source.supportOffset(phase)
+      const gap=toward.length()-plantedLength*source.supportOffset(phase)
       const grounded=1-T.MathUtils.smoothstep(entryLift[support],.025,.14)
-      const travel=gather*grounded*T.MathUtils.clamp(gap,0,.085*supportLength)
+      const travel=gather*grounded*T.MathUtils.clamp(gap,0,.085*plantedLength)
       if(travel>0){
         toward.normalize().applyQuaternion(f.root.quaternion.clone().invert())
         model.position.addScaledVector(toward,travel)
@@ -1881,9 +1899,9 @@ export function bindMotion(model,bones,get,cc){
       if(balance>0&&source?.supportSide){
         const centre=legs[0][0].getWorldPosition(new V()).lerp(legs[1][0].getWorldPosition(new V()),.5)
         const across=new V(1,0,0).applyQuaternion(f.root.quaternion)
-        const offset=planted.clone().sub(centre).dot(across)/supportLength
+        const offset=planted.clone().sub(centre).dot(across)/plantedLength
         const error=offset-source.supportSide(phase)
-        const transfer=.076*supportLength*Math.tanh(error/.105)*balance
+        const transfer=.076*plantedLength*Math.tanh(error/.105)*balance
         model.position.x+=transfer
         for(const foot of returningFeet)if(foot.at)foot.adjust=true
       }
@@ -1892,7 +1910,7 @@ export function bindMotion(model,bones,get,cc){
       const flex=T.MathUtils.clamp(source?.supportBend?.(phase)??minimum,minimum,.79)
       const end=legs[support][2].getWorldPosition(new V())
       const settle=legDrop(support,planted,end,flex)
-      const supportDrop=supportLoad*T.MathUtils.clamp(settle,0,.082*supportLength)
+      const supportDrop=supportLoad*T.MathUtils.clamp(settle,0,.082*plantedLength)
       drop=phase>.843?drop+supportDrop:Math.max(drop,supportDrop)
     }
     model.position.y-=drop
@@ -1913,7 +1931,7 @@ export function bindMotion(model,bones,get,cc){
             const origin=hip.getWorldPosition(new V())
             const axis=end.clone().sub(origin).normalize()
             const bend=knee.getWorldPosition(new V()).sub(origin).projectOnPlane(axis).length()
-            const weak=1-T.MathUtils.smoothstep(bend/supportLength,.036,.112)
+            const weak=1-T.MathUtils.smoothstep(bend/plantedLength,.036,.112)
             const direction=toe.getWorldPosition(new V()).sub(end)
             direction.y=0
             let influence=weak
@@ -2018,7 +2036,7 @@ export function bindMotion(model,bones,get,cc){
       const fold=.5+.5*Math.cos(kick)
       const trail=local(side*.135,-.76+.13*flutter,-.21+.054*flutter)
       trail.lerp(local(side*.092,-.18+.16*flutter,-.96+.084*fold),pace).clampLength(0,.992)
-      const ankle=hip.getWorldPosition(new V()).addScaledVector(trail,supportLength)
+      const ankle=hip.getWorldPosition(new V()).addScaledVector(trail,legLengths[i])
       const pole=local(side*.12,-pace,.98-pace*.7)
       solve(hip,knee,boot,ankle,w,pole,true)
       // The trailing foot can still be over the bank after the shoulders
@@ -2029,7 +2047,7 @@ export function bindMotion(model,bones,get,cc){
       if(at.y<bed+.34&&bed<f.water+.08){
         const gap=bed-floorPoints[i](at,swimBed)
         if(gap>0&&Number.isFinite(gap)){
-          at.y+=Math.min(.31*supportLength,gap)
+          at.y+=Math.min(.31*legLengths[i],gap)
           solve(hip,knee,boot,at,T.MathUtils.smoothstep(w,0,.18),null,true,false)
         }
       }
@@ -2662,7 +2680,7 @@ export function bindMotion(model,bones,get,cc){
             const hip=legs[1][0].getWorldPosition(new V())
             const forward=new V(0,0,1).applyQuaternion(f.root.quaternion)
             hip.addScaledVector(forward,limit-model.position.z)
-            const drive=kickDrive(f,hip,forward,.956*supportLength,-.184,.078)
+            const drive=kickDrive(f,hip,forward,.956*legLengths[1],-.184,.078)
             f.attack.ribDrive=T.MathUtils.lerp(f.attack.ribDrive??drive,drive,1-Math.exp(-dt*24))
           }
           push=f.attack.ribDrive*ramp(.196,.461)*(1-ramp(.533,.813))
@@ -2674,7 +2692,7 @@ export function bindMotion(model,bones,get,cc){
             const hip=legs[0][0].getWorldPosition(new V())
             const forward=new V(0,0,1).applyQuaternion(f.root.quaternion)
             hip.addScaledVector(forward,limit-model.position.z)
-            const drive=kickDrive(f,hip,forward,.947*supportLength,-.081,.123)
+            const drive=kickDrive(f,hip,forward,.947*legLengths[0],-.081,.123)
             f.attack.hipDrive=T.MathUtils.lerp(f.attack.hipDrive??drive,drive,1-Math.exp(-dt*24))
           }
           push=f.attack.hipDrive*ramp(.22,.465)*(1-ramp(.54,.78))
@@ -2690,7 +2708,7 @@ export function bindMotion(model,bones,get,cc){
             const forward=new V(0,0,1).applyQuaternion(f.root.quaternion)
             hip.addScaledVector(forward,limit-model.position.z)
             const mark=kickMark(f,forward,hip)
-            const slack=.966*supportLength-hip.distanceTo(mark)
+            const slack=.966*legLengths[1]-hip.distanceTo(mark)
             const shift=T.MathUtils.clamp(slack*1.15,0,guarded?.204:.149)
             f.attack.settle=T.MathUtils.lerp(f.attack.settle??shift,shift,1-Math.exp(-dt*28))
           }
@@ -2711,7 +2729,7 @@ export function bindMotion(model,bones,get,cc){
           if(push){
             const hip=legs[support][0].getWorldPosition(new V())
             const lateral=(hip.x-at.x)**2+(hip.z-at.z)**2
-            const maxRise=Math.sqrt(Math.max(0,(supportLength-.003)**2-lateral))
+            const maxRise=Math.sqrt(Math.max(0,(legLengths[support]-.003)**2-lateral))
             model.position.y-=T.MathUtils.clamp(hip.y-at.y-maxRise,0,.112)
           }
           solve(...legs[support].slice(0,3),at,pin)
