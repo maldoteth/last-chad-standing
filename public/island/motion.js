@@ -3,6 +3,7 @@ import {footprints} from './soles.js'
 import {land as ground,earth,riverUnderpass,groundBelowSpan} from './field.js'
 import {kickClip,kickPlant,kickSettle} from './kicks.js'
 import {kickSources} from './kickSources.js'
+import {punchPose} from './punchSources.js'
 import * as T from 'three'
 
 const [response,[push,high,bodyKick]]=await Promise.all([fetch('/island/motion.json'),kickSources()])
@@ -773,6 +774,8 @@ export function bindMotion(model,bones,get,cc){
       }
       // Transport the elbow plane through extension and keep the
       // glove in line with the redirected forearm on the rebound.
+      const capture=punchPose(attack,phase)
+      if(capture)followElbow(capture,f.root.quaternion,arm[0].getWorldPosition(new V()),goal,pole,.75)
       solve(...arm,goal,weight,pole,true)
       // The wrist target follows the moving guard, but a rotating
       // forearm can still drag the knuckles across it. Hold the pad
@@ -3048,6 +3051,30 @@ export function bindMotion(model,bones,get,cc){
         const a=f.attack,u=a.age/a.duration
         const power=T.MathUtils.smoothstep(u,0,.16)*(1-T.MathUtils.smoothstep(u,.71,1))
         const striking=a.cross?1:0
+        const sample=punchPose(a,u)
+        if(sample){
+          const arm=arms[striking],collar=collars[striking]
+          const facing=f.root.quaternion
+          const follow=power*(a.guarded?1-.69*ramp(.45,.63):1)
+          if(collar&&follow>0){
+            const axis=arm[0].getWorldPosition(new V()).sub(collar.getWorldPosition(new V()))
+            const shift=sample.shoulderShift.clone().applyQuaternion(facing)
+              .multiplyScalar(armSpans[striking]).clampLength(0,.39*axis.length())
+            if(axis.lengthSq()>.0001)aim(collar,axis,axis.clone().addScaledVector(shift,.59*follow))
+          }
+          // Hand off to the moving target during contact. A miss can
+          // carry farther into the performer's return than a blocked hit.
+          const arc=power*(1-.82*ramp(.26,.425)*(1-ramp(.51,.69)))
+          const shoulder=arm[0].getWorldPosition(new V())
+          const line=sample.hand.clone().multiplyScalar(T.MathUtils.clamp(sample.reach,.24,.987))
+          line.x=T.MathUtils.clamp(line.x,-.54,.54)
+          line.y=T.MathUtils.clamp(line.y,-.48,.41)
+          line.z=Math.max(.12,line.z)
+          const goal=line.clampLength(0,.987).multiplyScalar(armSpans[striking]).applyQuaternion(facing).add(shoulder)
+          const pole=new V(striking?-.17:.17,a.hook?-.16:-.31,-.04).applyQuaternion(facing)
+          followElbow(sample,facing,shoulder,goal,pole,1)
+          solve(...arm,goal,.86*arc*(a.guarded?1-.58*ramp(.45,.56):1),pole,true)
+        }
         const chin=targets.head.getWorldPosition(new V())
         for(let i=0;i<2;i++){
           // Keep the opposite hand beside the cheek and shorten the
