@@ -1133,8 +1133,12 @@ function resolve(f,a,tip,contact){
   else{
     b.guardImpact=null
     // Sample the defender before cancelling an interrupted stride.
+    const raisedLeg=b.attack?.kind==='k'?(b.attack.round?1:0):-1
+    const raised=b.targets.legs[raisedLeg]
     b.footing=a.kind==='f'?null:{
       origin:b.p.clone(),heavy:kick,rib:!!a.rib,impulse,response,lift,
+      interrupted:raised?{index:raisedLeg,thigh:raised[0].getWorldQuaternion(new T.Quaternion()),
+        knee:raised[1].quaternion.clone(),boot:raised[2].getWorldQuaternion(new T.Quaternion())}:null,
       ankles:b.targets.legs.map(chain=>chain[2].getWorldPosition(new V()))
     }
     b.stun=.25;b.attack=null;b.combo=0
