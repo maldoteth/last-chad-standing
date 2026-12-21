@@ -1643,7 +1643,11 @@ function ocean(scene,low,reefs,outer,mooring,washMap,film){
     texels[i*2+1]=(phase=phase*16807%2147483647)%256
   }
   const shoals=new T.DataTexture(texels,shoreSize,shoreSize,T.RGFormat)
-  shoals.magFilter=shoals.minFilter=T.LinearFilter
+  // Only the green channel's surface detail needs a filtered pyramid.
+  // All bed queries stay at level zero to match the swimmer and terrain.
+  shoals.generateMipmaps=true
+  shoals.magFilter=T.LinearFilter
+  shoals.minFilter=T.LinearMipmapLinearFilter
   shoals.wrapS=shoals.wrapT=T.RepeatWrapping
   shoals.needsUpdate=true
   // The outside row stretches to the horizon. Keep the inner lattice
@@ -1706,7 +1710,7 @@ function ocean(scene,low,reefs,outer,mooring,washMap,film){
       float coast=length(site);
       float fade=(1.-smoothstep(.59*rim,rim-2.,reach))*smoothstep(242.,277.,coast);
       if(fade<=0.)return vec3(0.);
-      float bed=(texture2D(shoals,site/715.+.5).r-.5)*2.5;
+      float bed=(textureLod(shoals,site/715.+.5,0.).r-.5)*2.5;
       float shoal=mix(smoothstep(.015,.55,bed),1.,smoothstep(312.,338.,coast));
       float strength=fade*(.16+.84*shoal);
       return strength*(${spectrum.map(([kx,kz,speed,amplitude,harmonic])=>
@@ -1753,7 +1757,8 @@ function ocean(scene,low,reefs,outer,mooring,washMap,film){
       return -dot(vec3(1.-f.x-f.y,f),vec3(texelFetch(seabed,a,0).r,
         texelFetch(seabed,a+dx,0).r,texelFetch(seabed,a+dz,0).r));
     }
-    float noiseSea(vec2 p){return texture2D(shoals,p/float(${shoreSize})).g;}
+    float noiseSea(vec2 p){return textureLod(shoals,p/float(${shoreSize}),0.).g;}
+    float foamNoise(vec2 p){return texture2D(shoals,p/float(${shoreSize})).g;}
     float swellNoise(vec2 p){
       vec2 cell=floor(p);
       return noiseSea(cell+smoothstep(vec2(0.),vec2(1.),fract(p))+.5);
@@ -1797,7 +1802,7 @@ function ocean(scene,low,reefs,outer,mooring,washMap,film){
                             wave(p-tap.yx,footprint)-wave(p+tap.yx,footprint)));
       vec3 eye=normalize(cameraPosition-wp);
       float distanceSea=length(p-cameraPosition.xz/6.5);
-      float bed=(texture2D(shoals,p/110.+.5).r-.5)*2.5;
+      float bed=(textureLod(shoals,p/110.+.5,0.).r-.5)*2.5;
       if(abs(wp.x+163.)<40.&&abs(wp.z-92.)<25.)bed=2.3;
       float depth=bed;
       if(length(p)>48.)depth=mix(bed,shelfDepth(wp.xz),smoothstep(48.,52.,length(p)));
@@ -1826,8 +1831,10 @@ function ocean(scene,low,reefs,outer,mooring,washMap,film){
       float gradeSea=length(slopeSea);
       vec2 onshore=-slopeSea/max(.018,gradeSea);
       float roll=noiseSea(p*.86+vec2(t*.31,t*.16));
-      float chop=noiseSea(p*13.7+N.xz*1.36+vec2(-t*.4,t*.66));
-      float froth=noiseSea(p*39.7+N.xz*2.6+vec2(t*.93,t*.77));
+      // Filter the warped coordinates before applying the foam thresholds.
+      // The short bubbles merge first as the beach recedes in the frame.
+      float chop=foamNoise(p*13.7+N.xz*1.36+vec2(-t*.4,t*.66));
+      float froth=foamNoise(p*39.7+N.xz*2.6+vec2(t*.93,t*.77));
       // Short ripples break up the reflection close to the surface.
       // Filter the fine band as it recedes instead of sparkling at distance.
       float capillary=1.-smoothstep(.007,.036,footprint);
@@ -1894,7 +1901,15 @@ function ocean(scene,low,reefs,outer,mooring,washMap,film){
         if(filmReady>.5)film=mix(film,foamFilm(q1,q2,weight,gain,filmLod),.81*capillary);
         froth=mix(froth,film,.82*resolvedSea);
       }
+      // Average the breaking edge over the phase swept by one pixel.
+      // Use both components so the estimate survives a phase wrap.
+      float phaseSpan=length(vec2(fwidth(pushSea),fwidth(liftSea)));
       float lip=smoothstep(.62,.985,pushSea);
+      if(surf>.001&&phaseSpan>.04){
+        float halfStep=min(1.25,.289*phaseSpan);
+        float centre=pushSea*cos(halfStep),spread=liftSea*sin(halfStep);
+        lip=.5*(smoothstep(.62,.985,centre-spread)+smoothstep(.62,.985,centre+spread));
+      }
       float laceMask=smoothstep(.24,.76,.53*chop+.47*froth+.12*(roll-.5));
       float breakStrength=smoothstep(.22,.63,.64*groupSea+.36*roll);
       float breaker=surf*lip*(.16+.84*laceMask)*(.17+.83*breakStrength);
