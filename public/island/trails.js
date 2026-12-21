@@ -27,7 +27,8 @@ const paths=[
 // the soil, ruts and shoulder breakup regardless of the number of paths.
 export function trails(){
   const size=1024,scale=size/110
-  const data=new Uint8Array(size*size).fill(255)
+  const data=new Uint8Array(size*size*2)
+  for(let i=0;i<data.length;i+=2)data[i]=255
   const range=2.4*scale
   for(const line of paths){
     const spline=new T.CatmullRomCurve3(line.map(([x,z])=>new T.Vector3(x,0,z)))
@@ -44,19 +45,32 @@ export function trails(){
         for(let u=Math.max(0,Math.floor(x+Math.min(dx,0)-range));u<=maxX;u++){
           const t=T.MathUtils.clamp(((u-x)*dx+(v-z)*dz)/extent,0,1)
           const r=u-x-dx*t,s=v-z-dz*t
-          const index=v*size+u
+          const index=2*(v*size+u)
           data[index]=Math.min(data[index],Math.round(Math.sqrt(r*r+s*s)*255/range))
         }
       }
     }
   }
-  const map=new T.DataTexture(data,size,size,T.RedFormat)
+  // Store the sand caught around each root beside the trail distance.
+  // The field is complete before the terrain's first texture upload.
+  function root(x,z,radius){
+    const cx=(x+55)*scale-.5,cz=(z+55)*scale-.5,r=radius*scale
+    for(let v=Math.max(0,Math.ceil(cz-r));v<=Math.min(size-1,cz+r);v++){
+      for(let u=Math.max(0,Math.ceil(cx-r));u<=Math.min(size-1,cx+r);u++){
+        const falloff=1-((u-cx)**2+(v-cz)**2)/(r*r)
+        if(falloff<=0)continue
+        const cell=2*(v*size+u)+1
+        data[cell]+=Math.round((255-data[cell])*.76*falloff*falloff)
+      }
+    }
+  }
+  const map=new T.DataTexture(data,size,size,T.RGFormat)
   map.magFilter=map.minFilter=T.LinearFilter
   map.needsUpdate=true
   function distance(x,z){
-    return (data[Math.floor((z+55)*scale)*size+Math.floor((x+55)*scale)]??255)*2.4/255
+    return (data[2*(Math.floor((z+55)*scale)*size+Math.floor((x+55)*scale))]??255)*2.4/255
   }
-  return {map,distance}
+  return {map,distance,root}
 }
 
 export const spanZ=-14
