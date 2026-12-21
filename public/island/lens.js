@@ -34,7 +34,8 @@ export function lens(renderer,camera,low,branchMask,weather){
   // Sample the final guard after alignment. Keep the two nearest
   // fighters, including a stationary defender outside the shutter pass.
   const guards=Array.from({length:4},()=>({
-    elbow:new T.Vector3(),wrist:new T.Vector3(),fist:new T.Vector3()
+    shoulder:new T.Vector3(),elbow:new T.Vector3(),wrist:new T.Vector3(),fist:new T.Vector3(),
+    radii:new T.Vector3()
   }))
   const faces=Array.from({length:2},()=>({
     pivot:new T.Vector3(),up:new T.Vector3(),forward:new T.Vector3(),scale:1
@@ -66,12 +67,19 @@ export function lens(renderer,camera,low,branchMask,weather){
       face.scale=T.MathUtils.clamp((headHeight??1.61)/1.61,.83,1.22)
       if(low){count+=2;continue}
       for(let side=0;side<2;side++){
-        const [,elbow,wrist]=actor.targets.arms[side]
+        const [shoulder,elbow,wrist]=actor.targets.arms[side]
         const arm=guards[count++]
+        shoulder.getWorldPosition(arm.shoulder)
         elbow.getWorldPosition(arm.elbow)
         wrist.getWorldPosition(arm.wrist)
         const finger=actor.targets.knuckles?.[side]??wrist
         finger.getWorldPosition(arm.fist)
+        // Fit each shadow to the posed rig. Keep a minimum for the
+        // glove on skeletons whose knuckle marker is at the wrist.
+        arm.radii.set(
+          T.MathUtils.clamp(.29*arm.shoulder.distanceTo(arm.elbow),.073,.115),
+          T.MathUtils.clamp(.25*arm.elbow.distanceTo(arm.wrist),.055,.084),
+          T.MathUtils.clamp(arm.wrist.distanceTo(arm.fist),.085*face.scale,.105*face.scale))
       }
     }
     return count
@@ -160,7 +168,7 @@ export function lens(renderer,camera,low,branchMask,weather){
         return (1.-smoothstep(.42,1.22,dot(q,q)))*smoothstep(-.032,.048,front);
       }
       #ifdef LIGHT_SCATTER
-      struct Guard {vec3 elbow;vec3 wrist;vec3 fist;};
+      struct Guard {vec3 shoulder;vec3 elbow;vec3 wrist;vec3 fist;vec3 radii;};
       uniform Guard guards[4];
       // The key already casts a shadow. Remove only the diffuse fill
       // hidden by a nearby forearm or glove on the outward hemisphere.
@@ -983,13 +991,22 @@ export function lens(renderer,camera,low,branchMask,weather){
               for(int i=0;i<4;i++){
                 if(i>=guardCount)break;
                 Guard arm=guards[i];
-                float sleeve=coverFill(world,surfaceDir,arm.elbow,arm.wrist,.068);
-                float glove=coverFill(world,surfaceDir,arm.wrist,arm.fist,.094);
-                blocked=max(blocked,max(sleeve,glove));
+                // Skip receivers beyond the reach of even the longest
+                // beam shadow. All three segments meet near this elbow.
+                vec3 deltaArm=world-arm.elbow;
+                if(dot(deltaArm,deltaArm)>2.56)continue;
+                vec3 r=arm.radii;
+                float upper=coverFill(world,surfaceDir,arm.shoulder,arm.elbow,r.x);
+                float sleeve=coverFill(world,surfaceDir,arm.elbow,arm.wrist,r.y);
+                float glove=coverFill(world,surfaceDir,arm.wrist,arm.fist,r.z);
+                // Overlap at the elbow is a single occluder. Avoid a
+                // dark seam as the arm folds back across the chest.
+                blocked=max(blocked,max(upper,max(sleeve,glove)));
                 if(sun>.035&&incidence>0.){
-                  float forearmCut=coverBeam(world,surfaceDir,facingSun,arm.elbow,arm.wrist,.064);
-                  float gloveCut=coverBeam(world,surfaceDir,facingSun,arm.wrist,arm.fist,.085);
-                  shadow=max(shadow,max(forearmCut,gloveCut));
+                  float upperCut=coverBeam(world,surfaceDir,facingSun,arm.shoulder,arm.elbow,.91*r.x);
+                  float forearmCut=coverBeam(world,surfaceDir,facingSun,arm.elbow,arm.wrist,.94*r.y);
+                  float gloveCut=coverBeam(world,surfaceDir,facingSun,arm.wrist,arm.fist,.90*r.z);
+                  shadow=max(shadow,max(upperCut,max(forearmCut,gloveCut)));
                 }
               }
               // Preserve diffuse sky under the guard. Bring out broad
