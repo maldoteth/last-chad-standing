@@ -489,6 +489,13 @@ export function bindMotion(model,bones,get,cc){
       if(!attack.guidance)return
       weight*=attack.guidance
     }
+    // A dodge can remove the aim constraint between extension frames.
+    // Keep the last guided line through the miss. Never acquire a new
+    // target on the return if this punch had no aim point to begin with.
+    if(kind==='j'&&!attack.landed&&(lost||attack.done)){
+      if(!attack.contact)return
+      attack.committed=true
+    }
     const locked=(attack.landed||attack.committed)&&attack.contact
     if(!locked&&lost){
       attack.contact=null
@@ -743,12 +750,27 @@ export function bindMotion(model,bones,get,cc){
       const goal=attack.hook?contact(body.chest,.249,-.037):contact(body.head,.205,.025)
       let pole
       followHit(goal)
+      const missed=attack.committed&&!attack.landed
+      if(missed){
+        // Continue through empty space on the attacker's own clock.
+        // The elbow starts to fold before the glove draws back.
+        const from=attack.aimPhase??phase
+        const pass=ramp(from,Math.max(.55,from+.065))
+        const retract=ramp(.57,.73)
+        const travel=attack.hook?.026:attack.cross?.087:.058
+        goal.addScaledVector(forward,travel*pass-.11*retract)
+      }
       if(attack.hook){
         // Carry the wrist around the near ribs instead of punching
         // through the centre of the torso on the way out.
         const sweep=.277-.174*ramp(.29,.53)
         const side=new V(forward.z,0,-forward.x)
         if(!locked)goal.addScaledVector(side,sweep)
+        if(missed){
+          const previous=T.MathUtils.smoothstep(attack.aimPhase??phase,.29,.53)
+          const remaining=.174*(ramp(.29,.53)-previous)
+          goal.addScaledVector(side,-remaining-.083*ramp(.51,.647))
+        }
         // The forearm sweeps inward with the elbow still outside the
         // glove. Keep a bend on shorter rigs, even when missing long.
         const [shoulder,elbow,wrist]=arms[0].map(o=>o.getWorldPosition(new V()))
@@ -760,6 +782,7 @@ export function bindMotion(model,bones,get,cc){
       if(!locked){
         if(target.block&&target.en>7)intercept(body.arms,goal,forward)
         attack.contact=goal.clone()
+        attack.aimPhase=phase
       }
       let compression=0,shoulderGive=0
       if(attack.guarded){
