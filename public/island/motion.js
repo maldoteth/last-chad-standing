@@ -1372,7 +1372,7 @@ export function bindMotion(model,bones,get,cc){
     const confidence=T.MathUtils.smoothstep(radius,.017,.081)
     // In a relaxed guard leave normal turnout alone. As weight comes
     // off a foot, retain a guide for a knee drifting across the boot.
-    const drift=planted?T.MathUtils.smoothstep(Math.abs(angle),.32,.93):0
+    const drift=planted?Number(planted)*T.MathUtils.smoothstep(Math.abs(angle),.32,.93):0
     const pressure=Math.max(T.MathUtils.clamp(load,0,1),.68*drift)
     if(!pressure)return null
     const reliable=1-T.MathUtils.smoothstep(Math.abs(angle),1.48,Math.PI)
@@ -1671,16 +1671,22 @@ export function bindMotion(model,bones,get,cc){
           }
         }
       }
-      const floor=f.p.y+T.MathUtils.clamp(ground(target.x,target.z)-f.p.y,-.22,.22)
+      // Hand off the last running contact after the animated toe turn.
+      // The leading boot releases first as it starts the entry step.
+      const hold=mark.stridePad?strideContact(i,target,end,phase,!i,mark.stridePad):0
+      const lift=shift*(i?.054:.073)*Math.sin(Math.PI*step)*(1-hold)+gatherLift
+      const blend=mark.airborne?1-ramp(0,.27):0
+      const plantedWeight=(1-blend)*(1-T.MathUtils.smoothstep(lift,.004,.046))
+      const floor=T.MathUtils.clamp(foothold(f.p,target,.22,plantedWeight),f.p.y-.22,f.p.y+.22)
       const bottom=floorPoints[i](target,ground)
       if(!Number.isFinite(bottom))continue
-      target.y=end.y+floor-bottom+shift*(i?.054:.073)*Math.sin(Math.PI*step)+gatherLift
-      const blend=mark.airborne?1-ramp(0,.27):0
+      target.y=end.y+floor-bottom+lift
       target.lerp(end,blend)
       foot.target=target
+      foot.planted=plantedWeight
       const planted=mark.press?1-ramp(.74,.985):1-T.MathUtils.smoothstep(distance,.18,.34)
       const leadLoad=i?0:.67*transfer*step*planted
-      foot.load=Math.max(landingPressure(i,landingLoad),.54*pressure*pivot,leadLoad)
+      foot.load=Math.max(landingPressure(i,landingLoad),.54*pressure*pivot,leadLoad,.48*hold)
       // Measure both legs before moving the pelvis. The lower foot
       // can run out of reach while the other is already on the ground.
       const minimum=legDrop(i,target,end)
@@ -1698,11 +1704,11 @@ export function bindMotion(model,bones,get,cc){
     model.position.y-=Math.min(drop,.087*supportLength)
     let supportGap=Infinity
     for(let i=0;i<2;i++){
-      const {target,load}=punchFeet[i]
+      const {target,load,planted}=punchFeet[i]
       if(!target)continue
       const [hip,knee,boot]=legs[i]
       const end=boot.getWorldPosition(new V())
-      const pole=loadedKnee(f,i,target,end,load)
+      const pole=loadedKnee(f,i,target,end,load,planted)
       solve(hip,knee,boot,target,1,pole,true,false)
       const landed=soles[i]=boot.getWorldPosition(new V())
       const surface=f.p.y+T.MathUtils.clamp(ground(landed.x,landed.z)-f.p.y,-.22,.22)
@@ -1722,8 +1728,7 @@ export function bindMotion(model,bones,get,cc){
   const stridePads=[null,null]
   // Keep the part of the boot that carried the last stride stationary.
   // A heel strike and a toe-off have very different ankle trajectories.
-  function strideContact(i,at,ankle,phase,striking){
-    const pad=stridePads[i]
+  function strideContact(i,at,ankle,phase,striking,pad=stridePads[i]){
     if(!pad||phase>=.28)return 0
     const heel=new V(),toe=new V()
     if(!floorPoints[i].sample(heel,toe))return 0
@@ -2184,35 +2189,48 @@ export function bindMotion(model,bones,get,cc){
       let name='Punch_Jab',phase=0,weight=1,drive=0,heave=0,carry=0
       const kicking=f.attack?.kind==='k'&&f.down==null
       const support=f.attack?.round?0:1
-      if(kicking&&cycle!==f.attack){
+      const kickEntry=kicking&&cycle!==f.attack
+      const punchEntry=f.attack?.kind==='j'&&f.attack.feet&&f.down==null&&!f.attack.sampledStride
+      if(kickEntry){
         cycle=f.attack
         touchdown.fill(null)
         stridePads.fill(null)
         landingPad=null
+        anchor=previous[support]?.clone()||ankle(support)
+        anchor.z=T.MathUtils.clamp(anchor.z,-.085,.18)
+        anchor.x=(support?-1:1)*T.MathUtils.clamp(Math.abs(anchor.x),.065,.27)
+        plant=null;ball=null;forefoot=null
+      }
+      if(kickEntry||punchEntry){
+        if(punchEntry)f.attack.sampledStride=true
         for(let i=0;i<2;i++){
           const recent=previous[i]&&lastFoot[i].distanceToSquared(f.p)<1.44
-          if(recent)entry[i].copy(lastFoot[i])
-          else legs[i][2].getWorldPosition(entry[i])
-          entryLift[i]=0
-          // Read the previous rendered stride before sampling the kick.
+          if(kicking){
+            if(recent)entry[i].copy(lastFoot[i])
+            else legs[i][2].getWorldPosition(entry[i])
+            entryLift[i]=0
+          }
+          // Read the previous rendered stride before sampling the strike.
           // Test each pad against its own patch of sloping ground.
           const pad=targets.feet?.[i]
           if(wasRunning&&recent&&dt>0&&dt<=.16&&pad?.valid){
             const {rear,front}=pad
             const heelGap=rear.y-ground(rear.x,rear.z),toeGap=front.y-ground(front.x,front.z)
             const gap=Math.min(heelGap,toeGap)
-            if(Number.isFinite(gap))entryLift[i]=T.MathUtils.clamp(gap,0,.42*height)
+            if(kicking&&Number.isFinite(gap))entryLift[i]=T.MathUtils.clamp(gap,0,.42*height)
             if(pad.skinned&&gap>-.06&&gap<.052&&Math.abs(heelGap-toeGap)<.24){
               const roll=T.MathUtils.smoothstep(heelGap-toeGap,-.023,.023)
-              stridePads[i]={site:rear.clone().lerp(front,roll),front:roll,
+              const contact={site:rear.clone().lerp(front,roll),front:roll,
                 weight:1-T.MathUtils.smoothstep(gap,.012,.052)}
+              if(kicking)stridePads[i]=contact
+              else{
+                const mark=f.attack.feet[i]
+                mark.stridePad=contact
+                if(gap<.025)mark.airborne=false
+              }
             }
           }
         }
-        anchor=previous[support]?.clone()||ankle(support)
-        anchor.z=T.MathUtils.clamp(anchor.z,-.085,.18)
-        anchor.x=(support?-1:1)*T.MathUtils.clamp(Math.abs(anchor.x),.065,.27)
-        plant=null;ball=null;forefoot=null
       }
       if(!kicking)anchor=null
       if(f.preview){
