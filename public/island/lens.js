@@ -791,11 +791,17 @@ export function lens(renderer,camera,low,branchMask,weather){
               // A shorter distance to the receiver sharpens its edge.
               vec2 closeSpray=mat2(.8,-.6,.6,.8)*spray;
               closeSpray.y+=.045*sin(1.47*clock+closeSpray.x*2.1);
-              // Average coverage across the sun disc. At 1024 texels
-              // per spray the shoulder receives a roughly 2 cm filter.
-              // Feather the tips without tracing a square around the card.
+              // Retain narrow leaflets on raised surfaces. Widen the
+              // penumbra towards the ground and on grazing surfaces
+              // where a single pixel covers several leaflets.
               vec2 bladeUV=closeSpray*.68+vec2(.34,.58);
-              float lowLeaves=textureLod(branchMask,bladeUV,4.76+penumbra-.94*aboveFloor).a;
+              vec2 dx=projected(alongX),dy=projected(alongY);
+              float footprint=max(dot(dx,dx),dot(dy,dy));
+              float texelsPerMetre=.68*float(textureSize(branchMask,0).x);
+              float pixelLevel=.5*log2(max(1.,footprint*texelsPerMetre*texelsPerMetre));
+              float leafLevel=max(pixelLevel,4.76+penumbra-2.27*aboveFloor);
+              float lowLeaves=textureLod(branchMask,bladeUV,leafLevel).a;
+              lowLeaves=mix(lowLeaves,smoothstep(.095,.64,lowLeaves),shoulderZone);
               vec2 card=abs(fract(bladeUV)-.5);
               float tips=1.-smoothstep(.34,.54,length(card*card)*2.);
               sprayCover=lowLeaves*tips*opening*woodlandFocus*(1.-blur);
@@ -837,7 +843,7 @@ export function lens(renderer,camera,low,branchMask,weather){
               // The open centre of the split admits direct sun even
               // where the high canopy texture is dense. Retain the
               // sharp shadows of the lower spray across that opening.
-              float coreWidth=.26+.12*windowLight;
+              float coreWidth=.45+.16*windowLight;
               float openBand=1.-smoothstep(coreWidth,coreWidth+.29,bandDistance);
               crownBreak=openBand*opening*(1.-.94*lower)*(.91+.09*detail)
                 *understory*woodlandFocus*(1.-blur)*(1.-.91*rim);
@@ -893,7 +899,7 @@ export function lens(renderer,camera,low,branchMask,weather){
             // Integrate partial branch coverage after shaping the light.
             // Applying it before the squared beam terms darkens the edge
             // at a different rate for each opening.
-            float leafPass=(1.-.84*sprayCover)*(1.-branchCover);
+            float leafPass=(1.-(.84+.15*aboveFloor)*sprayCover)*(1.-branchCover);
             float shaping=nearClearing*aboveFloor*reliable*(1.-blur);
             // A turning shoulder changes incidence, not the size of
             // the canopy opening. Shape the light after the nonlinear
@@ -930,8 +936,10 @@ export function lens(renderer,camera,low,branchMask,weather){
             exposure=mix(exposure,bodyKey,litSide);
             // Hold the cool sky fill under the leaves while the open
             // parts of the beam reach the pale shoulder of the film curve.
-            float clearBeam=litSide*openSun*keySide*leafPass;
-            directSun*=1.+.62*clearBeam;
+            // Byte targets lack the material normal in alpha. Use the
+            // reconstructed plane there so they still receive the key.
+            float clearBeam=max(litSide,shaping)*openSun*keySide*leafPass;
+            directSun*=1.+1.46*clearBeam;
             skylit*=1.-.26*litSide*(1.-keySide);
             skylit*=1.-.19*shaping*(1.-sunward)*(1.-skyWindow);
             // Keep cool diffuse light on the side turned away from
@@ -994,9 +1002,10 @@ export function lens(renderer,camera,low,branchMask,weather){
             float shoulder=shaping*brightGap*mix(wrap,keySide,litSide);
             float silver=shoulder*smoothstep(.35,1.42,energy);
             float pale=.115+.11*sun*leafPass+.17*brightGap+.28*silver;
-            lit=mix(lit,vec3(energy),pale+.19*clearBeam*smoothstep(.42,1.52,energy));
+            float hot=clearBeam*smoothstep(.28,1.24,energy);
+            lit=mix(lit,vec3(energy),min(.94,pale+.37*hot));
             float compression=2.35+1.12*woodlandFocus-.68*brightGap;
-            float rolloff=inversesqrt(1.+mix(compression,1.08-.48*beamCore,shoulder)*excess);
+            float rolloff=inversesqrt(1.+mix(compression,.86-.45*beamCore,max(shoulder,hot))*excess);
             lit*=mix(1.,rolloff,mix(sun,1.,woodlandFocus));
             lit+=skylight(world)*vec3(1.,.96,.76);
             // Dilute the projected shadow on heavily defocused pixels.
