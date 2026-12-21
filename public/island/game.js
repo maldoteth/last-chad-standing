@@ -2284,7 +2284,20 @@ function render(now){
     // exchange in view until the fighters separate or start a kick.
     const guardPocket=covering?pocket*(1-T.MathUtils.smoothstep(me.moving,.2,.85)):0
     const handTarget=(boxing?1-prepare:.46*pocket+.29*guardPocket)*(1-handRelease)
-    const handRate=wide||winding?12:boxing||handRelease>0?9:handTarget>handView?3.5:2
+    // Let the lens follow the visible glove before the camera dolly
+    // settles. A jab reaches contact at .45, well before full recovery.
+    // Blend back into the held shot at retraction and on a kick cue.
+    let extension=0
+    if(boxing&&exchange&&!winding){
+      for(const actor of [me,rival]){
+        const a=actor.attack
+        if(a?.kind!=='j'||a.target!==(actor===me?rival:me))continue
+        const phase=a.age/a.duration
+        extension=Math.max(extension,T.MathUtils.smoothstep(phase,.035,.33)*
+          (1-T.MathUtils.smoothstep(phase,.52,.85)))
+      }
+    }
+    const handRate=wide||winding?12:boxing||handRelease>0?9+5*extension:handTarget>handView?3.5:2
     handView=T.MathUtils.lerp(handView,handTarget,1-Math.exp(-poseDt*handRate))
     // Keep the planted heel inside the frame when a block becomes a
     // kick. Close the same distance as before once punches take over.
@@ -2645,7 +2658,12 @@ function render(now){
       const heads=[me,rival].map(actor=>actor.targets.head.getWorldPosition(new V()))
       const blend=T.MathUtils.smoothstep(duel,.45,.78)
       const full=blend*(1-crowd)*T.MathUtils.smoothstep(kickView,.18,.81)
-      const hands=inside*(1-full)
+      // Fit the moving fists independently of the boom. A kick, a
+      // crowd or portrait play still gets the wider composition.
+      const punchFit=extension*(1-crowd)*T.MathUtils.smoothstep(duel,.52,.85)*
+        T.MathUtils.smoothstep(cam.aspect,1.21,1.64)*(1-T.MathUtils.smoothstep(range,1.34,1.78))
+      const hands=Math.max(inside,punchFit)*(1-full)
+      const zoomLimit=1.35+.23*hands
       // Compose for the approaching punch lens before tightening it.
       // At the base field of view a near brow can look comfortably
       // inside the frame yet force a pullback as soon as the jab lands.
@@ -2726,7 +2744,7 @@ function render(now){
         }
         if(belt<highest){
           const span=Math.min(1.38,(highest-belt)*.5)
-          const fit=T.MathUtils.clamp((.88+.044*boxingFit)*tangent/Math.tan(span),.89,1.35)
+          const fit=T.MathUtils.clamp((.88+.044*boxingFit)*tangent/Math.tan(span),.89,zoomLimit)
           portraitZoom=T.MathUtils.lerp(1,fit,hands)
         }
       }
@@ -2789,7 +2807,9 @@ function render(now){
       // Reproject after tilting, including both ends of each sole.
       // Use the tangent to each joint sphere so an off-axis glove
       // stays in frame even when its centre is still well inside.
-      let ceiling=1.35
+      // A jab can start while the camera is still backing the guard.
+      // Allow extra optical reach only where the animated joints fit.
+      let ceiling=zoomLimit
       if(blend>0){
         inverse.copy(cam.quaternion).invert()
         const p=new V()
@@ -2802,8 +2822,8 @@ function render(now){
           p.copy(point).sub(cam.position).applyQuaternion(inverse)
           if(p.z>=-.28)return
           const reach=Math.max(extent(p.y,radius),extent(p.x,radius)/cam.aspect)
-          const fit=T.MathUtils.clamp(.965*tangent/reach,.79,1.35)
-          ceiling=Math.min(ceiling,T.MathUtils.lerp(1.35,fit,amount))
+          const fit=T.MathUtils.clamp(.965*tangent/reach,.79,zoomLimit)
+          ceiling=Math.min(ceiling,T.MathUtils.lerp(zoomLimit,fit,amount))
         }
         const joint=new V()
         for(const actor of [me,rival]){
@@ -2841,7 +2861,7 @@ function render(now){
       // Ease out of the punch close-up as the knee rises. Only a
       // framing constraint should force an immediate change of lens.
       const targetZoom=Math.min(zoom,ceiling)
-      const rate=targetZoom<cam.zoom?14:4.8+3.6*hands
+      const rate=targetZoom<cam.zoom?14:4.8+3.6*hands+7*punchFit
       const ease=T.MathUtils.lerp(cam.zoom,targetZoom,1-Math.exp(-poseDt*rate))
       shotZoom(Math.abs(targetZoom-ease)<.0005?targetZoom:Math.min(ease,ceiling))
     }else{
