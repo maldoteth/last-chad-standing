@@ -1572,6 +1572,7 @@ export function bindMotion(model,bones,get,cc){
   const punchFeet=[{},{}]
   function punchStep(f,attack,phase,moving,landingLoad){
     const {start,feet}=attack
+    const recorded=punchPose(attack,phase)?.feet
     const ramp=(a,b)=>T.MathUtils.smoothstep(phase,a,b)
     const travel=f.p.clone().sub(start)
     travel.y=0
@@ -1600,8 +1601,21 @@ export function bindMotion(model,bones,get,cc){
       const transfer=attack.cross&&!mark.airborne?pivot:0
       const target=mark.at.clone().addScaledVector(travel,step)
       const bearing=i?1-step*(1-staying):staying
+      // Only correct the turn missing from the base pose. Rotate before
+      // measuring the pad so its world anchor survives the heel sweep.
+      if(i&&recorded&&bearing&&pivot&&mark.pivot&&mark.toe){
+        const toe=mark.toe.getWorldPosition(new V()).sub(end)
+        const from=mark.lever
+        const current=Math.atan2(from.z*toe.x-from.x*toe.z,from.x*toe.x+from.z*toe.z)
+        const error=angleGap(recorded.yaw-current)
+        const trust=1-T.MathUtils.smoothstep(Math.abs(error),.69,1.36)
+        const yaw=T.MathUtils.clamp(error,-.38,.38)*pivot*bearing*trust*.81
+        const local=turnAxis.clone().applyQuaternion(boot.parent.getWorldQuaternion(new Q()).invert())
+        boot.quaternion.premultiply(new Q().setFromAxisAngle(local,yaw))
+      }
+      const heel=recorded?T.MathUtils.lerp(.26,recorded.lift,.84):.26
       const drivePad=i&&transfer&&bearing&&mark.pivot
-        ?rollSole(i,boot,transfer*bearing,.26,true,target):null
+        ?rollSole(i,boot,transfer*bearing,heel,true,target):null
       const ball=mark.toe
       if(ball){
         const lever=ball.getWorldPosition(new V()).sub(end)
@@ -1670,7 +1684,15 @@ export function bindMotion(model,bones,get,cc){
       // Measure both legs before moving the pelvis. The lower foot
       // can run out of reach while the other is already on the ground.
       const minimum=legDrop(i,target,end)
-      const bent=foot.load>0?legDrop(i,target,end,.52*foot.load):minimum
+      // Keep the measured bend on the loaded leg. Release it during
+      // the gathering step rather than pulling the pelvis down in air.
+      let flex=.52*foot.load
+      if(recorded&&!mark.airborne){
+        const support=i?bearing:step*planted
+        const blend=pivot*support*(1-T.MathUtils.smoothstep(moving,.05,.42))
+        flex=T.MathUtils.lerp(flex,T.MathUtils.clamp(recorded.flex[i],.14,.86),.83*blend)
+      }
+      const bent=flex>0?legDrop(i,target,end,flex):minimum
       drop=Math.max(drop,(1-blend)*Math.max(minimum,bent))
     }
     model.position.y-=Math.min(drop,.087*supportLength)

@@ -1,16 +1,20 @@
 import {MathUtils,Vector3} from 'three'
 
-// Ignore room translation. Reconstruct the performer from the pelvis up
+// Ignore room translation. Reconstruct the performer around the pelvis
 // and express hand travel in units of their own arm span.
 function measure({skeleton,clip},side,hook){
   const bone=name=>skeleton.bones.find(b=>b.name===name)
   const shoulder=bone(side+'Arm'),elbow=bone(side+'ForeArm'),wrist=bone(side+'Hand')
   const opposite=bone((side==='Left'?'Right':'Left')+'Arm')
   const hips=bone('Hips')
+  const knees=['Left','Right'].map(prefix=>bone(prefix+'Leg'))
+  const ankles=['Left','Right'].map(prefix=>bone(prefix+'Foot'))
+  const toe=bone('RightToeBase')
+  const stance=toe&&knees.every(Boolean)&&ankles.every(Boolean)
   const span=elbow.position.length()+wrist.position.length()
   const tracks=[]
   const chain=new Set()
-  for(let tip of [wrist,opposite]){
+  for(let tip of [wrist,opposite,...(stance?ankles:[])]){
     while(tip?.isBone){
       chain.add(tip)
       tip=tip.parent
@@ -36,7 +40,12 @@ function measure({skeleton,clip},side,hook){
     const score=Math.hypot(line.x,line.z)-.38*Math.abs(line.y+(hook?.21:0))-
       .88*MathUtils.smoothstep(sideways,.78,.98)
     if(frame>=2&&frame<tracks[0][1].times.length-2&&score>best){best=score;peak=frame}
-    frames.push({hand,fore,socket,line,spine})
+    // Both knee angles are independent of room heading. Keep the rear
+    // toe in room space to measure its turn relative to the entry pose.
+    const flex=stance?knees.map((knee,i)=>knee.position.angleTo(
+      ankles[i].position.clone().applyQuaternion(knee.quaternion))):null
+    const lever=stance?toe.getWorldPosition(new Vector3()).sub(ankles[1].getWorldPosition(new Vector3())):null
+    frames.push({hand,fore,socket,line,spine,flex,lever})
   }
   if(!(best>.45)||peak<2||peak>=frames.length-2)throw new Error('No punch extension')
   const up=new Vector3(0,1,0),line=frames[peak].line
@@ -48,6 +57,9 @@ function measure({skeleton,clip},side,hook){
   if(!Number.isFinite(rate)||rate<=0)throw new Error('Invalid capture timing')
   const start=Math.max(0,peak-Math.round(.32*rate))
   const end=Math.min(frames.length-1,peak+Math.round(.39*rate))
+  const pitch=v=>Math.atan2(-v.y,Math.hypot(v.x,v.z))
+  const entry=frames[start].lever
+  const flat=stance?Math.min(pitch(entry),pitch(frames[end].lever)):0
   // Match playback speed across contact even if the recording ends
   // sooner on one side. Preserve the measured hand and torso timing.
   const enter=(peak-start)/.45,exit=(end-peak)/.55
@@ -63,7 +75,15 @@ function measure({skeleton,clip},side,hook){
     const bend=at('fore').projectOnPlane(hand)
     const socket=at('socket')
     const shoulderShift=socket.clone().sub(frames[start].socket)
-    return {hand,reach,bend,shoulderShift,socket,spine:at('spine').normalize()}
+    let feet=null
+    if(stance){
+      const lever=at('lever')
+      const yaw=Math.atan2(entry.z*lever.x-entry.x*lever.z,entry.x*lever.x+entry.z*lever.z)
+      const lift=MathUtils.clamp(pitch(lever)-flat,0,.46)
+      const flex=frames[i].flex.map((v,k)=>MathUtils.lerp(v,frames[next].flex[k],frame-i))
+      if(Number.isFinite(yaw+lift+flex[0]+flex[1]))feet={yaw,lift,flex}
+    }
+    return {hand,reach,bend,shoulderShift,socket,spine:at('spine').normalize(),feet}
   }
 }
 
