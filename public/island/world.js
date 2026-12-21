@@ -1771,6 +1771,7 @@ function ocean(scene,low,reefs,outer,mooring,washMap,film){
       float depth=bed;
       if(length(p)>48.)depth=mix(bed,shelfDepth(wp.xz),smoothstep(48.,52.,length(p)));
       depth+=wp.y;
+      float depthPixel=fwidth(depth);
       N=normalize(N-vec3(swellSlope.x,0.,swellSlope.y));
       // Recover the depth gradient in metres before branching on surf.
       // The signed determinant keeps the shore direction fixed when
@@ -1901,10 +1902,29 @@ function ocean(scene,low,reefs,outer,mooring,washMap,film){
       col=mix(col,foamLight,churn);
       if(depth<.56&&length(p)>39.){
         float run=swashHeight(wp.xz,t);
+        // A falling wave drains seaward in fingers. Let a fresh crest
+        // flood those channels instead of retracing the outgoing foam.
+        float falling=smoothstep(-.012,.025,swashHeight(wp.xz,t-.16)-run);
         float spent=1.-smoothstep(.02,.19,run);
-        float backwash=1.-smoothstep(.009,.074,abs(depth-.21*spent+.063*(chop-.5)));
-        float foamLine=backwash*(.21+.66*froth)*smoothstep(39.,42.,length(p));
-        col=mix(col,vec3(.79,.94,.93),foamLine);
+        float retreat=spent*(.38+.62*falling);
+        vec2 drainSite=wp.xz+onshore*(1.46*retreat);
+        float channel=swellNoise(drainSite*.29+vec2(.073,-.04)*t);
+        float tongue=smoothstep(.22,.79,.69*channel+.31*roll);
+        float reach=retreat*(.075+.21*tongue);
+        float scallop=(.018+.071*falling)*(chop-.5)+.043*(froth-.5);
+        float contour=depth-reach+scallop;
+        // Convert the width in metres to a depth interval on this
+        // slope. Conserve coverage when a pixel spans the whole lip.
+        float width=clamp(.39*gradeSea,.019,.061)*(.73+.52*tongue);
+        float filterWidth=width+min(.19,.5*depthPixel);
+        float rim=(1.-smoothstep(.13*filterWidth,filterWidth,abs(contour)))*width/filterWidth;
+        float trailing=1.-smoothstep(.01,.12,abs(contour+.074*retreat));
+        float gaps=smoothstep(.32,.68,.44*channel+.34*froth+.22*chop);
+        float broken=max(rim*(.16+.84*gaps),.57*trailing*falling*gaps*laceMask);
+        float foamLine=broken*(.38+.56*froth)*smoothstep(39.,42.,length(p))*
+          (1.-smoothstep(.32,.73,gradeSea))*(1.-smoothstep(.14,.55,footprint));
+        col=mix(col,foamLight,foamLine);
+        foam=max(foam,foamLine);
       }
       // Carry the colour of the outer shelves out over the shallows.
       // Project back along the view ray for a broken dark reflection.
