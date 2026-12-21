@@ -22,11 +22,11 @@ export default defineConfig(() => ({
         const { PNG } = load("pngjs");
         const jpeg = load("jpeg-js");
         for (const [file, input, limit, matte] of [
-          ["panorama", "island-arena.png", 1440, false],
-          ["duel", "intro-shift.png", 1280, false],
-          ["fighters", "intro-fighters.png", 960, true],
-          ["knuckles", "intro-punch.png", 640, true],
-          ["palm", "intro-palm.png", 512, true],
+          ["panorama", "island-arena.png", 1240, false],
+          ["duel", "intro-shift.png", 1120, false],
+          ["fighters", "intro-fighters.png", 832, true],
+          ["knuckles", "intro-punch.png", 584, true],
+          ["palm", "intro-palm.png", 408, true],
         ] as const) {
           const src = PNG.sync.read(readFileSync(path.resolve(input)));
           const ratio = Math.max(1, src.width / limit);
@@ -38,7 +38,7 @@ export default defineConfig(() => ({
               data.writeUInt32LE(src.data.readUInt32LE(from), (y * width + x) * 4);
             }
           }
-          const source = jpeg.encode({ data, width, height }, 76).data;
+          const source = jpeg.encode({ data, width, height }, 68).data;
           this.emitFile({ type: "asset", fileName: `island/${file}.jpg`, source });
           if (matte) {
             for (let i = 0; i < data.length; i += 4) {

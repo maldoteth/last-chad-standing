@@ -10,7 +10,7 @@
 if(new URLSearchParams(location.search).has('opening'))document.documentElement.classList.add('loading-intro')
 </script>
 <style>
-.loading-intro #cover{visibility:hidden}
+.loading-intro #cover,#cover[inert],.loading-intro #opening{visibility:hidden}
 *{box-sizing:border-box;touch-action:none;user-select:none}
 body{background:#07161c;color:#fff;margin:0;overflow:hidden;font:700 14px Arial,sans-serif}
 canvas{display:block}#world,#hud,#cover,#hurt{position:fixed;inset:0}
@@ -134,8 +134,11 @@ meter::-webkit-meter-optimum-value{background:#dcff49}#energy::-webkit-meter-opt
 if(new URLSearchParams(location.search).has('opening')){
   const sheet=document.createElement('link')
   sheet.rel='stylesheet'
-  sheet.href='/island/opening.css?depth'
-  document.head.append(sheet)
+  sheet.href='/island/opening.css?perspective'
+  window.introStyleReady=new Promise(resolve=>{
+    sheet.onload=sheet.onerror=resolve
+    document.head.append(sheet)
+  })
 }
 </script>
 <div id="island" hidden><div id="pins"></div>
@@ -152,6 +155,7 @@ let entry
 if(new URLSearchParams(location.search).has('opening')){
   try{
     const {openIsland}=await import('/island/opening.js?depth')
+    await window.introStyleReady
     entry=openIsland()
   }catch(error){
     console.warn('Opening unavailable',error)

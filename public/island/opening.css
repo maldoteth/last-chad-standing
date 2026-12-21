@@ -137,7 +137,11 @@
 }
 #opening.live .planes { display:none }
 #opening.waiting :is(.pitch,#castPlate,#palmPlate) { visibility:hidden }
-#opening:not(.live) .pitch { width:52%; right:1%; top:13% }
+#opening:not(.live) .pitch { width:54%; right:1%; top:13% }
+#opening:not(.live) .pitch::before {
+  content:""; position:absolute; inset:-8% -4% 43%; z-index:-1;
+  background:radial-gradient(ellipse,#ffe2acb0,transparent 71%);
+}
 #opening .pitch { isolation:isolate }
 #siteTitle { filter:drop-shadow(0 0 2px #fff3dc) drop-shadow(0 5px 3px #201005a6) }
 #opening:not(.live) p { color:white; text-shadow:0 2px 3px black,0 0 12px black }
@@ -153,12 +157,15 @@
 }
 @media (prefers-reduced-motion:no-preference) {
   .assembled .planes > * { animation: stack 3.2s cubic-bezier(.5,0,.24,1) both }
-  .assembled #islandPlate { --depth:translate3d(27%,-8%,-32vw) rotateY(-36deg) scale(.8) }
-  .assembled #mountains { --depth:translate3d(16%,0,-16vw) rotateY(-36deg) scale(.8) }
-  .assembled #grandstand { --depth:translate3d(5%,3%,0) rotateY(-36deg) scale(.8) }
-  .assembled #castPlate { --depth:translate3d(19%,-8%,6vw) rotateY(-31deg) scale(.85); animation-name:cutout }
-  .assembled #palmPlate { --depth:translate3d(68%,-17%,15vw) rotateY(-25deg) scale(.8); animation-name:cutout }
-  .assembled #mountains,.assembled #grandstand { visibility:visible }
+  .assembled #islandPlate { --depth:translate(29%,-11%) rotateZ(-6deg) rotateY(-55deg) scale(.61) }
+  .assembled #mountains { --depth:translate(16%,-5%) rotateZ(-6deg) rotateY(-54deg) scale(.64); --focus:83% 18% }
+  .assembled #grandstand { --depth:translate(2%,2%) rotateZ(-6deg) rotateY(-53deg) scale(.67); --focus:79% 83% }
+  .assembled #castPlate { --depth:translate(20%,-9%) rotateY(-22deg) scale(.85); animation-name:cutout }
+  .assembled #palmPlate { --depth:translate(84%,-21%) rotateY(-28deg) scale(.88); animation-name:cutout }
+  .assembled #mountains,.assembled #grandstand {
+    visibility:visible; clip-path:none; animation-name:stack,detail;
+    animation-duration:3.2s,3.2s;
+  }
   .assembled .pitch { animation:stamp .5s 2.94s backwards }
   .assembled .openingActions,.assembled #matchMenu { animation:stamp .38s 3.4s backwards }
   .assembled h1 { position:relative; overflow:hidden }
@@ -169,8 +176,12 @@
   }
   @keyframes stack {
     0%,19% { transform:scale(1.035) }
-    47%,68% { transform:var(--depth); box-shadow:0 0 0 2px #ffcf82,0 18px 40px #000b }
+    43%,70% { transform:var(--depth); box-shadow:0 0 0 3px #ffcf82,0 18px 40px #000e }
     100% { transform:none }
+  }
+  @keyframes detail {
+    0%,20%,100% { opacity:0 }
+    39%,72% { opacity:1; background-position:var(--focus); background-size:auto 200% }
   }
   @keyframes cutout {
     0%,21% { opacity:0; transform:translateX(-130%) rotateY(-70deg) }
