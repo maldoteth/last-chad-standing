@@ -1884,7 +1884,8 @@ export function bindMotion(model,bones,get,cc){
       const {at,contactY,pad,load,adjust}=returningFeet[i]
       if(!at)continue
       const [hip,knee,boot]=legs[i]
-      if(adjust||drop>0){
+      const recorded=i===support&&pivot>0&&source?.standingKnee?.(phase)
+      if(adjust||drop>0||recorded){
         const end=boot.getWorldPosition(new V())
         const pole=load?loadedKnee(f,i,at,end,load):null
         // The last floor correction can straighten the standing knee.
@@ -1899,7 +1900,28 @@ export function bindMotion(model,bones,get,cc){
             const weak=1-T.MathUtils.smoothstep(bend/supportLength,.036,.112)
             const direction=toe.getWorldPosition(new V()).sub(end)
             direction.y=0
-            if(weak>0)guide={direction,weight:weak*pivot}
+            let influence=weak
+            if(recorded){
+              // The capture and this fighter can have different hip
+              // offsets, leg lengths and ground slopes. Carry the knee
+              // around the new leg axis without rotating the boot.
+              const line=at.clone().sub(origin).normalize()
+              const from=recorded.axis.applyQuaternion(f.root.quaternion)
+              const trust=T.MathUtils.smoothstep(recorded.bend.length(),.028,.105)*
+                T.MathUtils.smoothstep(from.dot(line),.48,.91)
+              if(trust>0&&direction.lengthSq()>.0004){
+                const captured=recorded.bend.applyQuaternion(f.root.quaternion)
+                  .applyQuaternion(new Q().setFromUnitVectors(from,line)).projectOnPlane(line).normalize()
+                const facing=direction.clone().projectOnPlane(line).normalize()
+                const turn=Math.atan2(line.dot(facing.clone().cross(captured)),facing.dot(captured))
+                const blend=trust*(1-T.MathUtils.smoothstep(Math.abs(turn),.84,1.67))
+                // Allow the knee to lead the pivot, but keep it on the
+                // same side as the toes when a block changes the stance.
+                direction.applyAxisAngle(line,T.MathUtils.clamp(turn,-.55,.55)*blend)
+                influence=Math.max(weak,.88*blend)
+              }
+            }
+            if(influence>0)guide={direction,weight:influence*pivot}
           }
         }
         solve(hip,knee,boot,at,1,pole,true,false,guide)
