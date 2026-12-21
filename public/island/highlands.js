@@ -541,6 +541,27 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
   function ridgeShadow(geometry){
     const sites=geometry.attributes.position
     const shade=new Uint8Array(sites.count)
+    if(geometry===terrain){
+      // Sweep from the sunlit corner. At the previous column the ray
+      // crosses between two rows. Carry the upper envelope of terrain
+      // and shadow so a cliff can shade a road several cells below it.
+      // Only the last row is needed, including its northwest corner.
+      const horizon=skyline.slice(0,stride)
+      const north=.44/.52,rise=step*.87/.52
+      for(let row=1;row<=n;row++){
+        const start=row*stride
+        let northwest=horizon[0]
+        horizon[0]=skyline[start]
+        for(let col=1;col<=n;col++){
+          const k=start+col
+          const limit=T.MathUtils.lerp(horizon[col-1],northwest,north)-rise
+          northwest=horizon[col]
+          horizon[col]=max(skyline[k],limit)
+          if(heights[k]>=0&&limit>heights[k])
+            shade[k]=Math.round(255*smooth(limit-heights[k],0,step*.63))
+        }
+      }
+    }
     for(let i=0;i<sites.count;i++){
       const x=sites.getX(i),z=sites.getZ(i),y=sites.getY(i)
       if(y<0||abs(x)>1140||abs(z-summitZ)>1140)continue
@@ -557,7 +578,9 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
         if(blocked>=1)break
       }
       const taper=1-smooth(max(abs(x),abs(z-summitZ)),990,1140)
-      shade[i]=Math.round(255*taper*smooth(blocked,0,1))
+      // Retain full ray samples across the vault and blend back to
+      // the island horizon outside the volcanic foothills.
+      shade[i]=Math.round(T.MathUtils.lerp(shade[i],255*smooth(blocked,0,1),taper))
     }
     geometry.setAttribute('ridgeCover',new T.BufferAttribute(shade,1,true))
   }
