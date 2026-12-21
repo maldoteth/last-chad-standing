@@ -24,7 +24,9 @@ The woodland uses [Forest Leaves 03](https://polyhaven.com/a/forest_leaves_03), 
 
 The seven character exports are from the original Last Chad Standing production scene. The terrain license does not apply to the fighters.
 
-The [Open Motion Project by ACCAD, The Ohio State University](https://accad.osu.edu/research/motion-lab/mocap-system-and-data) supplies nine [Male 2 motion captures](https://accad.osu.edu/sites/accad.osu.edu/files/Male2_bvh.zip) under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). The game extracts hip and knee angles from G9 Roundhouse Right T2, G15 Roundhouse Body Right and G17 Push Kick Left, aligns their heading and timing and blends them into the fighter poses.
+The [Open Motion Project by ACCAD, The Ohio State University](https://accad.osu.edu/research/motion-lab/mocap-system-and-data) supplies eleven [Male 2 motion captures](https://accad.osu.edu/sites/accad.osu.edu/files/Male2_bvh.zip) under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). The game extracts hip and knee angles from G9 Roundhouse Right T2, G15 Roundhouse Body Right and G17 Push Kick Left, aligns their heading and timing and blends them into the fighter poses.
+
+E15 Block Left Middle and E16 Block Right Middle provide the timing of the rib kick and body hook guards. The game tracks the forearm relative to the hips, then fits the recorded joint movement to the existing contact pose.
 
 E11 Block Left High and E13 Block Right High supply separate wrist, elbow and shoulder timing for defending against straight punches. The game measures motion relative to the hips and aligns peak wrist height with contact.
 

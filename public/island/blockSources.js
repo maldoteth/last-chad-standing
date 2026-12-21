@@ -2,7 +2,7 @@ import {MathUtils,Vector3} from 'three'
 
 // Keep the timing between joints, but let each fighter's own guard
 // determine the final pad position and the width of the parry.
-function measure({skeleton,clip},side){
+function measure({skeleton,clip},side,middle){
   const bone=name=>skeleton.bones.find(b=>b.name===name)
   const hips=bone('Hips')
   const joints=['Hand','ForeArm','Arm'].map(name=>bone(side+name))
@@ -21,7 +21,20 @@ function measure({skeleton,clip},side){
     frames.push(pose)
     if(pose[0].y>frames[peak][0].y)peak=i
   }
-  if(peak<2||peak>frames.length-3)throw new Error('Incomplete high block')
+  if(middle){
+    // At rib level a high wrist often belongs to the resting guard.
+    // Find the forearm excursion shared by entry and recovery, ignoring
+    // any translation of the performer across the capture floor.
+    const last=frames.length-1
+    let best=0
+    for(let i=2;i<=last-2;i++){
+      const gap=end=>frames[i][0].distanceTo(frames[end][0])+
+        .86*frames[i][1].distanceTo(frames[end][1])
+      const score=Math.min(gap(0),gap(last))
+      if(score>best){best=score;peak=i}
+    }
+  }
+  if(peak<2||peak>frames.length-3)throw new Error('Incomplete block')
   const span=joints[0].position.length()+joints[1].position.length()
   const windowSize=Math.round(.36/(times[1]-times[0]))
   const start=Math.max(0,peak-windowSize),end=Math.min(frames.length-1,peak+windowSize)
@@ -48,7 +61,7 @@ function measure({skeleton,clip},side){
 }
 
 const blocks=new Map()
-async function load(side,name){
+async function load(side,name,middle=false){
   try{
     const [response,{BVHLoader},{inflateSync}]=await Promise.all([
       fetch('/island/capture/'+name+'.bvh.deflate',{signal:AbortSignal.timeout(8000)}),
@@ -57,16 +70,21 @@ async function load(side,name){
     ])
     if(!response.ok)throw new Error('HTTP '+response.status)
     const bytes=inflateSync(new Uint8Array(await response.arrayBuffer()))
-    blocks.set(side,measure(new BVHLoader().parse(new TextDecoder().decode(bytes)),side))
+    const data=new BVHLoader().parse(new TextDecoder().decode(bytes))
+    blocks.set(side+(middle?'Middle':'High'),measure(data,side,middle))
   }catch(error){
     console.warn('Using base guard for '+name,error)
   }
 }
 load('Left','Male2_E11_BlockLeftHigh')
 load('Right','Male2_E13_BlockRightHigh')
+load('Left','Male2_E15_BlockLeftMiddle',true)
+load('Right','Male2_E16_BlockRightMiddle',true)
 
-export function highBlock(strike,u,tuck){
-  if(strike.blockSource===undefined)
-    strike.blockSource=blocks.get(strike.cross?'Left':'Right')??null
+export function blockPose(strike,u,tuck){
+  if(strike.blockSource===undefined){
+    const key=strike.rib?'LeftMiddle':strike.hook?'RightMiddle':strike.cross?'LeftHigh':'RightHigh'
+    strike.blockSource=blocks.get(key)??null
+  }
   return strike.blockSource?.(u,tuck)??[tuck,tuck,tuck]
 }

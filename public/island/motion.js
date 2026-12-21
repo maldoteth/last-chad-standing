@@ -2601,7 +2601,7 @@ export function bindMotion(model,bones,get,cc){
         model.position.z-=.026*temple
       }
       if(hookBrace){
-        const roll=hookBrace*(1-brace)
+        const roll=cover*(f.hookShoulder??f.hookCover??0)*(1-brace)
         model.position.y-=.024*roll
         waist.quaternion.premultiply(new Q().setFromAxisAngle(swivel,.132*roll))
         waist.quaternion.premultiply(new Q().setFromAxisAngle(hinge,.076*roll))
@@ -2610,7 +2610,8 @@ export function bindMotion(model,bones,get,cc){
       if(brace){
         // A straight kick loads both legs. Keep the chest square and
         // draw the hips back while the lower hand crosses the midline.
-        const turn=brace*(1-.76*straight)
+        const shoulderBrace=cover*Math.max(f.ribShoulder??sideCover,front)
+        const turn=shoulderBrace*(1-.76*straight)
         model.position.y-=(.036+.012*straight)*brace
         model.position.z-=.043*straight*brace
         waist.quaternion.premultiply(new Q().setFromAxisAngle(swivel,-.235*turn))
@@ -2970,7 +2971,8 @@ export function bindMotion(model,bones,get,cc){
             target.lerp(offset,brace)
             if(i&&straight)elbow.lerp(new V(-.084,-.32,.062-.107*give),straight)
             if(!i&&straight)elbow.lerp(new V(.145,-.27,-.096-.034*give),straight)
-            pole.lerp(elbow.applyQuaternion(f.root.quaternion),brace)
+            const elbowBrace=i?brace:cover*Math.max(f.ribElbow??sideCover,front)
+            pole.lerp(elbow.applyQuaternion(f.root.quaternion),elbowBrace)
           }
           const rear=i?hookBrace:0
           if(rear){
@@ -2981,7 +2983,7 @@ export function bindMotion(model,bones,get,cc){
             const elbow=new V(-.16,-.32,.062-.107*give).applyQuaternion(f.root.quaternion)
             const share=rear*(1-.5*brace)
             target.lerp(glove,share)
-            pole.lerp(elbow,share)
+            pole.lerp(elbow,cover*(f.hookElbow??f.hookCover??0)*(1-.5*brace))
           }
           if(hit){
             // Apply contact after the rib and hook poses. A glove catch
