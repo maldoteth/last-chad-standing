@@ -6,9 +6,43 @@ import {shift,initialWall,closing} from './scale.js'
 export const section=z=>1.1-2.55*T.MathUtils.clamp((6-Math.abs(z-18.5))/4.75,0,1)
 export const passage=(x,z)=>Math.abs(x-30)<1.54&&Math.abs(z-18.5)<6.15
 export function shelters(scene,kit){
-  const {box,post,part,solid,sign,cement,iron,glow,dark}=kit
+  const {box,post,part,solid,sign,cement,glow,dark}=kit
   const ochre=0xe8a548,carbon=0x273635
   const lamps=[]
+  // Keep the passage lights local to the steelwork. Each strip shares
+  // its transform with the visible fitting and its colour with the
+  // corresponding exit, even while only the south door is closing.
+  const strips=[],colours=[]
+  const iron=kit.iron.clone()
+  iron.customProgramCacheKey=()=>kit.iron.customProgramCacheKey()+'-bay-strips'
+  iron.onBeforeCompile=(shader,renderer)=>{
+    kit.iron.onBeforeCompile(shader,renderer)
+    shader.uniforms.bayStrip={value:strips}
+    shader.uniforms.bayTint={value:colours}
+    shader.fragmentShader='uniform vec3 bayStrip[8],bayTint[2];\n'+shader.fragmentShader
+      .replace('#include <opaque_fragment>',`
+        vec3 baySite=cameraPosition-vViewPosition*mat3(viewMatrix);
+        vec3 bayNormal=normal*mat3(viewMatrix);
+        vec3 bayView=normalize(vViewPosition)*mat3(viewMatrix);
+        vec3 bayReturn=reflect(-bayView,bayNormal);
+        for(int i=0;i<8;i++){
+          vec3 delta=bayStrip[i]-baySite;
+          // Project onto the finite light bar for broad reflections
+          // along the handrail and narrow ones across the treads.
+          delta.x-=clamp(delta.x,-.89,.89);
+          float d2=dot(delta,delta);
+          if(d2>=12.25)continue;
+          vec3 ray=delta*inversesqrt(max(.0001,d2));
+          float facing=max(0.,dot(ray,bayNormal));
+          float downlight=smoothstep(.0,.32,delta.y);
+          float falloff=downlight*(1.-smoothstep(5.,12.25,d2))/(1.+d2);
+          float shine=pow(max(0.,dot(ray,bayReturn)),12.);
+          outgoingLight+=bayTint[i/4]*falloff*facing*
+            (diffuseColor.rgb*1.72+vec3(.09+.46*shine));
+        }
+        #include <opaque_fragment>
+      `)
+  }
   const speed=(initialWall-5.5)/closing
   const still=matchMedia('(prefers-reduced-motion: reduce)')
   // The diagonal wall advances in world metres. Translate each mouth
@@ -61,6 +95,7 @@ export function shelters(scene,kit){
     const light=new T.MeshBasicMaterial({color:tint})
     light.userData.castShadow=false
     lamps.push({light,tint,edge:dir<0?north:south})
+    colours.push(light.color)
     for(const side of [-1,1]){
       const a=side>0?0:Math.PI
       part(shell,lining,0x9d9c88,30,2.21,z,1,3.43,1,a)
@@ -102,7 +137,10 @@ export function shelters(scene,kit){
     for(let i=0;i<4;i++){
       const p=mouth-dir*(i+.5)*1.15
       box(iron,dark,30,section(p)+2.78,p,3.06,.18,.22)
-      box(light,0xffffff,30,section(p)+2.676,p,1.78,.043,.139)
+      const y=section(p)+2.676
+      box(light,0xffffff,30,y,p,1.78,.043,.139)
+      const [lampX,lampZ]=shift(10,30,p)
+      strips.push(new T.Vector3(lampX,y,lampZ))
     }
     sign('EXIT   '+id,30,1.035,18.5+dir*1.21,1.51,dir<0?'#97ffef':'#ffbf67',dir<0?0:Math.PI)
   }
