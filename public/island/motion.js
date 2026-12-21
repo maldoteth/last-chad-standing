@@ -296,6 +296,18 @@ export function bindMotion(model,bones,get,cc){
     const twist=axis.dot(base.cross(pole))
     guide.applyAxisAngle(axis,.94*trust*weight*twist)
   }
+  function kickGuard(source,phase,i,facing,wrist,pole,weight){
+    if(!source?.guardPose||weight<=0)return
+    const sample=source.guardPose(phase)
+    // Follow the wrist relative to the cheek. Keep the glove on its
+    // side and ahead of the chin even on a long-armed fighter.
+    const delta=sample.delta.multiplyScalar(armSpans[i])
+    const side=.059*height,lift=.089*height,depth=(delta.z<0?.047:.139)*height
+    delta.set(side*Math.tanh(delta.x/side),lift*Math.tanh(delta.y/lift),depth*Math.tanh(delta.z/depth))
+    wrist.addScaledVector(delta.applyQuaternion(facing),weight)
+    const shoulder=arms[i][0].getWorldPosition(new V())
+    followElbow(sample,facing,shoulder,wrist,pole,.72*weight)
+  }
   function solve(thigh,calf,foot,goal,amount,pole,carry=false,rotateTip=carry,pivot=null,kick=null,poleWeight=amount){
     const hip=thigh.getWorldPosition(new V()),knee=calf.getWorldPosition(new V())
     const end=foot.getWorldPosition(new V()),rotation=foot.getWorldQuaternion(new Q())
@@ -3068,6 +3080,8 @@ export function bindMotion(model,bones,get,cc){
           const leadWrist=new V(.154-.037*screen,-.083+.035*screen,.211+.025*screen)
             .multiplyScalar(height).applyQuaternion(facing).add(chin)
           const leadPole=new V(.132,-.32,-.078*(1-screen)).applyQuaternion(facing)
+          const source=f.attack.rib?bodyKick:high
+          kickGuard(source,progress,0,facing,leadWrist,leadPole,hold)
           solve(...arms[0],leadWrist,hold*(.94+.06*screen),leadPole,false,true)
 
           // The hip stops first on a block. Let the elbow fold before
@@ -3090,7 +3104,6 @@ export function bindMotion(model,bones,get,cc){
           if(extension>.72)arc.setLength(.72+.17*Math.tanh((extension-.72)/.17))
           // Keep the glove on its outside path while the performer's
           // elbow opens and folds. Yield to the catch on a blocked kick.
-          const source=f.attack.rib?bodyKick:high
           const balance=source?.armPose?.(progress)
           const free=swing*(1-.83*brake)
           if(source?.armReach&&source.wristLift){
@@ -3139,6 +3152,7 @@ export function bindMotion(model,bones,get,cc){
           const facing=f.root.quaternion
           const elbow=new V(i?-.11:.12+.17*counter,-.32,-.09).applyQuaternion(facing)
           const goal=offset.multiplyScalar(height).applyQuaternion(facing).add(chin)
+          if(i===1)kickGuard(push,progress,i,facing,goal,elbow,tuck)
           if(i===0&&push?.armPose&&push.armReach&&push.wristLift){
             // The import normalises every kick to the right. Mirror
             // the push-kick arm back with the left leg, in local space.

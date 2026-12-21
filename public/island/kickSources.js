@@ -45,6 +45,11 @@ function extract({skeleton,clip},side){
   const arm=bone('ForeArm')?.position,forearm=bone('Hand')?.position
   const elbow=track(side+'ForeArm')
   const span=arm&&forearm&&arm.length()+forearm.length()
+  const guardArm=skeleton.bones.find(b=>b.name===support+'ForeArm')?.position
+  const guardForearm=skeleton.bones.find(b=>b.name===support+'Hand')?.position
+  const guardSpan=guardArm&&guardForearm&&guardArm.length()+guardForearm.length()
+  const guardChain=[collars[0].rotation,track(support+'Arm'),track(support+'ForeArm')]
+  const hasGuard=guardSpan&&guardChain.every(Boolean)
   const frames=[]
   let peak=0,best=-Infinity
   for(let i=0;i<hips.times.length;i++){
@@ -75,7 +80,7 @@ function extract({skeleton,clip},side){
       hand=wrist.normalize()
       bend=joint.projectOnPlane(hand).divideScalar(span)
     }
-    let torso=null,across=null
+    let torso=null,across=null,guardWrist=null,guardBend=null
     if(hasSpine){
       const rot=new Quaternion(),part=new Quaternion()
       torso=new Vector3()
@@ -84,6 +89,14 @@ function extract({skeleton,clip},side){
         torso.add(spine[j].clone().applyQuaternion(rot))
       }
       torso.normalize()
+      if(hasGuard){
+        const q=rot.clone()
+        for(let j=0;j<2;j++)q.multiply(part.fromArray(guardChain[j].values,i*4))
+        const joint=guardArm.clone().applyQuaternion(q)
+        q.multiply(part.fromArray(guardChain[2].values,i*4))
+        guardWrist=guardForearm.clone().applyQuaternion(q).add(joint).divideScalar(guardSpan)
+        guardBend=joint.projectOnPlane(guardWrist).divideScalar(guardSpan)
+      }
       if(hasCollars){
         const [guard,strike]=collars.map(c=>c.socket.clone()
           .applyQuaternion(part.fromArray(c.rotation.values,i*4)).add(c.base))
@@ -129,7 +142,7 @@ function extract({skeleton,clip},side){
       sole.normalize()
     }
     frames.push({a:a.normalize(),b:b.normalize(),end,flex,ankle,reach,lift,hand,bend,torso,across,sole,
-      offset,clearance,toeDown,stanceVector,stanceAxis,kneeOffset})
+      offset,clearance,toeDown,stanceVector,stanceAxis,kneeOffset,guardWrist,guardBend})
   }
   if(best<.68||peak<4||peak>frames.length-5)return null
   const forward=frames[peak].end
@@ -145,6 +158,9 @@ function extract({skeleton,clip},side){
     }
     frame.stanceAxis?.applyAxisAngle(up,yaw)
     frame.kneeOffset?.applyAxisAngle(up,yaw)
+    // The guarding arm is applied directly on its original side.
+    frame.guardWrist?.applyAxisAngle(up,yaw)
+    frame.guardBend?.applyAxisAngle(up,yaw)
     for(const dir of [frame.a,frame.b,frame.torso,frame.across,frame.sole,frame.hand,frame.bend]){
       if(!dir)continue
       dir.applyAxisAngle(up,yaw)
@@ -225,6 +241,17 @@ function extract({skeleton,clip},side){
       const f=frameAt(t),i=Math.floor(f),next=Math.min(i+1,finish)
       const sample=key=>frames[i][key].clone().lerp(frames[next][key],f-i)
       return {hand:sample('hand').normalize(),bend:sample('bend')}
+    }
+  }
+  if(frames.every(frame=>frame.guardWrist&&frame.guardBend)){
+    capture.guardPose=t=>{
+      const f=frameAt(t),i=Math.floor(f),next=Math.min(i+1,finish)
+      const sample=key=>frames[i][key].clone().lerp(frames[next][key],f-i)
+      // Remove the performer's resting reach and return drift. The
+      // fighter's own jaw and stance set both ends of the trajectory.
+      const rest=frames[start].guardWrist.clone().lerp(frames[finish].guardWrist,(f-start)/(finish-start))
+      const wrist=sample('guardWrist')
+      return {delta:wrist.clone().sub(rest),hand:wrist.normalize(),bend:sample('guardBend')}
     }
   }
   return capture
