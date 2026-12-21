@@ -515,8 +515,10 @@ export function magma(root,stone,clock,low,eruption=clock){
       return p;
     }`
   const spill=new T.ShaderMaterial({
+    defines:low?{}:{LAKE_REFLECTION:1},
     side:T.DoubleSide,uniforms:lakeUniforms,
     vertexShader:surface+curtain+`varying vec2 sheet;varying float seed,travel;
+      varying vec3 toEye;
       attribute float lipHeight,lipWidth,parting;
       varying float divided;
       varying vec2 span;
@@ -555,9 +557,11 @@ export function magma(root,stone,clock,low,eruption=clock){
           float sink=.85*smoothstep(.57,1.,fan);
           p.y+=turn*(.25+level+mound-sink);
         }
+        toEye=cameraPosition-(modelMatrix*vec4(p,1.)).xyz;
         gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
       }`,
     fragmentShader:field+curtain+`varying vec2 sheet;varying float seed,travel;
+      varying vec3 toEye;
       varying float divided;
       varying vec2 span;
       // The gap between the two closest moving crust centres locates
@@ -672,9 +676,31 @@ export function magma(root,stone,clock,low,eruption=clock){
         heat+=cover*contact*(.13+.14*chilled);
         heat+=cover*(1.-chilled)*(.11*vein-.065);
         heat=mix(.055,heat,smoothstep(.045,.69,mask));
+        // Reflect the lake in the chilled folds. Keep the luminous
+        // channels independent of the viewing angle. Differentiate
+        // the continuous plate edge before masking the torn margins.
+        vec3 bounce=vec3(0.);
+        #ifdef LAKE_REFLECTION
+          vec3 dx=-dFdx(toEye),dy=-dFdy(toEye);
+          vec3 face=cross(dx,dy);
+          float area=max(length(face),1.e-8);
+          vec3 normal=face/area;
+          float relief=min(.085,span.y*.009)*smoothstep(.012,.19,cell.x);
+          vec3 slope=dFdx(relief)*cross(dy,normal)+dFdy(relief)*cross(normal,dx);
+          normal-=slope*(resolvedPlate/area);
+          normal*=inversesqrt(max(dot(normal,normal),1.e-8));
+          vec3 sight=normalize(toEye);
+          float grazing=1.-clamp(dot(normal,sight),0.,1.);
+          float lake=smoothstep(.04,.77,-reflect(-sight,normal).y);
+          float coolSkin=max(weight,.74*max(shell,clinker))*(1.-smoothstep(.36,.79,heat));
+          float poolLight=mix(.23,1.,fall*fall)*(1.-apron);
+          float sheen=lake*(.18+.82*grazing*grazing);
+          bounce=vec3(1.,.254,.064)*coolSkin*poolLight*mask*
+            (.58*sheen+.14*max(0.,-normal.y));
+        #endif
         if(mask<.08||heat<.09&&edge>.22)discard;
         vec3 lava=thermal(heat);
-        gl_FragColor=vec4(lava+(shell+clinker)*vec3(.066,.026,.016)*fine,1.);
+        gl_FragColor=vec4(lava+bounce+(shell+clinker)*vec3(.066,.026,.016)*fine,1.);
       }`
   })
   const jets=[],peels=[],flow=[],fumeSites=[],fumeCycles=[]
