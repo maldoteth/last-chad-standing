@@ -39,26 +39,42 @@ export function duneRunners(low,earth,clear,plant){
   // Sand scoured flat at each pass still carries runners. Grow them
   // outwards from small sheltered stands, thinning towards the track.
   for(const side of [-1,1])for(const centre of side<0?westPasses:eastPasses){
-    for(const edge of [-1,1])for(let i=0;i<6;i++){
-      const phase=centre*1.17+edge*4.7+side*2.7+i*2.4
-      const radius=274+i*4.4+1.62*sin(phase)
-      const offset=3.46+2.42*cos(phase*1.8)**2
-      const size=.92+.68*sin(phase*3.1)**2
-      const count=low?7:13
-      for(let j=0;j<count;j++){
-        const spread=Math.sqrt(j/count),turn=phase+j*2.39996
-        const run=2.61*cos(turn)*spread
-        const distance=offset+1.28*sin(turn)*spread+.47*sin(run+phase)
-        if(distance<2.8)continue
-        const z=centre+edge*distance,r=radius+run
-        const x=side*Math.sqrt(r*r-z*z)
-        if(!clear(x,z))continue
-        const y=earth(x,z)
-        if(y<.48||y>3.1)continue
-        const vigour=smooth(y,.48,.95)*smooth(distance,2.8,4.6)
-        const h=size*(.46+.64*vigour)*(1-.53*spread**3)*(.87+.22*cos(turn*5)**2)
-        const tint=vigour<.32?0xc6a663:j%4===0?0xb5ab59:i%2?0x889447:0x9ca354
-        plant(tint,x,y-.065*h,z,h,turn)
+    for(const edge of [-1,1]){
+      // Independent seed per bank. Keep the same stand centres on
+      // smaller devices, dropping only the outermost runners.
+      let state=Math.floor(centre*173)+edge*4099+side*12347
+      const next=()=>{
+        state=(Math.imul(state,1664525)+1013904223)>>>0
+        return state/4294967296
+      }
+      const stands=3+Math.floor(next()*3)
+      for(let i=0;i<stands;i++){
+        const phase=next()*Math.PI*2
+        const radius=273+24*(i+next())/stands
+        const offset=3.25+4.4*next()**1.5
+        const size=.89+.82*next()
+        const length=1.1+2.45*next()
+        const width=.63+1.26*next()
+        const tilt=1.86*next()-.93
+        const density=9+Math.round(2.6*length*width)
+        const count=low?Math.ceil(density*.55):density
+        const tint=next()<.5?0x889447:0x9ca354
+        for(let j=0;j<count;j++){
+          const spread=(j/density)**.62,turn=phase+j*2.39996
+          const u=length*cos(turn)*spread,v=width*sin(turn)*spread
+          const run=u*cos(tilt)-v*sin(tilt)
+          const distance=offset+u*sin(tilt)+v*cos(tilt)+.38*sin(run+phase)
+          if(distance<2.8)continue
+          const z=centre+edge*distance,r=radius+run
+          const x=side*Math.sqrt(r*r-z*z)
+          if(!clear(x,z))continue
+          const y=earth(x,z)
+          if(y<.48||y>3.1)continue
+          const vigour=smooth(y,.48,.95)*smooth(distance,2.8,4.6)
+          const h=size*(.46+.64*vigour)*(1-.53*spread**3)*(.87+.22*cos(turn*5)**2)
+          const straw=vigour<.32?0xc6a663:j%4===0?0xb5ab59:tint
+          plant(straw,x,y-.065*h,z,h,turn)
+        }
       }
     }
   }

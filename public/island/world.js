@@ -270,7 +270,8 @@ export function build(scene,low){
       vec3 grassland=texture2D(lawn,vMapUv*9.11+variation*.009).rgb;
       float grove=smoothstep(-.32,1.08,variation+2.*(1.-smoothstep(4.,12.,length(site-vec2(35.,-17.)))));
       diffuseColor.rgb=mix(diffuseColor.rgb,grassland*vec3(.38,.68,.35),grove*(1.-smoothstep(36.,44.,radius)));
-      float trail=texture2D(footpaths,site/110.+.5).r*2.4;
+      vec2 coverField=texture2D(footpaths,site/110.+.5).rg;
+      float trail=coverField.r*2.4;
       vec3 pebbles=texture2D(map,vMapUv*8.7).rgb;
       float grit=dot(pebbles,vec3(.24,.64,.12));
       float shoulder=trail+.15*variation+.37*(grit-.38);
@@ -453,6 +454,13 @@ export function build(scene,low){
       float loose=smoothstep(40.,42.,radius)*(1.-smoothstep(1.65,2.77,altitude));
       loose*=rockAxis.y*(1.-max(max(paved,concrete),max(ash,worn)));
       loose*=(1.-max(orchard,farm))*(1.-pathEdge)*(1.-tideGloss);
+      // Stems trap dry litter and interrupt wind ripples. Use the same
+      // grass footprints at a distance after the blades have faded out.
+      float roots=smoothstep(.04,.89,coverField.g*(.86+.64*grit+.18*variation));
+      roots*=loose*smoothstep(.31,.72,strand);
+      vec3 thatch=mix(fallenLeaves*vec3(.83,.73,.39),grassland*vec3(.71,.74,.36),.59);
+      diffuseColor.rgb=mix(diffuseColor.rgb,thatch,.72*roots);
+      loose*=1.-.91*roots;
       loose*=1.-smoothstep(.034,.12,footprint);
       if(loose>.001){
         vec2 windDir=vec2(.85,.527);
@@ -1001,8 +1009,11 @@ export function build(scene,low){
   // Patchy dune grass and shingle just above the tide. Use the
   // rendered ground to keep the small stones buried on steep banks.
   const marram=duneTuft(low)
-  duneRunners(low,earth,(x,z)=>!corridor(x,z)&&paths.distance(x/scale,z/scale)>.86,
-    (tint,x,y,z,h,angle)=>place(marram,tint,x,y,z,h,h,h,angle))
+  function plantMarram(tint,x,y,z,h,angle,height=h){
+    paths.root(x/scale,z/scale,(.54+.81*h)/scale)
+    place(marram,tint,x,y,z,h,height,h,angle)
+  }
+  duneRunners(low,earth,(x,z)=>!corridor(x,z)&&paths.distance(x/scale,z/scale)>.86,plantMarram)
   for(let i=0;i<(low?1540:3960);i++){
     const a=i*2.39996,r=39.3+5.7*((i*.317811)%1)
     const x=r*sin(a),z=r*cos(a)
@@ -1058,7 +1069,7 @@ export function build(scene,low){
             tuft.copy(edgeA).addScaledVector(ab,u).addScaledVector(ac,v)
             if(tuft.y<.92)continue
             const size=.61+.73*cos(phase+k*4.2)**2
-            place(marram,tint,tuft.x,tuft.y-.066,tuft.z,size,size*.89,size,phase+k*2.4)
+            plantMarram(tint,tuft.x,tuft.y-.066,tuft.z,size,phase+k*2.4,size*.89)
           }
         }
       }
@@ -1110,7 +1121,7 @@ export function build(scene,low){
       if(k%4===2&&y>.58){
         const h=.68+.61*sin(t)**2
         const tint=k===2?0xd4b674:0x9d9c62
-        place(marram,tint,px,y-.055,pz,h,h,h,t)
+        plantMarram(tint,px,y-.055,pz,h,t)
         // Grow short runners along the dune instead of repeating
         // single isolated clumps across the tide line.
         for(let l=1;l<=(low?1:3);l++){
@@ -1119,7 +1130,7 @@ export function build(scene,low){
           const sandY=earth(sx,sz)
           if(sandY<.52||Math.abs(sandY-y)>.21||corridor(sx,sz)||paths.distance(sx/scale,sz/scale)<.82)continue
           const size=h*(.41+.38*sin(l*3.79+t)**2)
-          place(marram,tint,sx,sandY-.041,sz,size,size,size,t+l*2.4)
+          plantMarram(tint,sx,sandY-.041,sz,size,t+l*2.4)
         }
       }else{
         place(k<2?stone:gravel,k%3?0xb7a58d:0x91857a,px,y-w*.18,pz,
