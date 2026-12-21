@@ -3,7 +3,7 @@ import {footprints} from './soles.js'
 import {land as ground,earth,riverUnderpass,groundBelowSpan} from './field.js'
 import {kickClip,kickPlant,kickSettle} from './kicks.js'
 import {kickSources} from './kickSources.js'
-import {punchPose} from './punchSources.js'
+import {punchPose,guardBounce} from './punchSources.js'
 import * as T from 'three'
 
 const [response,[push,high,bodyKick]]=await Promise.all([fetch('/island/motion.json'),kickSources()])
@@ -1485,7 +1485,7 @@ export function bindMotion(model,bones,get,cc){
     }
   }
   const ankle=side=>model.parent.worldToLocal(legs[side][2].getWorldPosition(new V()))
-  let guardPhase=0,stanceShift=0
+  let guardPhase=0,stanceShift=0,bounceWeight=0
   let last=-1,anchor=null,cycle=null,plant=null,ball=null,forefoot=null
   // The boot turns around the metatarsals. Use the rig's toe offset
   // so a long wrestling boot and a bare foot can share the same pivot.
@@ -2407,15 +2407,22 @@ export function bindMotion(model,bones,get,cc){
       const sway=1-.86*Math.max(braceAt(catchAge),lastCatch?remaining*braceAt(t-lastCatch.at):0)
       const balanced=stancePose&&!f.attack&&!bridging&&moving<.05&&f.evade<=0&&soles[0]&&soles[1]
       stanceShift=balanced?T.MathUtils.lerp(f.alertness,1,guard)*plantWeight:0
+      const bounce=guardBounce(t,f.id)
+      const settle=bounce&&balanced&&f.stun<=0&&!f.heldBy&&!f.preview?stanceShift:0
+      if(dt<0||dt>.16||f.down!=null||f.fall||f.swim)bounceWeight=0
+      else bounceWeight=T.MathUtils.lerp(bounceWeight,settle,1-Math.exp(-dt*(settle?11:24)))
+      const bounceMix=bounce?bounceWeight*sway*(1-active):0
       if(stanceShift>0){
         const line=new V().subVectors(soles[0],soles[1])
         line.y=0
         line.applyQuaternion(f.root.quaternion.clone().invert()).clampLength(0,.82)
         const rock=Math.sin(beat+.39)*sway
-        offset.addScaledVector(line,.092*rock*stanceShift)
+        const shift=T.MathUtils.lerp(.092*rock,bounce?.shift??0,bounceMix)
+        offset.addScaledVector(line,shift*stanceShift)
         // Flex through the middle of the transfer, then settle over
         // the receiving foot. Blend out with the base clip on attack.
-        offset.y-=supportLength*(.012+.023*(1-rock*rock)*sway)*stanceShift
+        const sink=.012+.023*(1-rock*rock)*sway
+        offset.y-=supportLength*T.MathUtils.lerp(sink,.029-(bounce?.rise??0),bounceMix)*stanceShift
       }
       current.lerp(model.position.lerp(offset,weight),blend)
       model.position.copy(current)
@@ -2563,11 +2570,12 @@ export function bindMotion(model,bones,get,cc){
       // Offset the rhythms so two idle fighters don't bob in lockstep.
       const lead=Math.sin(beat)*sway
       if(cover){
-        waist.quaternion.premultiply(new Q().setFromAxisAngle(swivel,.108*cover*lead))
+        const turn=T.MathUtils.lerp(.108*lead,bounce?.twist??0,bounceMix)
+        waist.quaternion.premultiply(new Q().setFromAxisAngle(swivel,cover*turn))
         waist.quaternion.premultiply(new Q().setFromAxisAngle(hinge,cover*(.042-.046*lead)))
         // Counter the lean of the jab stance so the eyes stay up.
         neck.head.quaternion.premultiply(new Q().setFromAxisAngle(neck.pitch,-.19*cover))
-        neck.head.quaternion.premultiply(new Q().setFromAxisAngle(neck.turn,-.138*cover*lead))
+        neck.head.quaternion.premultiply(new Q().setFromAxisAngle(neck.turn,-cover*(turn+.03*lead)))
         neck.head.quaternion.premultiply(new Q().setFromAxisAngle(neck.roll,.054*cover*Math.cos(rhythm)*sway))
       }
       const sideCover=f.ribCover||0,front=f.frontCover||0
@@ -2904,6 +2912,10 @@ export function bindMotion(model,bones,get,cc){
           // the jab and the lead glove closes toward the cross. Raise
           // the outside forearm beside the brow for a high roundhouse.
           const meet=i?jab:cross
+          // Retain the little independent lifts of each glove until
+          // a catch needs the exact wrist target in front of the face.
+          if(bounceMix>0)target.y+=bounce.hands[i]*supportLength*bounceMix*
+            (1-Math.max(shell,brace,hookBrace))*(1-.67*guard)
           const cheek=Math.max(0,shell-Math.max(meet,i?0:temple))
           if(shell){
             const catchOffset=new V(side*(.042*cheek-.041*meet),.047*meet+.018*cheek,

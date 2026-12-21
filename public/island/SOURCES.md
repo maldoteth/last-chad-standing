@@ -24,7 +24,9 @@ The woodland uses [Forest Leaves 03](https://polyhaven.com/a/forest_leaves_03), 
 
 The seven character exports are from the original Last Chad Standing production scene. The terrain license does not apply to the fighters.
 
-The [Open Motion Project by ACCAD, The Ohio State University](https://accad.osu.edu/research/motion-lab/mocap-system-and-data) supplies six [Male 2 motion captures](https://accad.osu.edu/sites/accad.osu.edu/files/Male2_bvh.zip) under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). The game extracts hip and knee angles from G9 Roundhouse Right T2, G15 Roundhouse Body Right and G17 Push Kick Left, aligns their heading and timing and blends them into the fighter poses.
+The [Open Motion Project by ACCAD, The Ohio State University](https://accad.osu.edu/research/motion-lab/mocap-system-and-data) supplies seven [Male 2 motion captures](https://accad.osu.edu/sites/accad.osu.edu/files/Male2_bvh.zip) under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). The game extracts hip and knee angles from G9 Roundhouse Right T2, G15 Roundhouse Body Right and G17 Push Kick Left, aligns their heading and timing and blends them into the fighter poses.
+
+E8 Bounce supplies hip height, weight transfer, shoulder rotation and separate hand movements between strikes. The game centres the recorded changes on each fighter's own stance and blends the end of the recording into the beginning.
 
 The E1 Jab Left, E4 Cross Right and E9 Body Hook Left captures retain the original compressed BVH data from that archive. The game trims the holds, aligns the attack direction and scales shoulder travel, wrist reach and elbow movement to each fighter's proportions.
 

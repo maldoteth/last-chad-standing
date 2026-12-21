@@ -87,6 +87,58 @@ function measure({skeleton,clip},side,hook){
   }
 }
 
+// Sample changes around the performer's own guard. Keep room heading,
+// stance width and absolute glove height out of the retargeted motion.
+function measureBounce({skeleton,clip}){
+  const bone=name=>skeleton.bones.find(b=>b.name===name)
+  const hips=bone('Hips'),root=clip.tracks.find(t=>t.name==='Hips.position')
+  const span=bone('LeftLeg').position.length()+bone('LeftFoot').position.length()
+  const tracks=skeleton.bones.map(b=>[b,clip.tracks.find(t=>t.name===b.name+'.quaternion')])
+    .filter(([,track])=>track)
+  const get=name=>bone(name).getWorldPosition(new Vector3())
+  const frames=[]
+  const step=root.times[1]-root.times[0]
+  if(!(step>0&&span>0&&root.times.length>=12))throw new Error('Invalid stance timing')
+  for(let i=0;i<root.times.length;i++){
+    for(const [joint,track] of tracks)joint.quaternion.fromArray(track.values,i*4)
+    hips.updateWorldMatrix(true,true)
+    const front=get('LeftFoot'),back=get('RightFoot')
+    const line=front.clone().sub(back)
+    line.y=0
+    const centre=back.lerp(front,.5)
+    const balance=get('Hips').sub(centre).dot(line.normalize())/span
+    const left=get('LeftArm'),right=get('RightArm')
+    const across=left.clone().sub(right),base=get('LeftUpLeg').sub(get('RightUpLeg'))
+    const twist=Math.atan2(base.z*across.x-base.x*across.z,base.x*across.x+base.z*across.z)
+    const chin=get('Head').y
+    frames.push([root.values[i*3+1]/span,balance,twist,
+      (get('LeftHand').y-chin)/span,(get('RightHand').y-chin)/span])
+  }
+  const mean=frames[0].map((_,k)=>frames.reduce((sum,f)=>sum+f[k],0)/frames.length)
+  if(!mean.every(Number.isFinite))throw new Error('Invalid guard pose')
+  const overlap=Math.min(Math.floor(frames.length/4),Math.max(3,Math.round(.24/step)))
+  const cycle=frames.length-1-overlap
+  const at=(u,k)=>{
+    const i=Math.floor(u)
+    return MathUtils.lerp(frames[i][k],frames[Math.min(i+1,frames.length-1)][k],u-i)
+  }
+  return time=>{
+    const u=MathUtils.euclideanModulo(time/step,cycle)
+    const weight=MathUtils.smoothstep(u,0,overlap)
+    const sample=(k,limit)=>{
+      const value=u<overlap?MathUtils.lerp(at(u+cycle,k),at(u,k),weight):at(u,k)
+      return limit*Math.tanh((value-mean[k])/limit)
+    }
+    return {rise:sample(0,.054),shift:sample(1,.12),twist:sample(2,.19),
+      hands:[sample(3,.061),sample(4,.061)]}
+  }
+}
+
+let bounce
+export function guardBounce(time,id){
+  return bounce?.(time*(.94+.032*(id%5))+.37*id)
+}
+
 const captures=new Map()
 const files=['Male2_E1_JabLeft','Male2_E4_CrossRight','Male2_E9_BodyHookLeft']
 async function load(name,index){
@@ -99,12 +151,14 @@ async function load(name,index){
     if(!response.ok)throw new Error('HTTP '+response.status)
     const bytes=inflateSync(new Uint8Array(await response.arrayBuffer()))
     const data=new BVHLoader().parse(new TextDecoder().decode(bytes))
-    captures.set(index,measure(data,index===1?'Right':'Left',index===2))
+    if(index===-1)bounce=measureBounce(data)
+    else captures.set(index,measure(data,index===1?'Right':'Left',index===2))
   }catch(error){
-    console.warn('Using base punch for '+name,error)
+    console.warn('Using base motion for '+name,error)
   }
 }
 files.forEach(load)
+load('Male2_E8_Bounce',-1)
 
 // Switch sources only between punches, never halfway through a strike.
 export function punchPose(attack,u){
