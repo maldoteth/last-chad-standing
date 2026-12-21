@@ -854,7 +854,7 @@ function streetParking(){
   sites.push([-112,176,PI,true,'local'],[-112,-38,0,true,'local'],
     [6,-266,PI,true,'local'],[-6,269,0,true,'local'],
     [209,-61,PI,false,'local'],[14,38,1.56,false,'local'])
-  ride.scatter?.(sites,radius,alive)
+  ride.scatter?.(sites,radius,alive,me.p)
 }
 $('go').onclick=()=>{
   if(!sound&&window.AudioContext)sound=new AudioContext()
