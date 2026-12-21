@@ -2,7 +2,7 @@ import * as T from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {islandAsset} from './islandAsset.js'
 import {duneBuggy} from './buggy.js'
-import {grandTourer} from './grandTourer.js'
+import {grandTourer,tourerFinish} from './grandTourer.js'
 import {catchFirelight} from './ventLight.js'
 import {land} from './field.js'
 import {poolInset} from './pools.js'
@@ -34,7 +34,8 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
   let roadPitch=0
   const fleet=[]
   const namesByType={'hatchback-sports':'sports hatch','sedan-sports':'sports sedan','island-gt':'Island GT','parked-gt':'Island GT',
-    'suv-luxury':'luxury SUV',suv:'SUV'}
+    'gt-pearl':'Pearl GT','gt-graphite':'Graphite GT','suv-luxury':'luxury SUV',suv:'SUV'}
+  const roadside=['parked-gt','gt-pearl','gt-graphite']
   function closestParking(p,range,sport=false){
     let best=range*range,match=null
     for(const entry of fleet){
@@ -197,17 +198,24 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
     return wheels
   }
   // Keep the main garage responsive while the detailed coupe streams.
-  // One independent roadside copy avoids duplicating the interior and
-  // the wheel rig for every parking space on the island.
+  // Share the mesh buffers and textures, but keep each steering column,
+  // wheel rig, door animation and brake light independent.
   function loadGT(){
     if(cars.has('island-gt'))return
     if(pending.has('island-gt'))return pending.get('island-gt')
-    const request=islandAsset(loader,'/island/kit/CarConcept.glb').then(({scene})=>{
-      const parked=grandTourer(scene.clone(true),'parked-gt')
+    const request=islandAsset(loader,'/island/kit/CarConcept.glb').then(async ({scene,parser})=>{
+      const source=scene.clone(true)
       const primary=grandTourer(scene,'island-gt')
       park(primary.name,primary)
-      park(parked.name,parked)
       if(!pending.has('sedan-sports'))onLoad(true,'ready')
+      park('parked-gt',grandTourer(source.clone(true),'parked-gt'))
+      await Promise.all(['Pearl','Graphite'].map(async finish=>{
+        const name='gt-'+finish.toLowerCase()
+        try{
+          const materials=await tourerFinish(parser,finish)
+          park(name,grandTourer(source.clone(true),name,materials))
+        }catch(error){console.warn('GT finish unavailable',finish,error)}
+      }))
     }).catch(error=>console.warn('GT unavailable',error)).finally(()=>pending.delete('island-gt'))
     pending.set('island-gt',request)
     return request
@@ -394,18 +402,26 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
       shade.count=0
       if(!playing)return
       if(car)tyreShade(car,chassis,eye)
-      for(const entry of fleet)tyreShade(entry.vehicle,entry.group,eye)
+      for(const entry of fleet){
+        if(entry.distant){
+          const close=entry.group.position.distanceToSquared(eye)<(entry.vehicle.model.visible?145:126)**2
+          entry.distant.visible=!close
+          entry.vehicle.model.visible=close
+        }
+        tyreShade(entry.vehicle,entry.group,eye)
+      }
       if(shade.count)shade.instanceMatrix.needsUpdate=true
     },
     updateDust(dt,playing){
       dust?.update(dt,playing&&!reduced.matches)
       if(playing){
         cars.get('island-gt')?.animateDoor(reduced.matches?1:dt)
-        cars.get('parked-gt')?.animateDoor(reduced.matches?1:dt)
+        for(const name of roadside)cars.get(name)?.animateDoor(reduced.matches?1:dt)
       }
     },
-    async scatter(sites,radius,players){
+    async scatter(sites,radius,players,spawn){
       const round=++generation
+      const origin=spawn?.clone()??players[0]?.p.clone()??new T.Vector3()
       const names=['hatchback-sports','suv-luxury','sedan-sports','suv']
       await Promise.all(names.map(load))
       if(round!==generation)return
@@ -451,12 +467,35 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
         }
       }
       await pending.get('island-gt')
-      const gt=cars.get('parked-gt')
-      if(!gt||round!==generation||car===gt||fleet.some(e=>e.vehicle===gt))return
-      const slots=fleet.filter(e=>!e.vehicle.suspension&&e.vehicle!==car&&cars.get(e.vehicle.name)!==e.vehicle)
-      const slot=slots.find(e=>e.vehicle.sport)??slots[0]
-      if(slot){
-        slot.group.remove(slot.vehicle.model)
+      if(round!==generation)return
+      // Start near the player, then spread the other coupes across
+      // different districts. Only use bays that passed the exit checks.
+      const slots=fleet.filter(e=>!e.vehicle.used&&!e.vehicle.suspension&&cars.get(e.vehicle.name)!==e.vehicle)
+      const placed=[]
+      for(const name of roadside){
+        const gt=cars.get(name)
+        if(!gt||gt===car||fleet.some(e=>e.vehicle===gt))continue
+        let slot=null,best=Infinity
+        for(const entry of slots){
+          const site=entry.group.position
+          if(placed.some(other=>other.distanceToSquared(site)<155**2))continue
+          const score=origin.distanceTo(site)+(entry.vehicle.sport?0:26)
+          if(score<best){best=score;slot=entry}
+        }
+        if(!slot)break
+        placed.push(slot.group.position)
+        // Retain a light silhouette at long range. The full rig is
+        // always restored on entry, even after an instant camera cut.
+        const sedan=cars.get('sedan-sports')
+        if(sedan&&slot.vehicle.name!==sedan.name){
+          slot.group.remove(slot.vehicle.model)
+          const model=sedan.model.clone(true)
+          const distant={...sedan,model,wheels:axles(model),patches:null}
+          slot.group.add(model)
+          pose(slot.group.position,0,0,slot.group,distant,slot.heading)
+          slot.distant=model
+        }else slot.distant=slot.vehicle.model
+        slot.distant.visible=false
         slot.vehicle=gt
         slot.label=namesByType[gt.name]
         slot.group.add(gt.model)
@@ -510,6 +549,8 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
       if(this.nearby(p,sport)){
         if(normals.some(n=>selected.group.position.dot(n)>radius-2.5))return 'Move clear of the cage'
         car=selected.vehicle
+        car.used=true
+        car.model.visible=true
         angle=selected.heading
         const centre=selected.group.position
         if(!reduced.matches)car.open?.((centre.x-p.x)*cos(angle)+(centre.z-p.z)*sin(angle))

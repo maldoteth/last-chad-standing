@@ -1,9 +1,21 @@
 import * as T from 'three'
 
+// Load the alternate factory finishes from the same GLB. Keep the
+// original clearcoat, metal flakes and upholstery texture transforms.
+export async function tourerFinish(parser,finish){
+  const overrides=new Map()
+  await Promise.all(['Paint 1','Paint 2','Interior 3'].map(async part=>{
+    const index=parser.json.materials.findIndex(m=>m.name===part+' '+finish)
+    if(index<0)throw new Error('Missing '+part+' '+finish)
+    overrides.set(part,await parser.getDependency('material',index))
+  }))
+  return overrides
+}
+
 // Car Concept, Eric Chadwick / Darmstadt Graphics Group GmbH, CC BY 4.0.
 // The imported root converts Z-up to Y-up. Keep the body in its original
 // frame and put the moving hubs in the garage's +Z forward convention.
-export function grandTourer(model,name){
+export function grandTourer(model,name,finish=null){
   const scale=.9,tyreRadius=.384*scale
   const body=model.getObjectByName('BodyUnderside')
   if(!body)throw new Error('Missing GT chassis')
@@ -41,6 +53,10 @@ export function grandTourer(model,name){
     if(o.name==='InteriorSteeringEmblem'||o.name==='License_Plate'||o.name==='LicensePlate')o.visible=false
     if(!o.isMesh)return
     const mat=o.material
+    if(finish){
+      const part=/^(Paint [12]|Interior 3) (Carmine|Graphite|Pearl)$/.exec(mat.name)
+      if(part)o.material=finish.get(part[1])
+    }
     if(mat.name==='License')o.visible=false
     if(mat.name==='Brakelight'){
       brakeLight??=mat.clone()
