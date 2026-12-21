@@ -217,19 +217,29 @@ export function catchFirelight(material){
           float horizontal=max(.1,length(offset));
           float bottom=3.15*sizeOfUnit.y-basin.y;
           float u=clamp((horizontal*risePerMetre-bottom)/height,.03,.97);
-          #ifndef LCS_BRIDGE_STONE
           // Integrate the vertical strip between the lake and the lip.
           // The difference in elevation sines gives its vertical extent
           // on the unit sphere. Foreshorten sheets seen edge-on.
           vec2 levels=vec2(bottom,bottom+height);
+          #ifdef LCS_BRIDGE_STONE
+          // The tread hides everything below the plane of the deck.
+          // Leave the light on the vertical column faces to spillLight.
+          levels=max(levels,vec2(0.));
+          #endif
           vec2 elevations=levels*inversesqrt(levels*levels+horizontal*horizontal);
           vec2 bearing=offset/horizontal;
           float projectedWidth=spillBand.z*sizeOfUnit.x*max(0.,dot(bearing,spillBand.xy));
           float solidAngle=(elevations.y-elevations.x)*min(.85,projectedWidth/horizontal);
           float midY=.5*(elevations.x+elevations.y);
           float incidence=dot(basinNormal.xz,bearing)*sqrt(max(0.,1.-midY*midY))+basinNormal.y*midY;
-          float wrap=max(0.,(incidence+.23)/1.23);
-          fallIrradiance+=solidAngle*wrap;
+          #ifdef LCS_BRIDGE_STONE
+          // Sample the middle of the visible drop independently of the
+          // mirror ray so an orbit never changes the diffuse light.
+          float visibleDrop=.5*(levels.y-levels.x);
+          float radiance=.91+.09*sin(lavaPhase(visibleDrop,height,sheetScale.w));
+          fallIrradiance+=solidAngle*max(0.,incidence)*radiance;
+          #else
+          fallIrradiance+=solidAngle*max(0.,(incidence+.23)/1.23);
           #endif
           // Use the crest's phase at the reflected elevation. The
           // centre bulges toward the chamber as the hot band widens.
@@ -266,6 +276,11 @@ export function catchFirelight(material){
           streaks+=sheen*pulse;
         }
         #ifdef LCS_BRIDGE_STONE
+        // Let the chipped banks catch the warm return before the
+        // fighter shadows are applied. Keep the fissure cores emissive.
+        float deckReturn=skylightWeight*crust*(1.-fracture)*(1.-.56*bevel);
+        float hotStone=deckReturn*(1.-exp(-2.6*fallIrradiance));
+        reflectedLight.directDiffuse+=diffuseColor.rgb*vec3(2.42,.59,.117)*hotStone;
         // Rough patches scatter the reflection. The bevel and chipped
         // banks expose smoother faces, interrupted by glowing seams.
         float polishedRock=(.11+.42*chipped+.21*grain)*(1.-.81*fracture);
