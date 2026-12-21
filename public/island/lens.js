@@ -376,7 +376,7 @@ export function lens(renderer,camera,low,branchMask,weather){
         }
         return 1.-shade*${low?'.18':'.093'};
       }
-      float pattern(vec2 uv){return texture2D(canopy,uv/128.).r;}
+      float pattern(vec2 uv){return textureLod(canopy,uv/128.,0.).r;}
       // Intersect the view segment with the ash above the lake. Work
       // in chamber units so the tall vault and the small crater share
       // the same optical depth without fogging nearby fighters.
@@ -742,11 +742,14 @@ export function lens(renderer,camera,low,branchMask,weather){
             float hold=.32*smoothstep(.86,3.8,peak);
             c=mix(c,c*ashPath.a+ashPath.rgb,ashStrength*(1.-hold));
           }
-          if(woods>.001){
-            // The projected canopy describes where light can reach,
-            // independent of which way a surface faces. Reconstruct the
-            // visible plane before the close-up branches diverge.
-            vec3 alongX=dFdx(world),alongY=dFdy(world);
+          // Take derivatives before neighbouring pixels choose different
+          // paths. At .99 both blur weights saturate, so none of the
+          // detailed lighting or skylight samples reach the image.
+          vec3 alongX=dFdx(world),alongY=dFdy(world);
+          float groundY=world.x<0.?${clearings[0][2].toFixed(2)}:${clearings[1][2].toFixed(2)};
+          vec3 lit=vec3(0.);
+          float shadeScale=1.;
+          if(woods>.001&&blur<.99){
             vec3 plane=cross(alongX,alongY);
             float area2=dot(plane,plane);
             vec3 facingSun=gladeSun();
@@ -791,7 +794,6 @@ export function lens(renderer,camera,low,branchMask,weather){
             float skyWindow=1.;
             // Distance above the clearing belongs to the surface.
             // Orbiting over a shoulder must not move the light up a leg.
-            float groundY=world.x<0.?${clearings[0][2].toFixed(2)}:${clearings[1][2].toFixed(2)};
             float aboveFloor=smoothstep(.04,.96,world.y-groundY);
             float nearClearing=woodlandFocus*opening*(1.-smoothstep(2.8,5.4,z));
             // Stagger the forks at two heights. Wind moves the shadows
@@ -1023,7 +1025,7 @@ export function lens(renderer,camera,low,branchMask,weather){
             // Squaring its shadow inside each beam crushes the midtones.
             vec3 shafts=skylit*(1.-skyLoss)+directSun*exposure*leafPass+reflected;
             vec3 forest=mix(shafts,vec3(.32,.397,.315),smoothstep(4.,13.,z));
-            vec3 lit=c*forest;
+            lit=c*forest;
             float energy=dot(lit,vec3(.2126,.7152,.0722));
             // Preserve mask colour and skin texture in the hottest gaps.
             // Roll the three channels off together ahead of the film curve.
@@ -1041,6 +1043,10 @@ export function lens(renderer,camera,low,branchMask,weather){
             float rolloff=inversesqrt(1.+mix(compression,.86-.45*beamCore,max(shoulder,hot))*excess);
             lit*=mix(1.,rolloff,mix(sun,1.,woodlandFocus));
             lit+=skylight(world)*vec3(1.,.96,.76);
+            float shadeFloor=1.-smoothstep(.012,.19,energy);
+            shadeScale=1.-.26*shadeFloor*woodlandFocus*(1.-sun*leafPass);
+          }
+          if(woods>.001){
             // Dilute the projected shadow on heavily defocused pixels.
             // The sky beyond a leaf has a different depth than its edge.
             vec3 soft=c*vec3(.316,.354,.269)+vec3(.005,.007,.004);
@@ -1081,8 +1087,7 @@ export function lens(renderer,camera,low,branchMask,weather){
               lit+=lightDust*smoothstep(.5,2.7,z);
               soft+=lightDust*(1.-.87*gap);
             }
-            float shadeFloor=1.-smoothstep(.012,.19,energy);
-            lit*=1.-.26*shadeFloor*woodlandFocus*(1.-sun*leafPass);
+            lit*=shadeScale;
             c=mix(c,mix(lit,soft,smoothstep(.28,.91,blur)*.84+.16*distant),woods);
           }
         }
