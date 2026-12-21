@@ -6,6 +6,7 @@ function measure({skeleton,clip},side,hook){
   const bone=name=>skeleton.bones.find(b=>b.name===name)
   const shoulder=bone(side+'Arm'),elbow=bone(side+'ForeArm'),wrist=bone(side+'Hand')
   const opposite=bone((side==='Left'?'Right':'Left')+'Arm')
+  const hips=bone('Hips')
   const span=elbow.position.length()+wrist.position.length()
   const tracks=[]
   const chain=new Set()
@@ -25,6 +26,7 @@ function measure({skeleton,clip},side,hook){
     for(const [joint,track] of tracks)joint.quaternion.fromArray(track.values,4*frame)
     const origin=shoulder.getWorldPosition(new Vector3())
     const socket=origin.clone().sub(opposite.getWorldPosition(new Vector3())).multiplyScalar(.5/span)
+    const spine=origin.clone().addScaledVector(socket,-span).sub(hips.getWorldPosition(new Vector3())).normalize()
     const fore=elbow.getWorldPosition(new Vector3()).sub(origin).divideScalar(span)
     const hand=wrist.getWorldPosition(new Vector3()).sub(origin).divideScalar(span)
     const line=hand.clone().add(socket)
@@ -34,27 +36,34 @@ function measure({skeleton,clip},side,hook){
     const score=Math.hypot(line.x,line.z)-.38*Math.abs(line.y+(hook?.21:0))-
       .88*MathUtils.smoothstep(sideways,.78,.98)
     if(frame>=2&&frame<tracks[0][1].times.length-2&&score>best){best=score;peak=frame}
-    frames.push({hand,fore,socket,line})
+    frames.push({hand,fore,socket,line,spine})
   }
   if(!(best>.45)||peak<2||peak>=frames.length-2)throw new Error('No punch extension')
   const up=new Vector3(0,1,0),line=frames[peak].line
   const turn=-Math.atan2(line.x,line.z)
   for(const f of frames){
-    for(const dir of [f.hand,f.fore,f.socket])dir.applyAxisAngle(up,turn)
+    for(const dir of [f.hand,f.fore,f.socket,f.spine])dir.applyAxisAngle(up,turn)
   }
   const rate=1/(tracks[0][1].times[1]-tracks[0][1].times[0])
   if(!Number.isFinite(rate)||rate<=0)throw new Error('Invalid capture timing')
   const start=Math.max(0,peak-Math.round(.32*rate))
   const end=Math.min(frames.length-1,peak+Math.round(.39*rate))
+  // Match playback speed across contact even if the recording ends
+  // sooner on one side. Preserve the measured hand and torso timing.
+  const enter=(peak-start)/.45,exit=(end-peak)/.55
+  const shared=2*enter*exit/(enter+exit)
   return u=>{
-    const frame=u<.45?MathUtils.lerp(start,peak,u/.45):MathUtils.lerp(peak,end,(u-.45)/.55)
+    const before=u<.45,v=before?u/.45:(u-.45)/.55
+    const frame=before?MathUtils.lerp(start,peak,v)+.45*(enter-shared)*v*v*(1-v):
+      MathUtils.lerp(peak,end,v)+.55*(shared-exit)*v*(1-v)*(1-v)
     const i=Math.floor(frame),next=Math.min(i+1,end)
     const at=key=>frames[i][key].clone().lerp(frames[next][key],frame-i)
     const hand=at('hand'),reach=hand.length()
     hand.normalize()
     const bend=at('fore').projectOnPlane(hand)
-    const shoulderShift=at('socket').sub(frames[start].socket)
-    return {hand,reach,bend,shoulderShift}
+    const socket=at('socket')
+    const shoulderShift=socket.clone().sub(frames[start].socket)
+    return {hand,reach,bend,shoulderShift,socket,spine:at('spine').normalize()}
   }
 }
 
@@ -81,5 +90,10 @@ files.forEach(load)
 export function punchPose(attack,u){
   if(attack.punchSource===undefined)
     attack.punchSource=captures.get(attack.hook?2:attack.cross?1:0)??null
-  return attack.punchSource?.(MathUtils.clamp(u,0,1))
+  if(!attack.punchSource)return null
+  if(attack.sampleTime!==u){
+    attack.punchSample=attack.punchSource(MathUtils.clamp(u,0,1))
+    attack.sampleTime=u
+  }
+  return attack.punchSample
 }

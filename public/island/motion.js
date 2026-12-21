@@ -129,6 +129,7 @@ export function bindMotion(model,bones,get,cc){
   // a tall rig and a compact rig don't both get the same extra tilt.
   function punchSlip(f,u){
     const a=f.attack
+    const sample=punchPose(a,u)
     const ramp=(lo,hi)=>T.MathUtils.smoothstep(u,lo,hi)
     const reach=ramp(.025,.405)*(1-ramp(.49,.81))
     const roll=ramp(.475,.706)*(1-ramp(.706,.994))
@@ -141,14 +142,35 @@ export function bindMotion(model,bones,get,cc){
     const rise=Math.max(.24,spine.y)
     const span=arms[0][0].getWorldPosition(new V()).distanceTo(arms[1][0].getWorldPosition(new V()))
     const width=T.MathUtils.clamp(span,.26*height,.49*height)
-    const aim=side*width*((a.hook?.21:a.cross?.26:.17)*reach-.135*roll)
+    let aim=side*width*((a.hook?.21:a.cross?.26:.17)*reach-.135*roll)
     const blend=Math.max(reach,roll)
+    if(sample){
+      const shift=T.MathUtils.clamp(sample.spine.x,-.32,.32)*rise
+      aim=T.MathUtils.lerp(aim,shift*blend,.61)
+    }
     const lean=T.MathUtils.clamp((spine.dot(right)*blend-aim)/rise,-.22,.22)
     const tuck=(a.hook?.167:.043)*gather+(a.hook?.136:.076)*roll
     const gaze=neck.head.getWorldQuaternion(new Q())
     const local=waist.parent.getWorldQuaternion(new Q()).invert()
     waist.quaternion.premultiply(new Q().setFromAxisAngle(forward.applyQuaternion(local),lean))
     waist.quaternion.premultiply(new Q().setFromAxisAngle(right.applyQuaternion(local),tuck))
+    if(sample){
+      // Match the horizontal shoulder line already posed by the base
+      // clip. Rotate only the remaining angle above the planted hips.
+      const arm=a.cross?1:0
+      const line=arms[arm][0].getWorldPosition(new V()).sub(arms[1-arm][0].getWorldPosition(new V()))
+      line.applyQuaternion(f.root.quaternion.clone().invert())
+      const target=sample.socket
+      const error=Math.atan2(line.z*target.x-line.x*target.z,line.x*target.x+line.z*target.z)
+      const trust=1-T.MathUtils.smoothstep(Math.abs(error),1.19,2.38)
+      const carry=ramp(.015,.207)*(1-ramp(.68,.99))*(a.guarded?1-.53*ramp(.45,.62):1)
+      const yaw=T.MathUtils.clamp(error,-.49,.49)*trust*carry*.78
+      const vertical=new V(0,1,0)
+      waist.quaternion.premultiply(new Q().setFromAxisAngle(vertical.clone().applyQuaternion(local),yaw*.38))
+      const chest=targets.chest
+      vertical.applyQuaternion(chest.parent.getWorldQuaternion(new Q()).invert())
+      chest.quaternion.premultiply(new Q().setFromAxisAngle(vertical,yaw*.62))
+    }
     // Let the neck take up most of the turn while retaining the
     // performer's head direction. The wrist solve follows this pose.
     gaze.premultiply(neck.head.parent.getWorldQuaternion(new Q()).invert())
@@ -2629,7 +2651,13 @@ export function bindMotion(model,bones,get,cc){
           const tilt=Math.atan2(line.dot(forward),Math.max(.22,line.y))
           // Measure after clip blending so an already pitched torso
           // doesn't double up the lean on the second punch of a combo.
-          let lean=transfer*T.MathUtils.clamp((f.attack.cross?.315:.253)-tilt,0,.29)
+          const sample=punchPose(f.attack,progress)
+          let pitch=f.attack.cross?.315:.253
+          if(sample){
+            const recorded=Math.atan2(sample.spine.z,sample.spine.y)
+            pitch=T.MathUtils.lerp(pitch,T.MathUtils.clamp(recorded,.05,.46),.68)
+          }
+          let lean=transfer*T.MathUtils.clamp(pitch-tilt,0,.29)
           // Check the gap after the entry step. Hold the last measurement
           // through contact so the head never chases a recoiling glove.
           if(f.attack.guardRoom!=null){
@@ -3060,7 +3088,8 @@ export function bindMotion(model,bones,get,cc){
             const axis=arm[0].getWorldPosition(new V()).sub(collar.getWorldPosition(new V()))
             const shift=sample.shoulderShift.clone().applyQuaternion(facing)
               .multiplyScalar(armSpans[striking]).clampLength(0,.39*axis.length())
-            if(axis.lengthSq()>.0001)aim(collar,axis,axis.clone().addScaledVector(shift,.59*follow))
+            // The rib cage already carries most of the shoulder turn.
+            if(axis.lengthSq()>.0001)aim(collar,axis,axis.clone().addScaledVector(shift,.28*follow))
           }
           // Hand off to the moving target during contact. A miss can
           // carry farther into the performer's return than a blocked hit.
