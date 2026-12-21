@@ -856,7 +856,8 @@ export function garage(scene,free,normals,onLoad=()=>{},onJoint=()=>{}){
         }
       }
       let length=far
-      if((abs(p.x+234)<far+12&&(abs(p.z+19)<far+31||abs(p.z-92)<far+25))||
+      if((abs(p.x+161)<far+42&&abs(p.z-92)<far+6.1)||
+        (abs(p.x+234)<far+12&&(abs(p.z+19)<far+31||abs(p.z-92)<far+25))||
         (abs(p.x+136.5)<far+27&&abs(p.z+139)<far+13)){
         // Check the whole boom before testing walls so an eye outside
         // the barn cannot look back through a truss or the vine canopy.
