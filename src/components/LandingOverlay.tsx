@@ -1,87 +1,54 @@
-import { useCallback, useRef, useState } from 'react';
-import { X } from 'lucide-react';
-import { useLocation } from 'react-router-dom';
-import SocialLinks from '@/components/SocialLinks';
-import BrokenByDesign from '@/components/ui/broken-by-design';
+import { useEffect, useRef, useState } from 'react'
+import { useLocation } from 'react-router-dom'
 
-const STORAGE_KEY = 'lcs_landing_seen_v3';
+const key = 'lcs_island_intro_v1'
 
-const hasSeenLanding = () => {
-  try {
-    return localStorage.getItem(STORAGE_KEY) === 'true';
-  } catch {
-    return false;
-  }
-};
-
-const LandingOverlay = () => {
-  const location = useLocation();
-  const [visible, setVisible] = useState(() => location.pathname === '/' && !hasSeenLanding());
-  const [closing, setClosing] = useState(false);
-  const doneRef = useRef(false);
-
-  const finish = useCallback(() => {
-    if (doneRef.current) return;
-    doneRef.current = true;
+export default function LandingOverlay() {
+  const { pathname, search } = useLocation()
+  const dialog = useRef<HTMLDialogElement>(null)
+  const frame = useRef<HTMLIFrameElement>(null)
+  const [entered, setEntered] = useState(false)
+  const [visible, setVisible] = useState(() => {
+    if (pathname !== '/' || (search && search !== '?intro')) return false
     try {
-      localStorage.setItem(STORAGE_KEY, 'true');
+      return search === '?intro' || !localStorage.getItem(key)
     } catch {
-      // private browsing — just close
+      return true
     }
-    setVisible(false);
-  }, []);
+  })
 
-  const handleEnter = () => {
-    if (closing) return;
-    setClosing(true);
-    // safety net: never strand the overlay if the animation never reports back
-    setTimeout(finish, 2000);
-  };
+  function dismiss() {
+    try { localStorage.setItem(key, '1') } catch { /* Storage is optional. */ }
+    setVisible(false)
+  }
 
-  if (!visible) return null;
+  useEffect(() => {
+    const node = dialog.current
+    if (!node) return
+    node.showModal()
+    function receive(event: MessageEvent) {
+      if (event.origin !== location.origin || event.source !== frame.current?.contentWindow) return
+      if (event.data === 'lcs:site') dismiss()
+      if (event.data === 'lcs:entered') {
+        setEntered(true)
+        try { localStorage.setItem(key, '1') } catch { /* Storage is optional. */ }
+      }
+    }
+    window.addEventListener('message', receive)
+    return () => {
+      window.removeEventListener('message', receive)
+      node.close()
+    }
+  }, [visible, pathname])
 
+  if (!visible || pathname !== '/') return null
   return (
-    <div
-      className={`fixed inset-0 z-[100] ${closing ? 'bg-transparent pointer-events-none' : 'bg-black'}`}
-    >
-      <BrokenByDesign
-        title="last chad standing."
-        logoSrc="/media/fa645b0b-fcbe-46f6-9054-45d5ab0929d6.png"
-        logoHiSrc="/media/467b4b2b-4ef7-4259-8c00-cc82ac4255ae.png"
-        height="100%"
-        shatter={closing}
-        onShatterEnd={finish}
-      />
-
-      {/* Enter */}
-      <button
-        onClick={handleEnter}
-        className={`absolute top-6 right-6 z-[110] p-2 rounded-full bg-white/10 backdrop-blur-sm hover:bg-white/20 transition-all duration-150 ${closing ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}
-        aria-label="Close"
-      >
-        <X className="w-5 h-5 text-white" />
-      </button>
-
-      {/* Bottom CTAs */}
-      <div
-        className={`absolute inset-x-0 bottom-0 z-[110] flex flex-col items-center pb-8 px-4 pointer-events-none transition-opacity duration-150 ${closing ? 'opacity-0' : 'opacity-100'}`}
-        onClick={(e) => {
-          const target = e.target as HTMLElement;
-          const link = target.closest('[aria-label]');
-          if (link) {
-            const label = link.getAttribute('aria-label');
-            if (label === 'Game' || label === 'Documentation') {
-              handleEnter();
-            }
-          }
-        }}
-      >
-        <div className={closing ? 'pointer-events-none' : 'pointer-events-auto'}>
-          <SocialLinks />
-        </div>
-      </div>
-    </div>
-  );
-};
-
-export default LandingOverlay;
+    <dialog ref={dialog} onCancel={dismiss} aria-label="Last Chad Standing"
+      className="fixed inset-0 m-0 h-full max-h-none w-full max-w-none overflow-hidden border-0 bg-black p-0">
+      <iframe ref={frame} title="Island Royale" src="/play?opening" className="h-full w-full border-0" />
+      {!entered && <button onClick={dismiss} className="absolute right-3 top-3 rounded bg-black/80 px-3 py-2 text-sm font-bold text-white">
+        Back to site
+      </button>}
+    </dialog>
+  )
+}
