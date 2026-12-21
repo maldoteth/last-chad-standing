@@ -20,10 +20,11 @@ with tempfile.TemporaryDirectory() as temp, sync_playwright() as pw:
     page.on("pageerror", lambda error: (errors.append(str(error)), print("Page error", error)))
     video = page.video
     try:
-        with page.expect_response("**/island/opening.js") as opening:
+        with page.expect_response("**/island/opening.js*") as opening:
             page.goto("https://lastchadstanding.com/play?opening", wait_until="domcontentloaded")
         assert opening.value.body() == Path("public/island/opening.js").read_bytes()
         page.wait_for_selector("#opening:not(.waiting):not(.assembled) #enterIsland")
+        page.wait_for_timeout(650)
         page.click("#enterIsland")
         print("Entered island")
         page.wait_for_selector("#hud:not([hidden])", state="attached")
