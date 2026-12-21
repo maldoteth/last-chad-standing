@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {recedingSurf} from './sandTracks.js'
-import {magma,lips,rampFlows,rampChannel,fallMotion,channelPulse,lavaWidth,lavaHeight} from './magma.js'
+import {magma,lips,rampFlows,rampChannel,fallMotion,channelPulse,lavaWidth,lavaHeight,lakeContact} from './magma.js'
 import {gradeRoads,laneFinish} from './roads.js'
 import {gradeSalt,saltMaterial,saltX,saltZ} from './saltSteps.js'
 import {valeX,valeZ,scour as valleyFloor,fallout,ashFlakes} from './ashVale.js'
@@ -1008,7 +1008,7 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
     s.uniforms.chamberTime=clock
     s.uniforms.fallSeconds=tide
     s.uniforms.outlets={value:outlets}
-    s.fragmentShader=spillLight+basaltFace(s.fragmentShader,'vec3(0.,0.,-2028.)','.17')
+    s.fragmentShader=spillLight+lakeContact(s,clock,eruption)+basaltFace(s.fragmentShader,'vec3(0.,0.,-2028.)','.17')
     s.fragmentShader='uniform float chamberTime;\n'+s.fragmentShader.replace('#include <emissivemap_fragment>',`
       #include <emissivemap_fragment>
       vec3 vaultPos=rockSite;
@@ -1023,6 +1023,8 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
       float drift=.88+.12*sin(chamberTime*3.1+vaultPos.x*.11+vaultPos.z*.033);
       vec3 rockFace=normal*mat3(viewMatrix);
       float exposure=(.66-.49*rockFace.y)*bedLight;
+      totalEmissiveRadiance+=lavaContact(vaultPos/vec3(${lavaWidth}.,${lavaHeight}.,${lavaWidth}.),
+        ${lavaHeight}.,rockFace,chips,bedLight);
       totalEmissiveRadiance+=vec3(1.,.092,.004)*hearth*hearth*pool*drift*(.29+1.23*chips.r)*exposure;
       if(length(vaultPos.xz)<346.)totalEmissiveRadiance+=reflectedFire(vaultPos,rockFace)*(.38+chips.r)*bedLight;
       totalEmissiveRadiance+=bankLight(vaultPos,chamberTime)*(.45+chips.r)*bedLight;
