@@ -1,5 +1,78 @@
 import * as T from 'three'
 
+// Fractured outcrops in the lake. Build the tilted caps and broken
+// flanks together so the lava can show between neighbouring shafts.
+export function lakeSpires(root,material,lips,vents,low,random,width=1,height=1){
+  const {sin,cos,PI,abs,hypot}=Math
+  const points=[],uv=[]
+  const face=(a,b,c)=>{
+    for(const [x,y,z] of [a,b,c]){
+      points.push(x*width,y*height,z*width)
+      uv.push((x+z)*.11,y*.16)
+    }
+  }
+  function shaft(x,z,angle,w,d,rise,seed){
+    const sides=5+seed%3
+    const rings=[]
+    const cut=.27+.35*sin(seed*4.8)**2
+    const split=.19+.13*cos(seed*1.14)
+    const levels=low?[0,cut,cut+.07,.91,1]:[0,cut,cut+.047,.74,.87,.96,1]
+    for(const t of levels){
+      const row=[]
+      const shear=t>cut?1:0
+      for(let j=0;j<sides;j++){
+        const a=j*2*PI/sides+.21*sin(seed+3*j)
+        const bevel=Math.max(0,(t-.87)/.13)
+        const span=1.09+.13*sin(17*j+seed)-.19*t-.12*shear-
+          bevel*(.08+.22*sin(j+seed)**2)
+        const u=w*(span*cos(a)-.31*t+split*shear)
+        const v=d*(span*sin(a)+.21*t*cos(seed))
+        const cap=.23*cos(a+seed)+.12*sin(2*a+.41*seed)
+        row.push([x+u*cos(angle)+v*sin(angle),1.7+t*(1.7+rise*(1+cap)),
+          z-u*sin(angle)+v*cos(angle)])
+      }
+      rings.push(row)
+    }
+    const top=rings[rings.length-1]
+    const centre=[0,.043,0]
+    for(const p of top)for(let k=0;k<3;k++)centre[k]+=p[k]/sides
+    for(let j=0;j<sides;j++){
+      const next=(j+1)%sides
+      face(centre,top[next],top[j])
+      for(let k=1;k<rings.length;k++){
+        const a=rings[k-1],b=rings[k]
+        face(a[j],b[j],a[next]);face(a[next],b[j],b[next])
+      }
+    }
+  }
+  for(let i=0;i<93;i++){
+    const a=2*PI*random(),r=12+11*random()
+    const x=sin(a)*r,z=cos(a)*r
+    if(abs(x)<5&&z>0)continue
+    // Keep the original sequence for the bridge debris and embers.
+    const w=.7+random()*2,rise=1.3+random()**3*8-1.5,d=.94+random(),seed=i*3+Math.floor(random()*3)
+    if(rise<.12||z>0&&abs(x)<w+(width>1?3.6:2.9))continue
+    if(vents.some(p=>hypot(x-p.x,z-p.y)<w+1.55))continue
+    if(lips.some(([angle,span])=>hypot(x-17.8*sin(angle),z-17.8*cos(angle))<span*.52+w+.6))continue
+    shaft(x,z,a,w*.81,d*.82,rise,seed)
+    if(rise<1.6)continue
+    for(const side of [-1,1]){
+      const offset=side*w*(.64+.16*sin(seed+side))
+      const run=.48*d*cos(seed*2.7+side)
+      const h=rise*(.42+.23*sin(seed+side*2))
+      shaft(x+offset*cos(a)+run*sin(a),z-offset*sin(a)+run*cos(a),
+        a+side*.37,w*.32,d*.54,h,seed+side+3)
+    }
+  }
+  const g=new T.BufferGeometry()
+  g.setAttribute('position',new T.Float32BufferAttribute(points,3))
+  g.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+  g.computeVertexNormals()
+  const outcrops=new T.Mesh(g,material)
+  outcrops.castShadow=outcrops.receiveShadow=true
+  root.add(outcrops)
+}
+
 // Draw a broken shelf between neighbouring lava sheets. Sections run
 // from the buried back of the slab over its crown and under the lip.
 // Both chambers use the same local coordinates as the falling streams.

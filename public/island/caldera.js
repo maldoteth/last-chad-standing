@@ -1,7 +1,7 @@
 import {causeway,brokenLip} from './causeway.js'
 import {magma,lips,vents,fallMotion,sprayCentre,sprayPower,lakeContact} from './magma.js'
 import {gradeRim} from './rimTrail.js'
-import {basaltBeds,basaltFace,basaltShelves} from './basaltBeds.js'
+import {basaltBeds,basaltFace,basaltShelves,lakeSpires} from './basaltBeds.js'
 import * as T from 'three'
 import {ridgeX,ridgeZ,shelfRadius} from './scale.js'
 const {sin,cos,hypot,abs,PI}=Math
@@ -129,11 +129,7 @@ export function caldera(scene,stone,low,tunnel=[]){
     const a=j*PI/21
     crag(sin(a)*25,43+2*sin(5*a),cos(a)*25,6,7+rnd()*6,12+5*rnd(),a,.34*sin(a*7))
   }
-  for(let i=0;i<93;i++){
-    const a=2*PI*rnd(),r=12+11*rnd()
-    if(abs(sin(a))*r<5&&cos(a)>0)continue
-    crag(sin(a)*r,1.9,cos(a)*r,.7+rnd()*2,1.3+rnd()**3*8,.94+rnd(),a,.22)
-  }
+  lakeSpires(root,basalt,lips,vents,low,rnd)
   // Carry the same ridges over the tunnel as a separate surface.
   // Fold its front edge down into a lintel, leaving the path below.
   const roof=new T.PlaneGeometry(31,37,44,58).rotateX(-PI/2)
