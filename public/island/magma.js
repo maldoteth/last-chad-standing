@@ -859,10 +859,15 @@ export function magma(root,stone,clock,low,eruption=clock){
     fragmentShader:dropFragment
   }))
   splash.frustumCulled=false;root.add(splash)
-  const drops=[]
+  const drops=[],launches=[],speeds=[]
   for(let i=0;i<(low?76:192);i++){
     const a=2.4*i,r=.34+1.83*(i*.319%1)
-    drops.push(i%2,i*.0671%1,i*.729%1,r*Math.cos(a),r*Math.sin(a),6+8*(i*.5117%1))
+    const seed=[i%2,i*.0671%1,i*.729%1]
+    const speed=[r*Math.cos(a),r*Math.sin(a),6+8*(i*.5117%1)]
+    // A solid fragment occludes its own centre. Keep the point spray
+    // for small drops so it cannot make a luminous ring around the rock.
+    if(seed[2]<.79)drops.push(...seed,...speed)
+    else{launches.push(...seed);speeds.push(...speed)}
   }
   const plume=new T.BufferGeometry(),stream=new T.InterleavedBuffer(new Float32Array(drops),6)
   plume.setAttribute('position',new T.InterleavedBufferAttribute(stream,3,0))
@@ -930,12 +935,6 @@ export function magma(root,stone,clock,low,eruption=clock){
   rain.frustumCulled=false
   root.add(rain)
   clasts.setAttribute('position',shard.attributes.position)
-  const launches=[],speeds=[]
-  for(let i=0;i<drops.length;i+=6){
-    if(drops[i+2]<.79)continue
-    launches.push(drops[i],drops[i+1],drops[i+2])
-    speeds.push(drops[i+3],drops[i+4],drops[i+5])
-  }
   clasts.instanceCount=launches.length/3
   clasts.setAttribute('launch',new T.InstancedBufferAttribute(new Float32Array(launches),3))
   clasts.setAttribute('speed',new T.InstancedBufferAttribute(new Float32Array(speeds),3))
@@ -977,6 +976,55 @@ export function magma(root,stone,clock,low,eruption=clock){
   }))
   rocks.frustumCulled=false
   root.add(rocks)
+  // Skin pulled off the hot crust retains some launch velocity. Trace
+  // the release point back along the arc, then let the thinner melt
+  // fall under gravity. Near the apex the strand turns with the rock.
+  const tails=new T.InstancedBufferGeometry()
+  const tube=new T.CylinderGeometry(1,1,1,low?4:6,low?4:7,true)
+  tails.setIndex(tube.index)
+  tails.setAttribute('position',tube.attributes.position)
+  tails.setAttribute('launch',clasts.attributes.launch)
+  tails.setAttribute('speed',clasts.attributes.speed)
+  tails.instanceCount=clasts.instanceCount
+  const melt=new T.Mesh(tails,new T.ShaderMaterial({
+    uniforms:rocks.material.uniforms,
+    vertexShader:`
+      attribute vec3 launch,speed;
+      uniform vec4 vents[2];
+      uniform float clock;
+      varying float warmth;
+      void main(){
+        vec4 vent=vents[int(launch.x)];
+        float age=mod(clock+vent.z,vent.w)-launch.y*.59;
+        float flight=2.*speed.z/9.81;
+        if(age<=0.||age>=flight){
+          gl_Position=vec4(2.,2.,2.,1.);
+          return;
+        }
+        float u=position.y+.5;
+        float hot=1.-smoothstep(.26,.97,age/flight);
+        float size=.055+.42*(launch.z-.79);
+        float lag=u*min(age,.087+.66*size)*hot;
+        float release=age-lag;
+        vec3 v=vec3(speed.x,speed.z-9.81*release,speed.y);
+        vec2 xz=vent.xy+speed.xy*(.17+release);
+        vec3 p=vec3(xz.x,3.43+release*(speed.z-4.905*release),xz.y);
+        p+=.47*lag*v;
+        p.y-=4.905*lag*lag;
+        vec3 axis=normalize(v+vec3(0.,9.81*lag,0.));
+        vec3 across=normalize(vec3(-speed.y,0.,speed.x));
+        float pinch=.8+.2*sin(release*82.+launch.y*39.);
+        float width=size*hot*pinch*(1.-u*u)*.64*smoothstep(0.,.09,age);
+        p+=width*(across*position.x+cross(axis,across)*position.z);
+        warmth=.38+hot*(.63-.48*u)+.18*(pinch-.8);
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
+      }`,
+    fragmentShader:field+`
+      varying float warmth;
+      void main(){gl_FragColor=vec4(thermal(warmth),1.);}`
+  }))
+  melt.frustumCulled=false
+  root.add(melt)
   // Each heavy fragment throws up a broken lip of fresh melt. Reuse
   // its launch data so the splash follows the returning rock through
   // both scales of the crater, even when the lake is heaving.
@@ -1038,5 +1086,5 @@ export function magma(root,stone,clock,low,eruption=clock){
   }))
   returns.frustumCulled=false
   root.add(returns)
-  return near=>{wisps.visible=rain.visible=returns.visible=rocks.visible=splash.visible=spray.visible=near}
+  return near=>{wisps.visible=rain.visible=returns.visible=rocks.visible=melt.visible=splash.visible=spray.visible=near}
 }
