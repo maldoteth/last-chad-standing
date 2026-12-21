@@ -44,7 +44,7 @@ export function driftRiver(p,bank,seconds,time){
   // sheets so a swimmer can still push upstream between two outlets.
   if(Math.abs(u+16)<7&&Math.abs(v+35.5)<4){
     for(let i=0;i<inlets.length;i++){
-      const site=inlets[i],timing=timings[i]
+      const site=inlets[i],timing=chuteTimings[i]
       const x=u-site.x-T.MathUtils.clamp(u-site.x,-site.z*.74,site.z*.74)
       const z=v-site.y,r=Math.hypot(x,z)
       if(r>=2.38)continue
@@ -80,7 +80,7 @@ export function poolEntry(index,u){
   return new T.Vector3(px,pz,width*.5)
 }
 const inlets=falls.map((_,i)=>poolEntry(i,.5))
-const timings=falls.map(([x,,,h])=>
+export const chuteTimings=falls.map(([x,,,h])=>
   new T.Vector2(Math.sqrt(2*(4*h-channelHeight(x))/9.81),x*scale*5.71))
 export function waterLevel(x,z){
   if(z>16&&z<30&&poolInset(x,z)>.075)return poolLevel
@@ -161,7 +161,7 @@ export function current(floor,time,gravel,riverMaps){
     Object.assign(shader.uniforms,riverMaps)
     shader.uniforms.bankStone={value:gravel}
     shader.uniforms.fallSites={value:inlets}
-    shader.uniforms.chuteTiming={value:timings}
+    shader.uniforms.chuteTiming={value:chuteTimings}
     shader.fragmentShader=waterOptics+surfaceFilm+chutePulse+`
     uniform float flow;
     uniform vec4 riverHits[6];

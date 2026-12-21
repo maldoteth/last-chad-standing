@@ -12,7 +12,7 @@ import {quayCrane} from './quayCrane.js'
 import {airPlant} from './airPlant.js'
 import {launch} from './launch.js'
 import {freight} from './freight.js'
-import {current,channelHeight,falls as chutes,poolEntry,chutePulse,sprayRock} from './current.js'
+import {current,channelHeight,falls as chutes,poolEntry,chutePulse,chuteTimings,sprayRock} from './current.js'
 import {bankShape} from './riverStone.js'
 import {gardens} from './gardens.js'
 import {pumpHouse} from './pumpHouse.js'
@@ -674,18 +674,19 @@ export function districts(stage,blocks,surface,low,riverbed,riverMaps,bankFinish
         float t=1.-uv.y;
         float lane=uv.x*9.+phase;
         float drop=t*t;
-        p.z+=1.94*t+.155*sin(lane)+.093*cos(lane*3.+t)+.054*sin(lane*5.+time-5.*t)*t;
+        // Carry each fold with the water released from this lip.
+        float ripple=lane*5.+time-t*fallTime;
+        p.z+=1.94*t+.155*sin(lane)+.093*cos(lane*3.+t)+.054*sin(ripple)*t;
         p.x+=(uv.x-.5)*drop*.74+.18*cos(phase)*t;
         p.y+=(.12*sin(lane)+.076*cos(lane*3.))*(1.-drop);
         waterSite=(modelMatrix*vec4(p,1.)).xyz;
         // Differentiate the lip and ballistic arc before interpolation
         // so adjoining triangles share the same moving highlight.
-        float ripple=lane*5.+time-5.*t;
         vec3 across=vec3(lipWidth+.74*drop,9.*(.12*cos(lane)-.228*sin(3.*lane))*(1.-drop),
           9.*(.155*cos(lane)-.279*sin(lane*3.+t)+.27*cos(ripple)*t));
         vec3 down=vec3((uv.x-.5)*t*1.48+.18*cos(phase),
           -t*(modelMatrix[3].y+.24*sin(lane)+.152*cos(3.*lane)),
-          1.94-.093*sin(3.*lane+t)+.054*sin(ripple)-.27*t*cos(ripple));
+          1.94-.093*sin(3.*lane+t)+.054*(sin(ripple)-t*fallTime*cos(ripple)));
         waterFace=normalize(cross(mat3(modelMatrix)*down,mat3(modelMatrix)*across));
         gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
       }`,
@@ -838,28 +839,42 @@ export function districts(stage,blocks,surface,low,riverbed,riverMaps,bankFinish
       }`
   }))
   plume.frustumCulled=false;scene.add(plume)
-  const spray=new T.BufferGeometry(),drops=[]
+  const spray=new T.BufferGeometry(),drops=[],launches=[],amplitudes=[]
   for(let i=0;i<(low?230:520);i++){
-    const entry=poolEntry(i,.1+.8*((i*.618034)%1))
-    drops.push(entry.x*scale,i*.2137,entry.y*scale)
+    const u=.1+.8*((i*.618034)%1),j=i%chutes.length
+    const entry=poolEntry(j,u),[x,,,h]=chutes[j],timing=chuteTimings[j]
+    const surface=channelHeight(x)
+    drops.push(entry.x*scale,surface,entry.y*scale)
+    amplitudes.push(scale*.054*Math.sqrt(1-surface/(4*h)))
+    launches.push(i*.2137,timing.x,timing.y,5*(9*u+timing.y))
   }
   spray.setAttribute('position',new T.Float32BufferAttribute(drops,3))
-  // The attribute's middle value is a seed. Bound the full flight
-  // in world metres so the spray survives a turn on the high bridge.
+  spray.setAttribute('foldAmplitude',new T.Float32BufferAttribute(amplitudes,1))
+  spray.setAttribute('launch',new T.Float32BufferAttribute(launches,4))
+  // Bound the full flight in world metres for turns on the high bridge.
   spray.boundingSphere=new T.Sphere(new T.Vector3(-104,2,-228),32)
   scene.add(new T.Points(spray,new T.ShaderMaterial({
     transparent:true,depthWrite:false,uniforms:stream.uniforms,
-    vertexShader:`uniform float time;varying float alpha;void main(){
-      float speed=4.8+2.65*sin(position.y*4.37);
+    vertexShader:`uniform float time;varying float alpha;attribute vec4 launch;attribute float foldAmplitude;
+    ${chutePulse}
+    void main(){
+      float seed=launch.x;
+      float speed=4.8+2.65*sin(seed*4.37);
       float life=2.*speed/9.81;
-      float a=fract(time/life+position.y);
+      float a=fract(time/life+seed);
       float age=a*life;
-      vec2 drift=vec2(2.7*sin(position.y*7.1),3.7+1.86*cos(position.y*3.1));
-      vec3 p=vec3(position.x,.39+age*(speed-4.905*age),position.z);
-      p.xz+=drift*age;
+      // Sample the surge at launch. A later wave cannot redirect a
+      // droplet already in flight or change its brightness mid-arc.
+      float released=time-age-launch.y;
+      float surge=chuteSurge(released,launch.z);
+      vec2 drift=vec2(2.7*sin(seed*7.1),3.7+1.86*cos(seed*3.1));
+      vec3 p=position;
+      p.y+=age*(speed-4.905*age);
+      p.z+=foldAmplitude*sin(launch.w+released);
+      p.xz+=drift*age*(.68+.54*surge);
       vec4 eye=modelViewMatrix*vec4(p,1.);
-      alpha=.48*smoothstep(.0,.08,a)*(1.-smoothstep(.57,1.,a))*smoothstep(.4,2.,-eye.z);
-      gl_PointSize=clamp(68./max(.1,-eye.z),1.,23.);gl_Position=projectionMatrix*eye;
+      alpha=(.19+.52*surge)*smoothstep(.0,.08,a)*(1.-smoothstep(.57,1.,a))*smoothstep(.4,2.,-eye.z);
+      gl_PointSize=clamp((49.+37.*surge)/max(.1,-eye.z),1.,23.);gl_Position=projectionMatrix*eye;
     }`,
     fragmentShader:`varying float alpha;void main(){vec2 uv=gl_PointCoord-.5;gl_FragColor=vec4(.85,.96,1.,alpha*exp(-14.*dot(uv,uv)));}`
   })))
