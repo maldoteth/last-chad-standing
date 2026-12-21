@@ -296,7 +296,7 @@ export function bindMotion(model,bones,get,cc){
     const twist=axis.dot(base.cross(pole))
     guide.applyAxisAngle(axis,.94*trust*weight*twist)
   }
-  function solve(thigh,calf,foot,goal,amount,pole,carry=false,rotateTip=carry,pivot=null,kick=null){
+  function solve(thigh,calf,foot,goal,amount,pole,carry=false,rotateTip=carry,pivot=null,kick=null,poleWeight=amount){
     const hip=thigh.getWorldPosition(new V()),knee=calf.getWorldPosition(new V())
     const end=foot.getWorldPosition(new V()),rotation=foot.getWorldQuaternion(new Q())
     goal.lerp(end,1-amount)
@@ -345,13 +345,13 @@ export function bindMotion(model,bones,get,cc){
             target.normalize()
             const facing=front.dot(target)
             const desired=Math.atan2(axis.dot(front.clone().cross(target)),facing)
-            turn=T.MathUtils.lerp(turn,desired*T.MathUtils.smoothstep(facing,-.96,-.24),amount)
+            turn=T.MathUtils.lerp(turn,desired*T.MathUtils.smoothstep(facing,-.96,-.24),poleWeight)
           }
         }
         bend.copy(front).applyAxisAngle(axis,turn)
       }else if(pole){
         const target=pole.clone().projectOnPlane(axis)
-        if(target.lengthSq()>1e-8)bend.normalize().lerp(target.normalize(),amount)
+        if(target.lengthSq()>1e-8)bend.normalize().lerp(target.normalize(),poleWeight)
       }
       if(pivot){
         // Steer only after carrying the hinge onto the new ankle axis.
@@ -1288,8 +1288,14 @@ export function bindMotion(model,bones,get,cc){
     const airborne=start.ankles.map((p,i)=>{
       const floor=ground(p.x,p.z)
       const support=Math.abs(floor-start.origin.y)>.26?start.origin.y:floor
-      return T.MathUtils.clamp(p.y-support-legs[i][3],0,.42*height)
+      const clearance=p.y-support-legs[i][3]
+      return start.interrupted?.index===i?Math.max(0,clearance):T.MathUtils.clamp(clearance,0,.42*height)
     })
+    // Let a checked kick fold under the hip before lowering the boot.
+    // A counter during the wind-up still uses the normal catch step.
+    const raised=start.interrupted
+    const arc=raised?T.MathUtils.smoothstep(airborne[raised.index]/height,.14,.63):0
+    const release=T.MathUtils.smoothstep(u,.025,.78)
     const stance=start.ankles[0].clone().sub(start.ankles[1])
     const first=Math.abs(airborne[0]-airborne[1])>.07
       ?(airborne[0]>airborne[1]?0:1)
@@ -1298,7 +1304,8 @@ export function bindMotion(model,bones,get,cc){
     for(let i=0;i<2;i++){
       const [,,foot,sole]=legs[i]
       const rear=i===first
-      const stride=rear?T.MathUtils.smoothstep(u,0,.495):T.MathUtils.smoothstep(u,.49,.97)
+      const swing=raised?.index===i?arc:0
+      const stride=rear?T.MathUtils.smoothstep(u,0,.495+.12*swing):T.MathUtils.smoothstep(u,.49+.15*arc,.97)
       const target=foot.getWorldPosition(new V())
       const launch=start.ankles[i]
       const planted=launch.clone()
@@ -1309,7 +1316,9 @@ export function bindMotion(model,bones,get,cc){
       const y=T.MathUtils.clamp(foothold(f.p,planted,.23),f.p.y-.23,f.p.y+.23)+sole
       const high=airborne[i]
       const lift=rear?(start.heavy?.136:.092):.066
-      planted.y=y+high*(1-T.MathUtils.smoothstep(u,0,.55))+lift*load*Math.sin(Math.PI*stride)
+      const drop=T.MathUtils.smoothstep(u,.07*swing,.55+.23*swing)
+      planted.y=y+T.MathUtils.lerp(high,launch.y-y,swing)*(1-drop)
+        +lift*load*Math.sin(Math.PI*stride)*(1-swing)
       lower=Math.max(lower,legDrop(i,planted,target))
       if(!soles[i])soles[i]=new V()
       soles[i].copy(planted)
@@ -1329,7 +1338,17 @@ export function bindMotion(model,bones,get,cc){
         at.z=socket.z+(at.z-socket.z)*reach/gap
       }
       const pole=new V(i?-.086:.086,0,.39).applyQuaternion(f.root.quaternion)
-      solve(hip,knee,foot,at.clone(),1,pole,true,false)
+      const retain=raised?.index===i?arc*(1-release):0
+      if(retain){
+        // Carry the original bend plane through the retraction. The
+        // pelvis is already turning away, so restore the thigh and boot
+        // in world space while preserving the knee's local hinge.
+        const boot=foot.getWorldQuaternion(new Q()).slerp(raised.boot,retain)
+        hip.quaternion.slerp(hip.parent.getWorldQuaternion(new Q()).invert().multiply(raised.thigh),retain)
+        knee.quaternion.slerp(raised.knee,retain)
+        foot.quaternion.copy(foot.parent.getWorldQuaternion(new Q()).invert().multiply(boot))
+      }
+      solve(hip,knee,foot,at.clone(),1,pole,true,false,null,null,1-retain)
     }
     plantWeight=1
     return true
