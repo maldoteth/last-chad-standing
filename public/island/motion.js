@@ -1489,15 +1489,34 @@ export function bindMotion(model,bones,get,cc){
   let last=-1,anchor=null,cycle=null,plant=null,ball=null,forefoot=null
   // The boot turns around the metatarsals. Use the rig's toe offset
   // so a long wrestling boot and a bare foot can share the same pivot.
-  function pivotFoot(f,support,phase,plant){
-    const [hip,knee,boot,sole]=legs[support]
-    const toe=boot.children.find(o=>o.isBone)
-    if(!toe)return
-    const ankle=boot.getWorldPosition(new V())
+  // The ankle can be offset to one side of the sole. Use the actual
+  // forefoot for position and the heel-to-pad line for knee heading.
+  function pivotSole(i,ankle){
+    const heel=new V(),pad=new V()
+    if(floorPoints[i].sample(heel,pad)){
+      const direction=pad.clone().sub(heel)
+      const span=Math.hypot(direction.x,direction.z)
+      const offset=pad.sub(ankle)
+      const length=Math.hypot(offset.x,offset.z)
+      if(span>.064&&span<.39&&length>.035&&length<.32){
+        const pitch=Math.atan2(direction.y,span)
+        direction.y=0
+        return {direction,offset,pitch,lever:new V(offset.x,0,offset.z)}
+      }
+    }
+    const toe=legs[i][2].children.find(o=>o.isBone)
+    if(!toe)return null
     const lever=toe.getWorldPosition(new V()).sub(ankle)
     lever.y=0
-    if(lever.length()<.044||lever.length()>.32)return
-    lever.multiplyScalar(.78)
+    if(lever.length()<.044||lever.length()>.32)return null
+    return {direction:lever.clone(),lever:lever.multiplyScalar(.78)}
+  }
+  function pivotFoot(f,support,phase,plant){
+    const [hip,knee,boot,sole]=legs[support]
+    const ankle=boot.getWorldPosition(new V())
+    const contact=pivotSole(support,ankle)
+    if(!contact)return
+    const {direction,lever,offset}=contact
     if(!ball)ball=plant.clone().add(lever)
     const amount=T.MathUtils.smoothstep(phase,.19,.32)*(1-T.MathUtils.smoothstep(phase,.69,.874))
     const source=f.attack.round?(f.attack.rib?bodyKick:high):push
@@ -1505,23 +1524,18 @@ export function bindMotion(model,bones,get,cc){
     const authored=f.attack.round?.21:.09
     let lift=authored*amount
     let rise=(lever.length()+.081)*Math.sin(lift)
-    const heel=new V(),pad=new V()
-    const axis=new V(lever.z,0,-lever.x).normalize()
+    const axis=new V(direction.z,0,-direction.x).normalize()
     // Transfer the change in pitch to the sole, not the ankle bone.
     // Measure the pad's arc around the ankle before the slope pass.
-    if(Number.isFinite(recorded)&&floorPoints[support].sample(heel,pad)){
-      const line=pad.clone().sub(heel)
-      const span=Math.hypot(line.x,line.z)
-      if(span>.064&&span<.39){
+    if(offset){
+      if(Number.isFinite(recorded)){
         const pitch=T.MathUtils.lerp(authored,Math.min(recorded,.41),.84)
-        lift=T.MathUtils.clamp(pitch+Math.atan2(line.y,span),-.22,.43)*amount
-        axis.set(line.z,0,-line.x).normalize()
-        const offset=pad.sub(ankle)
-        const rotated=offset.clone().applyAxisAngle(axis,lift)
-        rise=offset.y-rotated.y
-        lever.x+=rotated.x-offset.x
-        lever.z+=rotated.z-offset.z
+        lift=T.MathUtils.clamp(pitch+contact.pitch,-.22,.43)*amount
       }
+      const rotated=offset.clone().applyAxisAngle(axis,lift)
+      rise=offset.y-rotated.y
+      lever.x=rotated.x
+      lever.z=rotated.z
     }
     const roll=new Q().setFromAxisAngle(axis,lift)
     const turn=roll.clone().multiply(boot.getWorldQuaternion(new Q()))
@@ -1535,7 +1549,7 @@ export function bindMotion(model,bones,get,cc){
     const hold=1-T.MathUtils.smoothstep(target.distanceTo(ankle),.15,.2)
     if(!hold)return
     if(hold<1)turn.slerp(boot.getWorldQuaternion(new Q()),1-hold)
-    solve(hip,knee,boot,target,hold,null,true,false,{direction:lever,weight:amount*hold})
+    solve(hip,knee,boot,target,hold,null,true,false,{direction,weight:amount*hold})
     boot.quaternion.copy(boot.parent.getWorldQuaternion(new Q()).invert().multiply(turn))
   }
   const floorPoints=footprints(model,legs)
@@ -1825,8 +1839,8 @@ export function bindMotion(model,bones,get,cc){
         const weight=1-T.MathUtils.smoothstep(entryLift[i],.025,.14)*(1-ramp(0,.155))
         if(weight>0)followGround(i,at,ground(at.x,at.z),0,weight,null,1)
       }
-      // The toe joint sets the pivot arc, but the actual pressure pad
-      // moves with the skinned boot as the heel rolls up. Keep that
+      // The pressure pad moves with the skinned boot as the heel
+      // rolls up. Recheck the contact after banking on the slope. Keep that
       // patch in place as the heel unwinds. The other foot cannot
       // take weight until landKick records the grounded stance.
       let pinned=false
@@ -2025,14 +2039,12 @@ export function bindMotion(model,bones,get,cc){
         // Carry the foot heading into that solve while the hinge is weak.
         let guide=null
         if(i===support&&pivot>0){
-          const toe=boot.children.find(b=>b.isBone)
-          if(toe){
+          const direction=pivotSole(i,end)?.direction
+          if(direction){
             const origin=hip.getWorldPosition(new V())
             const axis=end.clone().sub(origin).normalize()
             const bend=knee.getWorldPosition(new V()).sub(origin).projectOnPlane(axis).length()
             const weak=1-T.MathUtils.smoothstep(bend/plantedLength,.036,.112)
-            const direction=toe.getWorldPosition(new V()).sub(end)
-            direction.y=0
             let influence=weak
             if(recorded){
               // The capture and this fighter can have different hip
