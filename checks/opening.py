@@ -24,7 +24,6 @@ with tempfile.TemporaryDirectory() as temp, sync_playwright() as pw:
             page.goto("https://lastchadstanding.com/play?opening", wait_until="domcontentloaded")
         assert opening.value.body() == Path("public/island/opening.js").read_bytes()
         page.wait_for_selector("#opening:not(.waiting):not(.assembled) #enterIsland")
-        page.screenshot(path=out / "title.jpg")
         page.click("#enterIsland")
         print("Entered island")
         page.wait_for_selector("#hud:not([hidden])", state="attached")
@@ -32,7 +31,6 @@ with tempfile.TemporaryDirectory() as temp, sync_playwright() as pw:
         marks = page.evaluate("""() => Object.fromEntries(performance.getEntriesByType('mark')
           .filter(m=>m.name.startsWith('island-')).map(m=>[m.name,m.startTime]))""")
         print("Island timings", marks)
-        page.screenshot(path=out / "gameplay.jpg")
         page.keyboard.down("w")
         page.wait_for_timeout(3500)
         page.keyboard.up("w")
@@ -49,10 +47,10 @@ with tempfile.TemporaryDirectory() as temp, sync_playwright() as pw:
         encode("-i", str(video.path()), "-c:v", "libx264", "-pix_fmt", "yuv420p",
                "-crf", "17", "-movflags", "+faststart", str(out / "opening.mp4"))
         encode("-i", str(out / "opening.mp4"), "-vf",
-               "mpdecimate=hi=768:lo=320:frac=0.1:max=24,setpts=N/(20*TB)",
+               "mpdecimate=hi=768:lo=320:frac=0.1,setpts=N/(20*TB)",
                "-r", "20", "-c:v", "libx264", "-crf", "17", "-movflags", "+faststart",
                str(out / "highlights.mp4"))
         # A compact review sheet includes the actual recorded frames around impact.
-        encode("-i", str(out / "opening.mp4"), "-vf",
-               "mpdecimate=hi=768:lo=320:frac=0.1,scale=256:144,tile=4x6:padding=2",
-               "-q:v", "3", str(out / "review-%02d.jpg"))
+        encode("-i", str(out / "highlights.mp4"), "-vf",
+               "scale=256:144,tile=4x6:padding=2",
+               "-fps_mode", "vfr", "-frames:v", "12", "-q:v", "3", str(out / "review-%02d.jpg"))
