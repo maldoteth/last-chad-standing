@@ -40,6 +40,7 @@ export function lens(renderer,camera,low,branchMask,weather){
     pivot:new T.Vector3(),up:new T.Vector3(),forward:new T.Vector3(),scale:1
   }))
   const headFrame=new T.Quaternion()
+  const headWeights=[0,0]
   function sampleGuards(fighters){
     let first=null,second=null,a=25,b=25
     for(const f of fighters){
@@ -52,6 +53,7 @@ export function lens(renderer,camera,low,branchMask,weather){
       if(!actor)continue
       const {head,browAxis,noseAxis,headHeight}=actor.targets
       const face=faces[count/2]
+      headWeights[count/2]=1-T.MathUtils.smoothstep(actor.p.distanceToSquared(camera.position),16,25)
       head.getWorldPosition(face.pivot)
       head.getWorldQuaternion(headFrame)
       if(browAxis&&noseAxis){
@@ -113,7 +115,7 @@ export function lens(renderer,camera,low,branchMask,weather){
     eyePosition:{value:camera.position},canopy:{value:noise},inverseViewProjection:{value:new T.Matrix4()},clock:{value:0},woods:{value:0},
     color:{value:target.texture},depthMap:{value:target.depthTexture},branchMask,
     seaProjection:{value:new T.Matrix4()},farClip:{value:camera.far},
-    nearClip:{value:camera.near},focus:{value:2},pixel:{value:new T.Vector2()}
+    nearClip:{value:camera.near},focus:{value:2},fightDepth:{value:2},pixel:{value:new T.Vector2()}
   }
   const material=new T.ShaderMaterial({
     defines:low?{}:{LIGHT_SCATTER:1},uniforms,depthTest:false,depthWrite:false,
@@ -124,7 +126,7 @@ export function lens(renderer,camera,low,branchMask,weather){
       ${reflectionRange}
       ${cloudLayer}
       uniform sampler2D color,depthMap;
-      uniform float nearClip,focus;
+      uniform float nearClip,focus,fightDepth;
       uniform vec2 pixel;
       uniform sampler2D canopy,branchMask;
       uniform vec3 eyePosition;
@@ -619,7 +621,8 @@ export function lens(renderer,camera,low,branchMask,weather){
         // Use one focal falloff across a leaf. Looking through gaps at
         // the sky to set edge sharpness produces bright moving outlines.
         float woodlandFocus=woods*(1.-smoothstep(3.8,7.,focus));
-        float blur=smoothstep(focus+mix(.64,.39,woodlandFocus),focus+mix(7.,3.24,woodlandFocus),z);
+        float subject=mix(focus,fightDepth,woodlandFocus);
+        float blur=smoothstep(subject+mix(.64,.39,woodlandFocus),subject+mix(7.,3.24,woodlandFocus),z);
         // A moving fighter needs to read routes beyond the next turn.
         float travel=smoothstep(4.,9.,focus);
         // Keep tree lines and rock edges resolved in traversal and flight.
@@ -629,7 +632,12 @@ export function lens(renderer,camera,low,branchMask,weather){
         // Keep the first row of trunks distinct from the distant canopy.
         // Vary the aperture across the whole shot, never from a single
         // leaf's depth at the edge of a bright clearing.
-        float lod=${low?'0.':'(1.52-.21*aperture)*blur'};
+        // Separate optical defocus from the haze and canopy exposure.
+        // Reciprocal depth keeps nearby bark distinct even when both
+        // the first row and distant forest receive the full air pass.
+        float separation=clamp(1.-subject/max(z,.01),0.,1.);
+        float disc=blur*mix(1.,.22+.58*separation,woodlandFocus);
+        float lod=${low?'0.':'(1.52-.21*aperture)*disc'};
         vec4 scenePixel=textureLod(color,imageUV,lod);
         vec3 c=scenePixel.rgb;
         // Average the air path over the lens aperture. A single depth
@@ -640,7 +648,7 @@ export function lens(renderer,camera,low,branchMask,weather){
         if(blur>.03){
           float angle=0.;
           float throughput=1.;
-          vec2 stride=pixel*blur*(1.+.055*aperture);
+          vec2 stride=pixel*disc*(1.+.055*aperture);
           for(int i=0;i<${low?6:12};i++){
             angle+=2.39996;
             vec2 offset=vec2(cos(angle),sin(angle))*sqrt(float(i)+1.)*stride;
@@ -650,7 +658,7 @@ export function lens(renderer,camera,low,branchMask,weather){
               // Keep a bright shoulder out of the defocused trees just
               // behind it. Retain the light in small distant sky gaps.
               float metres=distanceAt(imageUV+offset);
-              float behind=smoothstep(focus+.14,focus+.98,metres);
+              float behind=smoothstep(subject+.14,subject+.98,metres);
               float farLight=smoothstep(4.,17.,metres);
               float energyAtTap=dot(tap,vec3(.24,.61,.15));
               float glint=smoothstep(.21,1.12,energyAtTap)*farLight;
@@ -1089,6 +1097,18 @@ export function lens(renderer,camera,low,branchMask,weather){
     uniforms.woods.value=focus>100?0:(menu?.26:1)*Math.max(grove,canopy*jungle)
     uniforms.guardCount.value=uniforms.moving.value>0||(uniforms.woods.value>.001&&focus<7)
       ?sampleGuards(fighters):0
+    // Measure both heads along the optical axis, in the same space
+    // as the depth texture. Ease out before the five metre sampling
+    // limit so a fighter leaving the shot cannot snap the lens back.
+    let fightDepth=focus
+    if(!menu&&uniforms.woods.value>.001&&focus<7){
+      for(let i=0;i<uniforms.guardCount.value/2;i++){
+        projected.copy(faces[i].pivot).applyMatrix4(camera.matrixWorldInverse)
+        const depth=-projected.z
+        fightDepth=Math.max(fightDepth,focus+headWeights[i]*Math.min(1.75,depth-focus))
+      }
+    }
+    uniforms.fightDepth.value=fightDepth
     renderer.getDrawingBufferSize(size)
     target.setSize(warm?160:size.x,warm?90:size.y)
     uniforms.pixel.value.set(size.y/size.x,1).multiplyScalar(low?.0022:.0029)
