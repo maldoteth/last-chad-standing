@@ -1,11 +1,11 @@
 import * as T from 'three'
 import {recedingSurf} from './sandTracks.js'
-import {magma,lips,rampFlows,rampChannel,fallMotion,channelPulse,lavaWidth,lavaHeight,lakeContact} from './magma.js'
+import {magma,lips,rampFlows,rampChannel,fallMotion,channelPulse,lavaWidth,lavaHeight,lakeContact,vents} from './magma.js'
 import {gradeRoads,laneFinish} from './roads.js'
 import {gradeSalt,saltMaterial,saltX,saltZ} from './saltSteps.js'
 import {valeX,valeZ,scour as valleyFloor,fallout,ashFlakes} from './ashVale.js'
 import {updateVentLight,vaultShade} from './ventLight.js'
-import {basaltBeds,basaltFace,basaltShelves} from './basaltBeds.js'
+import {basaltBeds,basaltFace,basaltShelves,lakeSpires} from './basaltBeds.js'
 import {causeway,brokenLip} from './causeway.js'
 import {gateArches} from './gateArches.js'
 import {furnaceGalleries} from './furnaceGalleries.js'
@@ -1151,6 +1151,8 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
   grove.receiveShadow=grove.castShadow=true
   throat.add(grove)
   basaltShelves(throat,basalt,lips,low,lavaWidth,lavaHeight)
+  let lakeSeed=863
+  lakeSpires(throat,basalt,lips,vents,low,()=> (lakeSeed=lakeSeed*16807%2147483647)/2147483647,lavaWidth,lavaHeight)
   causeway(throat,stone,clock,true)
   // Keep the crossing clear down its centre. Stack broken scales of
   // basalt below the lip, then scatter smaller chips at shoe height.
