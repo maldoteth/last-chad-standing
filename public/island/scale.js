@@ -28,6 +28,10 @@ export const bayLevel=z=>1.1-2.55*Math.min(1,Math.max(0,(6-Math.abs(z-120.25))/4
 export const garden=p=>Math.abs(p.x+234)<3.45&&Math.abs(p.z+23.5)<2.6
 export const plant=p=>Math.abs(p.x+136.5)<2.12&&Math.abs(p.z+122.42)<3.4
 export const pier=(x,z)=>Math.abs(x-104)<2.01&&z>=257.82&&z<268
+// Metres from the outer edge of the last dry plank. The toe stays
+// below swimming depth so crossing the end cannot lift the swimmer.
+export const quaySlip={x:104,z:268,half:1.32,run:6.48,drop:2.29}
+export const onSlip=(x,z)=>z>=quaySlip.z&&z<=quaySlip.z+quaySlip.run&&Math.abs(x-quaySlip.x)<=quaySlip.half
 export const ridgeX=130,ridgeZ=-221
 // The upper basalt shelf breaks along radial faults. Keep the bridge
 // joint intact and use the exact polygon chord for footing at the edge.

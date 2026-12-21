@@ -1,4 +1,4 @@
-import {plant as underTruss,bay as passage,ridgeX,ridgeZ} from './scale.js'
+import {plant as underTruss,bay as passage,ridgeX,ridgeZ,pier,onSlip} from './scale.js'
 import {vents,sprayPower,lavaWidth,lavaHeight} from './magma.js'
 import {summitZ} from './highlands.js'
 import {crossingHeight} from './crossings.js'
@@ -484,8 +484,7 @@ export function soundscape(ctx){
     step(p,wet,pace,foot,pan=foot*.13,wash=null){
       if(quiet)return
       const x=p.x,z=p.z
-      const steel=passage(x,z)||underTruss(p)||Math.abs(x+136.5)<5.36&&Math.abs(z+132)<15||
-        Math.abs(x-104)<2.1&&z>257.82&&z<268
+      const steel=passage(x,z)||underTruss(p)||Math.abs(x+136.5)<5.36&&Math.abs(z+132)<15
       const leaves=hypot(x+78,z-130)<10||hypot(x-221,z+78)<26
       const level=Math.min(1,pace)
       if(level<.002)return
@@ -497,9 +496,10 @@ export function soundscape(ctx){
         burst(740*pitch,.108*level,.11,0,pan,.009,330)
         burst(1850+dry*1750,(.034+.058*dry)*level,.13+.075*dry,.023,pan,.019,970)
         if(splash>0)burst(1410,.17*level*splash,.19,.012,pan,.015,3870)
-      }else if(crossingHeight(x,z)!==null){
+      }else if(crossingHeight(x,z)!==null||pier(x,z)||onSlip(x,z)){
         if(!sample('footstep_wood',.24*level,pan))burst(940,.097*level,.091,0,pan)
         body(194*pitch,163*pitch,.026*level,.15,.008,pan)
+        if(wet)burst(1470,.135*level,.21,.012,pan,.02,3620)
       }else if(wet){
         burst(1640,.14*level,.27,0,pan,.026,3680)
         burst(870,.19*level,.18,.038,pan*.89)

@@ -5,7 +5,7 @@ import {trainingBags} from './trainingBags.js'
 import {resort} from './resort.js'
 import {valley} from './valley.js'
 import {southern,palmyLift,beachPanel} from './southern.js'
-import {scale,region,shift} from './scale.js'
+import {scale,region,shift,local,quaySlip} from './scale.js'
 import {placeDistrict,earth} from './field.js'
 import {courtyardStone} from './courtyard.js'
 import {quayCrane} from './quayCrane.js'
@@ -462,8 +462,37 @@ export function districts(stage,blocks,surface,low,riverbed,riverMaps,bankFinish
       post(iron,gold,x-side*.23,dock+.26,z,.139,.057)
     }
   }
-  solid(16,47.92,4,.111)
-  box(wood,dark,16,dock+.21,47.92,4,.38,.11)
+  // Leave the middle of the end rail open. The handrails finish
+  // where the swimmer floats free of the submerged boards.
+  const [sx,sz]=local(11,quaySlip.x,quaySlip.z)
+  const {half,run,drop}=quaySlip
+  const pitch=Math.atan2(drop,run),grade=drop/run
+  const top=dock+.03
+  const tread=run/24
+  for(let i=0;i<24;i++){
+    const d=(i+.5)*tread,y=top-grade*d
+    const color=y<0?0x4c5340:y<.26?0x745339:[0xad8060,0x966d4b,0x987754][i%3]
+    box(wood,color,sx,y-.068/cos(pitch),sz+d,2*half,.136,tread/cos(pitch)-.008,0,0,pitch)
+    if(i<11)for(const side of [-1,1]){
+      box(iron,i%4?dark:gold,sx+side*(half-.24),y+.005,sz+d,.104,.012,.19,0,0,pitch)
+    }
+  }
+  for(const side of [-1,1]){
+    const width=2-half,x=sx+side*(half+width/2)
+    solid(x,sz-.08,width,.111)
+    box(wood,dark,x,dock+.21,sz-.08,width,.38,.11)
+    const edge=sx+side*(half-.076),length=run*.875
+    box(wood,0x513b2b,edge,top-drop*.5-.24,sz+run*.5,.16,.22,run/cos(pitch),0,0,pitch)
+    rail(edge,sz+length*.5,.144,length)
+    for(let i=0;i<=4;i++){
+      const d=length*i/4,y=top-grade*d
+      post(iron,dark,edge,y+.34,sz+d,.072,1.36)
+      post(iron,gold,edge,y+.94,sz+d,.083,.144)
+    }
+    for(const h of [.46,.99]){
+      box(iron,h>.8?gold:dark,edge,top+h-grade*length*.5,sz+length*.5,.083,.083,length/cos(pitch),0,0,pitch)
+    }
+  }
   for(const z of [39.44,46.64]){
     post(iron,dark,14.06,dock+1.03,z,.056,1.7)
     post(glow,0xffcf7f,14.06,dock+1.89,z,.131,.29)

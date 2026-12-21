@@ -3,7 +3,7 @@ import {coastalGround,promenade,palmyLift} from './southern.js'
 import {grade,road} from './west.js'
 import * as T from 'three'
 import {height,groundLevel,gallery,zones,bank as riverBank} from './world.js'
-import {scale,bay,bayLevel,bridge,pier,spawn,region,hotelArcade} from './scale.js'
+import {scale,bay,bayLevel,bridge,pier,spawn,region,hotelArcade,quaySlip,onSlip} from './scale.js'
 import {profile} from './caldera.js'
 import {outerHeight,causewayHeight,regions,summitZ} from './highlands.js'
 import {reefHeight} from './headlands.js'
@@ -180,6 +180,7 @@ export function groundBelowSpan(x,z){
   }
   const radius=Math.hypot(x,z)
   if(radius>260){
+    if(onSlip(x,z))return groundLevel(16,38)+.03-(z-quaySlip.z)*quaySlip.drop/quaySlip.run
     const crossing=causewayHeight(x,z)
     if(crossing!==null)return crossing
     const high=outerHeight(x,z)
