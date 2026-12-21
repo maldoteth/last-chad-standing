@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {outerHeight,mountainAir,inletRadius,behindRim} from './highlands.js'
+import {outerHeight,mountainAir,inletRadius,behindRim,clearingMargin} from './highlands.js'
 import {reefHeight} from './headlands.js'
 import {onRoad} from './roads.js'
 import {lookoutX,lookoutZ} from './eastwatch.js'
@@ -261,11 +261,7 @@ export function pineWoods(scene,bark,map,wind,low,terrain,benches=[]){
   for(const {tree,cell,tile} of bankTrees){
     const {x,z,angle}=tree
     const inland=-x-440
-    const bend=9*sin(.032*inland)+4*cos(.073*inland+.037*z)
-    const north=Math.abs(z+89+.47*inland-bend)-(17+6*cos(.041*inland))
-    const centre=Math.abs(z+14+.09*inland+.66*bend)-(9+3*sin(.052*inland))
-    const south=Math.abs(z-63-.38*inland-bend)-(26+8*sin(.024*inland))
-    const margin=Math.min(north,centre,south)
+    const margin=clearingMargin(x,z)
     const shelter=T.MathUtils.smoothstep(inland,-80,6)*(1-T.MathUtils.smoothstep(inland,295,442))
     const edge=T.MathUtils.smoothstep(margin,-4,23)
     const growth=1-shelter*(1-edge)
