@@ -1135,8 +1135,12 @@ function resolve(f,a,tip,contact){
     // Sample the defender before cancelling an interrupted stride.
     const raisedLeg=b.attack?.kind==='k'?(b.attack.round?1:0):-1
     const raised=b.targets.legs[raisedLeg]
+    const punchArm=b.attack?.kind==='j'?(b.attack.cross?1:0):-1
+    const punching=b.targets.arms[punchArm]
     b.footing=a.kind==='f'?null:{
       origin:b.p.clone(),heavy:kick,rib:!!a.rib,impulse,response,lift,
+      punch:punching?{index:punchArm,upper:punching[0].getWorldQuaternion(new T.Quaternion()),
+        elbow:punching[1].quaternion.clone(),wrist:punching[2].quaternion.clone()}:null,
       interrupted:raised?{index:raisedLeg,thigh:raised[0].getWorldQuaternion(new T.Quaternion()),
         knee:raised[1].quaternion.clone(),boot:raised[2].getWorldQuaternion(new T.Quaternion())}:null,
       ankles:b.targets.legs.map(chain=>chain[2].getWorldPosition(new V()))
@@ -1663,6 +1667,20 @@ function update(dt){
   if(alive.some(f=>f.hp<=0))eliminations()
 }
 
+// A counter cancels damage immediately. Let the elbow fold before the
+// shoulder swings back with the chest, keeping the glove on its hinge.
+function retractPunch(f){
+  if(!(f.stun>0)||f.down!=null||f.heldBy||f.fall>0||f.attack)return
+  const punch=f.footing?.punch
+  const age=.25-f.stun
+  if(!punch||age>=.128)return
+  const [upper,elbow,wrist]=f.targets.arms[punch.index]
+  const local=upper.parent.getWorldQuaternion(new T.Quaternion()).invert().multiply(punch.upper)
+  upper.quaternion.slerp(local,1-T.MathUtils.smoothstep(age,.009,.128))
+  elbow.quaternion.slerp(punch.elbow,1-T.MathUtils.smoothstep(age,0,.089))
+  wrist.quaternion.slerp(punch.wrist,1-T.MathUtils.smoothstep(age,.006,.105))
+  upper.updateWorldMatrix(false,true)
+}
 // Preserve the actual contact pose for a frame. A hit applies velocity,
 // stun and reaction only after both skeletons have finished alignment.
 const contactStart=a=>a.kind==='k'?.475:.45
@@ -2670,6 +2688,7 @@ function render(now){
       poseBatch.push(f)
       f.pose(elapsed,f.moving||0,cam,true)
     }
+    for(const f of poseBatch)retractPunch(f)
     for(const f of poseBatch)f.align(cam)
     // Sample both rigs after the last blocking wrist has been aligned.
     for(const f of poseBatch)f.lightGuard(alive)
