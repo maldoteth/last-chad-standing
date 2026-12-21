@@ -5,19 +5,29 @@ import {brokenCorner,fallenArch,rockCycles,impactStation} from './gateArches.js'
 // The optional last coordinate locates a rock spur above the lake as
 // a fraction of the full drop. Basalt and lava share that elevation.
 export const lips=[[-2.48,5.8,29,.68],[-2.32,2.1,24],[2.04,4.2,27,.49],[2.93,3.7,36],[-1.3,3,22]]
+export const lavaWidth=9,lavaHeight=12
+// Longer feeds release broader, less frequent surges. Keep the two
+// chambers on the same source rhythm without changing free fall.
+const fastFeed=4.46,slowFeed=2.83
+export function feedRate(height){
+  return T.MathUtils.lerp(fastFeed,slowFeed,T.MathUtils.smoothstep(height,20,38))
+}
 // Invert distance = launch speed * time + gravity * time² / 2.
 // The same parcel passes a point on the stream and lights the rock
 // beside it. Distance is measured from each lip in world metres.
 export const fallMotion=`
+  float feedRate(float metres){
+    float height=metres>100.?metres/${lavaHeight.toFixed(1)}:metres;
+    return mix(${fastFeed},${slowFeed},smoothstep(20.,38.,height));
+  }
   float lavaPhase(float dropMetres,float heightMetres,float seconds){
     float elapsed=(sqrt(4.+19.62*max(0.,dropMetres))-2.)/9.81;
-    return 3.72*(elapsed-seconds)+.73*heightMetres;
+    return feedRate(heightMetres)*(elapsed-seconds)+.73*heightMetres;
   }
 `
 // Local x/z, time offset and cycle length. The reflected light, molten
 // surface and ejected droplets all follow the same eruption.
 export const vents=[new T.Vector4(-6.8,14.4,0,5.6),new T.Vector4(7.7,17.1,2.4,6.8)]
-export const lavaWidth=9,lavaHeight=12
 // Track the hottest part of the spray after the first drops leave
 // the pool. Both chambers use local metres and their own eruption clock.
 export function sprayCentre(age){
@@ -322,7 +332,7 @@ const lakeMotion=lakeLevel+`
           vec2 outward=(-axis*inward+vec2(axis.y,-axis.x)*along/(width*width))/max(.51,run);
           vec2 push=reach*cos(phase)*outward;
           surgeOffset+=.31*push;
-          tilt+=.305*3.72*.28*pow(stretch,.115)*push;
+          tilt+=.305*feedRate(port.w*stretch)*.28*pow(stretch,.115)*push;
           float roll=reach*(.5+.5*crest);
           wash=max(wash,roll);
           rise+=reach*(.21*crest+.19*roll);
@@ -489,6 +499,11 @@ export function magma(root,stone,clock,low,eruption=clock){
   plates.position.y=pool.position.y
   root.add(plates)
   const curtain=`
+    // Transport a slowly changing supply with the same parcel as the
+    // hot core. A lean interval leaves thinner ropes with more crust.
+    float supply(float seed,float travel){
+      return .63*sin(.317*travel+.71*seed)+.37*sin(.133*travel-.49*seed);
+    }
     // Work in release time so a crust fragment stretches as it gains
     // speed. The cooling shell and its raised ridges share this frame.
     vec2 foldSite(float u,float seed,float travel){
@@ -504,8 +519,9 @@ export function magma(root,stone,clock,low,eruption=clock){
       float side=coord.x-.5;
       float swell=.5+.5*sin(travel);
       float spread=smoothstep(.03,.34,fall)*(1.-smoothstep(.76,1.,fall));
-      p.x+=side*spread*(.64+.95*swell+.29*sin(seed+side*7.+travel));
-      p.z-=spread*(.31*swell+.21*finger);
+      float surge=supply(seed,travel);
+      p.x+=side*spread*(.64+.95*swell+.29*sin(seed+side*7.+travel)+.52*surge);
+      p.z-=spread*(.31*swell+.21*finger+.18*surge);
       p.x+=fall*(.38*sin(seed-travel)+.16*sin(2.3*travel+finger));
       p.z+=fall*(.18*finger+.27*cos(coord.x*23.+travel));
       p.x+=.44*sin(coord.y*11.+seed)*sin(fall*3.14);
@@ -592,7 +608,9 @@ export function magma(root,stone,clock,low,eruption=clock){
         float edge=abs(sheet.x-.5+.18*(streak-.52)+.05*sin(19.*fall+seed));
         float fine=texture2D(stone,p*vec2(.86,.34)).r;
         float pulse=.5+.5*sin(travel);
+        float surge=supply(seed,travel)*(1.-splash);
         float width=.275+.137*max(0.,sheet.y)+.17*splash+.25*(streak-.5)+.082*pulse;
+        width+=.075*surge;
         float mask=1.-smoothstep(width-.16,width+.02,edge);
         // A new hot centre forms on each side of the rock. Keep a
         // continuous molten core even when the outside sheds clinker.
@@ -609,7 +627,7 @@ export function magma(root,stone,clock,low,eruption=clock){
         // Islands of cold crust stretch with the flow. Where a
         // plate tears open the brightest material lies at its rim.
         vec2 fold=p*vec2(.76,1.27)+vec2(.49*streak,.64*vein);
-        float crust=lobe(fold)+.16*(fine-.32)+.32*edge;
+        float crust=lobe(fold)+.16*(fine-.32)+.32*edge-.112*surge;
         float shell=smoothstep(.53,.72,crust);
         float split=1.-smoothstep(.015,.067,abs(crust-.53));
         float thread=1.-smoothstep(.04,.18,abs(sheet.x-.48+.16*sin(fold.y+seed)));
