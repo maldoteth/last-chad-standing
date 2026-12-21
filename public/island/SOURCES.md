@@ -24,7 +24,9 @@ The woodland uses [Forest Leaves 03](https://polyhaven.com/a/forest_leaves_03), 
 
 The seven character exports are from the original Last Chad Standing production scene. The terrain license does not apply to the fighters.
 
-The [Open Motion Project by ACCAD, The Ohio State University](https://accad.ohio-state.edu/research/motion-lab/mocap-system-and-data) supplies three [Male 2 motion captures](https://accad.ohio-state.edu/sites/accad.osu.edu/files/Male2_bvh.zip) under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). The game extracts hip and knee angles from G9 Roundhouse Right T2, G15 Roundhouse Body Right and G17 Push Kick Left, aligns their heading and timing and blends them into the fighter poses.
+The [Open Motion Project by ACCAD, The Ohio State University](https://accad.osu.edu/research/motion-lab/mocap-system-and-data) supplies six [Male 2 motion captures](https://accad.osu.edu/sites/accad.osu.edu/files/Male2_bvh.zip) under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). The game extracts hip and knee angles from G9 Roundhouse Right T2, G15 Roundhouse Body Right and G17 Push Kick Left, aligns their heading and timing and blends them into the fighter poses.
+
+The E1 Jab Left, E4 Cross Right and E9 Body Hook Left captures retain the original compressed BVH data from that archive. The game trims the holds, aligns the attack direction and scales shoulder travel, wrist reach and elbow movement to each fighter's proportions.
 
 Vehicles and recorded effects use Kenney's [Car Kit 3.1](https://kenney.nl/assets/car-kit) and [Impact Sounds 1.0](https://kenney.nl/assets/impact-sounds), both under [CC0](https://creativecommons.org/publicdomain/zero/1.0/).
 
