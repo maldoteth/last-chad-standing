@@ -252,6 +252,11 @@ export async function loadRoster(progress){
         }
       }
       if(o.material.name.includes('Cornea'))o.material.roughness=.21
+      // Fill depth under the close fighters before shading the forest
+      // behind them. Leave glass, lashes and ground shadows in their
+      // original passes and let nearer scenery win the depth test.
+      if(!o.material.transparent&&o.material.depthWrite&&o.material.depthTest&&
+        !o.material.alphaTest&&o.renderOrder===0)o.renderOrder=-2
       if(o.material.isMeshStandardMaterial){
         const group=/Skin|Body/.test(o.material.name)?1:
           o.material.transparent||/Cornea|Eye|Teeth/.test(o.material.name)?3:2

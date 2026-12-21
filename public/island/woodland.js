@@ -973,20 +973,29 @@ export async function woodland(scene,blocks,low,random,loadMap,wind,trail){
   function* groveTiles(items,g,m){
     for(const tile of tiles(items,m===fern?54:69)){
       // Subdivide dense groves around the small combat shadow frustum.
-      if((g===trunk||g===rosette)&&tile.length>=240)yield* tiles(tile,23)
+      if(((g===trunk||g===rosette)&&tile.length>=240)||(m===leaf&&tile.length>=1024))
+        yield* tiles(tile,23)
       else yield tile
     }
   }
   for(const [g,{m,items}] of batches){
     for(const tile of groveTiles(items,g,m)){
       const mesh=new T.InstancedMesh(g,g===rosette?succulent:m,tile.length)
-      tile.forEach(([matrix,color],i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,color)})
+      let windMargin=0
+      tile.forEach(([matrix,color],i)=>{
+        mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,color)
+        // The largest gust bends a card by .067 times the combined
+        // lateral and depth amplitudes. Keep its tips in both frusta.
+        if(m===leaf)windMargin=Math.max(windMargin,.097*matrix.getMaxScaleOnAxis())
+      })
+      if(g===trunk)mesh.renderOrder=-1
       if(m===leaf)mesh.customDepthMaterial=leafDepth
       if(m===ivy)mesh.customDepthMaterial=ivyDepth
       if(m===leaf||m===bark||m===ivy)mesh.userData.canopy=true
       mesh.castShadow=m!==fern&&(!low||m!==wax);mesh.receiveShadow=true
       if(m===wax&&mesh.castShadow)mesh.customDepthMaterial=waxDepth
       mesh.computeBoundingSphere()
+      mesh.boundingSphere.radius+=windMargin
       if(m===ivy)mesh.boundingSphere.radius+=.42
       if(m===fern){
         const roots=new T.Box3(),point=new T.Vector3()
