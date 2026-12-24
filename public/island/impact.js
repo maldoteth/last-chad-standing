@@ -67,6 +67,7 @@ export function rockfall(scene,low){
 // Two short bursts can overlap during a counter. All droplets in each
 // burst share one origin and inherit the direction of the contact.
 export function impacts(scene,low){
+  const chestAt=new T.Vector3()
   const g=new T.BufferGeometry(),seeds=[]
   const count=low?16:38
   for(let i=0;i<count;i++){
@@ -123,8 +124,73 @@ export function impacts(scene,low){
     return burst
   })
   let cursor=0
+  // One quad per accent: a white pressure ring on a clean hit, gold for a
+  // counter, blue sparks on a parry and a low dust ring under a slam.
+  const flashes=Array.from({length:5},()=>{
+    const flat=new T.PlaneGeometry(1,1)
+    const m=new T.ShaderMaterial({
+      uniforms:{age:{value:9},life:{value:.3},size:{value:1},mode:{value:0},seed:{value:0},
+        tint:{value:new T.Color()}},
+      transparent:true,depthWrite:false,blending:T.AdditiveBlending,side:T.DoubleSide,
+      vertexShader:`uniform float size,mode;
+        varying vec2 at;
+        void main(){
+          at=position.xy*2.;
+          if(mode>2.5){
+            gl_Position=projectionMatrix*viewMatrix*vec4(modelMatrix[3].xyz+vec3(at.x,0.,at.y)*size,1.);
+          }else{
+            vec4 eye=modelViewMatrix*vec4(0.,0.,0.,1.);
+            // Sit just in front of the skin so the ring isn't cut in half.
+            eye.xyz*=1.-min(.4,.24/max(.3,-eye.z));
+            eye.xy+=at*size;
+            gl_Position=projectionMatrix*eye;
+          }
+        }`,
+      fragmentShader:`uniform float age,life,mode,seed;
+        uniform vec3 tint;
+        varying vec2 at;
+        float rand(float n){return fract(sin(n*91.7+seed)*4375.5);}
+        void main(){
+          float u=clamp(age/life,0.,1.),r=length(at),fade=(1.-u)*(1.-u);
+          if(r>1.)discard;
+          float a=atan(at.y,at.x),light=0.;
+          if(mode>2.5){
+            float edge=.18+.72*sqrt(u);
+            float puff=.55+.45*sin(a*9.+seed)*sin(a*5.-seed*2.);
+            light=exp(-pow((r-edge)*6.5,2.))*fade*puff*.42;
+          }else{
+            float edge=.16+.78*(1.-pow(1.-u,3.));
+            float ring=exp(-pow((r-edge)*(15.+11.*u),2.));
+            float slot=floor((a+3.1416)*(mode>1.5?3.6:2.4));
+            float ray=pow(max(0.,1.-abs(fract((a+3.1416)*(mode>1.5?3.6:2.4))-.5)*2.),mode>1.5?7.:4.);
+            float reach=(.35+.65*rand(slot))*(.35+.75*sqrt(u));
+            float spark=ray*smoothstep(reach,reach*.35,r)*smoothstep(.03,.16,r-.42*u);
+            float core=exp(-r*r*26.)*(1.-smoothstep(0.,.34,u));
+            light=(ring*.55+spark*(mode>1.5?1.5:.95)+core*1.4)*fade;
+          }
+          gl_FragColor=vec4(tint*light*1.8,light);
+        }`
+    })
+    const o=new T.Mesh(flat,m)
+    o.frustumCulled=false;o.visible=false;o.renderOrder=6
+    scene.add(o)
+    return o
+  })
+  let next=0
+  function flash(point,mode,color,size,life){
+    const o=flashes[next++%flashes.length],u=o.material.uniforms
+    o.position.copy(point);o.visible=true
+    u.age.value=0;u.mode.value=mode;u.size.value=size;u.life.value=life;u.seed.value=Math.random()*40
+    u.tint.value.set(color)
+  }
   return {
-    hit(f,direction,attack,tip,contact){
+    slam(p){flash(new T.Vector3(p.x,p.y+.06,p.z),3,0xcdb58c,2.3,.62)},
+    charge(f){f.targets.chest.getWorldPosition(chestAt);flash(chestAt,1,0x9db832,.5,.3)},
+    hit(f,direction,attack,tip,contact,parry=false,counter=false){
+      if(parry)flash(tip,2,0x5f9dbb,.5,.3)
+      else if(attack.special&&!contact)flash(tip,2,0xb98a34,.66,.36)
+      else if(counter)flash(tip,2,0xb0924a,.46,.28)
+      else if(!contact)flash(tip,1,0x8d8578,attack.kind==='k'||attack.hook||attack.upper?.36:.25,.18)
       const o=bursts[cursor++%2]
       o.visible=true
       if(contact)o.position.copy(contact)
@@ -158,6 +224,10 @@ export function impacts(scene,low){
       uniforms.power.value=speed*(contact?.73:heavy?1.3:.89)
     },
     update(dt,active){
+      for(const o of flashes)if(o.visible){
+        o.material.uniforms.age.value+=dt
+        o.visible=active&&o.material.uniforms.age.value<o.material.uniforms.life.value
+      }
       for(const o of bursts)if(o.visible){
         o.material.uniforms.age.value+=dt
         o.visible=active&&o.material.uniforms.age.value<.25

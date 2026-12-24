@@ -5,11 +5,31 @@
 <link rel="preload" as="fetch" href="/island/motion.json" crossorigin>
 <link rel="preload" as="fetch" href="/island/scenery/sky.hdr" crossorigin>
 <link rel="preload" as="fetch" href="/island/roster/Luchador.glb" crossorigin>
-<title>Last Chad Standing • Island Royale</title>
+<title>Play Last Chad Standing • Free MMA battle royale</title>
+<meta name="description" content="Play the first MMA battle royale free in your browser. Pick one of eight fighters, join a lobby with friends and outlast everyone on the island.">
+<link rel="canonical" href="https://lastchadstanding.com/play">
+<link rel="icon" href="/favicon.ico">
+<meta name="theme-color" content="#07161c">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Last Chad Standing">
+<meta property="og:title" content="Play Last Chad Standing">
+<meta property="og:description" content="Eight fighters, one island. Join the lobby and fight me in your browser.">
+<meta property="og:url" content="https://lastchadstanding.com/play">
+<meta property="og:image" content="https://lastchadstanding.com/island/share.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Three fighters above the island arena at sunset">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:site" content="@lcs_game">
+<meta name="twitter:title" content="Play Last Chad Standing">
+<meta name="twitter:description" content="Eight fighters, one island. Join the lobby and fight me in your browser.">
+<meta name="twitter:image" content="https://lastchadstanding.com/island/share.jpg">
+<link rel="stylesheet" href="/island/match.css">
 <script>
 if(new URLSearchParams(location.search).has('opening'))document.documentElement.classList.add('loading-intro')
 </script>
 <style>
+.loading-intro #loader{display:none}
 .loading-intro #cover,#cover[inert],.loading-intro #opening{visibility:hidden}
 *{box-sizing:border-box;touch-action:none;user-select:none}
 body{background:#07161c;color:#fff;margin:0;overflow:hidden;font:700 14px Arial,sans-serif}
@@ -98,14 +118,16 @@ meter::-webkit-meter-optimum-value{background:#dcff49}#energy::-webkit-meter-opt
 <div id="top"><button id="audio">Sound on</button> <button id="pause">II</button></div>
 <div id="bars"><span id="power"></span><meter id="health" min="0" max="100"></meter><meter id="energy" min="0" max="100"></meter></div>
 <canvas id="map" width="300" height="300"></canvas>
-<div id="stick"><i></i></div><div id="touch"><button data-key="q">PORTAL</button><button data-key="c">GUARD</button><button data-key="v">DODGE</button><button data-key="f">GRAB</button><button data-key="k">KICK</button><button data-key="j">PUNCH</button></div></div>
-<div id="cover"><small id="label">Island Royale &nbsp; / &nbsp; Solo alpha</small>
+<div id="stick"><i></i></div><div id="touch"><button data-key="q">PORTAL</button><button data-key="c">GUARD</button><button data-key="v">DODGE</button><button data-key="f">GRAB</button><button data-key="k">KICK</button><button data-key="j">PUNCH</button><button data-key="x">SPECIAL</button></div></div>
+<div id="cover"><small id="label">Island Royale &nbsp; / &nbsp; Open alpha</small>
 <h1 id="title">Last Chad<br><b>Standing</b></h1>
 <p id="summary">Outlast seven rivals. Step through a portal to cross the 6.4 km island before the cage closes.</p>
 <div id="choose" hidden><button id="prev" aria-label="Previous fighter">‹</button><span id="fighter" aria-live="polite"></span><button id="next" aria-label="Next fighter">›</button></div>
-<div><button id="go" disabled>LOADING ISLAND…</button><button id="atlas" hidden>ISLAND MAP</button> <button id="leave" hidden>LEAVE MATCH</button></div>
-<div id="tips">WASD Move · Drag Look · Shift Sprint · Q Portal<br>Click / J Punch · Right click / K Kick · F Grab<br>C Guard · V Dodge · H Hide HUD · Esc Pause<br>E SUV / Exit · R Sports car · G Buggy · Space Brake · B Look back</div>
+<div><button id="go" disabled>LOADING ISLAND…</button><button id="online" hidden>PLAY ONLINE</button><button id="atlas" hidden>ISLAND MAP</button> <button id="leave" hidden>LEAVE MATCH</button></div>
+<div id="tips">WASD Move · Drag Look · Shift Sprint · Q Portal<br>Click / J Punch · Right click / K Kick · F Grab<br>X Special · C Guard (tap late to parry) · V Dodge · H Hide HUD · Esc Pause<br>E SUV / Exit · R Sports car · G Buggy · Space Brake · B Look back</div>
 <p><a id="backSite" href="/">← Back to site</a></p></div>
+<div id="loader" role="status"><img src="/island/last-chad-standing.png" alt="Last Chad Standing" width="1920" height="640">
+<p></p><div class="step"><span data-step>Loading the game</span><span data-count></span></div><div class="bar"><i></i></div></div>
 <section id="opening" hidden aria-label="Last Chad Standing">
   <div class="planes" aria-hidden="true">
     <img id="islandPlate" alt="">
@@ -122,6 +144,7 @@ meter::-webkit-meter-optimum-value{background:#dcff49}#energy::-webkit-meter-opt
     <p>The first MMA battle royale</p>
     <div class="openingActions">
       <button id="enterIsland">Enter game <span aria-hidden="true">→</span></button>
+      <button id="playOnline">Play online</button>
       <button id="rosterView" hidden>View fighters</button>
     </div>
     <button id="matchMenu">Fighter select &amp; map</button>
@@ -159,7 +182,7 @@ if(new URLSearchParams(location.search).has('opening')){
 <link rel="modulepreload" href="/island/world.js">
 <link rel="modulepreload" href="/island/motion.js">
 <script type="module">
-let entry
+let entry,loaded
 if(new URLSearchParams(location.search).has('opening')){
   try{
     const {openIsland}=await import('/island/opening.js?depth')
@@ -171,9 +194,12 @@ if(new URLSearchParams(location.search).has('opening')){
     document.getElementById('cover').inert=false
   }
 }
+if(entry)document.getElementById('loader').remove()
+else loaded=(await import('/island/loader.js')).loadScreen()
 document.documentElement.classList.remove('loading-intro')
-import('/island/game.js').then(()=>entry?.ready()).catch(error=>{
+import('/island/game.js').then(()=>{entry?.ready();loaded?.(true)}).catch(error=>{
   entry?.failed()
+  loaded?.(false)
   if(window.reportError)window.reportError(error)
   else console.error(error)
   document.querySelector('#atlas').hidden=true
