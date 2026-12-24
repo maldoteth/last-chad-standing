@@ -177,10 +177,10 @@ if(new URLSearchParams(location.search).has('opening')){
 <div id="districts"></div><div id="starts"><button id="confirm" disabled>DROP HERE ↗</button><button id="faceoff" disabled>1 VS 1</button></div>
 <button id="overview">FULL MAP</button><button id="return">BACK TO FIGHTERS</button></div></div>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"}}</script>
-<link rel="modulepreload" href="/island/game.js">
-<link rel="modulepreload" href="/island/fighters.js">
-<link rel="modulepreload" href="/island/world.js">
-<link rel="modulepreload" href="/island/motion.js">
+<link rel="modulepreload" href="/island/game.js" crossorigin>
+<link rel="modulepreload" href="/island/fighters.js" crossorigin>
+<link rel="modulepreload" href="/island/world.js" crossorigin>
+<link rel="modulepreload" href="/island/motion.js" crossorigin>
 <script type="module">
 let entry,loaded
 if(new URLSearchParams(location.search).has('opening')){
