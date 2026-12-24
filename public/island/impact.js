@@ -159,14 +159,16 @@ export function impacts(scene,low){
             float puff=.55+.45*sin(a*9.+seed)*sin(a*5.-seed*2.);
             light=exp(-pow((r-edge)*6.5,2.))*fade*puff*.42;
           }else{
+            // Uneven streaks thrown off the glove, not an even star.
+            float slots=mode>1.5?3.183:2.228;
             float edge=.16+.78*(1.-pow(1.-u,3.));
             float ring=exp(-pow((r-edge)*(15.+11.*u),2.));
-            float slot=floor((a+3.1416)*(mode>1.5?3.6:2.4));
-            float ray=pow(max(0.,1.-abs(fract((a+3.1416)*(mode>1.5?3.6:2.4))-.5)*2.),mode>1.5?7.:4.);
+            float slot=floor((a+3.1416)*slots);
+            float ray=pow(max(0.,1.-abs(fract((a+3.1416)*slots)-.5)*2.),mode>1.5?9.:12.);
             float reach=(.35+.65*rand(slot))*(.35+.75*sqrt(u));
             float spark=ray*smoothstep(reach,reach*.35,r)*smoothstep(.03,.16,r-.42*u);
-            float core=exp(-r*r*26.)*(1.-smoothstep(0.,.34,u));
-            light=(ring*.55+spark*(mode>1.5?1.5:.95)+core*1.4)*fade;
+            float core=exp(-r*r*70.)*(1.-smoothstep(0.,.34,u));
+            light=(ring*(mode>1.5?.4:.16)+spark*(mode>1.5?1.7:1.25)+core*(mode>1.5?.7:.4))*fade;
           }
           gl_FragColor=vec4(tint*light*1.8,light);
         }`
@@ -190,7 +192,7 @@ export function impacts(scene,low){
       if(parry)flash(tip,2,0x5f9dbb,.5,.3)
       else if(attack.special&&!contact)flash(tip,2,0xb98a34,.66,.36)
       else if(counter)flash(tip,2,0xb0924a,.46,.28)
-      else if(!contact)flash(tip,1,0x8d8578,attack.kind==='k'||attack.hook||attack.upper?.36:.25,.18)
+      else if(!contact)flash(tip,1,0xb58a55,attack.kind==='k'||attack.hook||attack.upper?.42:.3,.16)
       const o=bursts[cursor++%2]
       o.visible=true
       if(contact)o.position.copy(contact)

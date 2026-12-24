@@ -1,3 +1,4 @@
+import {crownLight} from './woodland.js'
 import * as T from 'three'
 import {outerHeight,mountainAir,inletRadius,behindRim,clearingMargin} from './highlands.js'
 import {reefHeight} from './headlands.js'
@@ -88,7 +89,7 @@ function crown(close){
 }
 
 export function pineWoods(scene,bark,map,wind,low,terrain,benches=[]){
-  const leaves=new T.MeshStandardMaterial({map,vertexColors:true,side:T.DoubleSide,alphaTest:.315})
+  const leaves=new T.MeshStandardMaterial({map,vertexColors:true,side:T.DoubleSide,alphaTest:.315,alphaToCoverage:!low})
   const distant=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
   const depth=new T.MeshDepthMaterial({map,alphaTest:.315,side:T.DoubleSide,depthPacking:T.RGBADepthPacking})
   const near=low?86:142,blend=low?36:58,horizon=terrain.pineRange
@@ -126,6 +127,7 @@ export function pineWoods(scene,bark,map,wind,low,terrain,benches=[]){
         hillside=(instanceMatrix*vec4(transformed,1.)).xyz;
       `)
       if(material===depth)return
+      if(material===leaves)crownLight(s)
       // Both representations see the same root and screen sample. A
       // pixel belongs to one or the other during the handover.
       s.uniforms.pineRanges=ranges

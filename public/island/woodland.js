@@ -54,6 +54,15 @@ function riverVine(){
   return geo
 }
 
+// Light scattered through a crown reaches its inner leaves from every
+// side. Without it the shaded half of each tree falls to black.
+export const crownLight=s=>{
+  s.fragmentShader=s.fragmentShader.replace('#include <opaque_fragment>',`
+    float crownFace=.62+.38*abs(dot(normal,normalize((viewMatrix*vec4(0.,1.,0.,0.)).xyz)));
+    outgoingLight+=diffuseColor.rgb*vec3(.72,.8,.46)*crownFace;
+    #include <opaque_fragment>
+  `)
+}
 export async function woodland(scene,blocks,low,random,loadMap,wind,trail){
   function map(name,normal=false){
     const t=loadMap(name,name==='leaves.webp'?boughs:undefined)
@@ -75,6 +84,7 @@ export async function woodland(scene,blocks,low,random,loadMap,wind,trail){
     `)
   }
   leaf.alphaTest=.315
+  leaf.alphaToCoverage=fern.alphaToCoverage=!low
   leaf.map.anisotropy=4
   // Use the same wind phase for the canopy and its projected shadows.
   const leafDepth=new T.MeshDepthMaterial({
@@ -93,6 +103,7 @@ export async function woodland(scene,blocks,low,random,loadMap,wind,trail){
   }
   leaf.onBeforeCompile=(shader,renderer)=>{
     leafDepth.onBeforeCompile(shader,renderer)
+    crownLight(shader)
     if(low)return
     // Thin leaves pass some of the light hitting the far side. Use
     // the incident light after shadowing, so a trunk still cuts the

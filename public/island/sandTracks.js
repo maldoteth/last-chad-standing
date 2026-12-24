@@ -64,11 +64,11 @@ export function sandTracks(scene,low,earth,land,onBeach){
           float arch=length((p-vec2(.18,-.03))*vec2(3.21,1.94));
           float d=min(min(heel,ball),arch);
           d+=.047*sin(32.*p.x+sin(41.*p.y))+.038*sin(37.*p.y);
-          float pad=1.-smoothstep(.72,1.13,d);
-          float lip=smoothstep(.86,1.04,d)*(1.-smoothstep(1.04,1.24,d));
+          float pad=1.-smoothstep(.3,1.2,d);
+          float lip=smoothstep(.8,1.06,d)*(1.-smoothstep(1.06,1.5,d));
           float weight=mix(pressure.x,pressure.y,smoothstep(-.31,.27,p.y));
           vec3 sand=mix(vec3(.073,.041,.018),vec3(.69,.51,.29),lip);
-          gl_FragColor=vec4(sand,(pad*.48+lip*.22)*weight);
+          gl_FragColor=vec4(sand,(pad*.4+lip*.045)*weight);
         }`
     }),limit)
   mesh.frustumCulled=false

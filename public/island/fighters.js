@@ -1,4 +1,4 @@
-import {lightSites} from './clearings.js'
+import {roundBody} from './roundBody.js'
 import {islandAsset} from './islandAsset.js'
 import {catchFirelight} from './ventLight.js'
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
@@ -92,32 +92,22 @@ function fitShorts(scene){
     mesh.geometry.setAttribute('position',fit)
   }
 }
-// A broad sky reflection opposite the warm opening. Use the actual
-// surface normal so it travels over knuckles as a fist turns. Shared
-// atlases and separate glove meshes need the same response.
-const clearingReflection=`
-  vec3 skyReturn(vec3 n,vec3 eye,float rough,vec3 albedo,vec3 energy){
-    vec3 sky=mat3(viewMatrix)*normalize(vec3(.71,.64,.31));
-    float incidence=dot(n,sky);
-    vec3 reflected=reflect(-eye,n);
-    float spread=clamp(rough,.24,.92);
-    float glint=pow(max(0.,dot(reflected,sky)),mix(19.,2.8,spread));
-    float edge=pow(1.-clamp(dot(n,eye),0.,1.),3.);
-    float lit=dot(energy,vec3(.2126,.7152,.0722));
-    float shade=1.-smoothstep(.085,.61,lit);
-    float lobe=glint*(.29-.21*spread)*smoothstep(-.05,.26,incidence);
-    float bounce=max(0.,.39+.61*incidence);
-    return vec3(.79,.91,1.)*shade*(lobe*(.53+edge)+bounce*(albedo*.18+edge*.047));
-  }
-`
-export async function loadRoster(progress){
+export async function loadRoster(progress,low){
   let count=0
   const models=await Promise.all(names.map(async name=>{
     const {scene}=await islandAsset(loader,'/island/roster/'+name+'.glb')
     fitShorts(scene)
+    if(!low)roundBody(scene)
     const surfaces=new Set()
     scene.traverse(o=>{
       if(!o.isMesh)return
+      // These cards tint the skin under brows and hairlines. Their alpha
+      // was lost on export, so they cover the face as solid pale patches.
+      if(/(Brow|Flat|Trimmed)_Base|Scalp_down/i.test(o.material.name)){
+        o.visible=false
+        return
+      }
+      if(!low&&o.material.alphaTest)o.material.alphaToCoverage=true
       o.castShadow=o.receiveShadow=true
       // Enclose the full strike, stride and fall in bind space. The
       // per-mesh inverse also handles centimetre-scale imported rigs.
@@ -134,7 +124,7 @@ export async function loadRoster(progress){
         mat.roughness=.58
         mat.onBeforeCompile=s=>{
           // The shared atlases carry boots and trunks as well as skin.
-          s.fragmentShader=lightSites+clearingReflection+`
+          s.fragmentShader=`
             uniform vec3 guardPoints[12];
             uniform vec4 incoming[2];
             // Estimate the blocked hemisphere from the nearest point
@@ -183,28 +173,7 @@ export async function loadRoster(progress){
             float softKey=max(0.,dot(normal,normalize(vec3(-.48,.74,.51)))*.65+.35);
             outgoingLight+=shade*skin*(tint*vec3(.31,.36,.44)*softKey+
               vec3(.052,.059,.068)*pow(1.-facing,2.)*smoothstep(-.33,.87,normal.y));
-            // Warm light from openings overhead catches the top planes
-            // of shoulders and cheekbones before the canopy pass.
             vec3 site=(vec4(-vViewPosition,0.)*viewMatrix).xyz+cameraPosition;
-            float trees=1.-smoothstep(4.,12.,gladeDistance(site.xz));
-            if(trees>.001){
-              vec3 opening=mat3(viewMatrix)*gladeSun();
-              float incidence=dot(normal,opening);
-              float top=smoothstep(-.14,.97,incidence);
-              // Projected gaps also cross the side facing away from the
-              // sun. Keep reflected light there, with a warmer terminator.
-              float turn=1.-smoothstep(.0,.48,abs(incidence));
-              vec3 bounce=vec3(.57,.56,.55)+vec3(.092,.034,.014)*turn;
-              vec3 key=mix(bounce,vec3(.96,.95,.91),top);
-              outgoingLight*=mix(vec3(1.),key,skin*trees);
-              vec3 halfSun=normalize(opening+normalize(vViewPosition));
-              float spec=max(0.,dot(halfSun,normal));
-              float gloss=.22*pow(spec,21.)+.78*pow(spec,108.);
-              vec3 warm=tint*vec3(.54,.51,.42)*top*shade;
-              vec3 sheen=vec3(.42,.39,.33)*(gloss+.26*top*rim)*smoothstep(-.08,.24,incidence);
-              outgoingLight+=trees*(skin*(warm+sheen)+
-                skyReturn(normal,normalize(vViewPosition),roughnessFactor,tint,outgoingLight));
-            }
             if(vViewPosition.z<6.){
               vec3 wn=normal*mat3(viewMatrix);
               float cover=blockedSky(site,wn,guardPoints[0],guardPoints[1],.084)
@@ -228,26 +197,6 @@ export async function loadRoster(progress){
                 *cover*vec3(.84,.96,1.);
             }
             #include <opaque_fragment>
-            #ifdef OPAQUE
-              if(trees>.001)gl_FragColor.a=gladeAlpha(normal*mat3(viewMatrix));
-            #endif
-          `)
-        }
-      }else if(o.material.isMeshStandardMaterial&&!o.material.transparent&&!/Cornea|Eye|Teeth/.test(o.material.name)){
-        const prepareGear=o.material.onBeforeCompile
-        const gearKey=o.material.customProgramCacheKey()
-        o.material.customProgramCacheKey=()=>gearKey+'-clearing'
-        o.material.onBeforeCompile=function(s,renderer){
-          prepareGear.call(this,s,renderer)
-          s.fragmentShader=lightSites+clearingReflection+s.fragmentShader.replace('#include <opaque_fragment>',`
-            vec3 gearSite=cameraPosition-vViewPosition*mat3(viewMatrix);
-            float opening=1.-smoothstep(4.,12.,gladeDistance(gearSite.xz));
-            if(opening>.001)outgoingLight+=opening*skyReturn(normal,normalize(vViewPosition),
-              roughnessFactor,diffuseColor.rgb,outgoingLight);
-            #include <opaque_fragment>
-            #ifdef OPAQUE
-              if(opening>.001)gl_FragColor.a=gladeAlpha(normal*mat3(viewMatrix));
-            #endif
           `)
         }
       }

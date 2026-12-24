@@ -4,7 +4,7 @@
 #specialName{position:relative;display:block;padding:0 6px;font:800 11px/18px Arial,sans-serif;letter-spacing:.03em;white-space:nowrap;text-shadow:0 1px 2px #000}
 #special.full #specialFill{background:#dcff49}
 #special.full #specialName{color:#081920;text-shadow:none}
-#rival{position:absolute;top:58px;left:50%;transform:translateX(-50%);width:min(38vw,400px);text-align:center}
+#rival{position:absolute;top:18px;left:50%;transform:translateX(-50%);width:min(38vw,400px);text-align:center}
 #rivalName{display:block;margin-bottom:4px;font:800 12px Arial,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #rivalBar{position:relative;height:10px;background:#03121ab0}
 #rivalBar i{position:absolute;inset:0;transform-origin:50% 50%}
@@ -17,7 +17,9 @@
 #shout[data-tone=mine]{color:#dcff49}#shout[data-tone=theirs]{color:#ff7d5e}#shout[data-tone=parry]{color:#8fdfff}
 #chain.pop,#shout.pop{opacity:1;animation:strike .16s cubic-bezier(.2,.9,.3,1)}
 @keyframes strike{from{transform:scale(1.5);opacity:0}}
-@media(max-height:500px){#rival{top:46px;width:30vw}#chain{font-size:24px}}
+@media(min-width:721px) and (min-height:501px) and (pointer:fine){#hud #status{top:50px;left:22px;transform:none;padding:7px 9px}}
+@media(max-width:720px){#rival{top:58px}}
+@media(max-height:500px){#rival{top:8px;width:30vw}#hud #status{top:44px;padding:5px 8px}#chain{font-size:24px}}
 @media(prefers-reduced-motion:reduce){#chain.pop,#shout.pop{animation:none}}
 [hidden]{display:none!important}
 #lobby{position:fixed;inset:0 auto 0 0;z-index:5;width:min(560px,100vw);padding:clamp(16px,3.4vh,34px) clamp(16px,3vw,38px);overflow:auto;display:flex;flex-direction:column;gap:12px;background:#04141af0;font:500 14px/1.4 Arial,sans-serif}

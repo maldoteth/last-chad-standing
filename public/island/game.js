@@ -40,10 +40,14 @@ const renderer=new T.WebGLRenderer({canvas:$('world'),antialias:false,powerPrefe
 renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap
 renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.04
 const scene=new T.Scene(),cam=new T.PerspectiveCamera(62,1,.06,16000)
+// Start at full detail and give up resolution only while the device
+// cannot hold the frame rate.
+let sharpness=1
 function resize(){
   cam.aspect=innerWidth/innerHeight
   cam.updateProjectionMatrix()
-  renderer.setPixelRatio(Math.min(devicePixelRatio,low?1:1.5))
+  const most=Math.sqrt((low?1.3e6:3.7e6)/(innerWidth*innerHeight))
+  renderer.setPixelRatio(Math.max(.75,Math.min(low?devicePixelRatio:Math.max(1.25,devicePixelRatio),most)*sharpness))
   renderer.setSize(innerWidth,innerHeight)
 }
 window.onresize=resize;resize()
@@ -57,9 +61,9 @@ performance.mark('island-start')
 const fightersReady=loadRoster((n,total)=>{
   if(!$('go').disabled)return
   $('go').textContent=n===total?'FINISHING ISLAND…':'LOADING FIGHTERS  '+n+' / '+total
-})
+},low)
 const world=build(scene,low),portal=makePortal(scene,renderer,low)
-const draw=lens(renderer,cam,low,world.branchMask,world.weather)
+const draw=lens(renderer,cam,low,world.weather)
 performance.mark('island-geometry')
 const [models]=await Promise.all([fightersReady,world.ready])
 const freightRoutes=freightWalk(world.blocks)
@@ -3294,4 +3298,19 @@ function render(now){
     document.dispatchEvent(new Event('island:first-frame'))
   }
 }
-renderer.setAnimationLoop(render)
+const pace={from:0,frames:0,before:0,settled:false}
+function holdPace(now){
+  if(pace.settled||document.hidden||state!=='fight'){pace.from=0;return}
+  if(!pace.from||now-pace.last>400){pace.from=now;pace.frames=0}
+  pace.last=now
+  if(++pace.frames<90)return
+  const frame=(now-pace.from)/pace.frames
+  pace.from=0
+  if(pace.before&&frame>pace.before*.95){
+    // Fewer pixels made no difference, so something else sets the pace.
+    sharpness=Math.min(1,sharpness/.82);pace.settled=true;resize()
+  }else if(frame>21&&sharpness>.5){
+    pace.before=frame;sharpness*=.82;resize()
+  }else pace.settled=pace.before>0
+}
+renderer.setAnimationLoop(now=>{render(now);holdPace(now)})
