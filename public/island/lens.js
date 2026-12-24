@@ -1021,10 +1021,14 @@ export function lens(renderer,camera,low,branchMask,weather){
               reflected*=1.-.43*blocked*shaping;
             }
             #endif
+            // Keep a fight readable under the thickest leaves. Skin and
+            // fabric take more of the lift, so both fighters stand out
+            // from the trunks while the sunbeams keep their level.
+            skylit*=2.3+.8*max(posed,.6*aboveFloor);
             // Apply the low spray once, after combining the openings.
             // Squaring its shadow inside each beam crushes the midtones.
             vec3 shafts=skylit*(1.-skyLoss)+directSun*exposure*leafPass+reflected;
-            vec3 forest=mix(shafts,vec3(.32,.397,.315),smoothstep(4.,13.,z));
+            vec3 forest=mix(shafts,vec3(.54,.65,.52),smoothstep(4.,13.,z));
             lit=c*forest;
             float energy=dot(lit,vec3(.2126,.7152,.0722));
             // Preserve mask colour and skin texture in the hottest gaps.
@@ -1044,7 +1048,7 @@ export function lens(renderer,camera,low,branchMask,weather){
             lit*=mix(1.,rolloff,mix(sun,1.,woodlandFocus));
             lit+=skylight(world)*vec3(1.,.96,.76);
             float shadeFloor=1.-smoothstep(.012,.19,energy);
-            shadeScale=1.-.26*shadeFloor*woodlandFocus*(1.-sun*leafPass);
+            shadeScale=1.-.08*shadeFloor*woodlandFocus*(1.-sun*leafPass);
           }
           if(woods>.001){
             // Dilute the projected shadow on heavily defocused pixels.
@@ -1054,6 +1058,9 @@ export function lens(renderer,camera,low,branchMask,weather){
             // close shot without dimming distant scenery during travel.
             float skyGap=smoothstep(.058,.54,dot(c,vec3(.24,.61,.15)));
             soft*=mix(1.,.51+.65*skyGap,woodlandFocus);
+            // Humid air fills the darkest trunks. A dark fighter needs
+            // a lighter bank behind the shoulders to keep an outline.
+            soft=soft*(1.+1.5*(1.-skyGap))+vec3(.017,.025,.018)*(1.-skyGap);
             // Beyond the focal plane use one exposure for sky gaps
             // and defocused leaves, regardless of the depth sample.
             float distant=smoothstep(.68,.99,blur);
