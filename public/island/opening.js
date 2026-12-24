@@ -115,6 +115,7 @@ export function openIsland(){
   const layer=byId('breakthrough'),bay=byId('islandPlate'),cast=byId('castPlate')
   const fist=byId('impactFist'),meter=byId('loadMeter'),phase=byId('phase')
   const palm=byId('palmPlate'),duel=new Image()
+  let online=false
   let playing=false,loaded=false,closed=false,cutAt=0,recovery
   function release(){
     if(closed)return
@@ -168,6 +169,18 @@ export function openIsland(){
     if(!reduced.matches)await delay(4050)
     intro.classList.remove('assembled')
   })
+  // The lobby needs the fighters for its preview. Open it as soon as
+  // the island is ready if the button was pressed during the download.
+  byId('playOnline').onclick=()=>{
+    if(closed||playing)return
+    if(!loaded){
+      online=true
+      byId('playOnline').textContent='Opening the lobby…'
+      return
+    }
+    release()
+    byId('online').click()
+  }
   byId('matchMenu').onclick=()=>{
     release()
     byId('next').focus()
@@ -237,6 +250,7 @@ export function openIsland(){
       loaded=true
       byId('titleProgress').hidden=true
       if(playing)start()
+      else if(online)byId('playOnline').click()
     },
     failed:release
   }

@@ -771,6 +771,31 @@ function guardLighting(model,targets){
     }
   }
 }
+// The eighth fighter shares the first one's textures. Swap the red kit
+// for blue in the shader and leave skin, tattoos and gold trim alone.
+function secondColours(model){
+  const swapped=new Map()
+  model.traverse(o=>{
+    if(!o.isMesh||!o.material.isMeshStandardMaterial||o.material.transparent)return
+    const source=o.material
+    if(!swapped.has(source)){
+      const local=source.clone()
+      local.defines={...source.defines}
+      local.onBeforeCompile=(shader,renderer)=>{
+        source.onBeforeCompile(shader,renderer)
+        shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
+          #include <map_fragment>
+          vec3 kit=diffuseColor.rgb;
+          float red=smoothstep(2.6,4.4,kit.r/max(.004,kit.g))*smoothstep(1.9,3.,kit.r/max(.004,kit.b))*smoothstep(.02,.09,kit.r);
+          diffuseColor.rgb=mix(kit,vec3(kit.g*.7,kit.r*.27+kit.g*.3,kit.r*1.05),red);
+        `)
+      }
+      local.customProgramCacheKey=()=>source.customProgramCacheKey()+'-second'
+      swapped.set(source,local)
+    }
+    o.material=swapped.get(source)
+  })
+}
 export function fighter(scene,id,model){
   const pose=rig(model),root=new T.Group()
   scene.add(root);root.add(model)
@@ -783,6 +808,7 @@ export function fighter(scene,id,model){
   f.targets=model.userData.contactRig.targets
   f.driver=model.userData.contactRig.driver
   const lightGuard=guardLighting(model,f.targets)
+  if(id===7)secondColours(model)
   f.lightGuard=lightGuard
   f.align=cam=>{
     model.userData.contactRig.align(f)

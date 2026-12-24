@@ -63,3 +63,7 @@ Additional island scenery from Poly Haven under CC0, simplified for real-time re
 - [Coast Land Rocks 02](https://polyhaven.com/a/coast_land_rocks_02)
 
 The outdoor light probe uses [Kloofendal 48d Partly Cloudy](https://polyhaven.com/a/kloofendal_48d_partly_cloudy) from Poly Haven under CC0.
+
+The meadow uses grass, daisy and clover shapes generated with [WeedsJS](https://github.com/maxliebscher/weedsjs), copyright (c) 2026 maxliebscher, under the MIT License in `meadow.LICENSE`.
+
+Online lobbies use [realtime-js](https://github.com/supabase/supabase-js) 2.121.0 by Supabase, under the MIT License in `net/LICENSE`.

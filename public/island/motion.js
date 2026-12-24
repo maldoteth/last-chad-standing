@@ -747,7 +747,8 @@ export function bindMotion(model,bones,get,cc){
         }
       }
     }else{
-      const goal=attack.hook?contact(body.chest,.249,-.037):contact(body.head,.205,.025)
+      const goal=attack.high?contact(body.head,.19,.012):attack.hook?contact(body.chest,.249,-.037):
+        attack.upper?contact(body.head,.15,-.1):contact(body.head,.205,.025)
       let pole
       followHit(goal)
       const missed=attack.committed&&!attack.landed
@@ -778,6 +779,15 @@ export function bindMotion(model,bones,get,cc){
         goal.sub(shoulder).clampLength(0,reach*.895).add(shoulder)
         pole=side.clone().multiplyScalar(.31)
         pole.y=-.14+.087*ramp(.28,.49)
+      }
+      if(attack.upper&&!locked){
+        // Dip the rear glove to the belt, then drive it up the
+        // centre line to the chin with the elbow kept underneath.
+        const climb=ramp(.27,.47),carry=ramp(.47,.6)
+        goal.y+=-.5*(1-climb)+.13*carry
+        goal.addScaledVector(forward,-.16*(1-climb))
+        pole=forward.clone().multiplyScalar(-.12)
+        pole.y=-.4
       }
       if(!locked){
         if(target.block&&target.en>7)intercept(body.arms,goal,forward)
@@ -2726,7 +2736,7 @@ export function bindMotion(model,bones,get,cc){
         woundFor=null
       }else{
         const link=f.link
-        const rear=link&&(link.key==='k'?!f.round:f.combo===1)
+        const rear=link&&(link.key==='k'?!f.round:f.nextRear)
         const amount=link?(rear?-1:1):0
         // Release a linked punch by clip phase alone. Decaying the
         // same turn by frame time as well loses most of the shoulder
