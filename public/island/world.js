@@ -21,7 +21,7 @@ import {highlands,summitZ,outerHeight,regions} from './highlands.js'
 import {archRadius,archStations,fallenArch} from './gateArches.js'
 import {wakes} from './wakes.js'
 import {leafFloor} from './leafFloor.js'
-import {lightSites} from './clearings.js'
+import {clearings,lightSites} from './clearings.js'
 import {trails,catwalk,spanZ} from './trails.js'
 import {section,passage} from './shelters.js'
 import {HDRLoader} from 'three/addons/loaders/HDRLoader.js'
@@ -174,6 +174,7 @@ export function build(scene,low){
   scene.add(skyFill)
   // Leave the direct sun to the shadow-casting key. Bound the HDR
   // highlight before convolution to avoid a second sharp light source.
+  const openSky=.45
   const environment=islandAsset(new HDRLoader(),'/island/scenery/sky.hdr').then(map=>{
     const pixels=map.image.data,limit=T.DataUtils.toHalfFloat(12)
     for(let i=0;i<pixels.length;i++)if(pixels[i]>limit)pixels[i]=limit
@@ -181,8 +182,8 @@ export function build(scene,low){
     map.needsUpdate=true
     scene.environment=map
     scene.environmentRotation.y=1.83
-    scene.environmentIntensity=.35
-    skyFill.intensity=.68
+    scene.environmentIntensity=openSky
+    skyFill.intensity=.76
   }).catch(e=>console.warn('Sky lighting unavailable',e.message))
   scene.fog=new T.FogExp2(0x889790,.0049)
   const key=new T.DirectionalLight(0xffedcd,5.1)
@@ -1475,7 +1476,13 @@ export function build(scene,low){
     key.intensity=5.1-3.85*inside
     skyFill.color.copy(daylight).lerp(ashSky,inside)
     skyFill.groundColor.copy(groundTint).lerp(reflectedFire,inside)
-    const skylight=scene.environment ? .68 : 1.14
+    // Leaves overhead scatter a lot of light back down. Raise the fill
+    // and thin the shadow in the two woods so fights there stay clear.
+    const wooded=menu?0:Math.max(...clearings.map(([cx,cz],i)=>
+      1-T.MathUtils.smoothstep(hypot(eye.x-cx,eye.z-cz),i?26:14,i?62:40)))
+    key.shadow.intensity=1-.3*wooded
+    scene.environmentIntensity=openSky+.3*wooded
+    const skylight=(scene.environment ? .76 : 1.14)+.75*wooded
     skyFill.intensity=T.MathUtils.lerp(skylight,3.54+flicker,inside)
     scene.fog.color.copy(airTint).lerp(smokeTint,inside)
     scenery(t,eye,player,radius,bagSound)
