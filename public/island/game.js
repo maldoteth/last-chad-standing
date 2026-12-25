@@ -32,7 +32,9 @@ import {fighter,loadRoster,warmRoster} from './fighters.js'
 import {makePortal} from './portal.js'
 import {styles,punch,parryWindow} from './styles.js'
 import {fightHud} from './fightHud.js'
+import {fighterSelect} from './fighterSelect.js'
 import {gamepad} from './gamepad.js'
+import {levels,think} from './rival.js'
 import {meadow} from './meadow.js'
 import {onlineMatch} from './online.js'
 
@@ -271,11 +273,80 @@ const portraits=styles.map(s=>s.name)
 function select(step){
   selection=(selection+step+portraits.length)%portraits.length
   me=roster[selection]
-  $('fighter').textContent=portraits[selection]
-  panel.style(styles[selection])
-  for(const f of roster)f.root.visible=f===me
-  place(me,-78,130)
-  me.preview=true;me.root.rotation.y=-.27
+  stage(null)
+  menu.show(selection)
+}
+// Where the menus stand their fighters, and the way they face.
+const podium=[-275,4,1.57]
+// Face the podium from this far away, sliding sideways across it.
+function menuCamera(distance,eyeX,eyeY,aimX,aimY){
+  const [x,z,turn]=podium,ahead=new V(sin(turn),0,cos(turn)),across=new V(cos(turn),0,-sin(turn))
+  cam.position.set(x,eyeY,z).addScaledVector(ahead,distance).addScaledVector(across,eyeX)
+  cam.lookAt(x+across.x*aimX,aimY,z+across.z*aimX)
+}
+// Stand the chosen fighter there, or face them off with a rival.
+function stage(id){
+  poser=id==null?me:roster[id]
+  for(const f of roster){
+    f.root.visible=f===me||f===poser
+    f.bar.visible=false
+  }
+  const pair=poser!==me
+  const [x,z,turn]=podium,side=pair?.72:0
+  place(me,x-side*cos(turn),z+side*sin(turn))
+  me.preview=true;me.root.rotation.y=turn+(pair?.8:-.12)
+  if(pair){
+    place(poser,x+side*cos(turn),z-side*sin(turn))
+    poser.preview=true;poser.root.rotation.y=turn-.8
+  }
+  posing=0
+  // A key light over the camera's shoulder keeps faces out of the shade.
+  const y=height(x,z)
+  world.portrait.position.set(x+sin(turn-.62)*3.6,y+2.9,z+cos(turn-.62)*3.6)
+  world.portrait.target.position.set(x,y+1.05,z)
+}
+// Open ground for a quick one on one, as a start and a point to face.
+const rings=[[60,60,60,45],[-275,4,-262,4],[221,-65,221,-80]]
+let level=levels[localStorage.getItem('lcs-level')]??levels.normal
+const menu=fighterSelect(styles,{
+  levels,
+  get level(){return level},
+  set level(value){level=value;localStorage.setItem('lcs-level',Object.keys(levels).find(k=>levels[k]===value))},
+  pick:id=>select(id-selection),
+  oppose:stage,
+  busy:()=>state!=='menu'||$('cover').inert||!!$('lobby')&&!$('lobby').hidden,
+  fight(rival){
+    const [x,z,tx,tz]=rings[Math.floor(Math.random()*rings.length)]
+    drop={spawn:[x,z],aim:[tx,tz],pair:true,rival}
+    $('go').click()
+  }
+})
+// Throw the signature move soon after a fighter steps up, then again
+// every few seconds. The mark stands out of reach so nothing bends.
+const mark={p:new V(),hp:0,evade:0,fall:0}
+let poser=me,posing=0
+function showOff(dt){
+  const f=poser,before=posing
+  posing+=dt
+  if(f.attack){
+    f.attack.age+=dt
+    if(f.attack.age>=f.attack.duration)f.attack=null
+  }
+  if(f.wind){
+    f.wind.age+=dt
+    if(f.wind.age<f.wind.time)return
+    const {move}=f.wind,kick=move.key==='k'
+    f.wind=null
+    f.attack={kind:kick?'k':'j',round:kick&&move.kick!=='front',rib:move.kick==='rib',
+      ...punch(move.hand),special:true,age:0,duration:kick?.86:.6,damage:0,reach:1,target:mark,done:true}
+    return
+  }
+  if(Math.floor((before+5.2)/6)===Math.floor((posing+5.2)/6))return
+  mark.p.set(f.p.x+sin(f.root.rotation.y)*2.6,f.p.y,f.p.z+cos(f.root.rotation.y)*2.6)
+  const {special}=styles[f.id]
+  // A tackle needs someone to tackle, so swing instead.
+  const move=special.key==='f'?{...special,key:'j',hand:'high'}:special
+  f.wind={age:0,time:move.time,move,target:mark}
 }
 const ctx=$('map').getContext('2d'),input=new Set(),stick=new V()
 const drawIsland=islandRadar()
@@ -407,7 +478,7 @@ roam.onclick=()=>{
   drop={spawn:[-78,130],aim:[-78,115],route:'roam'}
   $('go').click()
 }
-$('atlas').after(roam)
+$('explore').append(roam)
 startCars.id='garage'
 const carName=sport=>sport==='buggy'?'BUGGY':sport?'SPORTS CAR':'SUV'
 function carStatus(sport,status){
@@ -428,7 +499,7 @@ function carStatus(sport,status){
   drive(sport)
 }
 const ride=garage(scene,free,normals,carStatus,(speed,front)=>mix?.joint?.(speed,front))
-$('go').parentElement.after(startCars)
+$('explore').append(startCars)
 for(const sport of [false,true,'buggy']){
   const button=document.createElement('button')
   button.textContent='LOADING '+carName(sport)
@@ -652,7 +723,7 @@ function place(f,x,z){
   f.wakeVelocity=new V()
   f.wakePower=0
   f.reading=null
-  f.guardTime=0
+  f.mind=null;f.held=false
   f.guardImpact=null
   f.atEase=0;f.cheer=f.sprawl=null
   f.holdCrossing=false
@@ -780,7 +851,7 @@ function reset(){
   if(online.active){startOnline();return}
   const others=roster.filter(f=>f!==me)
   const pair=drop?.pair
-  const rival=roster[(selection+1)%portraits.length]
+  const rival=roster[drop?.rival??(selection+1)%portraits.length]
   const exploring=drop?.route==='roam'
   const lineup=exploring?[me]:pair?[me,rival]:roster
   if(pair){
@@ -845,7 +916,7 @@ function cover(title,body,button){
   if(waitingCar){waitingCar=null;vehicleControls()}
   startCars.hidden=true
   $('leave').hidden=false
-  $('leave').textContent=drop?.route==='roam'?'CHOOSE ANOTHER DROP':state==='over'?'CHANGE DROP':'LEAVE MATCH'
+  $('leave').textContent=drop?.route==='roam'?'CHOOSE ANOTHER DROP':state==='over'?'CHANGE FIGHTER':'LEAVE MATCH'
   $('hud').hidden=true;$('cover').hidden=false;$('title').innerHTML=title;$('summary').textContent=body;$('go').textContent=button
   input.clear();me.link=null;stick.setScalar(0);$('stick').firstChild.style.transform=''
 }
@@ -890,7 +961,7 @@ $('go').onclick=()=>{
   $('leave').hidden=true
   $('atlas').hidden=true
   $('online').hidden=true
-  $('choose').hidden=true
+  menu.open(false)
   state='fight';$('hud').hidden=false;$('cover').hidden=true
   if(restart&&drop?.route==='drive')drive(drop.sport)
   if(restart&&(drop?.route==='steel'||drop?.route==='circuit')){
@@ -967,7 +1038,8 @@ function act(f,k,special=null){
     online.emit('v',{f:f.id})
   }else if(moves[k]&&f.en>=moves[k][1]||special&&moves[k]){
     const [duration,cost,base,range]=moves[k],target=special?.target??nearest(f)
-    const damage=special?special.move.damage:base*(k==='j'?style.hand:k==='k'?style.kick:style.grab)
+    const own=special?special.move.damage:base*(k==='j'?style.hand:k==='k'?style.kick:style.grab)
+    const damage=f===me||online.active?own:own*level.power
     const reach=special?range+.3:range
     if(!target||target.swim>0||target.fall>0)return
     if(f.p.distanceToSquared(target.p)<9&&freightRoutes.separates(f.p,target.p))return
@@ -1083,7 +1155,7 @@ window.onkeydown=e=>{
 }
 window.onkeyup=e=>input.delete(e.key.toLowerCase())
 const controller=gamepad({
-  press:k=>{if(state==='menu'||state==='over'){if(k==='v')$('go').click();else if(k==='j')select(1)}else press(k)},
+  press:k=>{if(state==='menu'||state==='over'){if(state==='menu'&&!$('versus').hidden){if(k==='v')$('versus').click();else if(k==='j')menu.step(1);else if(k==='k')menu.step(-1);else if(k==='c')menu.back()}else if(k==='v')$('go').click()}else press(k)},
   release:k=>input.delete(k),
   steer(x,z){stick.set(x,0,z)},
   look(x,y){
@@ -1144,7 +1216,7 @@ function resolve(f,a,tip,contact,told=null){
   const guard=told?told.guard:b.block&&a.kind!=='f'&&b.en>7
   // A block raised on the beat turns the strike away and leaves the
   // attacker open. Hitting a fighter mid-swing counts as a counter.
-  const parry=told?told.parry:guard&&!a.special&&(b===me&&!watching||b.remote&&b.human)&&elapsed-b.blockAt<parryWindow
+  const parry=told?told.parry:guard&&!a.special&&(b===me&&!watching||b.remote&&b.human||b.mind?.answer==='parry')&&elapsed-b.blockAt<parryWindow
   const counter=told?told.counter:!guard&&a.kind!=='f'&&!!(b.attack&&!b.attack.done&&b.attack.kind!=='f'||b.open>elapsed)
   const damage=told?told.damage:Math.round(parry?0:guard?(a.special?a.damage*.4:3):a.damage*(counter?1.3:1))
   if(!told)online.emit('h',{f:f.id,t:b.id,guard,parry,counter,damage,k:a.kind})
@@ -1307,54 +1379,26 @@ function returnCross(f,target,dist){
   act(f,'j')
   return !!f.attack&&f.attack!==jab
 }
-// Read a sustained cover. Keep the hands working at close range and
-// leave room for the raised knee at the outer edge of the exchange.
-function pressure(f,target,dist,dt,walk){
-  if(f.reading!==target||dist>2.65){
-    f.reading=target
-    f.guardTime=0
-    f.lastMove=null
-    f.resetUntil=0
+// Turn the rival's intent into footwork, checking the ground first.
+function spar(f,target,dist,dt,walk){
+  const line=target.p.clone().sub(f.p).setY(0).normalize(),across=new V(line.z,0,-line.x)
+  const plan=think(f,target,dist,dt,elapsed,online.active?levels.normal:level,styles[f.id])
+  const safe=step=>{
+    const probe=f.p.clone().addScaledVector(step.clone().normalize(),.62)
+    return free(probe,.47)&&Math.abs(height(probe.x,probe.z)-f.p.y)<.25&&probe.length()<radius-2&&
+      !inLake(probe.x,probe.z)&&!molten(probe.x,probe.z)
   }
-  const ready=!f.heldBy&&!f.attack&&f.fall<=0&&f.stun<=0&&f.evade<=0
-  const covered=target.block&&!target.attack&&target.fall<=0&&target.stun<=0
-  if(!ready||dist>2.65||!covered)f.guardTime=0
-  else f.guardTime+=dt
-  if(!ready||dist>=2||f.p.length()>=radius-2)return false
-  const reset=elapsed<f.resetUntil
-  const tight=dist<=1.19
-  // Close behind the gloves against an early cover or after a kick.
-  // A late cover still leaves room for the roundhouse on entry.
-  const inside=f.lastMove==='k'||(!f.lastMove&&f.guardTime>=.34)
-  const read=f.guardTime>.18+.035*(f.id%4)&&f.guardTime<1.1&&f.en>=moves.k[1]
-  if(!reset&&!read)return false
-  const line=target.p.clone().sub(f.p)
-  line.y=0
-  line.normalize()
-  const facing=sin(f.root.rotation.y)*line.x+cos(f.root.rotation.y)*line.z
-  if(!reset&&dist>=.84&&(tight||!inside&&dist<=1.28)&&facing>.86&&f.cd<=0){
-    act(f,tight?'j':'k')
-    if(f.attack)return true
-  }
-  // Use the guarded shuffle for a short diagonal gather. Stay in
-  // stance if the step would carry the rear foot over a drop.
-  const gap=reset?1.39:inside?1.04:1.18
-  const angle=(f.id%2?1:-1)*(reset?.42:.19)
-  const step=line.clone().multiplyScalar(T.MathUtils.clamp((dist-gap)*3.6,-.52,.68))
-  step.x+=line.z*angle
-  step.z-=line.x*angle
-  // Blend out of the landing into the diagonal shuffle. Keep the
-  // clearance probe at full stride even as the first step accelerates.
-  const gather=reset?T.MathUtils.smoothstep(elapsed,f.resetUntil-.30,f.resetUntil-.18):1
-  const probe=f.p.clone().addScaledVector(step,.68)
-  if(!free(probe,.47)||Math.abs(height(probe.x,probe.z)-f.p.y)>.25||
-    inLake(probe.x,probe.z)||molten(probe.x,probe.z)){
-    if(!reset&&f.guardTime>.65)return false
-    step.setScalar(0)
-  }
-  walk.copy(step).multiplyScalar(gather)
-  f.block=true
-  return true
+  walk.copy(across).multiplyScalar(plan.side)
+  if(plan.side&&!safe(walk)){f.mind.turn*=-1;walk.setScalar(0)}
+  const step=line.clone().multiplyScalar(plan.ahead)
+  if(plan.ahead>0||plan.ahead&&safe(step))walk.add(step)
+  f.reading=target
+  f.block=plan.block&&f.en>0
+  if(f.block&&!f.held)f.blockAt=elapsed
+  f.held=f.block
+  if(plan.key)act(f,plan.key)
+  else if(!f.attack&&!f.wind&&f.hype>=100&&dist<3.1&&target.fall<=0&&
+    Math.random()<dt*level.special*(target.stun>0||target.attack?.done?3:1))act(f,'x')
 }
 // Give a moving driver room to pass. Stay on the near verge instead
 // of pursuing the car into its path. Keep the existing close encounter
@@ -1576,33 +1620,11 @@ function update(dt){
       walk.y=0;walk.normalize().multiplyScalar(.66)
       const linked=returnCross(f,target,dist)
       if(linked)walk.setScalar(0)
-      const gathering=linked||pressure(f,target,dist,dt,walk)
-      if(!f.attack&&!f.wind&&f.hype>=100&&dist<3.1&&target.fall<=0&&Math.random()<dt*1.3)act(f,'x')
-      if(!gathering&&!f.attack&&!f.wind&&dist<1.72&&Math.random()<dt*1.55){
-        // A clinch needs a nearer entry than a strike. Vary the
-        // follow-up after a kick rather than repeating the same leg.
-        const options=dist<1.24?['j','j','k','f']:['j','k']
-        act(f,f.lastMove==='k'?(dist<1.12&&Math.random()<.3?'f':'j'):
-          options[Math.floor(Math.random()*options.length)])
-      }
-      if(!gathering)f.block=!f.attack&&!f.wind&&dist<2&&sin(elapsed*3+f.id)> .74
-      if(!gathering&&f.block&&dist<1.55&&f.p.length()<radius-2){
-        // Step across the line of the exchange while keeping the guard up.
-        const side=sin(f.id*2.4+elapsed*.87)>0?1:-1
-        const tangent=new V(target.p.z-f.p.z,0,f.p.x-target.p.x).normalize()
-        const probe=f.p.clone().addScaledVector(tangent,side*.65)
-        if(free(probe,.47)&&Math.abs(height(probe.x,probe.z)-f.p.y)<.25){
-          walk.multiplyScalar(.42).addScaledVector(tangent,side*.61)
-        }
-      }
-      // Lowering the gloves after a diagonal reset should not restart
-      // a running stride. Brake into range without awarding a block.
-      if(!f.block&&!f.attack&&!f.heldBy&&!f.fall&&f.stun<=0&&f.evade<=0&&
-        f.p.length()<radius-2&&dist<1.92&&squared>.65){
-        f.shortStep=true
-        const remaining=Math.max(0,dist-(target.attack?.kind==='k'?1.24:1.04))
-        const pace=T.MathUtils.lerp(.58,2.1,T.MathUtils.smoothstep(remaining,0,.81))
-        walk.clampLength(0,Math.min(pace,remaining/Math.max(.001,dt))/5)
+      const near=dist<2.75&&!f.holdCrossing&&!(target===me&&ride.active)&&Math.hypot(f.p.x,f.p.z)<radius-2
+      if(!near)f.held=false
+      else if(!linked&&target.down==null&&f.swim<=0&&squared>.3){
+        spar(f,target,dist,dt,walk)
+        squareUp=f.shortStep=true
       }
       if(target===me&&ride.active&&!f.holdCrossing&&!f.attack&&!f.heldBy&&
          f.fall<=0&&f.stun<=0&&f.evade<=0&&Math.hypot(f.p.x,f.p.z)<radius-2)
@@ -2302,8 +2324,8 @@ $('leave').onclick=()=>{
   $('leave').hidden=true
   $('title').innerHTML=initialTitle
   $('summary').textContent=initialSummary
-  $('go').textContent='DROP IN  ↗'
-  $('choose').hidden=false;$('atlas').hidden=false;$('online').hidden=false
+  $('go').textContent='BATTLE ROYALE'
+  menu.open(true);$('atlas').hidden=false;$('online').hidden=false
   $('hurt').style.boxShadow=''
   $('notice').textContent=''
   input.clear();drag=null
@@ -2337,10 +2359,8 @@ try{
   renderer.setRenderTarget(null)
 }
 select(0)
-$('prev').onclick=()=>select(-1)
-$('next').onclick=()=>select(1)
-$('choose').hidden=false
-$('go').disabled=false;$('go').textContent='DROP IN  ↗'
+menu.open(true)
+$('go').disabled=false;$('go').textContent='BATTLE ROYALE'
 roam.hidden=false
 startCars.lastChild.disabled=false
 startCars.lastChild.textContent='DRIVE BUGGY'
@@ -2387,8 +2407,8 @@ function openingShot(dt){
   $('world').style.opacity=String(T.MathUtils.smoothstep(Math.min(openingAge<7?1:beat,7-beat),0,.38))
   const arc=Math.sin(beat*.68-.9)
   const distance=(portrait?1.95:1.55)+.82*(1-T.MathUtils.smoothstep(beat,0,4))
-  cam.position.set(-78.36+arc*.52,me.p.y+1.15+.48*Math.cos(beat*.65),130+distance)
-  cam.lookAt(-78-(portrait?0:Math.min(1.35,cam.aspect*distance*.29)),me.p.y+(portrait?.94:1.26),130)
+  menuCamera(distance,arc*.52-.36,me.p.y+1.15+.48*Math.cos(beat*.65),
+    portrait?0:-Math.min(1.35,cam.aspect*distance*.29),me.p.y+(portrait?.94:1.26))
   me.bar.visible=false
   me.pose(time,0,cam)
   opening.classList.add('live')
@@ -3292,11 +3312,12 @@ function render(now){
   }else if(state==='menu'&&showing){
     openingShot(dt)
   }else if(state==='menu'){
-    const distance=cam.aspect<1?2.6:1.53
+    const pair=poser!==me,tall=cam.aspect<1
     const from=openingExit?cam.position.clone():null
     const orientation=openingExit?cam.quaternion.clone():null
-    cam.position.set(-78.36+sin(time*.24)*.16,me.p.y+1.28+sin(time*.42)*.055,130+distance)
-    cam.lookAt(-78-Math.min(.91,cam.aspect*.47),me.p.y+1.25,130)
+    const distance=tall?pair?5.3:3.7:pair?3.1:2.75
+    const aim=me.p.y+(tall?.42:pair?.78:.86)
+    menuCamera(distance,sin(time*.24)*.2-.1,me.p.y+1.12+sin(time*.42)*.05,pair&&!tall&&cam.aspect<2?-.3:0,aim)
     if(openingExit){
       $('world').style.opacity=''
       openingExit=still?0:Math.max(0,openingExit-dt*1.6)
@@ -3304,7 +3325,10 @@ function render(now){
       cam.position.lerp(from,retain)
       cam.quaternion.slerp(orientation,retain)
     }
-    me.bar.visible=false;me.pose(time,0,cam)
+    showOff(dt)
+    me.bar.visible=poser.bar.visible=false
+    me.pose(time,0,cam)
+    if(pair)poser.pose(time+3.1,0,cam)
   }
   for(const f of roster){
     if(f.down==null||!f.root.visible)continue
@@ -3357,7 +3381,7 @@ function render(now){
   online.draw(cam,dt)
   draw(scene,ending?finish.focus??focus:focus,time,state==='menu',
     ending?finish.cast:state==='fight'?alive:[],ending?strideTime:dt)
-  if(state==='fight'&&document.body.hasAttribute('data-awaiting-match')){
+  if((state==='fight'||state==='menu')&&document.body.hasAttribute('data-awaiting-match')){
     document.body.removeAttribute('data-awaiting-match')
     performance.mark('island-first-match-frame')
     document.dispatchEvent(new Event('island:first-frame'))

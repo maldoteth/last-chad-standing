@@ -116,7 +116,7 @@ export function openIsland(){
   const fist=byId('impactFist'),meter=byId('loadMeter'),phase=byId('phase')
   const palm=byId('palmPlate'),duel=new Image()
   let online=false
-  let playing=false,loaded=false,closed=false,cutAt=0,recovery
+  let playing=false,quick=false,loaded=false,closed=false,cutAt=0,recovery
   function release(){
     if(closed)return
     closed=true
@@ -181,10 +181,8 @@ export function openIsland(){
     release()
     byId('online').click()
   }
-  byId('matchMenu').onclick=()=>{
-    release()
-    byId('next').focus()
-  }
+  // Skip the fighter select screen and drop straight into the big match.
+  byId('matchMenu').onclick=()=>{quick=true;enter()}
 
   async function impact(){
     clearTimeout(recovery)
@@ -225,7 +223,7 @@ export function openIsland(){
     byId('world').style.opacity=''
     intro.hidden=true
     cover.inert=false
-    go.click()
+    if(quick)go.click()
     // Keep pause and recovery controls reachable even after a context loss.
     recovery=setTimeout(()=>{if(!closed)release()},8000)
   }
@@ -239,7 +237,7 @@ export function openIsland(){
     try{splitScreen(duel.naturalWidth?duel:bay)}catch{byId('panels').hidden=true}
     if(loaded)start()
   }
-  byId('enterIsland').onclick=enter
+  byId('enterIsland').onclick=()=>enter()
   document.addEventListener('visibilitychange',()=>{
     if(!document.hidden&&playing&&loaded&&!closed&&!intro.hidden)start()
   })

@@ -53,10 +53,7 @@ button:active,#go:hover{filter:brightness(.8)}
 #stick i{position:absolute;left:35px;top:35px;background:#fffb;width:40px;height:40px;border-radius:50%}
 @media(pointer:coarse),(max-width:720px){#touch,#stick{display:block}#notice{top:35%;font-size:15px}#tips{display:none}}
 @media(max-height:500px){#cover{padding:3vw}h1{font-size:12vh}p{margin:4px 0;font-size:13px}#go{padding:11px 24px;margin:7px 0}}
-#choose{display:flex;align-items:center;gap:5px;margin:0 0 8px}
-#fighter{text-align:center;min-width:118px;text-transform:uppercase;letter-spacing:.08em;font-size:13px}
-#choose button{background:#090e10ab;padding:6px 13px;font-size:19px}
-@media(max-height:500px){#summary{display:none}#choose{margin:8px 0 2px}}
+@media(max-height:500px){#summary{display:none}}
 #atlas{margin-left:10px;background:#071418df;padding:15px 19px}
 #island{position:fixed;inset:0}
 #route{position:absolute;inset:0 auto 0 0;width:clamp(235px,24vw,335px);background:#051516ed;display:flex;flex-direction:column;padding:20px;gap:10px;overflow:auto}
@@ -108,8 +105,9 @@ button:active,#go:hover{filter:brightness(.8)}
 <div id="cover"><small id="label">Island Royale &nbsp; / &nbsp; Open alpha</small>
 <h1 id="title">Last Chad<br><b>Standing</b></h1>
 <p id="summary">Outlast seven rivals. Step through a portal to cross the 6.4 km island before the cage closes.</p>
-<div id="choose" hidden><button id="prev" aria-label="Previous fighter">‹</button><span id="fighter" aria-live="polite"></span><button id="next" aria-label="Next fighter">›</button></div>
-<div><button id="go" disabled>LOADING ISLAND…</button><button id="online" hidden>PLAY ONLINE</button><button id="atlas" hidden>ISLAND MAP</button> <button id="leave" hidden>LEAVE MATCH</button></div>
+<section id="choose" hidden aria-label="Choose your fighter"><small id="ask">Choose your fighter</small>
+<div class="name"><button id="prev" aria-label="Previous fighter">‹</button><h2 id="fighter" aria-live="polite"></h2><button id="next" aria-label="Next fighter">›</button></div></section>
+<div id="actions"><button id="versus" hidden>FIGHT 1 VS 1</button><button id="go" disabled>LOADING ISLAND…</button><button id="online" hidden>PLAY ONLINE</button><button id="atlas" hidden>ISLAND MAP</button><button id="leave" hidden>LEAVE MATCH</button><details id="explore"><summary>Cars and free roam</summary></details></div>
 <div id="tips">WASD Move · Drag Look · Shift Sprint · Q Portal<br>Click / J Punch · Right click / K Kick · F Grab<br>X Special · C Guard (tap late to parry) · V Dodge · H Hide HUD · Esc Pause<br>E SUV / Exit · R Sports car · G Buggy · Space Brake · B Look back</div>
 <p><a id="backSite" href="/">← Back to site</a></p></div>
 <div id="loader" role="status"><img src="/island/last-chad-standing.png" alt="Last Chad Standing" width="1920" height="640">
@@ -133,7 +131,7 @@ button:active,#go:hover{filter:brightness(.8)}
       <button id="playOnline">Play online</button>
       <button id="rosterView" hidden>View fighters</button>
     </div>
-    <button id="matchMenu">Fighter select &amp; map</button>
+    <button id="matchMenu">Quick battle royale</button>
     <div id="titleProgress" aria-hidden="true"><div></div></div>
   </div>
   <footer>
