@@ -3,7 +3,7 @@ import {footprints} from './soles.js'
 import {land as ground,earth,riverUnderpass,groundBelowSpan} from './field.js'
 import {keys,clips,sample,frameSet} from './moves.js'
 import {mass as heft,ragdoll} from './ragdoll.js'
-import {formOf,forms,leadKick,aimsLow,limb,strikeAt,twice} from './styles.js'
+import {formOf,forms,leadKick,aimsLow,limb,strikeAt,twice,kneeing} from './styles.js'
 
 const Q=T.Quaternion,V=T.Vector3
 const {clamp,lerp,smoothstep}=T.MathUtils
@@ -24,7 +24,7 @@ const armKeys=keys.map(key=>/clavicle|arm|hand/.test(key))
 const ankleRest=.1073,toeRest=.0375
 // When the kicking foot is back on the floor, shared with the landing
 // camera and sound.
-const plants={Side:.92,Axe:.74,Crescent:.85,Back:.87,Switch:.83,Double:.97,Compass:.82}
+const plants={Side:.92,Axe:.74,Crescent:.85,Back:.87,Switch:.83,Double:.97,Compass:.82,Flying:.68,Knee:.77}
 export const kickPlant=a=>plants[forms[a.form]]??(a.rib?.8:a.round?.94:.72)
 export const kickSettle=.196
 
@@ -56,10 +56,10 @@ const guards=[
 ]
 // Room past the wrist or ankle at contact: the rest of the fist or foot,
 // then how far the face or the ribs stand out in front of the rival.
-const past=(leg,name)=>leg?/Front|Teep|Side|^Back$/.test(name)?.21:.12:/^Body/.test(name)?.24:.23
+const past=(leg,name)=>leg?/Front|Teep|Side|Flying|^Back$/.test(name)?.21:name==='Knee'?.2:.12:/^Body/.test(name)?.24:.23
 const strikes={Jab:[0,0],Cross:[0,1],Hook:[0,0],BodyHook:[0,0],Upper:[0,1],Front:[1,0],Teep:[1,0],Round:[1,1],Rib:[1,1],
   Side:[1,0],Axe:[1,0],Crescent:[1,1],Backfist:[0,0],BodyJab:[0,0],BodyCross:[0,1],Back:[1,0],Tornado:[1,1],SpinBack:[1,1],
-  Switch:[1,0],Double:[1,0],Overhand:[0,1],Compass:[1,1]}
+  Switch:[1,0],Double:[1,0],Overhand:[0,1],Compass:[1,1],Flying:[1,0],Knee:[1,0],Superman:[0,1]}
 
 export function bindMotion(model,bones,get,cc){
   const middle=['_l','_r'].map((s,i)=>get('middle_01'+s,'LR'[i]+'_Mid1'))
@@ -214,7 +214,7 @@ export function bindMotion(model,bones,get,cc){
       wander[name]=new V().copy(hips).sub(standing).setY(0)
       take(name,clip.contact)
       compose()
-      landing[name]=at[id[(leg?'foot':'hand')+sides[i]]].clone()
+      landing[name]=at[id[(name==='Knee'?'calf':leg?'foot':'hand')+sides[i]]].clone()
     }
   }
   // The distance at which a strike lands at full stretch.
@@ -1037,6 +1037,11 @@ export function bindMotion(model,bones,get,cc){
         q1.setFromAxisAngle(up,askew*(1-smoothstep(frame/(clips[name].count-1),.3,.85)))
         rel[0].premultiply(q1);hips.applyQuaternion(q1)
       }
+      if(name==='Knee'||name==='Superman'){
+        // Hands up on the way in, then out of the jump into the guard.
+        if(name==='Knee')mixIn('Guard',0,.8,armKeys,false)
+        mixIn('Guard',0,smoothstep(frame,19,27))
+      }
       const free=name==='Guard'&&!f.attack&&!f.wind
       // Drop the hands when nobody is near.
       const calm=free&&!f.preview&&!f.block&&f.stun<=0&&!f.heldBy?smoothstep(f.atEase??0,.03,.98):0
@@ -1304,7 +1309,8 @@ export function bindMotion(model,bones,get,cc){
       return
     }
     const a=f.attack
-    if(!a)return
+    // A knee is already where the jump takes it.
+    if(!a||kneeing(a))return
     const u=a.age/a.duration,b=a.target
     if(a.kind==='f'){
       const caught=b.heldBy===f||a.landed
