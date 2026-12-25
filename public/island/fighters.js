@@ -248,6 +248,25 @@ export async function loadRoster(progress,low){
           s.fragmentShader=`
             uniform vec3 guardPoints[12];
             uniform vec4 incoming[2];
+            // The state of the body: where it has been hit (centre and
+            // strength), then how wet and how dirty the skin has become.
+            uniform vec4 marks[6];
+            uniform vec2 worn;
+            float speck(vec2 p){
+              vec3 q=fract(p.xyx*vec3(.1031,.103,.0973));
+              q+=dot(q,q.yzx+33.33);
+              return fract((q.x+q.y)*q.z);
+            }
+            float clouds(vec2 p){
+              float sum=0.,share=.55;
+              for(int i=0;i<3;i++){
+                vec2 c=floor(p),u=fract(p);
+                u*=u*(3.-2.*u);
+                sum+=share*mix(mix(speck(c),speck(c+vec2(1.,0.)),u.x),mix(speck(c+vec2(0.,1.)),speck(c+1.),u.x),u.y);
+                share*=.5;p=p*2.13+7.7;
+              }
+              return sum/.9625;
+            }
             // Estimate the blocked hemisphere from the nearest point
             // on a posed limb. Back-facing centres exclude the limb's
             // own skin and keep the silhouette free of dark outlines.
@@ -263,6 +282,31 @@ export async function loadRoster(progress,low){
             #include <roughnessmap_fragment>
             vec3 tint=diffuseColor.rgb;
             float skin=smoothstep(.007,.052,tint.r-tint.b)*smoothstep(.16,.36,tint.g/max(.001,tint.r));
+            float muck=0.;
+            #ifdef USE_MAP
+              if(vViewPosition.z<11.){
+                vec3 bodyPoint=(vec4(-vViewPosition,0.)*viewMatrix).xyz+cameraPosition;
+                float patchy=clouds(vMapUv*46.);
+                float sore=0.;
+                for(int i=0;i<6;i++){
+                  vec3 away=bodyPoint-marks[i].xyz;
+                  sore+=marks[i].w*exp(-dot(away,away)*(105.+190.*patchy));
+                }
+                // Red first and wide, then dark in the middle.
+                float flush=smoothstep(.06,.75,sore),deep=smoothstep(.62,1.35,sore)*(.55+.6*patchy);
+                diffuseColor.rgb*=mix(vec3(1.),vec3(1.02,.52,.53),skin*flush*.88);
+                diffuseColor.rgb*=mix(vec3(1.),vec3(.52,.36,.5),skin*min(1.,deep)*.75);
+                diffuseColor.rgb+=vec3(.014,.001,.003)*skin*flush;
+                // A few smears of earth and grass from the falls.
+                if(worn.y>0.){
+                  float where=clouds(vMapUv*7.3+3.1),grit=clouds(vMapUv*vec2(150.,95.));
+                  muck=smoothstep(.71-.13*worn.y,.86-.1*worn.y,where+.16*(patchy-.5))*(.35+.65*smoothstep(.3,.62,grit));
+                  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.075,.06,.03)+diffuseColor.rgb*.3,muck*.78);
+                }
+              }
+              diffuseColor.rgb*=1.-.07*worn.x*skin;
+              tint=diffuseColor.rgb;
+            #endif
             // Anchor the thin surface film to the character UVs. Fade
             // the fine variation as soon as the pixels outgrow it.
             #ifdef USE_MAP
@@ -275,7 +319,9 @@ export async function loadRoster(progress,low){
               float visibleFilm=1.-smoothstep(.16,.71,length(fwidth(patchUV)));
               float bead=(1.-smoothstep(.03,.213,length(fract(patchUV)-centre)))*visibleFilm;
               float film=.41+.074*(weave.x+weave.y)*visibleFilm-.139*bead;
-              roughnessFactor=mix(roughnessFactor,clamp(film,.245,.52),skin*.87);
+              film-=worn.x*(.17+.05*bead);
+              roughnessFactor=mix(roughnessFactor,clamp(film,.245-.09*worn.x,.52),skin*.87);
+              roughnessFactor=mix(roughnessFactor,.86,muck*.8);
             #endif
           `).replace('#include <opaque_fragment>',`
             float facing=clamp(dot(normal,normalize(vViewPosition)),0.,1.);
@@ -725,7 +771,39 @@ function kneeVolume(targets){
   depth.customProgramCacheKey=()=>'knee-volume-depth'
   return {prepare,depth}
 }
-function guardLighting(model,targets){
+// What a fight does to a body. Marks are carried by the bone they landed on,
+// two or three blows to the same spot make one bad bruise.
+function wear(targets){
+  const marks=Array.from({length:6},()=>new T.Vector4(0,-9,0,0)),worn=new T.Vector2()
+  const spots=marks.map((_,i)=>({bone:i<3?targets.head:targets.chest,at:new V(),force:0}))
+  const p=new V()
+  let sweat=0,dirt=0
+  return {
+    marks,worn,
+    bruise(point,force,body){
+      const own=spots.slice(body?3:0,body?6:3)
+      let spot=own.find(s=>s.force&&s.bone.localToWorld(p.copy(s.at)).distanceToSquared(point)<.0064)
+      if(!spot){
+        spot=own.reduce((a,b)=>b.force<a.force?b:a)
+        spot.force=0
+        spot.bone.worldToLocal(spot.at.copy(point))
+      }
+      spot.force=Math.min(1.45,spot.force+force)
+    },
+    sweat(amount){sweat=Math.min(1,sweat+amount)},
+    soil(amount){dirt=Math.min(1,dirt+amount)},
+    clean(){sweat=dirt=0;for(const s of spots)s.force=0},
+    update(){
+      worn.set(sweat,dirt)
+      spots.forEach((s,i)=>{
+        if(s.force)s.bone.localToWorld(p.copy(s.at))
+        else p.set(0,-9,0)
+        marks[i].set(p.x,p.y,p.z,s.force)
+      })
+    }
+  }
+}
+function guardLighting(model,targets,wear){
   const knees=kneeVolume(targets)
   const points=Array.from({length:12},()=>new V())
   const incoming=[new T.Vector4(),new T.Vector4()]
@@ -750,6 +828,8 @@ function guardLighting(model,targets){
         knees.prepare(shader)
         shader.uniforms.guardPoints={value:points}
         shader.uniforms.incoming={value:incoming}
+        shader.uniforms.marks={value:wear.marks}
+        shader.uniforms.worn={value:wear.worn}
       }
       local.customProgramCacheKey=()=>source.customProgramCacheKey()+'-knee-volume'
       materials.set(source,local)
@@ -769,6 +849,7 @@ function guardLighting(model,targets){
     }
     targets.chest.getWorldPosition(points[4])
     targets.head.getWorldPosition(points[5])
+    wear.update()
     if(!attackers)return
     let best=.64
     for(const attacker of attackers){
@@ -858,7 +939,8 @@ export function fighter(scene,id,model){
   const groundFeet=soleShadows(model,root)
   f.targets=model.userData.contactRig.targets
   f.driver=model.userData.contactRig.driver
-  const lightGuard=guardLighting(model,f.targets)
+  f.wear=wear(f.targets)
+  const lightGuard=guardLighting(model,f.targets,f.wear)
   if(id===7)secondColours(model)
   f.lightGuard=lightGuard
   f.align=cam=>{
