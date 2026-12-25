@@ -1003,6 +1003,7 @@ export async function woodland(scene,blocks,low,random,loadMap,wind,trail){
       if(m===leaf)mesh.customDepthMaterial=leafDepth
       if(m===ivy)mesh.customDepthMaterial=ivyDepth
       if(m===leaf||m===bark||m===ivy)mesh.userData.canopy=true
+      if(m===fern||g===rosette)mesh.userData.undergrowth=true
       mesh.castShadow=m!==fern&&(!low||m!==wax);mesh.receiveShadow=true
       if(m===wax&&mesh.castShadow)mesh.customDepthMaterial=waxDepth
       mesh.computeBoundingSphere()
