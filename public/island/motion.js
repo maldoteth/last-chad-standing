@@ -897,9 +897,28 @@ export function bindMotion(model,bones,get,cc){
       v3.addScaledVector(v2,-1/whole).multiplyScalar(smoothstep(over,.1,.5))
       for(const v of speeds)v.add(v3)
     }
-    heap.start(seen,speeds,1-(low?.97:f.down==null?.75:.6)*(over?Math.max(over,.8):flight))
+    const hurled=f.down==null&&f.hurled
+    if(hurled)launch(hurled)
+    heap.start(seen,speeds,hurled?.12:1-(low?.97:f.down==null?.75:.6)*(over?Math.max(over,.8):flight),hurled?.2:1)
     f.v.set(0,0,0)
     hinges()
+  }
+  // Sent flying: the whole body leaves at the speed of the blow and turns onto
+  // its back on the way. The arms are thrown wide and the legs trail.
+  function launch({back,up,spin}){
+    let whole=0
+    v2.set(0,0,0);v3.set(0,0,0)
+    speeds.forEach((v,i)=>{v2.addScaledVector(v,heft[i]);v3.addScaledVector(seen[i],heft[i]);whole+=heft[i]})
+    v2.multiplyScalar(1/whole);v3.multiplyScalar(1/whole)
+    speeds.forEach((v,i)=>{
+      v1.subVectors(seen[i],v3)
+      const height=v1.y,ahead=v1.dot(dir)
+      v.sub(v2).multiplyScalar(.35).addScaledVector(dir,back+spin*height)
+      v.y+=up-spin*ahead
+      const out=i%2?-1:1
+      if(i>5&&i<10)v.addScaledVector(v1.subVectors(seen[2],seen[3]).normalize(),out*(i<8?1.1:2)).addScaledVector(dir,i<8?-.4:-1.1).y+=i<8?.8:1.6
+      else if(i>9)v.addScaledVector(dir,i<12?-.3:0).y+=i%2?.5:1.1
+    })
   }
   function hinges(){
     // Start each elbow and knee on the side it already bends to.
@@ -1021,7 +1040,7 @@ export function bindMotion(model,bones,get,cc){
       }
       const waking=limp&&(f.slammed||f.flung)&&!jumped
       if(limp){
-        limp=false;watched=0;f.sprawl=f.landing=null;f.slammed=f.flung=false
+        limp=false;watched=0;f.sprawl=f.landing=null;f.slammed=f.flung=false;f.hurled=null
         woke=waking&&f.fall>0?1.88-f.fall:.73
         if(!waking){riser='Rise';askew=0}
       }else if(f.fall<=0){woke=.73;riser='Rise';askew=0}

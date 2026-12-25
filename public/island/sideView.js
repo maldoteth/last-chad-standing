@@ -85,7 +85,9 @@ export function sideView({height,open}){
       const [near,high,floor,top]=extent([me,other],fresh||back?lead:angle)
       const width=high-near+lerp(.96,.42,tall)
       span=fresh?width:lerp(span,width,ease(width>span?10:1.6))
-      drift=back?(near+high)/2:lerp(drift,(near+high)/2,ease(lerp(3,9,tall)))
+      // Someone sent flying takes the shot with them, arms and all.
+      const thrown=me.hurled||other.hurled
+      drift=back?(near+high)/2:lerp(drift,(near+high)/2,ease(thrown?8:lerp(3,9,tall)))
       // On a slope one stands above the other: rise and step back for both.
       tilt=fresh?(floor+top-1.72)/2:lerp(tilt,(floor+top-1.72)/2,ease(6))
       // A body on the ground reaches toward the lens, so leave it room.
@@ -113,7 +115,7 @@ export function sideView({height,open}){
       const distance=Math.max(1.7,Math.min(far,room-.25))*(1-.15*push)*(1+.04*low)
       reach=fresh||back?distance:lerp(reach,distance,ease(distance<reach?5:7))
       // A body thrown across the ring outruns that, so back off at once.
-      const fit=Math.min((Math.max(high-drift,drift-near)+.32)/tangent/cam.aspect,8.5)
+      const fit=Math.min((Math.max(high-drift,drift-near)+(thrown?.55:.32))/tangent/cam.aspect,8.5)
       if(fit>reach)reach=Math.max(reach,lerp(reach,Math.min(fit,clearance(angle,fit+.25)-.25),ease(26)))
       eye.set(mid.x+Math.sin(angle)*reach,0,mid.z+Math.cos(angle)*reach)
       eye.y=Math.max(mid.y+lerp(.96,1.12,tall)+.02*reach+tilt-.38*low,height(eye.x,eye.z)+.42)

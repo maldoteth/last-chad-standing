@@ -118,14 +118,15 @@ export function ragdoll(rest,scale){
   }
   // What to draw: slow motion asks for less than a whole step at a time.
   const shown=p.map(()=>new Vector3()),last=p.map(()=>new Vector3())
-  let spare=0
+  let spare=0,rough=1
   return {
     p:shown,
     get age(){return age},
     // Speeds are in metres a second, one per point. The harder the blow,
     // the less the muscles hold the pose together: 1 is braced, 0 is limp.
-    start(points,speeds,braced=1){
-      tense=braced
+    // A body that comes in fast skids: the ground holds it less.
+    start(points,speeds,braced=1,skid=1){
+      tense=braced;rough=skid
       age=rested=held=spare=0;slammed=false;landed=Infinity;weight=1
       facing.fill(1)
       points.forEach((v,i)=>{p[i].copy(v);last[i].copy(v);shown[i].copy(v);before[i].copy(v).addScaledVector(speeds[i],-1/120)})
@@ -138,18 +139,18 @@ export function ragdoll(rest,scale){
       held=strength;rested=0
     },
     // Hang in the air for whoever is on the way to catch them again.
-    float(share){
+    float(share,rise){
       weight=share;hang=.7
       for(let i=0;i<p.length;i++){
         delta.subVectors(p[i],before[i])
-        delta.set(delta.x*.7,delta.y*.45,delta.z*.7)
+        delta.set(delta.x*.7,delta.y*.3+rise/120*.7,delta.z*.7)
         before[i].subVectors(p[i],delta)
       }
     },
     // Hit once more: the trunk takes the new speed, the limbs trail behind.
     // Turn brings the feet up and the head down.
     strike(way,turn){
-      weight=1;tense=.2;slammed=false;landed=Infinity;rested=0
+      weight=1;tense=.2;rough=1;slammed=false;landed=Infinity;rested=0
       for(let i=0;i<p.length;i++){
         delta.subVectors(p[i],before[i]).multiplyScalar(.25).addScaledVector(way,(i<6?1.08:i<8?.8:i<10?.6:.75)/120)
         delta.y+=(i===5?-1:i===4?-.8:i<4&&i>1?-.6:i<2?.3:i<10?-.5:i<12?1:1.5)*turn/120
@@ -198,7 +199,7 @@ export function ragdoll(rest,scale){
             if(slammed&&i<4)landed=Math.min(landed,age)
             // Skin drags on the ground, and nothing bounces twice.
             before[i].y=low+(before[i].y-low)*.25
-            const grip=n?.06:.3
+            const grip=(n?.06:.3)*rough
             before[i].x+=(p[i].x-before[i].x)*grip
             before[i].z+=(p[i].z-before[i].z)*grip
           }
