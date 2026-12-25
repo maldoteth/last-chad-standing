@@ -1,7 +1,7 @@
 import * as T from 'three'
 
 // What they fight on. Each stage paints its own floor over the island's
-// ground, with the fist in the middle and the name facing the camera.
+// ground, with a small worn fist in the middle.
 // Drawn in metres from the middle, +y toward the camera.
 const span=11.8
 const edge=5.5
@@ -49,16 +49,13 @@ function tint(c,colour,mode='multiply',strength=1){
 function outline(c,path,r,width,colour){
   path(c,r);c.lineWidth=width;c.strokeStyle=colour;c.stroke()
 }
-// Worn paint: the fist in the middle and the name on the far side, both
-// facing the camera.
-function brand(c,{fist,name},strength){
+// A small, worn stencil in the middle. Nothing that competes with the fight.
+function brand(c,{fist},strength){
+  if(!fist)return
+  const w=1.1,h=w*fist.height/fist.width
   c.save()
   c.globalAlpha=strength
-  for(const [image,w,y] of [[fist,2,0],[name,3.4,-3.4]]){
-    if(!image)continue
-    const h=w*image.height/image.width
-    c.drawImage(image,-w/2,y-h/2,w,h)
-  }
+  c.drawImage(fist,-w/2,-h/2,w,h)
   c.restore()
 }
 function scuffs(c,random,count,colour){
@@ -114,7 +111,7 @@ const floors=[null,
     outline(c,octagon,4.74,.09,'#fff2d6')
     outline(c,octagon,5.44,.16,'#fff2d6')
     outline(c,ring,1.8,.1,'#e4572edd')
-    brand(c,marks,.5)
+    brand(c,marks,.2)
     fill(c,wood,2,'soft-light',.5)
     scuffs(c,random,70,'#2a170930')
     trim(c,octagon,edge)
@@ -133,7 +130,7 @@ const floors=[null,
     c.font="italic .52px Anton,Impact,'Arial Narrow',sans-serif"
     for(let i=0;i<8;i++){c.fillText(i%2?'LAST CHAD STANDING':'RIPPED ROAD',0,4.79);c.rotate(PI/4)}
     c.restore()
-    brand(c,marks,.3)
+    brand(c,marks,.14)
     fill(c,grain,2.6,'multiply',.28)
     scuffs(c,random,120,'#39434b40')
     trim(c,octagon,edge)
@@ -147,7 +144,7 @@ const floors=[null,
     c.restore()
     outline(c,octagon,4.74,.13,'#ffd12e')
     outline(c,ring,1.85,.1,'#f4f7f8')
-    brand(c,marks,.32)
+    brand(c,marks,.16)
     fill(c,cement,1.7,'soft-light',.4)
     scuffs(c,random,90,'#e9eef140')
     trim(c,octagon,edge)
@@ -222,8 +219,8 @@ export function arenaFloor(scene,height,low){
       mesh.visible=shown===stage
       if(shown===stage)return
       const {maps,draw}=floors[stage]
-      const [fist,name,...grounds]=await Promise.all([picture('/media/fa645b0b-fcbe-46f6-9054-45d5ab0929d6.png'),
-        picture('/island/last-chad-standing.png'),...maps.map(ground)])
+      const [fist,...grounds]=await Promise.all([picture('/media/fa645b0b-fcbe-46f6-9054-45d5ab0929d6.png'),
+        ...maps.map(ground)])
       if(mine!==due)return
       const size=low?1024:2048
       if(canvas.width!==size){canvas.width=canvas.height=size;paint.dispose()}
@@ -231,12 +228,12 @@ export function arenaFloor(scene,height,low){
       c.setTransform(1,0,0,1,0,0)
       c.clearRect(0,0,size,size)
       c.setTransform(size/span,0,0,size/span,size/2,size/2)
-      draw(c,grounds,{fist,name},seeded(stage+5))
+      draw(c,grounds,{fist},seeded(stage+5))
       paint.needsUpdate=true
       shown=stage
       mesh.visible=true
     },
-    // Turn the name toward the camera.
+    // Turn the stencil toward the camera.
     face(eye){
       const a=Math.atan2(eye.x-mesh.position.x,eye.z-mesh.position.z)
       turn.value.set(cos(a),sin(a))

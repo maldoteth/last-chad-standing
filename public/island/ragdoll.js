@@ -32,7 +32,7 @@ export function ragdoll(rest,scale){
   // The hips and shoulders while someone else has hold of them.
   const grips=[0,1,2,3].map(()=>({from:new Vector3(),to:new Vector3(),now:new Vector3()}))
   let held=0,slammed=false,landed=Infinity
-  let age=0,rested=0,tense=1
+  let age=0,rested=0,tense=1,weight=1,hang=0
   function pull(a,b,want,k){
     delta.subVectors(p[b],p[a])
     const d=delta.length()
@@ -126,7 +126,7 @@ export function ragdoll(rest,scale){
     // the less the muscles hold the pose together: 1 is braced, 0 is limp.
     start(points,speeds,braced=1){
       tense=braced
-      age=rested=held=spare=0;slammed=false;landed=Infinity
+      age=rested=held=spare=0;slammed=false;landed=Infinity;weight=1
       facing.fill(1)
       points.forEach((v,i)=>{p[i].copy(v);last[i].copy(v);shown[i].copy(v);before[i].copy(v).addScaledVector(speeds[i],-1/120)})
       firm.length=0
@@ -136,6 +136,25 @@ export function ragdoll(rest,scale){
     carry(points,strength){
       grips.forEach((g,i)=>{g.from.copy(held?g.to:p[i]);g.to.copy(points[i])})
       held=strength;rested=0
+    },
+    // Hang in the air for whoever is on the way to catch them again.
+    float(share){
+      weight=share;hang=.7
+      for(let i=0;i<p.length;i++){
+        delta.subVectors(p[i],before[i])
+        delta.set(delta.x*.7,delta.y*.45,delta.z*.7)
+        before[i].subVectors(p[i],delta)
+      }
+    },
+    // Hit once more: the trunk takes the new speed, the limbs trail behind.
+    // Turn brings the feet up and the head down.
+    strike(way,turn){
+      weight=1;tense=.2;slammed=false;landed=Infinity;rested=0
+      for(let i=0;i<p.length;i++){
+        delta.subVectors(p[i],before[i]).multiplyScalar(.25).addScaledVector(way,(i<6?1.08:i<8?.8:i<10?.6:.75)/120)
+        delta.y+=(i===5?-1:i===4?-.8:i<4&&i>1?-.6:i<2?.3:i<10?-.5:i<12?1:1.5)*turn/120
+        before[i].subVectors(p[i],delta)
+      }
     },
     // Let go: the trunk keeps its speed and the legs come along with it
     // instead of whipping over the head.
@@ -158,6 +177,7 @@ export function ragdoll(rest,scale){
       for(let left=until;left>=1/120;left-=1/120){
         const dt=1/120
         age+=dt
+        if(weight<1&&(hang-=dt)<0)weight=1
         if(held)for(const g of grips)g.now.lerpVectors(g.from,g.to,Math.min(1,(until-left+dt)/until))
         for(let i=0;i<p.length;i++)last[i].copy(p[i])
         for(let i=0;i<p.length;i++){
@@ -167,7 +187,7 @@ export function ragdoll(rest,scale){
           if(l>.12)delta.multiplyScalar(.12/l)
           before[i].copy(p[i])
           p[i].add(delta)
-          p[i].y-=gravity*dt*dt
+          p[i].y-=weight*gravity*dt*dt
         }
         for(let n=0;n<10;n++){
           relax()
