@@ -522,7 +522,7 @@ const steer=(x,z)=>facing().multiplyScalar(z).addScaledVector(new V(cos(yaw),0,s
 function note(freq){
   mix?.cue?.(freq)
 }
-function message(text){$('notice').textContent=text;notice=1.7}
+function message(text,time=1.7){$('notice').textContent=text;notice=time}
 const normals=Array.from({length:8},(_,i)=>new V(sin(i*PI/4),0,cos(i*PI/4)))
 const {fence,update:drawFence}=boundary(scene,normals)
 let waitingCar=null
@@ -1600,7 +1600,7 @@ function resolve(f,a,tip,contact,told=null){
         if(f===me)notice=0
         if(f===me||b===me)panel.say('Air smash',f===me?'mine':'theirs',800)
       }
-      else if(b.flung&&f===me&&hints-->0)message('Hit again before they land')
+      else if(b.flung&&f===me&&hints-->0)message('Hit again before they land',.9)
       f.chaseAt=b.flung&&f!==me&&!f.remote&&!a.air&&Math.random()<(online.active?levels.normal:skill()).chase?elapsed+.16:null
       b.root.rotation.y=b.slammed?f.root.rotation.y+PI:Math.atan2(-direction.x,-direction.z)
     }
