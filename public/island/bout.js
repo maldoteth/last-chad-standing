@@ -2,9 +2,9 @@
 // Each round opens on both fighters, counts down, then hands over control.
 // Where they fight: a start and a point to face.
 export const stages=[
-  ['Resort lawn',0,40,0,25],['Palm beach',-104,250,-104,235],['Palmy Row',-160,160,-160,176],
-  ['Iron bridge',-60,250,-60,265],['Ripped Road gym',137,-20,137,-35],['Volcano hill',-214,60,-200,60],
-  ['The Quay',104,238,104,222],['Lakeside',-275,4,-262,4]
+  ['Resort lawn',-1.4,36.2,10,36.2],['Palm beach',-95.6,265,-110,265],['Palmy Row',-158.6,161.4,-170,161.4],
+  ['Iron bridge',-60,250,-60,265],['Ripped Road gym',136,-10.6,136,-30],['Volcano hill',-223.4,39,-210,39],
+  ['The Quay',105.4,236.6,90,236.6],['Lakeside',-262,21.4,-262,10]
 ]
 const roundTime=60
 export function newBout(waiting){

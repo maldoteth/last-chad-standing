@@ -35,6 +35,7 @@ function fitShorts(scene){
   const length=cloth.max.y-cloth.min.y
   if(length<.32||length>.5)return
   for(const mesh of shorts){
+    easeCrotch(mesh,cloth,length)
     // Measure up from the hem before skinning so light entering the
     // leg opening follows the fabric as the knee turns out.
     const position=mesh.geometry.attributes.position
@@ -90,6 +91,60 @@ function fitShorts(scene){
       fit.setXYZ(i,point.x,point.y,point.z)
     }
     mesh.geometry.setAttribute('position',fit)
+  }
+}
+// Neighbouring points round the crotch follow the thigh or the hips with
+// nothing in between, so a raised knee tears the cloth into a long flap.
+// Let the pull spread through the weave between the legs instead.
+function easeCrotch(mesh,cloth,length){
+  const {position,skinIndex,skinWeight}=mesh.geometry.attributes,index=mesh.geometry.index
+  const point=new V(),share=new Float32Array(position.count),welds=new Map(),home=[]
+  for(let i=0;i<position.count;i++){
+    point.fromBufferAttribute(position,i).applyMatrix4(mesh.bindMatrix)
+    const key=[point.x,point.y,point.z].map(v=>Math.round(v*5000)).join()
+    if(!welds.has(key))welds.set(key,i)
+    home[i]=welds.get(key)
+    const u=(point.y-cloth.min.y)/length
+    share[i]=(1-T.MathUtils.smoothstep(Math.abs(point.x),.075,.14))*(1-T.MathUtils.smoothstep(u,.46,.7))
+  }
+  const near=new Map(),bones=[]
+  for(let i=0;i<position.count;i++)if(home[i]===i&&share[i]>0)near.set(i,new Set())
+  for(let t=0;t<index.count;t+=3){
+    const [a,b,c]=[0,1,2].map(k=>home[index.getX(t+k)])
+    for(const [from,to] of [[a,b],[b,c],[c,a],[b,a],[c,b],[a,c]])if(from!==to)near.get(from)?.add(to)
+  }
+  const slot=new Map(),pull=new Map()
+  const read=i=>{
+    if(pull.has(i))return
+    const w=[]
+    for(let k=0;k<4;k++){
+      const amount=skinWeight.getComponent(i,k)
+      if(!amount)continue
+      const bone=skinIndex.getComponent(i,k)
+      if(!slot.has(bone)){slot.set(bone,bones.length);bones.push(bone)}
+      w[slot.get(bone)]=(w[slot.get(bone)]??0)+amount
+    }
+    pull.set(i,w)
+  }
+  for(const [i,set] of near){read(i);for(const j of set)read(j)}
+  for(const w of pull.values())for(let k=0;k<bones.length;k++)w[k]??=0
+  for(let pass=0;pass<70;pass++){
+    const next=[]
+    for(const [i,set] of near){
+      if(!set.size)continue
+      const w=pull.get(i),mean=w.map(()=>0)
+      for(const j of set){const other=pull.get(j);for(let k=0;k<mean.length;k++)mean[k]+=other[k]/set.size}
+      next.push([i,w.map((v,k)=>mix(v,mean[k],.6*share[i]))])
+    }
+    for(const [i,w] of next)pull.set(i,w)
+  }
+  for(let i=0;i<position.count;i++){
+    if(!near.has(home[i]))continue
+    const top=pull.get(home[i]).map((v,k)=>[v,bones[k]]).sort((a,b)=>b[0]-a[0]).slice(0,4)
+    while(top.length<4)top.push([0,0])
+    const sum=top.reduce((n,[v])=>n+v,0)
+    skinIndex.setXYZW(i,...top.map(([v,bone])=>v?bone:0))
+    skinWeight.setXYZW(i,...top.map(([v])=>v/sum))
   }
 }
 export async function loadRoster(progress,low){

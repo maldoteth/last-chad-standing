@@ -6,7 +6,7 @@ export const levels={
   normal:{name:'Normal',react:.2,see:.62,dodge:.12,parry:.03,rest:[.25,.8],combo:[1,3],punish:.55,special:.9,power:.66},
   hard:{name:'Hard',react:.13,see:.86,dodge:.2,parry:.14,rest:[.06,.36],combo:[2,4],punish:.92,special:2,power:.96}
 }
-const reach={j:1.2,k:1.3,f:1.04},cost={j:9,k:18,f:22}
+const reach={j:1.64,k:1.78,f:1.3},cost={j:9,k:18,f:22}
 const between=([low,high])=>low+Math.random()*(high-low)
 const clamp=(x,low,high)=>Math.min(high,Math.max(low,x))
 
@@ -88,7 +88,7 @@ export function think(f,target,dist,dt,now,level,style){
   if(m.combo.length){
     const key=m.combo[0]
     m.patience-=dt
-    out.ahead=clamp((dist-reach[key]+.1)*2.4,-.2,.6)
+    out.ahead=clamp((dist-reach[key]+.16)*3.2,-.2,.92)
     if(target.fall>0||m.patience<0||f.en<cost[key]+4)m.combo.length=0
     else if(ready&&dist<=reach[key]&&m.guard<=0){
       out.key=m.combo.shift()
