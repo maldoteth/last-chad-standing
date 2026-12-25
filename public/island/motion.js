@@ -964,6 +964,8 @@ export function bindMotion(model,bones,get,cc){
       const own=(f.cheer!=null?0:name==='Guard'?1:weave?.85:0)*(1-ease)*(1-run)*(1-shell)
       stance=dt?lerp(stance,own,1-Math.exp(-dt*(own>stance?9:16))):own
       const style=guards[f.id%8]
+      // The performer sat low between moves. Stand up out of the knees.
+      hips.y+=.048*scale*Math.max(stance*(1-.65*going),smoothstep(f.cheer??0,.1,.8)*(f.id%7?1:0))
       hips.y-=style.low*stance*scale*(1-.65*going)
       if(stance>.01)curl(style.lean*stance,0,0,-.8)
       grapple(f)
