@@ -32,6 +32,7 @@ import {fighter,loadRoster,warmRoster} from './fighters.js'
 import {makePortal} from './portal.js'
 import {styles,punch,parryWindow} from './styles.js'
 import {fightHud} from './fightHud.js'
+import {gamepad} from './gamepad.js'
 import {meadow} from './meadow.js'
 import {onlineMatch} from './online.js'
 
@@ -279,7 +280,7 @@ function select(step){
 const ctx=$('map').getContext('2d'),input=new Set(),stick=new V()
 const drawIsland=islandRadar()
 const outerPins=regions.slice(2).map(([,x,z])=>({x,z}))
-let finish=null
+let finish=null,faced=null
 const panel=fightHud(low),lawn=meadow(scene,low,world)
 // The solo cage takes twenty minutes to cross the island. Online
 // matches start inside a smaller ring and close on a shared clock.
@@ -444,16 +445,16 @@ driveButton.textContent='Drive'
 driveButton.onclick=()=>press('e')
 $('top').prepend(driveButton)
 const touchKeys=Array.from(document.querySelectorAll('#touch [data-key]'))
-const labels=touchKeys.map(b=>b.textContent)
+const labels=touchKeys.map(b=>b.textContent.trim())
 let parking=false
 function vehicleControls(){
   driveButton.hidden=!!self
   driveButton.textContent=waitingCar?'Cancel drive':parking?'Cancel stop':ride.active?'Exit car':'Drive'
   touchKeys.forEach((b,i)=>{
     b.hidden=ride.active&&(i===1||i===6)
-    b.textContent=ride.active?[ride.guided?'MANUAL':'ASSIST','','LOOK BACK','REVERSE','BRAKE','GAS'][i]:labels[i]
-    if(i===2)b.style.gridColumn=ride.active?'2 / -1':''
+    b.lastChild.textContent=ride.active?[ride.guided?'Manual':'Assist','','Look back','Reverse','Brake','Gas'][i]:labels[i]
   })
+  $('touch').classList.toggle('driving',ride.active)
 }
 let arrival=null
 function dismount(park=false){
@@ -653,7 +654,7 @@ function place(f,x,z){
   f.reading=null
   f.guardTime=0
   f.guardImpact=null
-  f.atEase=0
+  f.atEase=0;f.cheer=null
   f.holdCrossing=false
   f.lastMove=null
   f.resetUntil=0
@@ -901,11 +902,11 @@ $('go').onclick=()=>{
   }
   if(restart&&!drop?.pair&&!online.active)streetParking()
 }
-$('audio').onclick=()=>{muted=!muted;mix?.mute(muted);$('audio').textContent=muted?'Muted':'Sound on'}
+$('audio').onclick=()=>{muted=!muted;mix?.mute(muted);$('audio').setAttribute('aria-pressed',muted)}
 $('pause').onclick=pause
 window.onblur=()=>{if(online.active)input.clear();else pause()}
 document.onvisibilitychange=()=>{if(document.hidden&&!online.active)pause()}
-const moves={j:[.38,9,14,1.38],k:[.73,18,24,1.38],f:[.92,22,28,1.12]}
+const moves={j:[.38,9,8,1.38],k:[.73,18,14,1.38],f:[.92,22,18,1.12]}
 const handReset=.29
 function nearest(f){
   let best=null,d=Infinity,visible=null,close=3*3
@@ -1081,6 +1082,16 @@ window.onkeydown=e=>{
   if(!e.repeat)press(e.key.toLowerCase())
 }
 window.onkeyup=e=>input.delete(e.key.toLowerCase())
+const controller=gamepad({
+  press:k=>{if(state==='menu'||state==='over'){if(k==='v')$('go').click();else if(k==='j')select(1)}else press(k)},
+  release:k=>input.delete(k),
+  steer(x,z){stick.set(x,0,z)},
+  look(x,y){
+    if(state!=='fight'||ride.active)return
+    manualUntil=elapsed+1.2
+    yaw+=x*2.9;pitch=clamp(pitch+y*1.7,.08,.85)
+  }
+})
 for(const b of document.querySelectorAll('[data-key]')){
   b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);press(b.dataset.key)}
   b.onlostpointercapture=()=>input.delete(b.dataset.key)
@@ -1140,8 +1151,8 @@ function resolve(f,a,tip,contact,told=null){
   b.hp-=damage
   if(b.remote)b.hp=Math.max(1,b.hp)
   else if(b.hp<=0)online.emit('k',{f:b.id,by:f.id})
-  if(!f.remote)f.hype=Math.min(100,f.hype+(a.special?0:damage*(counter?1.5:1.05)))
-  if(!b.remote)b.hype=Math.min(100,b.hype+(parry?24:damage*.55))
+  if(!f.remote)f.hype=Math.min(100,f.hype+(a.special?0:damage*(counter?2.3:1.7)))
+  if(!b.remote)b.hype=Math.min(100,b.hype+(parry?24:damage*.9))
   if(!guard){
     f.streak=elapsed<f.streakEnd?f.streak+1:1
     f.streakEnd=elapsed+1.25
@@ -1219,7 +1230,10 @@ function resolve(f,a,tip,contact,told=null){
         knee:raised[1].quaternion.clone(),boot:raised[2].getWorldQuaternion(new T.Quaternion())}:null,
       ankles:b.targets.legs.map(chain=>chain[2].getWorldPosition(new V()))
     }
-    b.stun=.25;b.attack=null;b.combo=0
+    // Heavy blows keep a fighter reeling longer. A clean head kick into
+    // an open swing puts them down.
+    b.stun=kick?(a.rib?.32:.36):a.hook||a.upper?.31:a.cross?.27:.23
+    b.attack=null;b.combo=0
     b.reactionSide=a.kind==='k'?(a.rib?.87:a.round?1:-.23):(a.hook?-1.14:a.cross?.72:-.63)
     b.bodyHit=body
     if(tip&&b.footing){
@@ -1231,7 +1245,7 @@ function resolve(f,a,tip,contact,told=null){
       // Retain some follow-through even for a strike through the centre.
       b.reactionSide=.57*b.reactionSide+.63*turn
     }
-    const drop=a.kind==='f'||a.special
+    const drop=a.kind==='f'||a.special||counter&&kick&&a.round&&!a.rib
     b.wind=null
     if(drop){
       b.footing=null
@@ -1243,7 +1257,7 @@ function resolve(f,a,tip,contact,told=null){
   }
   const personal=f===me||b===me
   if(mix&&!muted){
-    if(a.kind==='f'||a.special||b.hp<=0)pendingFalls.set(b,{personal,thrown:a.kind==='f'})
+    if(b.fall>0||a.special||b.hp<=0)pendingFalls.set(b,{personal,thrown:a.kind==='f'})
     const source=contact??tip??b.p
     const gain=personal?1:.48*(1-T.MathUtils.smoothstep(source.distanceTo(me.p),1.8,11))
     if(gain>.025){
@@ -1263,6 +1277,10 @@ function resolve(f,a,tip,contact,told=null){
     if(b===me)$('hurt').style.boxShadow='inset 0 0 90px #fa3125ad'
     if(a.special&&!guard)impactTime=.15
     if(parry)impactTime=.1
+    if(b.hp<=0&&!b.remote)impactTime=.2
+    // Bigger blows shake harder, and taking one shakes more than landing it.
+    const weight=guard?.25:a.special||a.kind==='f'||b.hp<=0?1:kick||a.hook||a.cross?.6:.35
+    controller.rumble(b===me?weight:weight*.6,60+150*weight)
     panel.hit({mine:f===me,damage,guard,parry,counter,special:a.special?styles[f.id].special.name:null,streak:f.streak})
     if(b.hp<=0&&f===me&&!b.remote&&!online.active){ko++;message('Knockout  +1')}
   }
@@ -1941,6 +1959,7 @@ function eliminations(){
     finish={age:0,clock:0,loser,winner,zoom:cam.zoom,rotation:cam.quaternion.clone(),cast:[winner,loser]}
     state='finish';portal.gate.visible=false
     $('hud').hidden=true;$('hurt').style.boxShadow=''
+    panel.finish(me.hp>0)
     for(const f of roster)f.bar.visible=false
     input.clear();me.link=null;drag=null
     if(!loser||!winner||matchMedia('(prefers-reduced-motion: reduce)').matches)showResult()
@@ -1970,6 +1989,8 @@ function finishPose(dt){
     if(winner.attack.age>=winner.attack.duration)winner.attack=null
   }
   winner.block=false;winner.stun=0;winner.heldBy=null
+  // Let the last blow finish, then the arms go up.
+  if(!winner.attack&&age>.5)winner.cheer=(winner.cheer??0)+step
   winner.pose(elapsed+finish.clock,0,cam)
   finish.pair??=winner.p.distanceToSquared(loser.p)<9
   return step
@@ -2079,10 +2100,10 @@ function hud(){
   const exploring=drop?.route==='roam'
   const pickup=exploring&&!ride.active&&!me.swim?ride.closestParking(me.p,260):null
   const exitHint=exploring?(low?'Tap Exit car to explore':'E to exit and explore'):(low?'Tap Exit car to fight':'E to exit and fight')
-  $('stats').textContent=drop?.pair?'1 VS 1   /   '+portraits[(selection+1)%portraits.length]:alive.length+' LEFT   /   '+ko+' KO'
-  $('status').textContent=district(me.p.x,me.p.z)[0]+' • '+(elapsed<zone.warn?'Cage in '+Math.ceil(zone.warn-elapsed)+'s':radius>5.5?Math.round(radius)+' m':elapsed<zone.warn+zone.close+23?'Final cage':'Overtime')
+  $('stats').textContent=drop?.pair?'1 vs 1':alive.length+' left'
+  $('status').textContent=district(me.p.x,me.p.z)[0]+' • '+(ko&&!drop?.pair?ko+(ko>1?' KOs • ':' KO • '):'')+(elapsed<zone.warn?'Cage in '+Math.ceil(zone.warn-elapsed)+'s':radius>5.5?Math.round(radius)+' m':elapsed<zone.warn+zone.close+23?'Final cage':'Overtime')
   if(drop?.route==='roam'){
-    $('stats').textContent='FREE ROAM'
+    $('stats').textContent='Free roam'
     $('status').textContent=district(me.p.x,me.p.z)[0]+' • '+(me.swim?'Swimming':ride.active?'Driving':'On foot')
   }
   if(notice<=0){
@@ -2122,11 +2143,10 @@ function hud(){
     }
     $('notice').textContent=hint||(trail&&me.p.y>65.4?'Tidy Mountain • 66 m summit':trail&&elapsed<5?'Follow the lights uphill':Math.abs(me.p.x-130)<9&&me.p.z< -154&&me.p.z> -231&&radius<284?'Exit south through the arch':inTunnel&&radius<246?'Cage closing • Exit via Bay 01':'')
   }
-  $('health').value=me.hp;$('energy').value=me.en
-  $('power').textContent=radius<9?'Portals sealed':portal.gate.visible?'Portal open · '+Math.ceil(ttl)+'s':cool>0?'Portal · '+Math.ceil(cool)+'s':'Q  /  Portal ready'
+  $('power').textContent=radius<9?'Portals sealed':portal.gate.visible?'Portal open '+Math.ceil(ttl)+'s':cool>0?'Portal in '+Math.ceil(cool)+'s':low?'Portal ready':'Q  Portal ready'
   const mapScale=124/Math.max(300,Math.min(radius,coast))
   if(ride.active){
-    $('power').textContent=(ride.speed<0?'R  ':'')+Math.round(Math.abs(ride.speed)*3.6)+' km/h'+(ride.guided?' · ASSIST':'')
+    $('power').textContent=(ride.speed<0?'R  ':'')+Math.round(Math.abs(ride.speed)*3.6)+' km/h'+(ride.guided?'  Assist on':'')
   }
   if(ride.active||exploring){
     drawIsland(ctx,mapScale,{p:me.p,yaw:ride.active?ride.angle:yaw,speed:ride.active?ride.speed:0,
@@ -2405,6 +2425,7 @@ function render(now){
   if(showing&&$('rosterView')&&!opening.classList.contains('live'))return
   if(showing&&still&&openingAge>0&&!resized)return
   resized=false
+  controller.poll(dt)
   if(mix)mix.update(me.p,listenerRight.set(1,0,0).applyQuaternion(cam.quaternion),time,state==='fight')
   mix?.motor?.(ride.active&&state==='fight'?ride.speed:null,ride.loadFactor,ride.engineType,ride.tyreContacts,cam)
   if(state==='paused')return
@@ -2947,7 +2968,7 @@ function render(now){
     prepareBodyCover(alive)
     poseBatch.length=0
     for(const f of alive){
-      f.bar.visible=state==='fight'&&f!==me&&f.p.distanceTo(me.p)<8&&duel<.72
+      f.bar.visible=state==='fight'&&f!==me&&f!==faced&&f.p.distanceTo(me.p)<8&&duel<.72
       if(!needsPose(f))continue
       poseBatch.push(f)
       f.pose(elapsed,f.moving||0,cam,true)
@@ -3290,7 +3311,8 @@ function render(now){
   const focus=state==='map'?250:state==='menu'?1.65:cam.position.distanceTo(me.p)+8*(1-duel)
   const ending=state==='finish'
   lawn.update(cam.position,time,state==='map'?[]:roster,state==='map')
-  panel.update(state==='fight'?me:null,state==='fight'&&!ride.active?nearest(me):null,elapsed,styles)
+  faced=state==='fight'&&!ride.active?nearest(me):null
+  panel.update(state==='fight'?me:null,faced,elapsed,styles)
   online.draw(cam,dt)
   draw(scene,ending?finish.focus??focus:focus,time,state==='menu',
     ending?finish.cast:state==='fight'?alive:[],ending?strideTime:dt)
@@ -3315,4 +3337,5 @@ function holdPace(now){
     pace.before=frame;sharpness*=.82;resize()
   }else pace.settled=pace.before>0
 }
-renderer.setAnimationLoop(now=>{render(now);holdPace(now)})
+// Resizing empties the canvas, so do it just before drawing.
+renderer.setAnimationLoop(now=>{holdPace(now);render(now)})
