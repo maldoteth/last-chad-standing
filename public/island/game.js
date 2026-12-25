@@ -2074,8 +2074,10 @@ function finishShot(dt){
   const {winner,loser,age}=finish
   if(finish.hero!==false){
     const open=finish.pair&&!passage(loser.p.x,loser.p.z)&&!inGarden(loser.p)&&!underTruss(loser.p)
-    finish.hero=open&&heroShot(dt)
-    if(finish.hero)return
+    // The shot can end the match, which clears the finish state.
+    const shown=open&&heroShot(dt)
+    if(shown||!finish)return
+    finish.hero=false
   }
   const centre=loser.p.clone().lerp(winner.p,.47)
   if(!finish.pair)centre.copy(loser.p)
