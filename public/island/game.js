@@ -36,6 +36,7 @@ import {fighterSelect} from './fighterSelect.js'
 import {gamepad} from './gamepad.js'
 import {levels,think} from './rival.js'
 import {newBout,stages} from './bout.js'
+import {newLadder} from './ladder.js'
 import {ringside} from './crowd.js'
 import {meadow} from './meadow.js'
 import {onlineMatch} from './online.js'
@@ -309,7 +310,11 @@ function stage(id){
   world.portrait.target.position.set(x,y+1.05,z)
 }
 let level=levels[localStorage.getItem('lcs-level')]??levels.normal
+// On the ladder the rung sets how well a rival fights.
+const skill=()=>climb.on?climb.level:level
+const climb=newLadder(styles.length,stages.length)
 const menu=fighterSelect(styles,{
+  climb,
   levels,
   get level(){return level},
   set level(value){level=value;localStorage.setItem('lcs-level',Object.keys(levels).find(k=>levels[k]===value))},
@@ -354,6 +359,8 @@ const ctx=$('map').getContext('2d'),input=new Set(),stick=new V()
 const drawIsland=islandRadar()
 const outerPins=regions.slice(2).map(([,x,z])=>({x,z}))
 let finish=null,faced=null,bout=null
+// What the big button does after a ladder fight, and the time since a win.
+let onward=null,crown=null
 const panel=fightHud(low),lawn=meadow(scene,low,world)
 // The solo cage takes twenty minutes to cross the island. Online
 // matches start inside a smaller ring and close on a shared clock.
@@ -919,6 +926,7 @@ function cover(title,body,button){
   startCars.hidden=true
   $('leave').hidden=false
   $('leave').textContent=drop?.route==='roam'?'CHOOSE ANOTHER DROP':state==='over'?'CHANGE FIGHTER':'LEAVE MATCH'
+  $('cover').classList.toggle('result',state==='over')
   $('hud').hidden=true;$('cover').hidden=false;$('title').innerHTML=title;$('summary').textContent=body;$('go').textContent=button
   input.clear();me.link=null;stick.setScalar(0);$('stick').firstChild.style.transform=''
 }
@@ -968,7 +976,10 @@ const announce=line=>{
 for(const type of ['click','keydown'])addEventListener(type,wakeSound,{once:true})
 $('go').onclick=()=>{
   wakeSound()
+  if(state==='over'&&onward&&!online.active){onward();return}
+  onward=crown=null
   const restart=state!=='paused'
+  if(restart&&(!drop?.pair||online.active))climb.leave()
   roam.hidden=true
   if(restart){
     reset();note(740)
@@ -1060,7 +1071,7 @@ function act(f,k,special=null){
   }else if(moves[k]&&f.en>=moves[k][1]||special&&moves[k]){
     const [duration,cost,base,range]=moves[k],target=special?.target??nearest(f)
     const own=special?special.move.damage:base*(k==='j'?style.hand:k==='k'?style.kick:style.grab)
-    const damage=f===me||online.active?own:own*level.power
+    const damage=f===me||online.active?own:own*skill().power
     const reach=special?range+.3:range
     if(!target||target.swim>0||target.fall>0)return
     if(f.p.distanceToSquared(target.p)<9&&freightRoutes.separates(f.p,target.p))return
@@ -1413,7 +1424,7 @@ function returnCross(f,target,dist){
 // Turn the rival's intent into footwork, checking the ground first.
 function spar(f,target,dist,dt,walk){
   const line=target.p.clone().sub(f.p).setY(0).normalize(),across=new V(line.z,0,-line.x)
-  const plan=think(f,target,dist,dt,elapsed,online.active?levels.normal:level,styles[f.id])
+  const plan=think(f,target,dist,dt,elapsed,online.active?levels.normal:skill(),styles[f.id])
   const safe=step=>{
     const probe=f.p.clone().addScaledVector(step.clone().normalize(),.62)
     return free(probe,.47)&&Math.abs(height(probe.x,probe.z)-f.p.y)<.25&&probe.length()<radius-2&&
@@ -1429,7 +1440,7 @@ function spar(f,target,dist,dt,walk){
   f.held=f.block
   if(plan.key)act(f,plan.key)
   else if(!f.attack&&!f.wind&&f.hype>=100&&dist<3.1&&target.fall<=0&&
-    Math.random()<dt*level.special*(target.stun>0||target.attack?.done?3:1))act(f,'x')
+    Math.random()<dt*skill().special*(target.stun>0||target.attack?.done?3:1))act(f,'x')
 }
 // Give a moving driver room to pass. Stay on the near verge instead
 // of pursuing the car into its path. Keep the existing close encounter
@@ -2047,21 +2058,27 @@ function nextRound(){
   bout.open()
   state='fight'
   $('hud').hidden=false
-  $('cut').classList.remove('on')
-  void $('cut').offsetWidth
-  $('cut').classList.add('on')
+  flash()
 }
 function showResult(){
   if(bout&&!online.active){
     const {winner,loser}=finish??{}
+    climb.spend(elapsed)
     bout.award(me.hp>0&&loser!==me)
     panel.wins(bout.wins)
     if(!bout.over&&winner&&loser){nextRound();return}
     const [mine,theirs]=bout.wins,name=portraits[(mine>theirs?me:winner??roster[drop.rival??(selection+1)%portraits.length]).id]
+    const won=mine>theirs,score=Math.max(mine,theirs)+' rounds to '+Math.min(mine,theirs)
+    const top=climb.on&&climb.settle(won)
+    if(top){champion(top);return}
     state='over'
-    cover(name+'<br><b>wins</b>',Math.max(mine,theirs)+' rounds to '+Math.min(mine,theirs),'FIGHT AGAIN')
-    note(mine>theirs?430:170)
-    announce(mine>theirs?'you_win':'you_lose')
+    if(climb.on){
+      cover(name+'<br><b>wins</b>',score+'  /  '+(won?'Next: '+portraits[climb.rival]+', '+stages[climb.stage][0]:
+        'Fight '+(climb.step+1)+' of '+climb.total),won?'NEXT FIGHT':'TRY AGAIN')
+      onward=won?nextRival:null
+    }else cover(name+'<br><b>wins</b>',score,'FIGHT AGAIN')
+    note(won?430:170)
+    announce(won?'you_win':'you_lose')
     return
   }
   state='over'
@@ -2069,6 +2086,32 @@ function showResult(){
   const won=me.hp>0
   cover(won?'Last Chad<br><b>Standing</b>':'Knocked<br><b>out</b>',(won?'Victory':'Place #'+(alive.length+1))+'  /  '+ko+' KOs  /  '+Math.floor(elapsed)+' seconds','FIGHT AGAIN')
   note(won?430:170)
+}
+
+function nextRival(){
+  toMenu()
+  menu.climb()
+}
+// All seven are beaten: the crowd closes in round the last one standing.
+function champion({falls,time}){
+  const seconds=String(Math.floor(time%60)).padStart(2,'0')
+  drop=bout=null
+  reset();select(0);menu.open(false)
+  stands.gather(podium[0],podium[1])
+  state='over';crown=0;me.cheer=0
+  $('hud').hidden=true
+  cover('Last Chad<br><b>Standing</b>',portraits[me.id]+' beat all '+climb.total+'  /  '+
+    (falls?falls+(falls>1?' losses':' loss'):'Unbeaten')+'  /  '+Math.floor(time/60)+':'+seconds,'CLIMB AGAIN')
+  $('leave').textContent='MAIN MENU'
+  onward=()=>{climb.start(me.id);nextRival()}
+  flash()
+  announce('you_win')
+  excite(1)
+}
+function flash(){
+  $('cut').classList.remove('on')
+  void $('cut').offsetWidth
+  $('cut').classList.add('on')
 }
 
 // Finish the attack and let the camera rise over the actual knockout.
@@ -2420,7 +2463,13 @@ const initialTitle=$('title').innerHTML,initialSummary=$('summary').textContent
 $('leave').onclick=()=>{
   if(state!=='paused'&&state!=='over')return
   const exploring=drop?.route==='roam'
-  drop=null;state='menu'
+  climb.leave()
+  toMenu()
+  if(exploring)$('atlas').click()
+}
+function toMenu(){
+  drop=onward=crown=null;state='menu'
+  $('cover').classList.remove('result')
   roam.hidden=false
   reset();select(0)
   startCars.hidden=false
@@ -2432,7 +2481,6 @@ $('leave').onclick=()=>{
   $('hurt').style.boxShadow=''
   $('notice').textContent=''
   input.clear();drag=null
-  if(exploring)$('atlas').click()
 }
 const atlas=islandMap(scene,cam,()=>{
   state='map';$('cover').hidden=true;me.root.visible=false;fence.visible=false
@@ -3436,6 +3484,14 @@ function render(now){
     me.bar.visible=poser.bar.visible=false
     me.pose(time,0,cam)
     if(pair)poser.pose(time+3.1,0,cam)
+  }else if(crown!=null){
+    // Circle the champion while the crowd keeps roaring.
+    const before=crown,tall=cam.aspect<1
+    crown+=dt;me.cheer+=dt
+    menuCamera(tall?4.6:3.5,-.5+sin(crown*.22)*.9,me.p.y+.75+.35*Math.min(1,crown/6),tall?0:-.75,me.p.y+(tall?.75:1.15))
+    if(Math.floor(before/3.1)!==Math.floor(crown/3.1))stands.react(1)
+    me.bar.visible=false
+    me.pose(time,0,cam)
   }
   for(const f of roster){
     if(f.down==null||!f.root.visible)continue
@@ -3480,9 +3536,9 @@ function render(now){
   }
   drawFence(state==='menu'?initialWall:radius,cam.position,time,state==='menu'?0:elapsed)
   portal.draw(cam,time)
-  mix?.stands(stands.active?state==='finish'?.5:.34:0)
+  mix?.stands(stands.active?state==='finish'||crown!=null?.5:.34:0)
   if(stands.active){
-    const [one,two]=finish?.cast??alive
+    const [one,two]=crown==null?finish?.cast??alive:[me,me]
     if(two)stands.update(dt,time,ringCentre.copy(one.p).lerp(two.p,state==='finish'?0:.5),cam.position)
   }
   const focus=state==='map'?250:state==='menu'?1.65:cam.position.distanceTo(me.p)+8*(1-duel)

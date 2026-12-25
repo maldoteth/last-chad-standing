@@ -184,3 +184,20 @@
 #hud.duel #stats{font-size:clamp(38px,4.6vw,64px)}
 #cover.select #ground{display:flex;align-items:center;gap:6px;font:700 15px Arial,sans-serif}#ground span{flex:1;text-align:center;text-shadow:0 1px 3px #000}
 #cover.select #ground button{flex:0 0 46px;padding:11px 0;text-align:center;font-size:18px}
+/* The ladder: beaten rivals fade behind a cross, champions wear a crown. */
+#faces .beaten{border-color:#ffffff2e}#faces .beaten img{filter:grayscale(1) brightness(.5)}
+#faces .beaten:after{content:'';position:absolute;inset:0;background:linear-gradient(45deg,transparent 47.5%,#ff5a4d 47.5% 52.5%,transparent 52.5%),linear-gradient(-45deg,transparent 47.5%,#ff5a4d 47.5% 52.5%,transparent 52.5%)}
+#faces .crowned:before{content:'';position:absolute;z-index:1;right:7px;top:6px;width:26%;aspect-ratio:24/17;background:#ffd23f;clip-path:polygon(0 12%,27% 48%,50% 0,73% 48%,100% 12%,88% 100%,12% 100%);transform:skewX(6deg)}
+#cover.climb #faces .own{margin-right:14px}
+@media(max-width:720px) and (min-height:501px){#cover.climb #faces .own{margin:0}#cover.climb #choose .name button{visibility:hidden}#cover.select #actions #back{grid-column:1/3}}
+/* After a fight: the name in big letters, the winner in clear view. */
+#cover.result{background:linear-gradient(90deg,#021019c4,transparent 52%),linear-gradient(0deg,#02101980,transparent 34%)}
+#cover.result>:is(#label,#tips,p:has(#backSite)){display:none}
+#cover.result #title{font-size:clamp(44px,min(11vw,19vh),168px);margin:0}
+#cover.result #summary{display:block;margin:18px 0 14px;font:700 clamp(15px,1.5vw,21px)/1.35 Arial,sans-serif;text-shadow:0 1px 4px #000}
+#cover.result #go{margin:0;font:italic 400 clamp(22px,2vw,30px)/1 Anton,Impact,'Arial Narrow',sans-serif}
+@media(max-width:720px) and (min-height:501px){
+#cover.result{justify-content:flex-start;align-items:stretch;text-align:center;padding:max(34px,env(safe-area-inset-top)) 14px max(22px,env(safe-area-inset-bottom));background:linear-gradient(180deg,#021019c4,transparent 34%),linear-gradient(0deg,#021019c4,transparent 26%)}
+#cover.result #title{font-size:clamp(56px,19vw,104px)}#cover.result #summary{max-width:none;margin-top:12px}
+#cover.result #actions{display:grid;gap:8px;margin-top:auto}#cover.result #actions button{margin:0;transform:none}#cover.result #go{padding:21px 12px}
+}

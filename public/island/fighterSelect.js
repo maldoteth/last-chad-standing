@@ -1,5 +1,6 @@
 // The fighter select screen: one tile per fighter, their strengths and a
-// second pass that picks the rival for a one on one.
+// second pass that picks the rival for a one on one. A climb up the ladder
+// uses that second pass too, with the rivals lined up in order.
 const make=(tag,name,parent,text='')=>{
   const o=document.createElement(tag)
   if(name)o.className=name
@@ -11,7 +12,7 @@ const make=(tag,name,parent,text='')=>{
 const traits=[['Punch',s=>s.hand],['Kick',s=>s.kick],['Grab',s=>s.grab],['Speed',s=>(s.pace+s.tempo)/2],['Stamina',s=>s.regen]]
 
 export function fighterSelect(styles,game){
-  const {pick,oppose,fight,busy}=game
+  const {pick,oppose,fight,busy,climb}=game
   const $=id=>document.getElementById(id)
   const card=$('choose'),screen=$('cover'),versus=$('versus'),ask=$('ask')
   const school=make('p','school',card),bars=make('dl','bars',card),special=make('p','move',card)
@@ -38,22 +39,32 @@ export function fighterSelect(styles,game){
     return b
   })
   function paint(){
-    const shown=styles[theirs??mine]
+    const shown=styles[theirs??mine],stop=climb.on?climb.step+1:0
     screen.classList.toggle('versus',theirs!=null)
-    ask.textContent=theirs==null?'Choose your fighter':'Choose your rival'
+    screen.classList.toggle('climb',climb.on)
+    ask.textContent=climb.on?'Fight '+stop+' of '+climb.total+' • '+game.stages[climb.stage][0]:
+      theirs==null?'Choose your fighter':'Choose your rival'
     $('fighter').textContent=shown.name
     school.textContent=shown.school
     special.textContent=shown.special.name
     for(const m of meters)m.fill.style.transform='scaleX('+m.of(shown)+')'
     tiles.forEach((b,id)=>{
       const own=id===mine,foe=id===theirs
-      b.className=own?'own':foe?'foe':''
+      // You first, then the rivals from the bottom of the ladder up.
+      const place=climb.on&&!own?climb.rivals.indexOf(id)+1:0
+      const beaten=place>0&&place<stop,crowned=climb.crowned(id)
+      b.className=(own?'own':foe?'foe':beaten?'beaten':'')+(crowned?' crowned':'')
+      b.style.order=String(place)
       b.setAttribute('aria-pressed',String(theirs==null?own:foe))
-      b.setAttribute('aria-label',styles[id].name+(own&&theirs!=null?', your fighter':''))
-      b.disabled=own&&theirs!=null
+      b.setAttribute('aria-label',styles[id].name+(own&&theirs!=null?', your fighter':beaten?', beaten':'')+(crowned?', ladder champion':''))
+      b.disabled=climb.on||own&&theirs!=null
     })
     versus.textContent=theirs==null?'FIGHT 1 VS 1':'FIGHT'
-    back.hidden=skill.hidden=ground.hidden=theirs==null
+    back.hidden=theirs==null
+    skill.hidden=ground.hidden=theirs==null||climb.on
+    ladder.hidden=theirs!=null
+    const reached=climb.reached(mine)
+    ladder.textContent=reached?'LADDER: FIGHT '+(reached+1)+' OF '+climb.total:'LADDER: BEAT ALL '+climb.total
     where.textContent=game.stages[stage]?.[0]??'Random stage'
     for(const {b,level} of grades)b.setAttribute('aria-pressed',String(level===game.level))
   }
@@ -64,6 +75,7 @@ export function fighterSelect(styles,game){
   }
   // Step past the fighter that is already taken.
   function step(by){
+    if(climb.on)return
     const count=styles.length
     if(theirs==null)pick((mine+by+count)%count)
     else{
@@ -73,7 +85,8 @@ export function fighterSelect(styles,game){
     }
   }
   versus.onclick=()=>{
-    if(theirs==null){
+    if(climb.on)fight(theirs,climb.stage)
+    else if(theirs==null){
       let id=Math.floor(Math.random()*(styles.length-1))
       if(id>=mine)id++
       rival(id)
@@ -102,8 +115,13 @@ export function fighterSelect(styles,game){
   versus.before(ground,skill)
   back.id='back'
   back.textContent='BACK'
-  back.onclick=()=>{theirs=null;paint();oppose(null)}
+  back.onclick=()=>{climb.leave();theirs=null;paint();oppose(null)}
   versus.after(back)
+  const ladder=document.createElement('button')
+  ladder.id='ladder'
+  ladder.hidden=true
+  ladder.onclick=()=>{climb.start(mine);rival(climb.rival)}
+  versus.after(ladder)
   $('prev').onclick=()=>step(-1)
   $('next').onclick=()=>step(1)
   document.addEventListener('keydown',e=>{
@@ -117,11 +135,13 @@ export function fighterSelect(styles,game){
     get rival(){return theirs},
     back(){if(theirs==null)return false;back.click();return true},
     show(id){mine=id;theirs=null;paint()},
+    // Face the next rival on the ladder.
+    climb(){rival(climb.rival)},
     open(on){
       card.hidden=row.hidden=versus.hidden=!on
       screen.classList.toggle('select',on)
       if(on)paint()
-      else{theirs=null;back.hidden=skill.hidden=ground.hidden=true;screen.classList.remove('versus')}
+      else{theirs=null;ladder.hidden=back.hidden=skill.hidden=ground.hidden=true;screen.classList.remove('versus','climb')}
     }
   }
 }
