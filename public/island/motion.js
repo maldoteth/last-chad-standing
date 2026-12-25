@@ -209,10 +209,15 @@ export function bindMotion(model,bones,get,cc){
     hips.add(warp)
     for(const toe of toes)toe.add(warp)
   }
-  function mixIn(name,frame,weight,only=null,feet=true){
+  function mixIn(name,frame,weight,only=null,feet=true,stride=null){
     if(weight<=0)return
     const clip=clips[name]
     sample(clip,frame,second)
+    // Longer or shorter steps about the middle of each foot's path.
+    if(stride)second.toes.forEach((toe,i)=>{
+      const {x,z}=stride.middle[i]
+      toe.x=x+(toe.x-x)*stride.reach;toe.z=z+(toe.z-z)*stride.reach
+    })
     relative(second,spare)
     for(let k=0;k<keys.length;k++)if(!only||only[k])rel[k].slerp(spare[k],weight)
     if(!feet)return
@@ -222,6 +227,41 @@ export function bindMotion(model,bones,get,cc){
       lift[i]=lerp(lift[i],Math.max(0,second.toes[i].y-toeRest)*legLength,weight)
       if(weight>.5)down[i]=second.down[i]
     }
+  }
+  // Recorded fight steps in, out and to either side. The cycle follows
+  // the ground covered, so a planted foot stays where it is.
+  const gaits=[['Advance',0,1],['Retreat',0,-1],['StepLeft',1,0],['StepRight',-1,0]].map(([name,x,z])=>{
+    const clip=clips[name],cycle=clip.count-1,middle=[new V(),new V()]
+    for(let i=0;i<cycle;i++){
+      sample(clip,i,second)
+      middle.forEach((m,j)=>m.addScaledVector(second.toes[j],1/cycle))
+    }
+    return {name,x,z,cycle,middle,speed:clip.speed*legLength,share:0,at:0,reach:1}
+  })
+  let gait=null
+  function tread(f,velocity,travelled,amount,dt){
+    v1.copy(velocity).applyQuaternion(q1.copy(f.root.quaternion).invert())
+    const {x,z}=v1,speed=Math.hypot(x,z)
+    let best=null,most=0
+    if(amount>0)for(const g of gaits){
+      const pull=(g.x*x+g.z*z)*(g===gait?1.35:1)
+      if(pull>most){most=pull;best=g}
+    }
+    if(best&&best!==gait){gait=best;if(best.share<.05)best.at=0}
+    let total=0
+    for(const g of gaits){
+      g.share=dt?lerp(g.share,g===gait?amount:0,1-Math.exp(-dt*13)):0
+      if(g.share<.004){g.share=0;continue}
+      if(g===gait)g.reach=lerp(g.reach,clamp(Math.sqrt(speed/g.speed),.72,1.24),1-Math.exp(-dt*10))
+      g.at=(g.at+travelled*30/(g.speed*g.reach))%g.cycle
+      total+=g.share
+    }
+    let sum=Math.max(0,1-total)
+    for(const g of gaits)if(g.share){
+      sum+=g.share
+      mixIn(g.name,g.at,g.share/sum,null,true,g)
+    }
+    return Math.min(1,total)
   }
   function compose(){
     for(let k=0;k<keys.length;k++){
@@ -378,7 +418,7 @@ export function bindMotion(model,bones,get,cc){
 
   // Each foot holds its place until the move lifts it or the body has
   // drifted away, then takes a real step.
-  const feet=sides.map(()=>({lock:new V(),yaw:0,planted:false,offset:new V(),turn:0,swing:null,weight:0,raise:0,flat:0}))
+  const feet=sides.map(()=>({lock:new V(),yaw:0,planted:false,offset:new V(),turn:0,swing:null,weight:0,raise:0,flat:0,air:0}))
   const footYaw=i=>{
     dir.copy(ahead).applyQuaternion(world[id['foot'+sides[i]]])
     return Math.atan2(dir.x,dir.z)
@@ -388,7 +428,8 @@ export function bindMotion(model,bones,get,cc){
   let sink=0,floorShift=0
   function plant(f,dt,mode){
     const heading=f.root.rotation.y,inverse=q2.copy(f.root.quaternion).invert().clone()
-    const moving=mode==='run'?0:Math.min(5,Math.hypot(velocity.x,velocity.z))
+    const paced=mode==='run'||mode==='step'
+    const moving=paced?0:Math.min(5,Math.hypot(velocity.x,velocity.z))
     const goals=[]
     for(let i=0;i<2;i++){
       const foot=feet[i],other=feet[1-i]
@@ -418,7 +459,7 @@ export function bindMotion(model,bones,get,cc){
           foot.lock.copy(want).add(foot.offset);foot.yaw=heading+yaw+foot.turn
         }
         foot.offset.copy(foot.lock).sub(want).setY(0)
-        if(mode==='run'&&foot.offset.length()>.14){
+        if(paced&&foot.offset.length()>.14){
           // The stride already matches the ground. Let go of anything
           // left from an earlier stance instead of dragging that leg.
           foot.offset.setLength(lerp(.14,foot.offset.length(),Math.exp(-dt*22)))
@@ -430,10 +471,10 @@ export function bindMotion(model,bones,get,cc){
           foot.yaw=heading+yaw+foot.turn
         }
         const drift=foot.offset.length()
-        const limit=mode==='run'?.6:mode==='stance'?.1+.035*moving:.24
+        const limit=paced?.6:mode==='stance'?.1+.035*moving:.24
         if(drift>limit||Math.abs(foot.turn)>.52){
           const worse=other.planted?other.offset.length():0
-          if(mode==='run'||drift>.85)foot.planted=false
+          if(paced||drift>.85)foot.planted=false
           else if(!other.swing&&(drift>=worse-.02||Math.abs(foot.turn)>.52)){
             const time=clamp(.21-.022*moving,.12,.21)
             foot.swing={from:foot.offset.clone(),turn:foot.turn,age:0,time,height:.035+.055*Math.min(1,drift/.45)}
@@ -446,12 +487,14 @@ export function bindMotion(model,bones,get,cc){
         foot.turn*=Math.exp(-dt*13)
       }
       const held=foot.planted||foot.swing
-      foot.weight=mode==='air'?0:clamp(foot.weight+dt*(held?14:-12),0,1)
+      // The recorded steps skim the mat. Pick the feet up off real ground.
+      foot.air=lerp(foot.air,mode==='step'&&!held&&other.planted?1:0,1-Math.exp(-dt*22))
+      foot.weight=mode==='air'?0:clamp(foot.weight+dt*(held||mode==='step'?14:-12),0,1)
       if(mode!=='air'&&held)foot.weight=Math.max(foot.weight,.5)
       const toe=want.add(foot.offset)
       const floor=ground(toe.x,toe.z)-f.p.y
       goals.push({toe:toe.sub(f.p).applyQuaternion(inverse),floor:Math.abs(floor)<.5?floor:0,
-        height:foot.swing?foot.raise:foot.planted?Math.min(lift[i],.07):lift[i]})
+        height:(foot.swing?foot.raise:foot.planted||mode==='step'?Math.min(lift[i],mode==='step'?.012:.07):lift[i])+.055*foot.air})
     }
     return goals
   }
@@ -537,11 +580,12 @@ export function bindMotion(model,bones,get,cc){
   const fist=new V(),level=new Q()
   const toWorld=(f,v)=>v.applyQuaternion(f.root.quaternion).add(f.p)
   const toLocal=(f,v)=>v.sub(f.p).applyQuaternion(q1.copy(f.root.quaternion).invert())
-  let last=-1,source='',blendAge=1,blendTime=.1,run=0,runPhase=0,guard=0,stance=0,firm=1,ease=0,windup=0,settled=false
+  let last=-1,source='',blendAge=1,blendTime=.1,run=0,runPhase=0,guard=0,stance=0,firm=1,ease=0,windup=0,going=0,settled=false
   const fresh=()=>{
     for(const foot of feet){foot.planted=false;foot.swing=null;foot.offset.set(0,0,0);foot.turn=0;foot.weight=1}
     for(const key in shock)shock[key].fill(0)
-    sink=0;floorShift=0;run=0
+    sink=0;floorShift=0;run=going=0;gait=null
+    for(const g of gaits)g.share=0
   }
   function blendFrom(time){
     for(let k=0;k<keys.length;k++){
@@ -767,6 +811,13 @@ export function bindMotion(model,bones,get,cc){
         if(hands>.01)mixIn('Guard',0,hands,armKeys,false)
         if(run>.5)mode='run'
       }else runPhase=0
+      const stepping=free&&!f.preview&&!f.block&&f.evade<=0&&f.stun<=0&&!f.heldBy
+      going=tread(f,velocity,travelled,stepping?smoothstep(Math.hypot(velocity.x,velocity.z),.3,1.05)*(1-run)*(1-ease):0,dt)
+      if(going>.01){
+        // The hands stay in this fighter's own guard.
+        mixIn('Guard',frame,.75*going,armKeys,false)
+        if(going>.5&&mode==='stance')mode='step'
+      }
       if(f.evade>0)mode='hop'
       if(f.swim>.2)mode='air'
       const key=name+(f.attack&&name!=='Guard'?'!':'')
@@ -815,7 +866,7 @@ export function bindMotion(model,bones,get,cc){
       const own=(name==='Guard'?1:weave?.85:0)*(1-ease)*(1-run)*(1-shell)
       stance=dt?lerp(stance,own,1-Math.exp(-dt*(own>stance?9:16))):own
       const style=guards[f.id%8]
-      hips.y-=style.low*stance*scale
+      hips.y-=style.low*stance*scale*(1-.65*going)
       if(stance>.01)curl(style.lean*stance,0,0,-.8)
       grapple(f)
       const s=shock
@@ -828,7 +879,7 @@ export function bindMotion(model,bones,get,cc){
       }
       compose()
       watch(f,run)
-      stand(f,plant(f,dt||1/60,mode),dt||1/60,mode==='run'?.04:mode==='hop'?.08:.13)
+      stand(f,plant(f,dt||1/60,mode),dt||1/60,mode==='run'?.04:mode==='hop'||mode==='step'?.08:.13)
       firm=dt?lerp(firm,f.stun>0?.3:1,1-Math.exp(-dt*14)):1
       if(stance>.01)hands(guards[f.id%8],stance*firm,f.preview)
       if(f.cheer!=null)salute(f)

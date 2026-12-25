@@ -1671,7 +1671,9 @@ function update(dt){
         // In the ring the eyes never leave the rival, however far.
         squareUp=true
         const line=target.p.clone().sub(f.p).setY(0).normalize()
-        walk.multiplyScalar(.53+.06*walk.dot(line)+.2*T.MathUtils.smoothstep(dist,2.2,3.4))
+        const toward=walk.dot(line),run=.2*T.MathUtils.smoothstep(dist,2.2,3.4)
+        // Side steps are the slowest, so the feet can carry them.
+        walk.multiplyScalar(ringView?.36+(toward>0?.21+run:.1)*Math.abs(toward):.53+.06*toward+run)
       }
     }else{
       // Release once. Backing away during the encounter must never

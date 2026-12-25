@@ -9,19 +9,21 @@ const tries=[0,.22,-.22,.44,-.44,.68,-.68,.95,-.95]
 
 export function sideView({height,open}){
   const mid=new T.Vector3(),aim=new T.Vector3(),spot=new T.Vector3(),eye=new T.Vector3()
-  let angle=0,reach=4,swing=0,wanted=0,look=0,steer=0,orbit=0,push=0,wait=0,room=Infinity,fresh=true,side=1,span=0,drift=0
+  let angle=0,reach=4,swing=0,wanted=0,look=0,steer=0,orbit=0,push=0,wait=0,room=Infinity,fresh=true,side=1,span=0,drift=0,tilt=0,stack=0
   // The pair from end to end as the camera sees them, a body on the
-  // ground included.
+  // ground included, and how far the highest head and lowest foot are
+  // from the middle of a pair on level ground.
   const joint=new T.Vector3()
   function extent(pair,a){
-    let low=Infinity,high=-Infinity
+    let low=Infinity,high=-Infinity,floor=Infinity,top=-Infinity
     for(const f of pair)for(const bone of [f.targets.head,f.targets.chest,f.targets.legs[0][2],f.targets.legs[1][2]]){
       bone.getWorldPosition(joint)
       const near=(joint.x-mid.x)*Math.sin(a)+(joint.z-mid.z)*Math.cos(a)
       const x=((joint.x-mid.x)*Math.cos(a)-(joint.z-mid.z)*Math.sin(a))*reach/Math.max(.8,reach-near)
       low=Math.min(low,x);high=Math.max(high,x)
+      floor=Math.min(floor,joint.y-mid.y);top=Math.max(top,joint.y-mid.y)
     }
-    return [low,high]
+    return [low,high,Math.min(0,floor),Math.max(1.72,top)]
   }
   // How far a line from the fighters towards the camera stays clear.
   function clearance(a,far){
@@ -65,11 +67,15 @@ export function sideView({height,open}){
       if(!free)orbit*=Math.exp(-dt*2.6)
       push=lerp(push,drama,1-Math.exp(-dt*(drama>push?7:3)))
       const tangent=Math.tan(cam.fov*Math.PI/360)
-      const [low,high]=extent([me,other],fresh?look+lean:angle)
+      const [low,high,floor,top]=extent([me,other],fresh?look+lean:angle)
       const width=high-low+lerp(1.05,.8,tall)
       span=fresh?width:lerp(span,width,ease(width>span?10:1.6))
       drift=fresh?0:lerp(drift,(low+high)/2,ease(lerp(3,9,tall)))
-      const far=clamp(Math.max(2.8,span/cam.aspect)/2/tangent,1.9,8.5)
+      // On a slope one stands above the other: rise and step back for both.
+      tilt=fresh?(floor+top-1.72)/2:lerp(tilt,(floor+top-1.72)/2,ease(6))
+      const rows=top-floor+1.02
+      stack=fresh?rows:lerp(stack,rows,ease(rows>stack?8:2))
+      const far=clamp(Math.max(2.8,stack,span/cam.aspect)/2/tangent,1.9,8.5)
       // Look again a few times a second and prefer to stay put.
       if((wait-=dt)<=0||fresh){
         wait=.12
@@ -88,10 +94,10 @@ export function sideView({height,open}){
       const distance=Math.max(1.7,Math.min(far,room-.25))*(1-.15*push)
       reach=fresh?distance:lerp(reach,distance,ease(distance<reach?5:7))
       eye.set(mid.x+Math.sin(angle)*reach,0,mid.z+Math.cos(angle)*reach)
-      eye.y=Math.max(mid.y+1.12+.02*reach,height(eye.x,eye.z)+.42)
+      eye.y=Math.max(mid.y+1.12+.02*reach+tilt,height(eye.x,eye.z)+.42)
       const slide=[Math.cos(angle)*drift,-Math.sin(angle)*drift]
       eye.x+=slide[0];eye.z+=slide[1]
-      aim.set(mid.x+slide[0],mid.y+lerp(1.01,.6,tall),mid.z+slide[1])
+      aim.set(mid.x+slide[0],mid.y+lerp(1.01,.6,tall)+tilt,mid.z+slide[1])
       this.p.copy(eye)
       cam.position.copy(eye)
       fresh=false
