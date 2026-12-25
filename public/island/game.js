@@ -1,5 +1,4 @@
 import {guardSurface,gloveSurface,bootGuard,prepareBodyCover,intercept} from './guard.js'
-import {kickPlant,kickSettle} from './kicks.js'
 import {shelfShadows} from './causeway.js'
 import {regions,inLake,inRampFlow,summitZ,crossingWalk} from './highlands.js'
 import {pineContact} from './pines.js'
@@ -27,6 +26,7 @@ import {islandMap} from './islandMap.js'
 import {palmOrbit,palmContact} from './palmOrbit.js'
 import {lens} from './lens.js'
 import * as T from 'three'
+import {kickPlant,kickSettle} from './motion.js'
 import {build,V,cos,sin,PI,tau,clamp,gallery,bank} from './world.js'
 import {fighter,loadRoster,warmRoster} from './fighters.js'
 import {makePortal} from './portal.js'
@@ -955,7 +955,7 @@ function act(f,k,special=null){
       return
     }
     f.hype=0;f.block=false;f.attack=null;f.link=null
-    f.wind={age:0,time:move.time,move,target,from:f.root.rotation.y}
+    f.wind={age:0,time:move.time,move,target}
     windUp(f)
     online.emit('w',{f:f.id,t:target.id})
     return
@@ -1380,15 +1380,9 @@ function windStep(f,walk,dt){
   line.y=0
   const gap=line.length(),bearing=Math.atan2(line.x,line.z)
   walk.copy(line).normalize()
-  if(w.move.wind==='spin'){
-    const u=T.MathUtils.smoothstep(w.age,0,w.time)
-    const turn=Math.atan2(sin(bearing-w.from),cos(bearing-w.from))
-    f.root.rotation.y=w.from+u*(turn+tau)
-    walk.multiplyScalar(gap>1.25?1.7:0)
-  }else{
-    f.root.rotation.y=bearing
-    walk.multiplyScalar(gap>1.15?2.5:0)
-  }
+  // The body turns inside its own frame, so the line stays on the rival.
+  f.root.rotation.y=bearing
+  walk.multiplyScalar(w.move.wind==='spin'?gap>1.25?1.7:0:gap>1.15?2.5:0)
   if(w.age<w.time||gap>1.5&&w.age<w.time+.38)return
   f.wind=null
   if(f.remote)return
@@ -1514,6 +1508,7 @@ function update(dt){
     if(f.remote){puppet(f,dt);continue}
     f.block=false
     f.shortStep=false
+    let squareUp=false
     if(f===me&&!watching){
       const x=Number(input.has('d'))-Number(input.has('a'))+stick.x
       const z=Number(input.has('w'))-Number(input.has('s'))-stick.z
@@ -1534,6 +1529,13 @@ function update(dt){
       followThrough(f)
       if(!watching)for(const k of ['j','k','f'])if(input.has(k))act(f,k)
       if(input.has('shift')&&f.en>2&&walk.lengthSq()>.1){walk.multiplyScalar(1.52);f.en-=dt*14}
+      else if(dist<2.6&&!f.swim&&!f.block&&target.down==null&&!target.fall){
+        // In range, circle and back off facing the rival. Sprinting
+        // breaks away. Stepping in is a little quicker than giving ground.
+        squareUp=true
+        const line=target.p.clone().sub(f.p).setY(0).normalize()
+        walk.multiplyScalar(.53+.06*walk.dot(line))
+      }
     }else{
       // Release once. Backing away during the encounter must never
       // freeze the rival, and the closing cage takes priority.
@@ -1660,7 +1662,7 @@ function update(dt){
     }else if(!f.fall&&!f.heldBy&&f.stun<=0&&!f.wind){
       const moving=walk.lengthSq()>.01
       if(moving||dist<3){
-        const heading=moving&&!f.block?Math.atan2(walk.x,walk.z):Math.atan2(target.p.x-f.p.x,target.p.z-f.p.z)
+        const heading=moving&&!f.block&&!squareUp?Math.atan2(walk.x,walk.z):Math.atan2(target.p.x-f.p.x,target.p.z-f.p.z)
         const delta=heading-f.root.rotation.y
         f.root.rotation.y+=Math.atan2(sin(delta),cos(delta))*(1-Math.exp(-dt*(moving?19:15)))
       }
@@ -2214,7 +2216,7 @@ const online=onlineMatch({
     if(kind==='k')f.round=!!round
     if(kind==='j')prepareHands(f,b)
   },
-  wind(f,b){f.wind={age:0,time:styles[f.id].special.time,move:styles[f.id].special,target:b,from:f.root.rotation.y};windUp(f)},
+  wind(f,b){f.wind={age:0,time:styles[f.id].special.time,move:styles[f.id].special,target:b};windUp(f)},
   hit(f,b,told){
     const live=f.attack?.target===b&&f.attack.kind===told.k?f.attack:null
     const a=live??{kind:told.k,age:0,duration:.4,target:b,reach:9}
@@ -2442,8 +2444,8 @@ function render(now){
         if(since>=0&&since<.017&&since+frameSpan>.042)left=Math.min(left,.024-since)
       }
       if(a.kind!=='k')continue
-      if(a.age>=kickPlant*a.duration||a.age+frameSpan<a.duration)continue
-      const plantIn=(kickPlant+.004)*a.duration-a.age
+      if(a.age>=kickPlant(a)*a.duration||a.age+frameSpan<a.duration)continue
+      const plantIn=(kickPlant(a)+.004)*a.duration-a.age
       left=Math.min(left,plantIn)
     }
     poseCarry+=frameSpan-left
@@ -2541,9 +2543,9 @@ function render(now){
     }
     if(automatic&&leg&&!falling&&me.evade<=0&&rival.evade<=0){
       for(const a of [me.attack,rival.attack]){
-        if(a?.kind!=='k'||a.age<kickPlant*a.duration)continue
+        if(a?.kind!=='k'||a.age<kickPlant(a)*a.duration)continue
         landingPartner=rival
-        landingUntil=Math.max(landingUntil,elapsed-(a.age-kickPlant*a.duration)+kickSettle)
+        landingUntil=Math.max(landingUntil,elapsed-(a.age-kickPlant(a)*a.duration)+kickSettle)
       }
     }
     const landing=close&&landingPartner===rival&&elapsed<landingUntil

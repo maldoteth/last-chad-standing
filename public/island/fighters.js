@@ -265,14 +265,6 @@ function rig(model){
   })
   const cc=bones.has('CC_Base_Hip')
   const get=(a,b)=>bones.get(cc?'CC_Base_'+b:a)
-  function joint(b){
-    const parent=b.o.parent.getWorldQuaternion(new Q()).invert()
-    return (world,ancestor)=> {
-      b.o.quaternion.copy(parent)
-      if(ancestor)b.o.quaternion.multiply(ancestor.clone().invert())
-      b.o.quaternion.multiply(world).multiply(b.q).normalize()
-    }
-  }
   const motion=bindMotion(model,bones,get,cc)
   // The head bone axes differ across the two roster rigs. Retain the
   // bind-space directions so the light follows the final neck pose.
@@ -283,20 +275,15 @@ function rig(model){
   // references back into this specific skeleton and must stay here.
   Object.defineProperty(model.userData,'contactRig',{value:motion,configurable:true})
   const grips=new Map()
-  const spine=joint(get('spine_01','Spine01')),head=joint(get('head','Head'))
-  const limbs=[1,-1].map(s=>{
+  // Each finger opens and closes between its rest and a fist.
+  const fingers=[]
+  for(const s of [1,-1]){
     const suffix=s===1?'_l':'_r',prefix=s===1?'L_':'R_'
     const bone=(a,b)=>get(a+suffix,prefix+b)
-    const fore=bone('lowerarm','Forearm'),hand=bone('hand','Hand')
-    const arm=bone('upperarm','Upperarm')||bones.get(fore.o.parent.name)
-    const thigh=bone('thigh','Thigh'),shin=bone('calf','Calf'),foot=bone('foot','Foot')
+    const hand=bone('hand','Hand')
     const direction=(a,b)=>b.p.clone().sub(a.p).normalize()
-    const restUpper=direction(arm,fore),restLower=direction(fore,hand)
-    const restThigh=direction(thigh,shin),restShin=direction(shin,foot)
-    const shoulder=joint(arm),elbow=joint(fore),hip=joint(thigh),knee=joint(shin),ankle=joint(foot)
     // Build the fist in the plane of each hand. The two rigs have
     // different thumb rolls, so a shared Euler curl splays one side.
-    const fingers=[]
     const palm=new Q().setFromUnitVectors(new V(s,0,0),direction(hand,bone('middle_01','Mid1')))
     for(const digit of ['Index','Mid','Ring','Pinky','Thumb']){
       const nodes=[1,2,3].map(i=>bone((digit==='Mid'?'middle':digit.toLowerCase())+'_0'+i,digit+i))
@@ -318,57 +305,21 @@ function rig(model){
         previous=delta
       }
     }
-    return (f,torso,weight,run,stride,hit,guard)=>{
-      const grab=f.attack?.kind==='f'
-      const reach=grab||s===1&&f.attack?.kind==='j'?hit:0
-      const drive=stride*run
-      // The upper arm swings forward from the ribs, then the elbow opens.
-      const angle=mix(.45+.16*s+.15*guard-.6*drive,grab?1.35:1.66,reach)
-      const bend=mix(2.24+.26*guard-.55*run,grab?.46:.12,reach)
-      const upper=new V(s*mix(.18+.09*guard,grab?-.06:-.22,reach),-cos(angle),sin(angle)).normalize()
-      const lower=new V(-s*(.32+.17*guard)*(1-reach),-cos(angle+bend),sin(angle+bend)).normalize()
-      const qa=new Q().setFromUnitVectors(restUpper,upper)
-      // Map the elbow hinge from the rest plane so a raised fist keeps its roll.
-      const pole=new V(s,0,0).addScaledVector(upper,-s*upper.x).normalize()
-      const up=yAxis.clone().applyQuaternion(qa)
-      const target=new V().crossVectors(upper,pole).multiplyScalar(s).normalize()
-      qa.premultiply(rotation(upper,Math.atan2(upper.dot(up.clone().cross(target)),up.dot(target))))
-      const qb=new Q().setFromUnitVectors(restLower.clone().applyQuaternion(qa),lower).multiply(qa)
-      shoulder(qa,torso);elbow(qb,qa)
-      for(const [o,rest,closed] of fingers)o.quaternion.slerpQuaternions(rest,closed,grab?1-.84*hit+(f.attack.target.heldBy===f?.68*hit*T.MathUtils.smoothstep(f.attack.age/f.attack.duration,.27,.41):0):1)
-      const swing=.34+.16*s+drive*.77+guard*.08
-      const fold=(.62+.22*weight+Math.max(0,-stride)*run*.95)
-      const legDir=a=>new V(s*(.15),-cos(a),sin(a)).normalize()
-      const qt=new Q().setFromUnitVectors(restThigh,legDir(swing))
-      const qs=new Q().setFromUnitVectors(restShin,legDir(swing-fold))
-      hip(qt);knee(qs,qt);ankle(rotation(xAxis,.48*run*Math.max(0,-stride)),qs)
-    }
-  })
+  }
   motion.driver=driverRig(model,bones,motion.targets,grips)
+  const {smoothstep}=T.MathUtils
+  let open=0,before=0
   return (f,t,moving)=>{
-    motion.reset()
-    const run=f.block?0:clamp(moving),phase=f.attack?f.attack.age/f.attack.duration:0
-    const grab=f.attack?.kind==='f'
-    const caught=grab&&(f.attack.target.heldBy===f||f.attack.landed)
-    const release=caught?T.MathUtils.smoothstep(phase,.65,.82):0
-    const hit=grab?T.MathUtils.smoothstep(phase,0,.28)*(1-(caught?T.MathUtils.smoothstep(phase,.69,.97):T.MathUtils.smoothstep(phase,.29,.64))):sin(PI*.5*clamp(phase<.45?phase/.45:(1-phase)/.55))**3
-    const guard=f.block?1:0,recoil=clamp(f.stun/.17)*T.MathUtils.smoothstep(.25-f.stun,0,.071),duck=clamp(f.evade*6)
-    const breath=sin(t*3.6+f.id),weight=guard+duck
-    const load=caught?T.MathUtils.smoothstep(phase,.26,.49)*(1-T.MathUtils.smoothstep(phase,.49,.665)):0
-    const drive=caught?T.MathUtils.smoothstep(phase,.48,.68)*(1-T.MathUtils.smoothstep(phase,.73,.99)):0
-    const twist=grab?-.06+.39*load-.54*drive:-.19+.24*run*sin(f.clock)+hit*(f.attack?.kind==='k'?-.44:-.36)
-    const torso=rotation(yAxis,twist).multiply(rotation(xAxis,.14+.1*run+.17*guard-.45*recoil+.19*duck+.024*breath))
-    spine(torso);head(rotation(xAxis,.12-.3*recoil),torso)
-    model.position.y=-.069-.038*weight+.009*breath+.045*run*Math.abs(sin(f.clock))
-    if(grab){
-      model.position.y-=.191*load
-      model.rotation.x=.065*load+.12*release*(1-T.MathUtils.smoothstep(phase,.82,1))
-    }else model.rotation.x=0
-    model.position.z=grab?.105*hit:.22*hit-.12*recoil
-    model.position.x=.087*load-.068*drive+.021*sin(t*2.7+f.id)+.075*run*sin(f.clock)
-    model.rotation.y=.22*load-.13*drive+.08*sin(t*2+f.id)+.12*hit
-    model.rotation.z=.076*load-.09*drive+duck*.23+.028*sin(t*2.4+f.id)
-    for(let i=0;i<2;i++)limbs[i](f,torso,weight,run,(i?1:-1)*sin(f.clock),hit,guard)
+    let want=0
+    if(f.attack?.kind==='f'){
+      // Open the hands on the way in, then close them on the hold.
+      const u=f.attack.age/f.attack.duration,caught=f.attack.target.heldBy===f||f.attack.landed
+      const near=smoothstep(u,0,.28)*(1-(caught?smoothstep(u,.69,.97):smoothstep(u,.29,.64)))
+      want=near*(.84-(f.attack.target.heldBy===f?.68*smoothstep(u,.27,.41):0))
+    }
+    open=T.MathUtils.lerp(open,want,1-Math.exp(-clamp(t-before,0,.1)*26))
+    before=t
+    for(const [o,rest,closed] of fingers)o.quaternion.slerpQuaternions(rest,closed,1-open)
     motion.play(f,t,moving)
   }
 }

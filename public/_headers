@@ -5,5 +5,5 @@
   Cache-Control: private, no-cache, must-revalidate
   Cloudflare-CDN-Cache-Control: no-store
 
-/island/motion.json
+/island/moves.bin
   Cache-Control: public, no-cache, must-revalidate
