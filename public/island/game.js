@@ -28,7 +28,7 @@ import {lens} from './lens.js'
 import * as T from 'three'
 import {kickPlant,kickSettle} from './motion.js'
 import {build,V,cos,sin,PI,tau,clamp,gallery,bank} from './world.js'
-import {fighter,loadRoster,warmRoster} from './fighters.js'
+import {fighter,loadRoster,warmRoster,studioLight} from './fighters.js'
 import {makePortal} from './portal.js'
 import {styles,punch,leadKick,formOf,parryWindow} from './styles.js'
 import {fightHud} from './fightHud.js'
@@ -39,6 +39,7 @@ import {newBout,stages} from './bout.js'
 import {newLadder} from './ladder.js'
 import {sideView} from './sideView.js'
 import {clearing} from './clearing.js'
+import {strikeTrails,groundDust} from './strikes.js'
 import {ringside} from './crowd.js'
 import {meadow} from './meadow.js'
 import {onlineMatch} from './online.js'
@@ -61,7 +62,7 @@ function resize(){
 window.onresize=resize;resize()
 let resized=false
 window.addEventListener('resize',()=>{resized=true})
-const spray=impacts(scene,low)
+const spray=impacts(scene,low),streaks=strikeTrails(scene),dust=groundDust(scene,low)
 const stands=ringside(scene,{height,clear:p=>free(p,.36),low}),ringCentre=new V()
 const scree=rockfall(scene,low)
 // Start the roster transfers before generating the terrain. Neither
@@ -406,7 +407,7 @@ function surfaceSound(pad,y){
   return {wet,wash}
 }
 function soundLandings(){
-  if(muted||!mix||state!=='fight'&&state!=='finish'){
+  if(state!=='fight'&&state!=='finish'){
     pendingFalls.clear()
     return
   }
@@ -423,6 +424,8 @@ function soundLandings(){
     const gap=fallSite.y-(Math.abs(floor-f.p.y)<.42?floor:f.p.y)
     if(age<.14||gap>.32&&age<(f.down==null?.71:1.44))continue
     pendingFalls.delete(f)
+    if(floor-(f.water??-9)>.05)dust.puff(fallSite.setY(floor),event.thrown||f.down!=null?1:.75)
+    if(muted||!mix)continue
     const gain=event.personal?1:.48*(1-T.MathUtils.smoothstep(fallSite.distanceTo(me.p),1.8,11))
     if(gain<=.025)continue
     const {wet,wash}=surfaceSound(fallSite,floor)
@@ -3565,6 +3568,11 @@ function render(now){
   }
   if(state==='finish'&&finish.age>0)finishShot(dt)
   if(pendingFalls.size)soundLandings()
+  // Both run on fight time, so they hang with a landed blow.
+  if(state==='fight'||state==='finish'){
+    streaks.update(strideTime,finish?.cast??[me,faced])
+    dust.update(strideTime)
+  }else streaks.clear()
   ride.shadeTyres?.(cam.position,state==='fight'||state==='finish')
   world.animate(time,dt,cam.position,state==='menu',me,state==='fight'?radius:initialWall,state==='fight'?alive:[],state==='map'?atlas.shadow:null,strideTime,bagSound,strokeSound)
   if(state==='fight'||state==='finish'){
@@ -3589,6 +3597,8 @@ function render(now){
     const active=tree.userData.cliff?reveal:playing
     u.sight.value.set(me.p.x,me.p.y+(me.fall||me.down!=null ? .51 : 1.22),me.p.z,active?1:0)
   }
+  if(ringView||crown!=null)studioLight.value.set(.62,.9)
+  else studioLight.value.set(0,0)
   drawFence(state==='menu'?initialWall:radius,cam.position,time,state==='menu'?0:elapsed)
   portal.draw(cam,time)
   mix?.stands(stands.active?state==='finish'||crown!=null?.5:.34:0)

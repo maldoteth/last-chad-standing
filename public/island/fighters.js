@@ -211,6 +211,7 @@ export async function loadRoster(progress,low){
           o.material.transparent||/Cornea|Eye|Teeth/.test(o.material.name)?3:2
         o.material.defines={...o.material.defines,LCS_ROSTER_PASS:group}
         catchFirelight(o.material)
+        if(!o.material.transparent)catchStudioLight(o.material)
       }
     })
     progress(++count,names.length)
@@ -669,6 +670,32 @@ function guardLighting(model,targets){
       incoming[0].set(from.x,from.y,from.z,kick?.097:.089)
       incoming[1].set(tip.x,tip.y,tip.z,weight*1.35)
     }
+  }
+}
+// In a one on one the fighters get their own lights, as they would on a set:
+// a soft key over the camera's shoulder that only fills what the sun leaves
+// dark, and a pair of back lights that lift their outline off the scene.
+export const studioLight={value:new T.Vector2()}
+function catchStudioLight(material){
+  const compile=material.onBeforeCompile,key=material.customProgramCacheKey()
+  material.customProgramCacheKey=()=>key+'-studio'
+  material.onBeforeCompile=function(shader,renderer){
+    compile.call(this,shader,renderer)
+    shader.uniforms.studioLight=studioLight
+    shader.fragmentShader='uniform vec2 studioLight;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+      if(studioLight.x+studioLight.y>0.){
+        vec3 weight=vec3(.24,.67,.09);
+        float dim=1.-smoothstep(.45,1.35,dot(outgoingLight,weight)/max(.03,dot(diffuseColor.rgb,weight)));
+        float keyed=max(0.,dot(normal,normalize(vec3(-.5,.6,.62)))*.8+.2);
+        outgoingLight+=studioLight.x*dim*keyed*diffuseColor.rgb*vec3(1.04,.97,.88);
+        float away=1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.);
+        float warm=smoothstep(-.05,.8,dot(normal,normalize(vec3(.8,.42,-.42))));
+        float cool=smoothstep(-.05,.8,dot(normal,normalize(vec3(-.8,.42,-.42))));
+        outgoingLight+=studioLight.y*pow(away,2.6)*(diffuseColor.rgb*.8+.2)*
+          (warm*vec3(1.,.82,.58)+cool*vec3(.62,.82,1.));
+      }
+      #include <opaque_fragment>
+    `)
   }
 }
 // The eighth fighter shares the first one's textures. Swap the red kit

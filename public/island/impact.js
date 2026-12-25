@@ -170,7 +170,7 @@ export function impacts(scene,low){
             float core=exp(-r*r*70.)*(1.-smoothstep(0.,.34,u));
             light=(ring*(mode>1.5?.4:.16)+spark*(mode>1.5?1.7:1.25)+core*(mode>1.5?.7:.4))*fade;
           }
-          gl_FragColor=vec4(tint*light*1.8,light);
+          gl_FragColor=vec4(tint*light*3.1,light);
         }`
     })
     const o=new T.Mesh(flat,m)
@@ -189,10 +189,10 @@ export function impacts(scene,low){
     slam(p){flash(new T.Vector3(p.x,p.y+.06,p.z),3,0xcdb58c,2.3,.62)},
     charge(f){f.targets.chest.getWorldPosition(chestAt);flash(chestAt,1,0x9db832,.5,.3)},
     hit(f,direction,attack,tip,contact,parry=false,counter=false){
-      if(parry)flash(tip,2,0x5f9dbb,.5,.3)
-      else if(attack.special&&!contact)flash(tip,2,0xb98a34,.66,.36)
-      else if(counter)flash(tip,2,0xb0924a,.46,.28)
-      else if(!contact)flash(tip,1,0xb58a55,attack.kind==='k'||attack.hook||attack.upper?.42:.3,.16)
+      if(parry)flash(tip,2,0x5f9dbb,.68,.3)
+      else if(attack.special&&!contact)flash(tip,2,0xc98a2c,1.15,.4)
+      else if(counter)flash(tip,2,0xb0924a,.72,.3)
+      else if(!contact)flash(tip,1,0xb58a55,attack.kind==='k'||attack.hook||attack.upper?.62:.42,.19)
       const o=bursts[cursor++%2]
       o.visible=true
       if(contact)o.position.copy(contact)
