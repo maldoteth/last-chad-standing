@@ -1416,6 +1416,7 @@ export function build(scene,low){
       if(g===marram)o.customDepthMaterial=duneDepth
       o.castShadow=g!==blade&&g!==gravel;o.receiveShadow=true;scene.add(o)
       if(g===blade||g===marram){o.computeBoundingSphere();patches.push(o)}
+      if(g===blade||g===marram||g===gravel)o.userData.undergrowth=true
     }
   }
   setShoreFooting(coastCamera.footing)

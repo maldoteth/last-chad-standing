@@ -6,6 +6,9 @@ import {ridgeX,ridgeZ} from './scale.js'
 import {fallMotion,lips,lavaHeight,lavaWidth} from './magma.js'
 import * as T from 'three'
 
+// How wide the lens opens. A one on one throws the crowd further out of focus.
+export const iris={value:1}
+
 // One depth sample keeps foreground silhouettes sharp while distant scenery softens.
 export function lens(renderer,camera,low,weather){
   const target=new T.WebGLRenderTarget(1,1,{
@@ -100,7 +103,7 @@ export function lens(renderer,camera,low,weather){
     eyePosition:{value:camera.position},canopy:{value:noise},inverseViewProjection:{value:new T.Matrix4()},clock:{value:0},
     color:{value:target.texture},depthMap:{value:target.depthTexture},
     seaProjection:{value:new T.Matrix4()},farClip:{value:camera.far},
-    nearClip:{value:camera.near},focus:{value:2},pixel:{value:new T.Vector2()}
+    nearClip:{value:camera.near},focus:{value:2},iris,pixel:{value:new T.Vector2()}
   }
   const material=new T.ShaderMaterial({
     defines:low?{}:{LIGHT_SCATTER:1},uniforms,depthTest:false,depthWrite:false,
@@ -112,7 +115,7 @@ export function lens(renderer,camera,low,weather){
       ${reflectionRange}
       ${cloudLayer}
       uniform sampler2D color,depthMap;
-      uniform float nearClip,focus;
+      uniform float nearClip,focus,iris;
       uniform vec2 pixel;
       uniform sampler2D canopy;
       uniform vec3 eyePosition;
@@ -493,13 +496,13 @@ export function lens(renderer,camera,low,weather){
         // Keep tree lines and rock edges resolved in traversal and flight.
         // Let the lens open continuously as a duel closes the distance.
         blur*=1.-travel;
-        float lod=${low?'0.':'1.52*blur'};
+        float lod=${low?'0.':'(1.52+1.1*(iris-1.))*blur'};
         vec4 scenePixel=textureLod(color,imageUV,lod);
         vec3 c=scenePixel.rgb;
         if(blur>.03){
           float angle=0.;
           float throughput=1.;
-          vec2 stride=pixel*blur;
+          vec2 stride=pixel*blur*iris;
           // A fighter's outline must not smear into the scenery behind.
           // Beside one, read the full image and skip the sharp samples.
           float sharp=focus+1.35,outline=0.;
@@ -508,10 +511,13 @@ export function lens(renderer,camera,low,weather){
             float near=distanceAt(imageUV+side*stride*3.2);
             outline=max(outline,1.-smoothstep(sharp,sharp+1.2,near));
           }
-          if(outline>0.){lod*=1.-outline;c=textureLod(color,imageUV,lod).rgb;}
-          for(int i=0;i<${low?6:12};i++){
+          if(outline>0.){lod*=1.-.6*outline;c=textureLod(color,imageUV,lod).rgb;}
+          // Fewer samples count beside an outline, so take more of them.
+          int taps=outline>0.?${low?10:36}:iris>1.?${low?8:20}:${low?6:12};
+          float spread=sqrt(${low?'6.':'12.'}/float(taps));
+          for(int i=0;i<taps;i++){
             angle+=2.39996;
-            vec2 offset=vec2(cos(angle),sin(angle))*sqrt(float(i)+1.)*stride;
+            vec2 offset=vec2(cos(angle),sin(angle))*sqrt(float(i)+1.)*spread*stride;
             float keep=1.;
             if(outline>0.){
               float near=distanceAt(imageUV+offset);

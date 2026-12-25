@@ -77,14 +77,14 @@ export function sideView({height,open}){
       push=lerp(push,drama,1-Math.exp(-dt*(drama>push?7:3)))
       const tangent=Math.tan(cam.fov*Math.PI/360)
       const [low,high,floor,top]=extent([me,other],fresh?look+lean:angle)
-      const width=high-low+lerp(1.05,.8,tall)
+      const width=high-low+lerp(.96,.8,tall)
       span=fresh?width:lerp(span,width,ease(width>span?10:1.6))
       drift=lerp(drift,(low+high)/2,ease(lerp(3,9,tall)))
       // On a slope one stands above the other: rise and step back for both.
       tilt=fresh?(floor+top-1.72)/2:lerp(tilt,(floor+top-1.72)/2,ease(6))
-      const rows=top-floor+1.02
+      const rows=top-floor+lerp(.52,1.02,tall)
       stack=fresh?rows:lerp(stack,rows,ease(rows>stack?8:2))
-      const far=clamp(Math.max(2.8,stack,span/cam.aspect)/2/tangent,1.9,8.5)
+      const far=clamp(Math.max(lerp(2.24,2.8,tall),stack,span/cam.aspect)/2/tangent,1.8,8.5)
       // Look again a few times a second and prefer to stay put.
       if((wait-=dt)<=0||fresh){
         wait=.12
@@ -106,7 +106,7 @@ export function sideView({height,open}){
       const fit=Math.min((Math.max(high-drift,drift-low)+.32)/tangent/cam.aspect,8.5)
       if(fit>reach)reach=Math.max(reach,lerp(reach,Math.min(fit,clearance(angle,fit+.25)-.25),ease(26)))
       eye.set(mid.x+Math.sin(angle)*reach,0,mid.z+Math.cos(angle)*reach)
-      eye.y=Math.max(mid.y+1.12+.02*reach+tilt,height(eye.x,eye.z)+.42)
+      eye.y=Math.max(mid.y+lerp(.96,1.12,tall)+.02*reach+tilt,height(eye.x,eye.z)+.42)
       const slide=[Math.cos(angle)*drift,-Math.sin(angle)*drift]
       eye.x+=slide[0];eye.z+=slide[1]
       aim.set(mid.x+slide[0],mid.y+lerp(1.01,.6,tall)+tilt,mid.z+slide[1])

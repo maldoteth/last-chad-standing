@@ -256,11 +256,10 @@ export async function loadRoster(progress,low){
         }
       }
       if(o.material.name.includes('Cornea'))o.material.roughness=.21
-      // Fill depth under the close fighters before shading the forest
-      // behind them. Leave glass, lashes and ground shadows in their
-      // original passes and let nearer scenery win the depth test.
-      if(!o.material.transparent&&o.material.depthWrite&&o.material.depthTest&&
-        !o.material.alphaTest&&o.renderOrder===0)o.renderOrder=-2
+      // Bodies come after the floor of the arena, which is laid over the
+      // finished ground. Glass, lashes and ground shadows keep their
+      // original passes.
+      if(!o.material.transparent&&o.renderOrder===0)o.renderOrder=6
       if(o.material.isMeshStandardMaterial){
         const group=/Skin|Body/.test(o.material.name)?1:
           o.material.transparent||/Cornea|Eye|Teeth/.test(o.material.name)?3:2
