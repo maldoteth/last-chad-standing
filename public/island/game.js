@@ -381,7 +381,7 @@ function openRing(x,z){
   const stage=stageAt(x,z),laid=mat.has(stage)
   mat.lay(stage,x,z)
   lawn.tend(x,z,laid?5.7:8.5,laid?0:1);unfaced=true
-  iris.value=1.75
+  iris.value=low?1.25:1.75
 }
 function closeRing(){stands.leave();thicket.close();mat.lift();lawn.tend(0,0,0);iris.value=1}
 // The solo cage takes twenty minutes to cross the island. Online
@@ -2335,7 +2335,7 @@ function heroShot(dt){
   line.y=0
   const gap=line.length()
   if(gap<.2)return false
-  const middle=winner.p.clone().lerp(loser.p,.5),wide=Math.max(1,1.15/cam.aspect)
+  const middle=winner.p.clone().lerp(loser.p,.5),wide=clamp(1.15/cam.aspect,1,1.8)
   if(finish.start==null){
     const from=cam.position.clone().sub(middle)
     finish.start=Math.atan2(from.x,from.z)
@@ -2348,7 +2348,7 @@ function heroShot(dt){
   const angle=finish.start+finish.sweep*swing
   // A long flight must not leave the winner small in the distance.
   const pivot=middle.clone().lerp(winner.p,swing)
-  const radius=T.MathUtils.lerp(T.MathUtils.lerp(2.9,2.55,near)*wide,Math.min(gap+1.12*wide,2.9*wide),swing)
+  const radius=T.MathUtils.lerp(T.MathUtils.lerp(2.9,2.55,near)*wide,Math.min(gap+1.12*wide,2.9*Math.min(wide,1.45)),swing)
   const to=new V(pivot.x+sin(angle)*radius,0,pivot.z+cos(angle)*radius)
   const floor=height(to.x,to.z)
   to.y=Math.max(floor+.34,middle.y+T.MathUtils.lerp(T.MathUtils.lerp(1.15,.72,near),.6,swing))

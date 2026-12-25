@@ -71,20 +71,22 @@ export function sideView({height,open}){
       }
       // Upright screens look past the player's shoulder to fit the pair.
       const left=Math.cos(look)*dx-Math.sin(look)*dz>0?1:-1
-      const lean=-left*lerp(.13,.92,tall)
+      const lean=-left*lerp(.13,.96,tall)
       steer=look+lean*tall
       if(!free)orbit*=Math.exp(-dt*2.6)
       push=lerp(push,drama,1-Math.exp(-dt*(drama>push?7:3)))
       const tangent=Math.tan(cam.fov*Math.PI/360)
       const [low,high,floor,top]=extent([me,other],fresh?look+lean:angle)
-      const width=high-low+lerp(.96,.8,tall)
+      const width=high-low+lerp(.96,.42,tall)
       span=fresh?width:lerp(span,width,ease(width>span?10:1.6))
       drift=lerp(drift,(low+high)/2,ease(lerp(3,9,tall)))
       // On a slope one stands above the other: rise and step back for both.
       tilt=fresh?(floor+top-1.72)/2:lerp(tilt,(floor+top-1.72)/2,ease(6))
-      const rows=top-floor+lerp(.52,1.02,tall)
+      // A body on the ground reaches toward the lens, so leave it room.
+      const lying=me.fall>0||other.fall>0?.34*(1-tall):0
+      const rows=top-floor+lerp(.52,1.02,tall)+lying
       stack=fresh?rows:lerp(stack,rows,ease(rows>stack?8:2))
-      const far=clamp(Math.max(lerp(2.24,2.8,tall),stack,span/cam.aspect)/2/tangent,1.8,8.5)
+      const far=clamp(Math.max(lerp(2.24,2.6,tall),stack,span/cam.aspect)/2/tangent,1.8,8.5)
       // Look again a few times a second and prefer to stay put.
       if((wait-=dt)<=0||fresh){
         wait=.12

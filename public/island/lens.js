@@ -519,7 +519,7 @@ export function lens(renderer,camera,low,weather){
           }
           if(outline>0.){lod*=1.-.2*outline;c=textureLod(color,imageUV,lod).rgb;}
           // Fewer samples count beside an outline, so take more of them.
-          int taps=outline>0.?${low?10:36}:iris>1.?${low?8:20}:${low?6:12};
+          int taps=outline>0.?${low?10:36}:iris>1.?${low?14:20}:${low?6:12};
           float spread=sqrt(${low?'6.':'12.'}/float(taps));
           for(int i=0;i<taps;i++){
             angle+=2.39996;
