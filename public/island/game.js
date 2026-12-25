@@ -31,7 +31,7 @@ import {kickPlant,kickSettle} from './motion.js'
 import {build,V,cos,sin,PI,tau,clamp,gallery,bank} from './world.js'
 import {fighter,loadRoster,warmRoster,studioLight} from './fighters.js'
 import {makePortal} from './portal.js'
-import {styles,punch,leadKick,formOf,aimsLow,limb,strikeAt,twice,parryWindow} from './styles.js'
+import {styles,punch,leadKick,formOf,aimsLow,limb,strikeAt,twice,parryWindow,raise} from './styles.js'
 import {fightHud} from './fightHud.js'
 import {fighterSelect} from './fighterSelect.js'
 import {gamepad} from './gamepad.js'
@@ -777,7 +777,7 @@ function place(f,x,z){
   f.resetUntil=0
   f.shortStep=false
   Object.assign(f,{hp:100,en:100,cd:0,evade:0,stun:0,fall:0,flinch:0,taunt:0,down:null,heldBy:null,round:false,kicks:0,nextRear:true,alertness:0,lookYaw:0,lookLift:0,combo:0,attack:null,block:false,
-    hype:0,wind:null,open:0,blockAt:-9,streak:0,streakEnd:0,remote:false,net:null,sent:null})
+    hype:0,wind:null,open:0,blockAt:-9,sweep:null,swept:null,rush:null,caught:0,streak:0,streakEnd:0,remote:false,net:null,sent:null})
   f.root.visible=true;f.v.setScalar(0)
 }
 function openGate(preview=false){
@@ -1122,7 +1122,7 @@ function dodgeWay(){
   const from=ringView&&nearest(me)
   return from?me.p.clone().sub(from.p).setY(0).normalize():facing().negate()
 }
-function act(f,k,special=null){
+function act(f,k,special=null,quick=null){
   if(online.frozen||bout?.held)return
   if(f.swim>0)return
   if(f.heldBy||f.fall>0||f.cd>0||f.stun>0||f.hp<=0||f.wind)return
@@ -1142,8 +1142,11 @@ function act(f,k,special=null){
   }
   if(k==='v'&&f.en>=22){
     f.block=false;f.evade=.24;f.cd=.52;f.en-=22
+    // Slip outside a straight punch, duck under anything else.
+    const threat=nearest(f)?.attack
+    f.slip=threat?.target===f&&threat.kind==='j'&&!threat.hook&&!aimsLow(threat)
     f.v.copy(f===me?dodgeWay():new V(cos(f.root.rotation.y),0,-sin(f.root.rotation.y))).multiplyScalar(12)
-    online.emit('v',{f:f.id})
+    online.emit('v',{f:f.id,s:f.slip?1:0})
   }else if(moves[k]&&f.en>=moves[k][1]||special&&moves[k]){
     const [duration,cost,base,range]=moves[k],target=special?.target??nearest(f)
     const own=special?special.move.damage:base*(k==='j'?style.hand:k==='k'?style.kick:style.grab)
@@ -1151,11 +1154,11 @@ function act(f,k,special=null){
     const reach=special?range+.3:range
     if(!target||target.swim>0||target.fall>0)return
     if(f.p.distanceToSquared(target.p)<9&&freightRoutes.separates(f.p,target.p))return
-    f.block=false;f.en-=special?0:cost;f.cd=duration
+    f.block=false;f.en-=special||quick?0:cost;f.cd=duration
     const combo=k==='j'&&elapsed<f.chainEnd?f.combo%style.hands.length:0
     f.combo=k==='j'?(combo+1)%style.hands.length:0
     f.nextRear=punch(style.hands[f.combo]).cross
-    let token=special?special.move.hand:style.hands[combo]
+    let token=quick??(special?special.move.hand:style.hands[combo])
     const hand=k==='j'?punch(token):{}
     const {hook=false,cross=false,upper=false,high=false}=hand
     if(hook)f.cd=.47
@@ -1164,18 +1167,19 @@ function act(f,k,special=null){
     f.chainEnd=elapsed+f.cd+.42
     let rib=false
     if(k==='k'){
-      token=special?special.move.kick:style.kicks[f.kicks++%style.kicks.length]
+      token=quick??(special?special.move.kick:style.kicks[f.kicks++%style.kicks.length])
       f.round=!leadKick(token)
       if(f.round){
         // Commit at launch. A change of guard after the chamber must
         // never redirect the foot or bypass a block.
-        rib=/^(rib|double)$/.test(token)||!special&&target.block
+        rib=/^(rib|double)$/.test(token)||!special&&!quick&&target.block
         f.cd=token==='double'?.9:rib?.64:.67
       }
     }
-    if(!special)f.cd/=style.tempo
+    if(quick)f.cd=k==='k'?.36:.29
+    else if(!special)f.cd/=style.tempo
     const form=k==='f'||rib&&token!=='double'?0:formOf(token)
-    f.attack={kind:k,round:k==='k'&&f.round,rib,cross,hook,upper,high,form,special:!!special,age:0,duration:f.cd,damage,reach,target,done:false}
+    f.attack={kind:k,round:k==='k'&&f.round,rib,cross,hook,upper,high,form,special:!!special,rush:!!quick,age:0,duration:f.cd,damage,reach,target,done:false}
     f.lastMove=k
     sendAttack(f)
     if(k==='j')prepareHands(f,target)
@@ -1341,30 +1345,39 @@ function resolve(f,a,tip,contact,told=null){
   a.landed=true
   b.heldBy=null
   // A strike that connects flows straight into the next one.
-  if(a.kind!=='f'&&!a.special&&!f.remote&&!twice(a))f.cd=Math.min(f.cd,a.kind==='k'?.28:a.hook||a.upper?.15:.1)
-  const guard=told?told.guard:b.block&&a.kind!=='f'&&b.en>7
+  if(a.kind!=='f'&&!a.special&&!a.rush&&!f.remote&&!twice(a))f.cd=Math.min(f.cd,a.kind==='k'?.28:a.hook||a.upper?.15:.1)
+  const guard=told?told.guard:b.block&&!a.sure&&a.kind!=='f'&&b.en>7
   // A block raised on the beat turns the strike away and leaves the
   // attacker open. Hitting a fighter mid-swing counts as a counter.
-  const parry=told?told.parry:guard&&!a.special&&(b===me&&!watching||b.remote&&b.human||b.mind?.answer==='parry')&&elapsed-b.blockAt<parryWindow
+  const parry=told?told.parry:guard&&!a.special&&((b===me&&!watching||b.remote&&b.human)&&b.sharp||b.mind?.answer==='parry')&&elapsed-b.blockAt<parryWindow
   const counter=told?told.counter:!guard&&a.kind!=='f'&&!!(b.attack&&!b.attack.done&&b.attack.kind!=='f'||b.open>elapsed)
   const share=twice(a)?a.second?.65:.5:1
   const damage=told?told.damage:Math.round(parry?0:guard?(a.special?a.damage*.4:1.5):a.damage*share*(counter?1.3:1))
   const heavy=a.kind==='k'||a.hook||a.upper
-  const felled=!guard&&(a.kind==='f'||!!a.special||counter&&a.kind==='k'&&a.round&&!a.rib||
+  const felled=!guard&&!a.rush&&(a.kind==='f'||!!a.special||counter&&a.kind==='k'&&a.round&&!a.rib||
     heavy&&!twice(a)&&f.streak>=5&&elapsed<f.streakEnd)
   if(!told)online.emit('h',{f:f.id,t:b.id,guard,parry,counter,damage,k:a.kind,drop:felled})
   b.hp-=damage
-  if(b.remote)b.hp=Math.max(1,b.hp)
+  // The flurry leaves the last word to the signature move.
+  if(b.remote||a.rush)b.hp=Math.max(1,b.hp)
   else if(b.hp<=0)online.emit('k',{f:b.id,by:f.id})
-  if(!f.remote)f.hype=Math.min(100,f.hype+(a.special?0:damage*(counter?2.3:1.7)))
+  if(!f.remote)f.hype=Math.min(100,f.hype+(a.special||a.rush?0:damage*(counter?2.3:1.7)))
   if(!b.remote)b.hype=Math.min(100,b.hype+(parry?24:damage*.9))
   if(!guard){
     f.streak=elapsed<f.streakEnd?f.streak+1:1
     f.streakEnd=felled?elapsed:elapsed+1.25
   }
   if(parry){
-    f.open=elapsed+.7
-    if(!f.remote){f.cd=Math.max(f.cd,.62);f.link=null}
+    // Swept aside: the attacker is dragged off balance after their own
+    // strike while the defender is already free to answer.
+    f.open=elapsed+.75
+    f.swept={at:elapsed,across:limb(a)?1:-1};a.swept=true
+    b.sweep={at:elapsed,low:aimsLow(a),high:!!a.high||a.kind==='k'&&!!a.round&&!a.rib,arm:limb(a)?0:1}
+    f.stun=.6;f.caught=elapsed+.6
+    const past=new V(direction.z,0,-direction.x).multiplyScalar(f.swept.across)
+    f.v.addScaledVector(direction,1.6).addScaledVector(past,2.2)
+    if(!f.remote){f.cd=Math.max(f.cd,.6);f.link=null}
+    if(!b.remote){b.cd=0;b.en=Math.min(100,b.en+12)}
   }
   // Sample the incoming arc before either fighter moves away.
   const impulse=direction.clone()
@@ -1444,6 +1457,10 @@ function resolve(f,a,tip,contact,told=null){
     // Each further hit of a flurry holds them for less, so there is
     // always a way out.
     b.stun=(kick?a.rib?.38:.42:a.hook||a.upper?.35:a.cross?.29:.22)*Math.max(.6,1.12-.06*f.streak)
+    if(a.rush){b.stun=.5;b.caught=elapsed+.3}
+    // A light punch hurts but can't stop a special on its way.
+    const winding=heavy||a.kind==='f'||a.rush||b.hp<=0?null:b.wind
+    if(winding){b.stun=0;b.footing=null}
     b.attack=null;b.combo=0
     const from=limb(a)?1:-1
     b.reactionSide=a.kind==='k'?a.round?from*(a.rib?.87:1):-.23:a.hook?1.14*from:a.cross?.72:-.63
@@ -1459,7 +1476,7 @@ function resolve(f,a,tip,contact,told=null){
     }
     // The big shot at the end of a long flurry puts them down as well.
     const drop=told?told.drop:felled
-    b.wind=null
+    b.wind=winding
     if(drop){
       b.footing=null
       b.fall=1.88;b.stun=0
@@ -1467,7 +1484,7 @@ function resolve(f,a,tip,contact,told=null){
     }
     if(drop)b.v.setScalar(0)
     // A slammed body carries the speed of the throw by itself.
-    if(!b.slammed)b.v.addScaledVector(direction,a.kind==='f'?10:a.special?9:a.kind==='k'?twice(a)&&!a.second?1.8:6.6:a.hook||a.upper?4.8:a.cross?3.6:2.2)
+    if(!b.slammed)b.v.addScaledVector(direction,a.rush&&b.hp>0?1.1:a.kind==='f'?10:a.special?9:a.kind==='k'?twice(a)&&!a.second?1.8:6.6:a.hook||a.upper?4.8:a.cross?3.6:2.2)
     // The one that ends it takes them off their feet.
     if(b.hp<=0&&!b.slammed)b.v.addScaledVector(direction,a.special?.8:heavy?4.6:a.cross?3.4:2)
     excite(b.hp<=0?1:drop?.85:counter?.7:kick||a.hook||a.upper?.4:.2)
@@ -1494,23 +1511,26 @@ function resolve(f,a,tip,contact,told=null){
     impactAxis.y=a.kind==='f'?-.65:(body?-.23:.32)+.28*lift
     impactAxis.normalize().multiplyScalar(response*(guard?.006:kick?.024:a.hook||a.cross?.018:.012))
     // The camera takes the blow too, and works its way in as they trade.
-    jolt=Math.min(1,Math.max(jolt*.5,guard?.16:felled||b.hp<=0?1:counter?.85:heavy?.62:a.cross?.4:.24))
+    jolt=Math.min(1,Math.max(jolt*.5,parry?.55:guard?.16:felled||b.hp<=0?1:counter?.85:heavy?.62:a.cross?.4:.24))
     heat=Math.min(1,heat+(guard?.05:heavy?.2:.12))
     if(b===me)$('hurt').style.boxShadow='inset 0 0 48px #fa312566'
-    if(a.special&&!guard&&!b.slammed)impactTime=.2
-    if(parry)impactTime=.1
+    if(a.special&&!guard&&!b.slammed)impactTime=a.ender?.27:.2
+    if(parry)impactTime=.15
+    if(a.rush)impactTime=.03
     if(b.hp<=0&&!b.remote)impactTime=.26
     // Light up the body that was struck. The biggest blows tear the whole
     // picture open, but only for the two people in the fight.
     const ended=b.hp<=0&&!b.remote
     // With others still fighting there is no time to hang around.
     if(!bout)impactTime*=.55
-    if(!guard&&!(a.kind==='f'&&b.slammed&&!ended)&&(heavy||a.special||counter||ended))
+    if(!guard&&a.rush&&!ended)fury.show(b,f,tip??null,{flash:.6,lines:.6,hold:.16})
+    else if(!guard&&!(a.kind==='f'&&b.slammed&&!ended)&&(heavy||a.special||counter||ended))
       fury.show(b,f,tip??null,{flash:ended||a.special||felled?1:.5,lines:ended||a.special?1:felled||counter?.8:0,hold:!bout?.08:ended?.42:a.special?.2:.12})
     // Bigger blows shake harder, and taking one shakes more than landing it.
     const weight=guard?.25:a.special||a.kind==='f'||b.hp<=0?1:kick||a.hook||a.cross?.6:.35
     controller.rumble(b===me?weight:weight*.6,60+150*weight)
     panel.hit({mine:f===me,damage,guard,parry,counter,special:a.special?styles[f.id].special.name:null,streak:f.streak})
+    if(parry)fury.show(f,b,contact??tip??null,{flash:.6,lines:.6,hold:bout?.12:.06})
     if(b.hp<=0&&f===me&&!b.remote&&!online.active){ko++;if(!bout){panel.say('K.O.','go',1000);savour(b)}}
   }
 }
@@ -1557,7 +1577,7 @@ function spar(f,target,dist,dt,walk){
   if(plan.ahead>0||plan.ahead&&safe(step))walk.add(step)
   f.reading=target
   f.block=plan.block&&f.en>0
-  if(f.block&&!f.held)f.blockAt=elapsed
+  if(f.block&&!f.held)raise(f,elapsed)
   f.held=f.block
   if(plan.key)act(f,plan.key)
   else if(!f.attack&&!f.wind&&f.hype>=100&&dist<3.1&&target.fall<=0&&
@@ -1620,7 +1640,30 @@ function windStep(f,walk,dt){
   if(f.remote)return
   f.root.rotation.y=bearing
   f.cd=0
-  act(f,w.move.key,w)
+  // Catch them with their guard down and the signature move comes at the
+  // end of a flurry.
+  if(bout&&gap<1.7&&!b.block&&b.evade<=0&&!b.fall)f.rush={from:w,target:b,step:0,wait:0}
+  else act(f,w.move.key,w)
+}
+const kicked=token=>/^(front|side|axe|back|round|rib|switch|crescent)$/.test(token)
+function flurry(f,dt){
+  const r=f.rush,b=r.target,a=f.attack,list=r.from.move.rush
+  if(!bout||f.stun>0||f.fall>0||f.heldBy||f.hp<=0||b.hp<=0){f.rush=null;return}
+  f.link=null;f.block=false
+  if(a&&!a.landed&&!a.done)return
+  if(a?.landed&&(r.wait+=dt)<.045)return
+  // Blocked, or out of reach: go straight to the last blow.
+  const stopped=a&&(!a.landed||a.guarded)
+  f.attack=null;f.cd=0;r.wait=0
+  if(stopped||r.step>=list.length||b.p.distanceTo(f.p)>2){
+    f.rush=null
+    act(f,r.from.move.key,r.from)
+    if(f.attack&&r.step>1){f.attack.ender=true;f.attack.damage*=.62}
+    return
+  }
+  const token=list[r.step++]
+  act(f,kicked(token)?'k':'j',null,token)
+  if(f.attack)f.attack.damage=r.from.move.damage*.085
 }
 // Fighters driven by another machine. Ease toward the last reported
 // position, carrying its velocity across short gaps in the stream.
@@ -1628,7 +1671,7 @@ function puppet(f,dt){
   const n=f.net
   if(f.attack){
     f.attack.age+=dt
-    if(f.attack.age>=f.attack.duration)f.attack=null
+    if(f.attack.age>=f.attack.duration||f.attack.swept)f.attack=null
   }
   if(f.heldBy&&(!f.heldBy.attack||f.heldBy.hp<=0||f.heldBy.attack.target!==f))f.heldBy=null
   if(f.wind){
@@ -1658,7 +1701,7 @@ function puppet(f,dt){
 function sendAttack(f){
   const a=f.attack
   online.emit('a',{f:f.id,t:a.target.id,k:a.kind,d:a.duration,
-    m:[a.round,a.rib,a.cross,a.hook,a.upper,a.high,a.special,a.form].map(Number)})
+    m:[a.round,a.rib,a.cross,a.hook,a.upper,a.high,a.special,a.form,a.rush].map(Number)})
 }
 function watch(step){
   const list=alive.filter(f=>f.hp>0)
@@ -1712,7 +1755,7 @@ function update(dt){
   }
   for(const f of alive){
     if(f.hp<=0)continue
-    f.flinch=Math.max(0,f.flinch-dt);f.fall=Math.max(0,f.fall-dt)
+    f.flinch=Math.max(0,f.flinch-dt);f.fall=Math.max(0,f.fall-dt*(f.slammed?1:1.3))
     f.cd-=dt;f.stun-=dt;f.evade-=dt
     if(f===me&&ride.active)continue
     const walk=new V(),target=exploring?f:nearest(f)
@@ -1759,7 +1802,7 @@ function update(dt){
       }
       walk.copy(steer(x,z))
       f.block=!watching&&!f.swim&&input.has('c')&&!f.attack&&!f.wind&&f.en>0
-      if(f.block&&!f.held)f.blockAt=elapsed
+      if(f.block&&!f.held)raise(f,elapsed)
       f.held=f.block
       followThrough(f)
       if(!watching)for(const k of ['j','k','f'])if(input.has(k))act(f,k)
@@ -1818,9 +1861,10 @@ function update(dt){
       if(f.landing)f.v.setScalar(0)
       else f.v.copy(gap).normalize().multiplyScalar((gap.length()-.72)*22)
     }
-    if(f.fall>0)f.block=false
+    if(f.fall>0||f.caught>elapsed)f.block=false
     if(bout?.held){walk.setScalar(0);f.block=false}
     if(f.wind)windStep(f,walk,dt)
+    if(f.rush)flurry(f,dt)
     if(f.stun>0||f.fall>0||f.evade>0||f.heldBy)walk.setScalar(0)
     // Include the strike entry and throw step in the terrain sweep.
     // A rejected move must restore the last grounded position.
@@ -1865,7 +1909,7 @@ function update(dt){
         const gap=reach.length()
         if(gap>.5)f.p.addScaledVector(reach.normalize(),Math.min(gap-.5,dt*2.6))
       }
-      if(a.age>=a.duration){
+      if(a.age>=a.duration||a.swept){
         if(f!==me&&a.kind==='k'&&a.guarded)f.resetUntil=elapsed+.16
         if(f!==me&&a.kind==='j'&&a.guarded&&(a.cross||a.hook)){
           f.resetUntil=elapsed+handReset
@@ -2138,7 +2182,9 @@ function impactFrame(){
     const mark=body?b.targets.chest:b.targets.head
     const gap=tip.distanceTo(mark.getWorldPosition(new V()))
     let blocked=false,contact=null
-    if(b.block&&b.en>7){
+    // Once the first of a flurry is in, the rest follow.
+    a.sure=(a.rush||a.ender)&&b.stun>0
+    if(b.block&&b.en>7&&!a.sure){
       // A body hit caught by a tucked elbow also needs an arm to
       // absorb the blow. Preserve the existing reach and damage rules.
       const pad=!kick&&!a.hook?gloveSurface(b.targets,f.targets.knuckles[a.cross?1:0]):null
@@ -2156,7 +2202,7 @@ function impactFrame(){
         }
       }
     }
-    if(blocked||gap<=(kick?body?.405:.34:body?.365:.302))resolve(f,a,tip,contact)
+    if(blocked||gap<=(a.sure?.8:kick?body?.405:.34:body?.365:.302))resolve(f,a,tip,contact)
     if(blocked&&a.guarded)a.contact=tip.clone()
     a.done=!!a.landed||u>=contactEnd(a)-1e-6||b.evade>0
     a.checkFinish=!a.done&&b.p.distanceTo(f.p)<=a.reach+.06
@@ -2429,10 +2475,10 @@ function ringShot(dt,sinceHit,frame){
   if(state==='fight')chase={p:cam.position.clone(),q:cam.quaternion.clone()}
   const [mine,theirs]=ringView,still=reducedCamera.matches
   // Move in for a signature move and nudge the frame with every blow.
-  const drama=still?0:mine.wind||theirs.wind?1:mine.attack?.special||theirs.attack?.special?.55:.62*heat
+  const drama=still?0:mine.wind||theirs.wind||mine.attack?.rush||theirs.attack?.rush?1:mine.attack?.special||theirs.attack?.special?.55:.62*heat
   const aim=profile.update(mine,theirs,cam,dt,{drama,free:!!drag||elapsed<manualUntil,cut:bout.held&&bout.intro<.4})
   // Let the scenery fall away from the pair until it lands or misses.
-  const charged=drama&&[mine,theirs].some(f=>f.wind||f.attack?.special&&!f.attack.done)
+  const charged=drama&&[mine,theirs].some(f=>f.wind||f.attack?.rush||f.attack?.special&&!f.attack.done)
   const glow=spotlight.value
   glow.set((mine.p.x+theirs.p.x)/2,(mine.p.z+theirs.p.z)/2,charged?Math.min(.68,glow.z+9*frame):glow.z)
   if(sinceHit<.28&&!still){
@@ -2795,10 +2841,10 @@ const online=onlineMatch({
     if(by===self?.id&&f!==self){ko++;if(!bout){panel.say('K.O.','go',1000);fury.show(f,self,null,{hold:.08});savour(f)}}
     eliminations()
   },
-  attack(f,b,kind,duration,[round,rib,cross,hook,upper,high,special,form]){
+  attack(f,b,kind,duration,[round,rib,cross,hook,upper,high,special,form,rush]){
     f.wind=null;f.block=false
     f.cd=duration
-    f.attack={kind,round:!!round,rib:!!rib,cross:!!cross,hook:!!hook,upper:!!upper,high:!!high,special:!!special,
+    f.attack={kind,round:!!round,rib:!!rib,cross:!!cross,hook:!!hook,upper:!!upper,high:!!high,special:!!special,rush:!!rush,
       form:Number.isInteger(form)?form:0,
       age:0,duration,damage:0,reach:moves[kind][3],target:b,done:false}
     if(kind==='k')f.round=!!round

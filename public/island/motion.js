@@ -441,7 +441,7 @@ export function bindMotion(model,bones,get,cc){
     }
   }
   const kick=(key,amount)=>{shock[key][1]+=amount*stiffness[key]}
-  let lastFooting=null,lastGuard=null,rocked=null,flung=0,winded=0
+  let lastFooting=null,lastGuard=null,lastSwept=null,rocked=null,flung=0,winded=0
   function absorb(f){
     const local=v=>v.clone().applyQuaternion(q1.copy(f.root.quaternion).invert())
     if(f.footing&&f.footing!==lastFooting&&f.stun>0){
@@ -460,6 +460,8 @@ export function bindMotion(model,bones,get,cc){
       }
     }
     lastFooting=f.footing
+    if(f.swept&&f.swept!==lastSwept&&f.stun>0)rocked={turned:true,age:0,across:f.swept.across}
+    lastSwept=f.swept
     if(f.guardImpact&&f.guardImpact!==lastGuard){
       const hit=f.guardImpact,blow=local(hit.impulse),force=(hit.response??1)*(hit.kick?1:.62)
       kick('pitch',(hit.low?.36:-.26)*force);kick('yaw',.42*(hit.turn||0)*force);kick('roll',-.42*blow.x*force)
@@ -473,9 +475,19 @@ export function bindMotion(model,bones,get,cc){
   function rock(f,dt){
     flung=winded=0
     if(!rocked)return
-    if(f.attack||f.fall>0||f.down!=null||f.heldBy||f.evade>0){rocked=null;return}
+    if(f.attack&&!f.attack.swept||f.fall>0||f.down!=null||f.heldBy||f.evade>0){rocked=null;return}
     const {body,across,rise,force,long,heavy}=rocked,t=rocked.age+=dt
     const wave=(from,up,stay,back)=>smoothstep(t,from,from+up)*(1-smoothstep(t,from+up+stay,from+up+stay+back))
+    if(rocked.turned){
+      // Pulled round after their own arm, chest open, hands out of place.
+      const lurch=wave(0,.13,.2,.36)
+      curl(.62*lurch,1.05*across*lurch,-.3*across*lurch,.15)
+      bend('neck',axisX,.1*lurch);bend('Head',axisX,.08*lurch)
+      hips.x+=.13*across*lurch*scale;hips.z+=.12*lurch*scale;hips.y-=.09*lurch*scale
+      flung=.7*lurch
+      if(t>.72)rocked=null
+      return
+    }
     const first=wave(0,.05,.03+.12*long,.2+.35*long),then=wave(.03,.085,.05+.2*long,.24+.5*long)
     if(t>.4+long*1.2){rocked=null;return}
     if(body){
@@ -700,7 +712,7 @@ export function bindMotion(model,bones,get,cc){
     if(f.evade>0&&!weave&&!f.attack){
       const across=v1.copy(f.v).applyQuaternion(q1.copy(f.root.quaternion).invert()).x
       lastSide=Math.abs(across)>3?Math.sign(across):lastSide>0?-1:1
-      weave={at:t,name:lastSide>0?'DuckLeft':'DuckRight'}
+      weave={at:t,name:(f.slip?'Slip':'Duck')+(lastSide>0?'Left':'Right')}
     }
     const age=weave?t-weave.at:0
     if(weave&&(age<0||age>.56||f.attack||f.wind||f.block||f.stun>0||f.heldBy||f.evade<=0&&moving>.05))weave=null
@@ -728,7 +740,7 @@ export function bindMotion(model,bones,get,cc){
     }
     if(a&&a.kind!=='f'){
       const name=moveFor(f,a),clip=clips[name],u=a.age/a.duration,c=strikeAt(a)
-      const from=a.special?clip.contact*(clip===clips[spins[f.id]]?windShare:.3):0
+      const from=a.special&&!a.ender?clip.contact*(clip===clips[spins[f.id]]?windShare:.3):0
       // Come back at a natural speed. The next move takes over from
       // wherever the limb has got to.
       if(twice(a)){
@@ -740,6 +752,13 @@ export function bindMotion(model,bones,get,cc){
       const rate=Math.min(left/(1-c),a.duration*30*(a.kind==='k'?2.2:1.7))
       const frame=u<c?from+(clip.contact-from)*u/c:clip.contact+rate*(u-c)
       return [name,frame,'act',.075]
+    }
+    // A perfect block: the near hand sweeps the strike aside, picked up on
+    // the beat of the hit.
+    const turn=f.sweep,since=turn?t-turn.at:-1
+    if(since>=0&&since<.5&&f.stun<=0&&!f.heldBy&&f.evade<=0&&moving<.6){
+      const name='Parry'+(turn.arm?'Right':'Left')+(turn.low?'Low':turn.high?'High':''),clip=clips[name]
+      return [name,Math.min(clip.count-1,clip.contact-3+since*42),'act',.06]
     }
     const weaving=duck(f,t,moving)
     if(weaving)return weaving
@@ -1021,8 +1040,9 @@ export function bindMotion(model,bones,get,cc){
       absorb(f)
       if(dt)settle(dt)
       // Hold a high guard, tucking the elbows and sinking a little.
-      const defending=f.block&&!f.attack&&!f.heldBy&&f.evade<=0
-      guard=dt?clamp(guard+dt*(defending?9:-7),0,1):defending?1:0
+      const sweeping=name.startsWith('Parry')
+      const defending=f.block&&!f.attack&&!f.heldBy&&f.evade<=0&&!sweeping
+      guard=dt?clamp(guard+dt*(defending?9:sweeping?-22:-7),0,1):defending?1:0
       const shell=smoothstep(guard,0,1),low=shell*Math.max(f.ribCover||0,f.frontCover||0,f.hookCover||0)
       hips.y-=scale*(.035*shell+.05*low)
       hips.z-=.02*shell
