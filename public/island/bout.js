@@ -9,6 +9,33 @@ export const stages=[
 const roundTime=60
 // A match begins with a close shot of each fighter.
 const portrait=1.5
+// A battle royale opens on quick cuts of the nearest rivals, then the player,
+// then a sweep round into the fight.
+const cut=.56,own=1.4,sweep=.9
+export function rollCall(cast,count){
+  const last=cast.length-1,end=last*cut+own
+  let t=0,called=false
+  const now=()=>Math.min(last,Math.floor(t/cut))
+  return {
+    cast,
+    get posing(){return t<end},
+    // Whose close shot is on, and how far through it is.
+    get shot(){return t<end?cast[now()]:null},
+    get shotAt(){return (t-now()*cut)/(now()<last?cut:own)},
+    get sweep(){return Math.min(1,Math.max(0,(t-end)/sweep))},
+    warmUp(f){return cast.includes(f)?t+.1-cast.indexOf(f)*cut:-1},
+    // Any button cuts to the sweep.
+    hurry(){t=Math.max(t,end)},
+    // Returns true on the call.
+    tick(dt,panel,speak){
+      t+=dt
+      if(!called&&t>=end){called=true;panel.say(count+' in, one left standing','plain',1000)}
+      if(t<end+sweep)return false
+      panel.say('Fight','go',800);speak('fight')
+      return true
+    }
+  }
+}
 export function newBout(waiting){
   let intro=0,called=0,left=roundTime
   const results=[]
@@ -19,6 +46,7 @@ export function newBout(waiting){
     // Whose close shot is on, and how far through it is.
     get shot(){return intro<this.entrance?Math.floor(intro/portrait):null},
     get shotAt(){return intro/portrait%1},
+    get posing(){return this.shot!=null},
     // Seconds into a warm up. Each fighter starts just before their shot.
     warmUp(who){return this.entrance?intro+.1-who*portrait:-1},
     // Whoever took the last round calls the other one on.
