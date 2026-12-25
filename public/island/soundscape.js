@@ -145,6 +145,27 @@ export function soundscape(ctx){
       }
     }
   }
+  // The ringside announcer. Lines load with the first sound and a new
+  // call cuts off the last one.
+  const lines=new Map()
+  let speaking=null
+  for(const name of ['round_1','round_2','final_round','fight','time','you_win','you_lose','flawless_victory','choose_your_character'])
+    fetch('/island/kit/voice/'+name+'.ogg').then(r=>{
+      if(!r.ok)throw new Error('Missing line')
+      return r.arrayBuffer()
+    }).then(data=>ctx.decodeAudioData(data)).then(buffer=>lines.set(name,buffer)).catch(()=>{})
+  function announce(name,delay=0){
+    const buffer=lines.get(name)
+    if(!buffer)return false
+    speaking?.stop()
+    const src=ctx.createBufferSource(),gain=ctx.createGain()
+    src.buffer=buffer;gain.gain.value=.92
+    src.connect(gain);gain.connect(bus)
+    src.onended=()=>{if(speaking===src)speaking=null}
+    speaking=src
+    src.start(ctx.currentTime+delay)
+    return true
+  }
   // Rolling cutoff, level and tread texture for each contact surface.
   const rubber={asphalt:[410,.043,.48],deck:[690,.052,.84],stone:[840,.061,.63],
     ash:[1170,.048,.52],sand:[335,.083,.46],earth:[930,.059,.61]}
@@ -632,6 +653,15 @@ export function soundscape(ctx){
       burst(thud*pitch,1.52*weight,tail,.003,pan,.007,88)
       burst(730*pitch,.59*weight,tail*.72,.009,pan,.004,286)
       body((guard?124:kick?94:113)*pitch,guard?85:55,(guard?.09:.19)*weight,tail*.84,.006,pan)
+    },
+    say(name,delay){return !quiet&&announce(name,delay)},
+    // The last blow: a heavy crack over a falling low note.
+    knockout(pan=0){
+      if(quiet)return
+      sample('impactPunch_heavy',1,pan,.72)
+      body(118,31,.34,1.25,.004,pan*.4)
+      burst(95,1.3,.62,.004,pan*.4,.006,60)
+      burst(420,.2,.9,.03,0,.12,120)
     },
     cue(freq){
       if(quiet)return

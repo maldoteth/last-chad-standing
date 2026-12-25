@@ -35,6 +35,7 @@ import {fightHud} from './fightHud.js'
 import {fighterSelect} from './fighterSelect.js'
 import {gamepad} from './gamepad.js'
 import {levels,think} from './rival.js'
+import {newBout,stages} from './bout.js'
 import {meadow} from './meadow.js'
 import {onlineMatch} from './online.js'
 
@@ -305,8 +306,6 @@ function stage(id){
   world.portrait.position.set(x+sin(turn-.62)*3.6,y+2.9,z+cos(turn-.62)*3.6)
   world.portrait.target.position.set(x,y+1.05,z)
 }
-// Open ground for a quick one on one, as a start and a point to face.
-const rings=[[60,60,60,45],[-275,4,-262,4],[221,-65,221,-80]]
 let level=levels[localStorage.getItem('lcs-level')]??levels.normal
 const menu=fighterSelect(styles,{
   levels,
@@ -315,9 +314,10 @@ const menu=fighterSelect(styles,{
   pick:id=>select(id-selection),
   oppose:stage,
   busy:()=>state!=='menu'||$('cover').inert||!!$('lobby')&&!$('lobby').hidden,
-  fight(rival){
-    const [x,z,tx,tz]=rings[Math.floor(Math.random()*rings.length)]
-    drop={spawn:[x,z],aim:[tx,tz],pair:true,rival}
+  stages,
+  fight(rival,stage){
+    const [name,x,z,tx,tz]=stages[stage??Math.floor(Math.random()*stages.length)]
+    drop={spawn:[x,z],aim:[tx,tz],pair:true,rival,name}
     $('go').click()
   }
 })
@@ -351,7 +351,7 @@ function showOff(dt){
 const ctx=$('map').getContext('2d'),input=new Set(),stick=new V()
 const drawIsland=islandRadar()
 const outerPins=regions.slice(2).map(([,x,z])=>({x,z}))
-let finish=null,faced=null
+let finish=null,faced=null,bout=null
 const panel=fightHud(low),lawn=meadow(scene,low,world)
 // The solo cage takes twenty minutes to cross the island. Online
 // matches start inside a smaller ring and close on a shared clock.
@@ -948,16 +948,29 @@ function streetParking(){
     [209,-61,PI,false,'local'],[14,38,1.56,false,'local'])
   ride.scatter?.(sites,radius,alive,me.p)
 }
-$('go').onclick=()=>{
+// Browsers only allow sound after a tap or a key. Start loading then, so
+// the announcer is ready for the first round.
+function wakeSound(){
   if(!sound&&window.AudioContext)sound=new AudioContext()
   sound?.resume()
   if(sound&&!mix){
     mix=soundscape(sound)
     mix.mute(muted)
+    setTimeout(()=>{if(state==='menu'&&!$('choose').hidden&&!$('cover').inert)announce('choose_your_character')},1100)
   }
+}
+const announce=line=>{mix?.say(line)}
+for(const type of ['click','keydown'])addEventListener(type,wakeSound,{once:true})
+$('go').onclick=()=>{
+  wakeSound()
   const restart=state!=='paused'
   roam.hidden=true
-  if(restart){reset();note(740)}
+  if(restart){
+    reset();note(740)
+    bout=drop?.pair&&!online.active?newBout():null
+    panel.wins(bout?.wins)
+    $('hud').classList.toggle('duel',!!bout)
+  }
   $('leave').hidden=true
   $('atlas').hidden=true
   $('online').hidden=true
@@ -1015,7 +1028,7 @@ function straightEntry(f,target,cross){
   return T.MathUtils.clamp(gap+reach-along,1,1.18)
 }
 function act(f,k,special=null){
-  if(online.frozen)return
+  if(online.frozen||bout?.held)return
   if(f.swim>0)return
   if(f.heldBy||f.fall>0||f.cd>0||f.stun>0||f.hp<=0||f.wind)return
   const style=styles[f.id]
@@ -1133,6 +1146,7 @@ function press(k){
   if(state!=='fight')return
   if(watching){if(k==='j'||k===' '||k==='d')watch(1);else if(k==='a')watch(-1);return}
   if(online.active&&(k==='e'||k==='r'||k==='g')){message('Cars are parked for online matches');return}
+  if(bout&&/^[ergq]$/.test(k))return
   takeControl()
   if(k==='e'||k==='r'||k==='g'){drive(k==='g'?'buggy':k==='r');return}
   if(ride.active&&k==='q'){
@@ -1643,6 +1657,7 @@ function update(dt){
       f.v.copy(gap).normalize().multiplyScalar((gap.length()-separation)*22)
     }
     if(f.fall>0)f.block=false
+    if(bout?.held){walk.setScalar(0);f.block=false}
     if(f.wind)windStep(f,walk,dt)
     if(f.stun>0||f.fall>0||f.evade>0||f.heldBy)walk.setScalar(0)
     // Include the strike entry and throw step in the terrain sweep.
@@ -1880,6 +1895,7 @@ function update(dt){
     }
   }
   if(alive.some(f=>f.hp<=0))eliminations()
+  else if(bout?.tick(dt,panel,announce))timeUp()
 }
 
 // A counter cancels damage immediately. Let the elbow fold before the
@@ -1965,6 +1981,27 @@ function impactFrame(){
   if(alive.some(f=>f.hp<=0))eliminations()
 }
 
+// Time is up: whoever has more health takes the round. A tie plays on
+// until the next clean hit.
+function timeUp(){
+  const other=alive.find(f=>f!==me)
+  if(!other||Math.ceil(me.hp)===Math.ceil(other.hp))return
+  endFight(me.hp>other.hp?me:other,me.hp>other.hp?other:me,'Time')
+}
+function endFight(winner,loser,call){
+  finish={age:0,clock:0,loser,winner,zoom:cam.zoom,rotation:cam.quaternion.clone(),cast:[winner,loser],timeout:call==='Time'}
+  if(bout)bout.last=bout.wins[winner===me?0:1]===1
+  state='finish';portal.gate.visible=false
+  $('hud').hidden=true;$('hurt').style.boxShadow=''
+  panel.finish(winner===me,call)
+  if(call==='Time')announce('time')
+  else mix?.knockout()
+  // Not a scratch on the winner.
+  finish.flawless=!!bout&&call!=='Time'&&winner===me&&me.hp>=100
+  for(const f of roster){f.bar.visible=false;f.block=false}
+  input.clear();me.link=null;drag=null
+  if(!loser||!winner||matchMedia('(prefers-reduced-motion: reduce)').matches)showResult()
+}
 function eliminations(){
   for(const f of alive)if(f.hp<=0){
     f.down=0;f.attack=null;f.bar.visible=false
@@ -1978,17 +2015,35 @@ function eliminations(){
     if(ride.active)dismount()
     const loser=me.hp>0?roster.find(f=>f.down===0):me
     const winner=me.hp>0?me:nearest(me)
-    finish={age:0,clock:0,loser,winner,zoom:cam.zoom,rotation:cam.quaternion.clone(),cast:[winner,loser]}
-    state='finish';portal.gate.visible=false
-    $('hud').hidden=true;$('hurt').style.boxShadow=''
-    panel.finish(me.hp>0)
-    for(const f of roster)f.bar.visible=false
-    input.clear();me.link=null;drag=null
-    if(!loser||!winner||matchMedia('(prefers-reduced-motion: reduce)').matches)showResult()
+    endFight(winner,loser,'K.O.')
   }
 }
 
+function nextRound(){
+  const hype=alive.concat(finish.loser).map(f=>[f,f.hype])
+  reset()
+  // The special meter carries over.
+  for(const [f,value] of hype)f.hype=value
+  bout.open()
+  state='fight'
+  $('hud').hidden=false
+  $('cut').classList.remove('on')
+  void $('cut').offsetWidth
+  $('cut').classList.add('on')
+}
 function showResult(){
+  if(bout&&!online.active){
+    const {winner,loser}=finish??{}
+    bout.award(me.hp>0&&loser!==me)
+    panel.wins(bout.wins)
+    if(!bout.over&&winner&&loser){nextRound();return}
+    const [mine,theirs]=bout.wins,name=portraits[(mine>theirs?me:winner??roster[drop.rival??(selection+1)%portraits.length]).id]
+    state='over'
+    cover(name+'<br><b>wins</b>',Math.max(mine,theirs)+' rounds to '+Math.min(mine,theirs),'FIGHT AGAIN')
+    note(mine>theirs?430:170)
+    announce(mine>theirs?'you_win':'you_lose')
+    return
+  }
   state='over'
   if(online.active){online.finished(alive[0]??null,Math.floor(elapsed),ko);return}
   const won=me.hp>0
@@ -2002,6 +2057,7 @@ function finishPose(dt){
   const {winner,loser}=finish
   finish.age+=dt
   const age=finish.age,tempo=T.MathUtils.smoothstep(age,.55,1.15)
+  if(finish.flawless&&age>.95){finish.flawless=false;announce('flawless_victory')}
   const step=dt*(.3+.7*tempo)
   finish.clock+=step
   spray.update(step,true)
@@ -2014,6 +2070,8 @@ function finishPose(dt){
   // Let the last blow finish, then the arms go up.
   if(!winner.attack&&age>.5)winner.cheer=(winner.cheer??0)+step
   winner.pose(elapsed+finish.clock,0,cam)
+  // Nobody fell if the clock ran out.
+  if(finish.timeout)loser.pose(elapsed+finish.clock,0,cam)
   finish.pair??=winner.p.distanceToSquared(loser.p)<9
   return step
 }
@@ -2056,6 +2114,29 @@ function landingFrame(centre,side,cam){
   return {target,altitude:base+height}
 }
 
+// Open a round from the side with both fighters in frame, then move in
+// behind the player. The chase camera keeps its own place underneath.
+let chase=null
+const introAim=new T.Matrix4()
+function introShot(){
+  const other=bout?.held&&alive.find(f=>f!==me)
+  if(!other||reducedCamera.matches||ride.active)return
+  const u=bout.intro,line=other.p.clone().sub(me.p).setY(0).normalize()
+  const middle=me.p.clone().lerp(other.p,.5),wide=clamp(1.3/cam.aspect,1,1.85)
+  const place=side=>{
+    const angle=side*(1.35-.5*u),dir=new V(-line.x*cos(angle)-line.z*sin(angle),0,-line.z*cos(angle)+line.x*sin(angle))
+    const to=middle.clone().addScaledVector(dir,(4.1-.7*u)*wide)
+    to.y=Math.max(height(to.x,to.z)+.5,middle.y+.95+.25*u)
+    return to
+  }
+  bout.side??=[1,-1].find(side=>free(place(side),.25))??0
+  if(!bout.side)return
+  chase={p:cam.position.clone(),q:cam.quaternion.clone()}
+  const to=place(bout.side),hand=T.MathUtils.smootherstep(u,.5,1)
+  const look=new T.Quaternion().setFromRotationMatrix(introAim.lookAt(to,middle.clone().setY(middle.y+1.02),cam.up))
+  cam.position.copy(to).lerp(chase.p,hand)
+  cam.quaternion.copy(look).slerp(chase.q,hand)
+}
 // Stay low beside the fall, then swing behind the fallen body and look
 // up at the winner. Give way to the roof shot where there is no room.
 function heroShot(dt){
@@ -2089,7 +2170,7 @@ function heroShot(dt){
   cam.position.copy(finish.eye);cam.lookAt(finish.look)
   if(age<.24)cam.quaternion.slerp(finish.rotation,1-T.MathUtils.smoothstep(age,0,.24))
   finish.focus=cam.position.distanceTo(winner.p.clone().lerp(loser.p,.5*(1-swing)))
-  if(age>=3.7)showResult()
+  if(age>=(bout&&!bout.last?2.9:3.7))showResult()
   return true
 }
 function finishShot(dt){
@@ -2165,8 +2246,8 @@ function hud(){
   const exploring=drop?.route==='roam'
   const pickup=exploring&&!ride.active&&!me.swim?ride.closestParking(me.p,260):null
   const exitHint=exploring?(low?'Tap Exit car to explore':'E to exit and explore'):(low?'Tap Exit car to fight':'E to exit and fight')
-  $('stats').textContent=drop?.pair?'1 vs 1':alive.length+' left'
-  $('status').textContent=district(me.p.x,me.p.z)[0]+' • '+(ko&&!drop?.pair?ko+(ko>1?' KOs • ':' KO • '):'')+(elapsed<zone.warn?'Cage in '+Math.ceil(zone.warn-elapsed)+'s':radius>5.5?Math.round(radius)+' m':elapsed<zone.warn+zone.close+23?'Final cage':'Overtime')
+  $('stats').textContent=bout?String(Math.ceil(bout.left)):alive.length+' left'
+  $('status').textContent=bout?(drop.name??district(me.p.x,me.p.z)[0])+' • Round '+bout.round:district(me.p.x,me.p.z)[0]+' • '+(ko&&!drop?.pair?ko+(ko>1?' KOs • ':' KO • '):'')+(elapsed<zone.warn?'Cage in '+Math.ceil(zone.warn-elapsed)+'s':radius>5.5?Math.round(radius)+' m':elapsed<zone.warn+zone.close+23?'Final cage':'Overtime')
   if(drop?.route==='roam'){
     $('stats').textContent='Free roam'
     $('status').textContent=district(me.p.x,me.p.z)[0]+' • '+(me.swim?'Swimming':ride.active?'Driving':'On foot')
@@ -2237,6 +2318,7 @@ function hud(){
 // same fighters, but only moves the ones that it owns.
 function startOnline(){
   const match=online.match
+  bout=null;panel.wins(null);$('hud').classList.remove('duel')
   zone=match.zone
   radius=zone.wall
   me=self=roster[match.mine]
@@ -2504,6 +2586,7 @@ function render(now){
   opponentSight.value.w=0
   let sightRival=null
   let strideTime=dt
+  if(chase){cam.position.copy(chase.p);cam.quaternion.copy(chase.q);chase=null}
   if(state==='fight'&&!descend(dt)){
     const poseStart=elapsed
     const slowed=Math.min(dt,impactTime)
@@ -3292,6 +3375,7 @@ function render(now){
       shotZoom(1)
       ride.camera(cam,me.p,dt,!!drag,input.has('b')||input.has('v'))
     }
+    if(state==='fight')introShot()
     if(state==='fight')hearFeet(poseDt)
     if(state==='fight')impactFrame()
     if(state==='fight')hud()
@@ -3377,7 +3461,7 @@ function render(now){
   const ending=state==='finish'
   lawn.update(cam.position,time,state==='map'?[]:roster,state==='map')
   faced=state==='fight'&&!ride.active?nearest(me):null
-  panel.update(state==='fight'?me:null,faced,elapsed,styles)
+  panel.update(state==='fight'?me:null,faced,elapsed,styles,!!bout)
   online.draw(cam,dt)
   draw(scene,ending?finish.focus??focus:focus,time,state==='menu',
     ending?finish.cast:state==='fight'?alive:[],ending?strideTime:dt)

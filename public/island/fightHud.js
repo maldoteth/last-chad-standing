@@ -25,9 +25,18 @@ function plate(id,hud){
   const bar=make('div','',root)
   bar.className='life'
   const trail=make('i','',bar),fill=make('i','',bar)
+  const pips=make('div','',root)
+  pips.className='pips'
+  pips.hidden=true
+  const marks=[make('i','',pips),make('i','',pips)]
   let hp=100,behind=100,hold=0,shown=null
   return {
     root,
+    // Rounds won so far, or null outside a one on one.
+    wins(count){
+      pips.hidden=count==null
+      marks.forEach((o,i)=>o.classList.toggle('won',i<count))
+    },
     // The lost part of the bar stays lit for a moment, then drains.
     show(f,style,dt){
       if(shown!==f){
@@ -91,6 +100,8 @@ export function fightHud(low){
   }
   return {
     call(name,own){cry(name,own?'mine':'theirs',950)},
+    say:cry,
+    wins(tally){mine.wins(tally?.[0]);rival.wins(tally?.[1])},
     hit({mine:own,damage,guard,parry,counter,special:move,streak}){
       if(parry)cry(own?'Parried':'Parry','parry',760)
       else if(counter&&!move)cry(own?'Counter':'Countered',own?'mine':'theirs',700)
@@ -102,17 +113,17 @@ export function fightHud(low){
       }
     },
     // Full-screen stamp when the last fighter drops.
-    finish(own){
-      knockout.textContent='K.O.'
+    finish(own,text='K.O.'){
+      knockout.textContent=text
       pop(knockout,own?'mine':'theirs',1500)
     },
-    update(me,target,elapsed,styles){
+    update(me,target,elapsed,styles,called=false){
       if(!me){rival.root.hidden=true;return}
       const now=performance.now(),dt=Math.min(.1,(now-last)*.001)
       last=now
       if(elapsed<before||round!==me&&elapsed<.5){
         round=me
-        cry('Fight','mine',900)
+        if(!called)cry('Fight','mine',900)
       }
       before=elapsed
       mine.show(me,styles[me.id],dt)

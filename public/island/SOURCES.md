@@ -28,7 +28,7 @@ The [Open Motion Project by ACCAD, The Ohio State University](https://accad.osu.
 
 The takes are trimmed, turned toward the rival, mirrored where a fighter needs the other side and scaled to each fighter's leg length. moves.bin stores the rotation of each joint from an upright T pose, the middle of the hips, both toes and which feet are on the ground, at 30 frames a second.
 
-Vehicles and recorded effects use Kenney's [Car Kit 3.1](https://kenney.nl/assets/car-kit) and [Impact Sounds 1.0](https://kenney.nl/assets/impact-sounds), both under [CC0](https://creativecommons.org/publicdomain/zero/1.0/).
+Vehicles and recorded effects use Kenney's [Car Kit 3.1](https://kenney.nl/assets/car-kit) and [Impact Sounds 1.0](https://kenney.nl/assets/impact-sounds), both under [CC0](https://creativecommons.org/publicdomain/zero/1.0/). The announcer lines in kit/voice are from Kenney's [Voiceover Pack: Fighter](https://kenney.nl/assets/voiceover-pack-fighter), also CC0.
 
 The fall, the get up and the knockout are adapted from [Universal Animation Library Standard](https://quaternius.com/packs/universalanimationlibrary.html) by Quaternius, [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The source GLB has SHA-256 69591853d817488edaa8fd9bf8fc1d821eaeaf789f8627b3cd23b41c4ed67997.
 
