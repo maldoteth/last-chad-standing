@@ -1,8 +1,10 @@
 import {directory,room} from './link.js'
 import {voices,hearing} from './voice.js'
+import {stages} from './bout.js'
 
 const seats=8,letters='ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 const arenas={
+  duel:{name:'Duel',detail:'1 vs 1, best of 3',duel:true},
   brawl:{name:'Resort brawl',detail:'4 minute match',zone:{wall:92,warn:25,close:150},ring:38},
   island:{name:'Island royale',detail:'10 minute match',zone:{wall:310,warn:60,close:420},ring:0}
 }
@@ -49,11 +51,16 @@ export function onlineMatch(game){
   let match=null,live=false,startsAt=Infinity,played='',sendAt=0,quickAt=0,placed=0,result=null
   let log=[],listing=''
   const names=new Map(),tags=new Map(),rates=new Map(),arrived=new Set()
+  // Duels: the round each player is in place for, and how the host called it.
+  const inPlace=new Map(),rulings=new Map()
+  let setAt=0,setRound=0
   const voice=voices(game.audio)
-  const settings={code:'',public:false,quick:false,arena:'brawl',bots:true}
+  const settings={code:'',public:false,quick:false,arena:'brawl',bots:true,stage:-1}
   const sorted=()=>people.slice().sort((a,b)=>a.joined-b.joined||(a.id<b.id?-1:1))
   const host=()=>sorted()[0]??null
   const hosting=()=>host()?.id===self
+  // The winner of a duel stays on. The loser goes to the back of the line.
+  const queue=()=>people.slice().sort((a,b)=>(a.since??a.joined)-(b.since??b.joined)||(a.id<b.id?-1:1))
   const person=id=>people.find(p=>p.id===id)
   const nameOf=id=>names.get(id)??'Player'
   const slotOf=f=>match?.slots.find(s=>s.f===f)
@@ -80,9 +87,9 @@ export function onlineMatch(game){
   }
   // The lobby -------------------------------------------------------
   function info(){
-    return {name:me.name,fighter:me.fighter,ready:me.ready,voice:voice.open,joined:joinedAt,
-      ...(hosting()||people.length===0?{arena:settings.arena,bots:settings.bots,public:settings.public,quick:settings.quick}:{}),
-      match:match&&keeper()===self?match:null}
+    return {name:me.name,fighter:me.fighter,ready:me.ready,voice:voice.open,joined:joinedAt,since:me.since??joinedAt,
+      ...(hosting()||people.length===0?{arena:settings.arena,bots:settings.bots,public:settings.public,quick:settings.quick,stage:settings.stage}:{}),
+      match:match&&(keeper()===self||hosting())?match:null}
   }
   const publish=()=>{
     if(!link)return
@@ -121,6 +128,7 @@ export function onlineMatch(game){
       settings.bots=chief.bots!==false
       settings.public=!!chief.public
       settings.quick=!!chief.quick
+      settings.stage=stages[chief.stage]?chief.stage:-1
     }
     // Whoever arrived first keeps a contested fighter.
     const ahead=order.slice(0,Math.max(0,order.findIndex(p=>p.id===self)))
@@ -131,7 +139,7 @@ export function onlineMatch(game){
     }else if(!wasHost&&hosting())publish()
     if(!match)for(const p of people)if(p.match&&p.id===chief.id)begin(p.match,p.id)
     if(settings.quick&&!match&&hosting()){
-      if(people.length>1&&!quickAt)quickAt=Date.now()+15000
+      if(people.length>1&&!quickAt)quickAt=Date.now()+(arenas[settings.arena].duel?5000:15000)
       if(people.length<2)quickAt=0
     }
     advertise()
@@ -143,8 +151,8 @@ export function onlineMatch(game){
     tell('',nameOf(id)+' left')
     if(match){
       const slot=match.slots.find(s=>s.peer===id)
-      if(live&&slot)game.remove(slot.f)
       people=people.filter(p=>p.id!==id)
+      if(live&&slot)game.remove(slot.f)
       if(keeper()===self){
         for(const s of match.slots)if(!s.peer)game.adopt(s.f)
         publish()
@@ -158,7 +166,7 @@ export function onlineMatch(game){
     me={name:clean($('lobbyName')?.value??stored('lcs-name'),16)||'Chad '+Math.floor(100+Math.random()*900),
       fighter:game.selection,ready:false}
     stored('lcs-name',me.name)
-    Object.assign(settings,{code:room_,public:false,quick:false,arena:'brawl',bots:true},options)
+    Object.assign(settings,{code:room_,public:false,quick:false,arena:'brawl',bots:true,stage:-1},options)
     joinedAt=Date.now()
     people=[];log=[];match=null;result=null;quickAt=0
     try{
@@ -190,21 +198,33 @@ export function onlineMatch(game){
     history.replaceState(null,'',url)
     draw()
   }
-  function quick(){
-    const found=open.filter(l=>!l.playing&&l.players<seats).sort((a,b)=>b.players-a.players)[0]
+  function quick(arena){
+    const duel=!!arenas[arena].duel,room=duel?2:seats
+    const found=open.filter(l=>!l.playing&&l.players<room&&!!arenas[l.arena]?.duel===duel).sort((a,b)=>b.players-a.players)[0]
     if(found)enter(found.code)
-    else enter(code(),{public:true,quick:true})
+    else enter(code(),{public:true,quick:true,arena})
   }
   // Match start -----------------------------------------------------
   function launch(){
     if(!hosting()||match)return
-    const arena=arenas[settings.arena],order=sorted().slice(0,seats)
+    const arena=arenas[settings.arena],order=(arena.duel?queue():sorted()).slice(0,seats)
     const taken=new Set(),slots=[]
-    for(const p of order){
+    for(const p of arena.duel?order.slice(0,2):order){
       let f=p.fighter
       while(taken.has(f))f=(f+1)%seats
       taken.add(f)
       slots.push({f,peer:p.id,name:p.name})
+    }
+    if(arena.duel){
+      if(slots.length<2){
+        const f=(slots[0].f+1+Math.floor(Math.random()*(seats-1)))%seats
+        slots.push({f,peer:null,name:portraits[f]})
+      }
+      const stage=stages[settings.stage]?settings.stage:Math.floor(Math.random()*stages.length)
+      game.corners(stage).forEach(([x,z],i)=>Object.assign(slots[i],{x,z}))
+      begin({id:crypto.randomUUID(),arena:settings.arena,stage,slots,order:order.map(p=>p.id)},self)
+      publish()
+      return
     }
     if(settings.bots||slots.length<2)for(let f=0;f<seats;f++)if(!taken.has(f))slots.push({f,peer:null,name:portraits[f]})
     const turn=Math.random()*Math.PI*2,mix=islandSpawns.slice().sort(()=>Math.random()-.5)
@@ -218,18 +238,21 @@ export function onlineMatch(game){
   }
   function valid(m){
     return m&&typeof m.id==='string'&&arenas[m.arena]&&Array.isArray(m.slots)&&m.slots.length>1&&m.slots.length<=seats&&
+      (!arenas[m.arena].duel||m.slots.length===2&&!!stages[m.stage])&&
       Array.isArray(m.order)&&m.order.length<=seats&&new Set(m.slots.map(s=>s?.f)).size===m.slots.length&&
       m.slots.every(s=>Number.isInteger(s.f)&&s.f>=0&&s.f<seats&&Math.abs(s.x)<400&&Math.abs(s.z)<400)
   }
   function begin(m,from){
     if(match||m?.id===played||!valid(m)||from!==self&&host()?.id!==from)return
-    const mine=m.slots.find(s=>s.peer===self)
-    if(!mine)return
-    match={id:m.id,arena:m.arena,order:m.order.slice(),zone:arenas[m.arena].zone,mine:mine.f,
+    const mine=m.slots.find(s=>s.peer===self),duel=!!arenas[m.arena].duel
+    // The rest of a duel lobby watches from the crowd.
+    if(!mine&&!(duel&&m.order.includes(self)))return
+    match={id:m.id,arena:m.arena,order:m.order.slice(),zone:arenas[m.arena].zone,mine:mine?.f??null,
+      duel,stage:m.stage,place:duel?stages[m.stage][0]:null,
       slots:m.slots.map(s=>({f:s.f,peer:s.peer??null,name:clean(s.name,16),x:s.x,z:s.z}))}
     played=m.id
-    live=true;result=null;placed=0;startsAt=Infinity;quickAt=0
-    arrived.clear()
+    live=true;result=null;placed=0;startsAt=duel?0:Infinity;quickAt=0
+    arrived.clear();inPlace.clear();rulings.clear();setRound=0
     for(const f of roster){
       const slot=slotOf(f.id)
       f.label=slot?slot.name:null
@@ -237,11 +260,13 @@ export function onlineMatch(game){
     }
     panel.hidden=true
     $('cover').inert=false
-    banner.hidden=false
+    banner.className=''
+    banner.hidden=duel
     banner.textContent='Waiting for players'
     game.begin()
     tools.hidden=false
     drawTools()
+    if(duel)return
     link.send({y:'in',m:match.id})
     arrived.add(self)
     const id=match.id
@@ -279,13 +304,29 @@ export function onlineMatch(game){
       rows.push([f.id,short(f.p.x),short(f.p.y),short(f.p.z),short(f.root.rotation.y%(2*Math.PI)),short(vx,1),short(vz,1),
         short(f.moving),flags(f),Math.ceil(f.hp),Math.round(f.en),Math.round(f.hype)])
     }
-    if(rows.length)link.send({y:'s',e:keeper()===self?short(game.elapsed):0,r:rows},true)
+    if(rows.length)link.send({y:'s',n:game.round,e:keeper()===self?short(game.elapsed):0,r:rows},true)
   }
   function onMessage(from,d){
     if(d.y==='c'){hear(from,d);return}
     if(!match)return
     if(d.y==='in'){
       if(d.m===match.id){arrived.add(from);ready()}
+      return
+    }
+    if(d.y==='n'){
+      if(d.m!==match.id||!Number.isInteger(d.n)||(inPlace.get(from)??0)>=d.n)return
+      inPlace.set(from,d.n)
+      // They may have missed our own call while they were loading.
+      if(setRound>=d.n)link.send({y:'n',m:match.id,n:setRound})
+      // They saw this round end and we didn't: they lost it.
+      const winner=match.slots.find(s=>s.peer!==from)
+      if(keeper()===self&&d.n===game.round+1&&game.state==='fight'&&match.slots.some(s=>s.peer===from))game.ruled(game.round,winner.f,false)
+      return
+    }
+    if(d.y==='r'){
+      if(d.m!==match.id||from!==keeper()||!Number.isInteger(d.n)||!slotOf(d.w))return
+      rulings.set(d.n,{f:d.w,time:!!d.t})
+      game.ruled(d.n,d.w,!!d.t)
       return
     }
     if(d.y==='go'){
@@ -295,7 +336,7 @@ export function onlineMatch(game){
     if(!live)return
     const mineToTell=f=>Number.isInteger(f)&&!!slotOf(f)&&ownerOf(f)===from
     if(d.y==='s'){
-      if(!Array.isArray(d.r))return
+      if(!Array.isArray(d.r)||(d.n??0)!==game.round)return
       if(from===keeper()&&d.e>0)clock=d.e-game.elapsed
       for(const row of d.r.slice(0,seats)){
         if(!Array.isArray(row)||!mineToTell(row[0]))continue
@@ -356,7 +397,7 @@ export function onlineMatch(game){
     const now=performance.now(),recent=(rates.get(from)??[]).filter(t=>now-t<4000)
     if(recent.length>=5)return
     recent.push(now);rates.set(from,recent)
-    if(live){
+    if(live&&!match.duel){
       // Knocked out players only talk to each other.
       if(fallen(from)&&!game.watching)return
       if(!fallen(from)&&distance(from)>hearing)return
@@ -431,7 +472,8 @@ export function onlineMatch(game){
     name.append(field)
     out.push(name)
     const main=make('div','row')
-    main.append(button(busy?'Connecting…':'Quick match',quick,'primary'),button('Create private lobby',()=>enter(code())))
+    main.append(button(busy?'Connecting…':'Quick duel',()=>quick('duel'),'primary'),button('Quick brawl',()=>quick('brawl')),
+      button('Create private lobby',()=>enter(code(),{arena:'duel'})))
     for(const b of main.children)b.disabled=busy
     out.push(main)
     const join=make('form','row'),box=make('input')
@@ -459,12 +501,13 @@ export function onlineMatch(game){
         make('span','quiet',(arenas[l.arena]??arenas.brawl).name),make('span','',number(l.players,1,seats)+' / '+seats))
       list.append(b)
     }
-    if(!rows.length)list.append(make('p','quiet','No open lobbies right now. Quick match starts one, and other players can join it.'))
+    if(!rows.length)list.append(make('p','quiet','No open lobbies right now. Quick duel starts one, and another player can join it.'))
     out.push(list,button('Back',()=>{panel.hidden=true;$('cover').inert=false},'plain'))
     return out
   }
   function inside(draft){
-    const out=[],chief=hosting(),order=sorted()
+    const out=[],chief=hosting(),order=sorted(),duel=!!arenas[settings.arena].duel
+    const next=duel&&order.length>2?queue().slice(0,2):[]
     if(result)out.push(make('p','result',result))
     const head=make('div','head')
     head.append(make('h2','','Lobby '+settings.code))
@@ -482,6 +525,7 @@ export function onlineMatch(game){
       const row=make('li',p.id===self?'self':''),mine=p.id===self
       const title=make('span','who',p.name)
       if(p===order[0])title.append(make('em','','Host'))
+      if(next.includes(p))title.append(make('em','up','Fights next'))
       row.append(title,make('span','quiet',styles[p.fighter].name+' • '+styles[p.fighter].school))
       row.append(make('span',p.ready||p===order[0]?'yes':'quiet',p===order[0]?'':p.ready?'Ready':'Not ready'))
       if(!mine)row.append(button(silenced.has(p.id)?'Unmute':'Mute',()=>silence(p.id),'mini'))
@@ -497,9 +541,9 @@ export function onlineMatch(game){
       me.fighter=f
       game.pick(f);publish();draw()
     }
-    const last=button('‹',()=>step(-1)),next=button('›',()=>step(1))
-    last.setAttribute('aria-label','Previous fighter');next.setAttribute('aria-label','Next fighter')
-    pick.append(last,make('strong','',styles[me.fighter].name),next,make('span','quiet',styles[me.fighter].school+' • '+styles[me.fighter].special.name))
+    const last=button('‹',()=>step(-1)),after=button('›',()=>step(1))
+    last.setAttribute('aria-label','Previous fighter');after.setAttribute('aria-label','Next fighter')
+    pick.append(last,make('strong','',styles[me.fighter].name),after,make('span','quiet',styles[me.fighter].school+' • '+styles[me.fighter].special.name))
     out.push(pick)
     const rules=make('div','row')
     for(const [key,a] of Object.entries(arenas)){
@@ -510,8 +554,19 @@ export function onlineMatch(game){
     const bots=button(settings.bots?'Bots fill empty places':'Players only',()=>{settings.bots=!settings.bots;publish();draw()},settings.bots?'on':'')
     const seen=button(settings.public?'Public lobby':'Private lobby',()=>{settings.public=!settings.public;publish();draw()},settings.public?'on':'')
     bots.disabled=seen.disabled=!chief
-    rules.append(bots,seen)
+    if(!duel)rules.append(bots)
+    rules.append(seen)
     out.push(rules)
+    if(duel){
+      const place=make('div','row pick'),count=stages.length+1
+      const move=n=>{settings.stage=(settings.stage+1+n+count)%count-1;publish();draw()}
+      const back=button('‹',()=>move(-1)),on=button('›',()=>move(1))
+      back.setAttribute('aria-label','Previous stage');on.setAttribute('aria-label','Next stage')
+      back.disabled=on.disabled=!chief
+      place.append(back,make('strong','',stages[settings.stage]?.[0]??'Any stage'),on,
+        make('span','quiet',order.length>2?'Winner stays on, everyone else watches':'Stage'))
+      out.push(place)
+    }
     const talkBox=make('div','log')
     for(const row of log.slice(-30)){
       const p=make('p',row.tone)
@@ -528,10 +583,10 @@ export function onlineMatch(game){
     form.onsubmit=e=>{e.preventDefault();say(field.value);field.value=''}
     out.push(talkBox,form)
     const foot=make('div','row')
-    const waiting=order.slice(1).filter(p=>!p.ready).length
+    const waiting=(duel?queue().slice(0,2):order).filter(p=>p!==order[0]&&!p.ready).length
     if(chief){
       const left=quickAt?Math.max(0,Math.ceil((quickAt-Date.now())/1000)):0
-      foot.append(button(left?'Start now • '+left:waiting?'Start • '+waiting+' not ready':'Start match',launch,'primary'))
+      foot.append(button(left?'Start now • '+left:waiting?'Start • '+waiting+' not ready':duel&&order.length<2?'Practise against a bot':result?'Rematch':'Start match',launch,'primary'))
     }else foot.append(button(me.ready?'Ready':'Ready up',()=>{me.ready=!me.ready;publish();draw()},me.ready?'on':'primary'),
       make('span','quiet',person(order[0]?.id)?.match?'A match is running. You’ll join the next one.':'The host starts the match'))
     foot.append(button('Leave lobby',()=>exit(),'plain'))
@@ -554,12 +609,57 @@ export function onlineMatch(game){
     if(live){sendAt=0;stream(now)}
   },200)
 
+  function conclude(text){
+    result=text
+    match=null
+    stop()
+    if(me)me.ready=false
+    publish()
+    lobby.open()
+  }
   addEventListener('pagehide',()=>link?.leave())
-  return {
+  const lobby={
     get active(){return live},
     get frozen(){return live&&performance.now()<startsAt},
     get match(){return match},
     owns:f=>ownerOf(f)===self,
+    // Rounds of a duel. The host calls each one, and both sides wait
+    // for each other before the next.
+    get judge(){return live&&keeper()===self},
+    get deserted(){return live&&match.slots.some(s=>s.peer&&s.peer!==self&&!person(s.peer))},
+    present(f){
+      const peer=slotOf(f.id)?.peer
+      return !peer||peer===self||!!person(peer)
+    },
+    set(round){
+      setRound=round;setAt=performance.now();clock=0
+      if(match.mine!==null)link.send({y:'n',m:match.id,n:round})
+      const called=rulings.get(round),id=match.id
+      if(called)setTimeout(()=>{if(match?.id===id)game.ruled(round,called.f,called.time)})
+    },
+    waiting(round){
+      const slow=match.slots.find(s=>s.peer&&s.peer!==self&&person(s.peer)&&!(inPlace.get(s.peer)>=round))
+      const since=performance.now()-setAt,wait=!!slow&&since<(round>1?6000:20000)
+      if(banner.className!=='asking'){
+        banner.hidden=!wait||since<2600
+        if(!banner.hidden)banner.textContent='Waiting for '+slow.name
+      }
+      return wait
+    },
+    rule(round,winner,time){
+      rulings.set(round,{f:winner.id,time})
+      link.send({y:'r',m:match.id,n:round,w:winner.id,t:time?1:0})
+    },
+    ruling(round){
+      const called=rulings.get(round)
+      return called?roster[called.f]:null
+    },
+    decided(winner,wins){
+      const slot=slotOf(winner.id),won=slot.peer===self,score=Math.max(...wins)+' rounds to '+Math.min(...wins)
+      if(match.mine!==null&&!won&&me)me.since=Date.now()
+      conclude(this.deserted?won?'Your rival left. You win.':'The duel ended early. '+slot.name+' wins.':
+        (won?'You win ':slot.name+' wins ')+score)
+    },
     open(){
       panel.hidden=false
       $('cover').inert=true
@@ -613,13 +713,9 @@ export function onlineMatch(game){
     },
     finished(winner,seconds,kos){
       const slot=winner&&slotOf(winner.id),won=slot?.peer===self
-      result=(won?'You are the last Chad standing':slot?slot.name+' is the last Chad standing':'Nobody was left standing')+
+      const text=(won?'You are the last Chad standing':slot?slot.name+' is the last Chad standing':'Nobody was left standing')+
         ' • '+kos+(kos===1?' KO':' KOs')+(won||!placed?'':' • Place '+placed)
-      match=null
-      stop()
-      if(me)me.ready=false
-      publish()
-      this.open()
+      conclude(text)
     },
     draw(cam,dt){
       if(!live&&!link)return
@@ -645,7 +741,7 @@ export function onlineMatch(game){
           side=local.x/Math.max(2,Math.hypot(local.x,local.z))
         }
         const ghost=live&&fallen(p.id)
-        voice.place(p.id,live?(ghost?0:gap):null,side,!silenced.has(p.id)&&(!ghost||game.watching))
+        voice.place(p.id,live?(ghost||match.duel?0:gap):null,side,!silenced.has(p.id)&&(!ghost||game.watching||match.duel))
         let tag=tags.get(p.id)
         if(!live||!f||!f.root.visible||f===game.me||gap>60){if(tag)tag.hidden=true;continue}
         if(!tag){
@@ -658,8 +754,10 @@ export function onlineMatch(game){
         at.project(cam)
         tag.hidden=at.z>1||Math.abs(at.x)>1.1||Math.abs(at.y)>1.1
         tag.classList.toggle('speaking',voice.speaking(p.id))
+        tag.classList.toggle('plain',match.duel)
         tag.style.transform='translate(-50%,-100%) translate('+((at.x+1)*innerWidth/2).toFixed(1)+'px,'+((1-at.y)*innerHeight/2).toFixed(1)+'px)'
       }
     }
   }
+  return lobby
 }

@@ -759,7 +759,7 @@ function place(f,x,z){
   f.resetUntil=0
   f.shortStep=false
   Object.assign(f,{hp:100,en:100,cd:0,evade:0,stun:0,fall:0,flinch:0,taunt:0,down:null,heldBy:null,round:false,kicks:0,nextRear:true,alertness:0,lookYaw:0,lookLift:0,combo:0,attack:null,block:false,
-    hype:0,wind:null,open:0,blockAt:-9,streak:0,streakEnd:0,remote:false,net:null})
+    hype:0,wind:null,open:0,blockAt:-9,streak:0,streakEnd:0,remote:false,net:null,sent:null})
   f.root.visible=true;f.v.setScalar(0)
 }
 function openGate(preview=false){
@@ -796,23 +796,23 @@ function safePoint(x,z){
 }
 // Choose a clear approach at the selected district. Test the whole
 // run-in so the two fighters never start on opposite sides of a wall.
-function approach(distances){
+function approach(distances,from=me.p,heading=yaw){
   const p=new V()
   let best=null,score=Infinity
   for(const distance of distances){
     for(let i=0;i<32;i++){
-      const angle=yaw+Math.ceil(i*.5)*(i%2?1:-1)*PI/16
+      const angle=heading+Math.ceil(i*.5)*(i%2?1:-1)*PI/16
       const n=Math.ceil(distance/.22)
-      let y=me.p.y,grade=0,clear=true
+      let y=from.y,grade=0,clear=true
       for(let j=1;j<=n;j++){
-        p.set(me.p.x+sin(angle)*distance*j/n,0,me.p.z-cos(angle)*distance*j/n)
+        p.set(from.x+sin(angle)*distance*j/n,0,from.z-cos(angle)*distance*j/n)
         p.y=height(p.x,p.z)
         grade=Math.max(grade,Math.abs(y-p.y))
         if(grade>.21||!free(p,.47)||Math.hypot(p.x,p.z)>coast-.4){clear=false;break}
         y=p.y
       }
       if(!clear)continue
-      const cost=grade*3+Math.abs(y-me.p.y)*.56+.041*i+.29*(distances[0]-distance)
+      const cost=grade*3+Math.abs(y-from.y)*.56+.041*i+.29*(distances[0]-distance)
       if(cost<score){
         score=cost;best=p.clone()
       }
@@ -1002,13 +1002,14 @@ $('go').onclick=()=>{
   roam.hidden=true
   if(restart){
     reset();note(740)
-    bout=drop?.pair&&!online.active?newBout():null
+    bout=online.active?online.match.duel?newBout(()=>online.waiting(bout.round)):null:drop?.pair?newBout():null
     if(bout)localStorage.setItem('lcs-bouts',++coached)
     const other=bout&&alive.find(f=>f!==me)
     if(other)openRing((me.p.x+other.p.x)/2,(me.p.z+other.p.z)/2)
     else closeRing()
     panel.wins(bout?.wins)
     $('hud').classList.toggle('duel',!!bout)
+    if(bout&&online.active)online.set(1)
   }
   $('leave').hidden=true
   $('atlas').hidden=true
@@ -1564,6 +1565,7 @@ function sendAttack(f){
 function watch(step){
   const list=alive.filter(f=>f.hp>0)
   if(!list.length)return
+  if(bout)return
   if(!watching){
     watching=true
     input.clear()
@@ -1638,6 +1640,7 @@ function update(dt){
     const follow=1-Math.exp(-dt*13)
     f.lookYaw=T.MathUtils.lerp(f.lookYaw,close*T.MathUtils.clamp(Math.atan2(across,ahead),-.44,.44),follow)
     f.lookLift=T.MathUtils.lerp(f.lookLift,close*T.MathUtils.clamp(Math.atan2(rise,Math.max(.5,ahead)),-.25,.25),follow)
+    f.taunt=bout?.held&&bout.round===1?bout.intro:0
     if(f.remote){puppet(f,dt);continue}
     f.block=false
     f.shortStep=false
@@ -1715,7 +1718,6 @@ function update(dt){
       f.v.copy(gap).normalize().multiplyScalar((gap.length()-separation)*22)
     }
     if(f.fall>0)f.block=false
-    f.taunt=bout?.held&&bout.round===1?bout.intro:0
     if(bout?.held){walk.setScalar(0);f.block=false}
     if(f.wind)windStep(f,walk,dt)
     if(f.stun>0||f.fall>0||f.evade>0||f.heldBy)walk.setScalar(0)
@@ -2044,6 +2046,7 @@ function impactFrame(){
 // Time is up: whoever has more health takes the round. A tie plays on
 // until the next clean hit.
 function timeUp(){
+  if(online.active&&!online.judge)return
   const other=alive.find(f=>f!==me)
   if(!other||Math.ceil(me.hp)===Math.ceil(other.hp))return
   endFight(me.hp>other.hp?me:other,me.hp>other.hp?other:me,'Time')
@@ -2057,6 +2060,7 @@ function endFight(winner,loser,call){
   }
   finish={age:0,clock:0,loser,winner,zoom:cam.zoom,rotation:cam.quaternion.clone(),cast:[winner,loser],timeout:call==='Time'}
   if(bout)bout.last=bout.wins[winner===me?0:1]===1
+  if(bout&&online.judge)online.rule(bout.round,winner,call==='Time')
   state='finish';portal.gate.visible=false
   $('hud').hidden=true;$('hurt').style.boxShadow=''
   panel.finish(winner===me,call)
@@ -2092,17 +2096,20 @@ function nextRound(){
   // The special meter carries over.
   for(const [f,value] of hype)f.hype=value
   bout.open()
+  if(online.active)online.set(bout.round)
   state='fight'
   $('hud').hidden=false
   flash()
 }
 function showResult(){
-  if(bout&&!online.active){
+  if(bout){
     const {winner,loser}=finish??{}
-    climb.spend(elapsed)
-    bout.award(me.hp>0&&loser!==me)
+    if(!online.active)climb.spend(elapsed)
+    const ruling=online.active?online.ruling(bout.round):null
+    bout.award(ruling?ruling===me:me.hp>0&&loser!==me)
     panel.wins(bout.wins)
-    if(!bout.over&&winner&&loser){nextRound();return}
+    if(!bout.over&&winner&&loser&&!online.deserted){nextRound();return}
+    if(online.active){endDuel();return}
     const [mine,theirs]=bout.wins,name=portraits[(mine>theirs?me:winner??roster[drop.rival??(selection+1)%portraits.length]).id]
     const won=mine>theirs,score=Math.max(mine,theirs)+' rounds to '+Math.min(mine,theirs)
     const top=climb.on&&climb.settle(won)
@@ -2124,6 +2131,11 @@ function showResult(){
   note(won?430:170)
 }
 
+function endDuel(){
+  const other=roster.find(f=>f!==me&&f.root.visible)
+  state='over'
+  online.decided(online.deserted?online.present(me)?me:other:bout.wins[0]>bout.wins[1]?me:other,bout.wins)
+}
 function nextRival(){
   toMenu()
   menu.climb()
@@ -2236,22 +2248,32 @@ function ringShot(dt,sinceHit){
   profile.q.copy(cam.quaternion)
 }
 // Open a round from the side with both fighters in frame, a little lower
-// and closer than the fight itself.
-const introAim=new T.Matrix4()
+// and closer than the fight itself. Start from the end with a clear view.
+const introAim=new T.Matrix4(),introSpot=new V()
+let introWay=0,introLast=1
+function sees(from,to){
+  for(let k=1;k<9;k++)if(!free(introSpot.lerpVectors(from,to,k/9),.14,false,true))return false
+  return true
+}
 function introShot(){
   const other=bout?.held&&alive.find(f=>f!==me)
   if(!other||reducedCamera.matches||ride.active)return
-  const u=bout.intro,line=other.p.clone().sub(me.p).setY(0).normalize()
+  const line=other.p.clone().sub(me.p).setY(0).normalize()
   const middle=me.p.clone().lerp(other.p,.5),wide=clamp(1.3/cam.aspect,1,1.85)
-  const place=()=>{
-    const angle=profile.side*(1.95-.5*u),dir=new V(-line.x*cos(angle)-line.z*sin(angle),0,-line.z*cos(angle)+line.x*sin(angle))
+  const place=(way,u)=>{
+    const angle=profile.side*(PI/2+way*(.38-.5*u)),dir=new V(-line.x*cos(angle)-line.z*sin(angle),0,-line.z*cos(angle)+line.x*sin(angle))
     const to=middle.clone().addScaledVector(dir,(3.9-.3*u)*wide)
     to.y=Math.max(height(to.x,to.z)+.5,middle.y+.95+.25*u)
     return to
   }
-  const to=place()
-  if(!free(to,.25))return
-  const hand=T.MathUtils.smootherstep(u,.5,1),{p,q}=profile
+  const u=bout.intro
+  if(u<introLast)introWay=[1,-1].find(way=>[0,.5].every(at=>{
+    const from=place(way,at)
+    return free(from,.25,false,true)&&sees(from,me.p)&&sees(from,other.p)
+  }))??0
+  introLast=u
+  if(!introWay)return
+  const to=place(introWay,u),hand=T.MathUtils.smootherstep(u,.5,1),{p,q}=profile
   const look=new T.Quaternion().setFromRotationMatrix(introAim.lookAt(to,middle.clone().setY(middle.y+1.02),cam.up))
   cam.position.copy(to).lerp(p,hand)
   cam.quaternion.copy(look).slerp(q,hand)
@@ -2367,7 +2389,7 @@ function hud(){
   const pickup=exploring&&!ride.active&&!me.swim?ride.closestParking(me.p,260):null
   const exitHint=exploring?(low?'Tap Exit car to explore':'E to exit and explore'):(low?'Tap Exit car to fight':'E to exit and fight')
   $('stats').textContent=bout?String(Math.ceil(bout.left)):alive.length+' left'
-  $('status').textContent=bout?(drop.name??district(me.p.x,me.p.z)[0])+' • Round '+bout.round:district(me.p.x,me.p.z)[0]+' • '+(ko&&!drop?.pair?ko+(ko>1?' KOs • ':' KO • '):'')+(elapsed<zone.warn?'Cage in '+Math.ceil(zone.warn-elapsed)+'s':radius>5.5?Math.round(radius)+' m':elapsed<zone.warn+zone.close+23?'Final cage':'Overtime')
+  $('status').textContent=bout?(drop?.name??online.match?.place??district(me.p.x,me.p.z)[0])+' • Round '+bout.round:district(me.p.x,me.p.z)[0]+' • '+(ko&&!drop?.pair?ko+(ko>1?' KOs • ':' KO • '):'')+(elapsed<zone.warn?'Cage in '+Math.ceil(zone.warn-elapsed)+'s':radius>5.5?Math.round(radius)+' m':elapsed<zone.warn+zone.close+23?'Final cage':'Overtime')
   if(drop?.route==='roam'){
     $('stats').textContent='Free roam'
     $('status').textContent=district(me.p.x,me.p.z)[0]+' • '+(me.swim?'Swimming':ride.active?'Driving':'On foot')
@@ -2438,15 +2460,17 @@ function hud(){
 // same fighters, but only moves the ones that it owns.
 function startOnline(){
   const match=online.match
-  bout=null;closeRing();panel.wins(null);$('hud').classList.remove('duel')
-  zone=match.zone
+  zone=match.zone??soloZone
   radius=zone.wall
-  me=self=roster[match.mine]
+  self=roster[match.mine]??null
+  // Anyone else in a duel lobby watches from the first corner.
+  me=self??roster[match.slots[0].f]
+  watching=!self
   vehicleControls()
-  selection=match.mine
+  selection=me.id
   const entrants=match.slots.map(slot=>{
     const f=roster[slot.f]
-    place(f,...safePoint(slot.x,slot.z))
+    place(f,...(match.duel&&free(new V(slot.x,0,slot.z),.4)?[slot.x,slot.z]:safePoint(slot.x,slot.z)))
     f.remote=!online.owns(f.id)
     return f
   })
@@ -2455,11 +2479,12 @@ function startOnline(){
     f.root.visible=entrants.includes(f);f.preview=false;f.bar.visible=f!==me;f.clock=0;f.moving=0;f.link=null
     if(!f.root.visible){f.down=null;f.attack=null;f.heldBy=null}
   }
-  yaw=Math.atan2(-me.p.x,me.p.z)
+  const faces=match.duel?entrants.find(f=>f!==me).p:new V()
+  yaw=Math.atan2(faces.x-me.p.x,me.p.z-faces.z)
   alive=entrants
   portal.gate.visible=false
   for(const f of alive){
-    f.root.rotation.y=f===me?PI-yaw:Math.atan2(-f.p.x,-f.p.z)
+    f.root.rotation.y=f===me?PI-yaw:match.duel?-yaw:Math.atan2(-f.p.x,-f.p.z)
     f.pose(0,0,cam)
   }
 }
@@ -2469,6 +2494,28 @@ const online=onlineMatch({
   get alive(){return alive},get elapsed(){return elapsed},get state(){return state},get selection(){return selection},
   pick(id){if(state==='menu')select(id-selection)},
   safePoint,
+  get round(){return bout?.round??0},
+  // Both corners of a stage. The host works them out for everyone.
+  corners(stage){
+    const [,x,z,tx,tz]=stages[stage],[ax,az]=safePoint(x,z),from=new V(ax,height(ax,az),az)
+    const p=approach([2.85,2.35,1.82,1.4],from,Math.atan2(tx-ax,az-tz))
+    return [[ax,az],p?[p.x,p.z]:safePoint(ax+2.45,az)]
+  },
+  // The host's word on a round. It ends the round here if it is still
+  // running, or corrects the score if this side called it differently.
+  ruled(round,winner,time){
+    if(!bout)return
+    if(round===bout.round){
+      if(state!=='fight')return
+      const f=roster[winner],loser=alive.find(o=>o!==f)
+      if(!time&&loser)loser.hp=0
+      if(loser){loser.down=time?null:0;loser.attack=null;alive=time?alive:alive.filter(o=>o!==loser);endFight(f,loser,time?'Time':'K.O.')}
+      return
+    }
+    bout.correct(round,roster[winner]===me)
+    panel.wins(bout.wins)
+    if(bout.over&&state==='fight')endDuel()
+  },
   audio(){
     if(!sound&&window.AudioContext)sound=new AudioContext()
     sound?.resume()
@@ -2482,7 +2529,15 @@ const online=onlineMatch({
     $('cover').hidden=false
     $('leave').click()
   },
-  tick(dt){while(dt>0&&state==='fight'){update(Math.min(dt,1/30));impactFrame();dt-=1/30}},
+  tick(dt){
+    // Nothing is drawn in a hidden tab, so end the knockout shot here.
+    if(state==='finish'){
+      finish.age+=dt
+      if(finish.age>3.7)showResult()
+      return
+    }
+    while(dt>0&&state==='fight'){update(Math.min(dt,1/30));impactFrame();dt-=1/30}
+  },
   adopt(id){const f=roster[id];f.remote=false;f.net=null},
   remove(id){
     const f=roster[id]
@@ -2492,7 +2547,7 @@ const online=onlineMatch({
     const f=roster[id]
     if(!alive.includes(f)||state!=='fight')return
     f.hp=0
-    if(by===self?.id&&f!==self){ko++;message('Knockout  +1')}
+    if(by===self?.id&&f!==self){ko++;if(!bout)message('Knockout  +1')}
     eliminations()
   },
   attack(f,b,kind,duration,[round,rib,cross,hook,upper,high,special,form]){
