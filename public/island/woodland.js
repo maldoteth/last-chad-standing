@@ -71,6 +71,8 @@ export async function woodland(scene,blocks,low,random,loadMap,wind,trail){
     return t
   }
   const bark=new T.MeshStandardMaterial({map:map('bark_brown_02_Diffuse.webp'),normalMap:map('bark_brown_02_nor_gl.webp',true),roughness:.91})
+  // Bark is dark by nature. Lift it, or trunks in the shade read as black.
+  bark.color.setRGB(1.7,1.6,1.45)
   for(const t of [bark.map,bark.normalMap])t.repeat.set(2,6)
   const foliage=path=>new T.MeshStandardMaterial({map:map(path),side:T.DoubleSide,alphaTest:.45,roughness:.86})
   const leaf=foliage('leaves.webp'),fern=foliage('fern.webp')
@@ -103,6 +105,20 @@ export async function woodland(scene,blocks,low,random,loadMap,wind,trail){
   }
   leaf.onBeforeCompile=(shader,renderer)=>{
     leafDepth.onBeforeCompile(shader,renderer)
+    // A bough is one flat card. Shaded by its own facing, a crown breaks up
+    // into light and dark plates. Lean every card towards the sky, so the
+    // crown takes the light as one mass and its shadows give it depth.
+    shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_begin>',`
+      #include <normal_fragment_begin>
+      vec3 skyward=normalize((viewMatrix*vec4(0.,1.,0.,0.)).xyz);
+      if(dot(normal,skyward)<0.)normal=-normal;
+      normal=normalize(mix(normal,skyward,.64));
+    `).replace('#include <lights_fragment_end>',`
+      #include <lights_fragment_end>
+      // Facing up, the leaves would mirror the pale sky and turn grey.
+      reflectedLight.indirectSpecular*=.25;
+      reflectedLight.directSpecular*=.6;
+    `)
     crownLight(shader)
     if(low)return
     // Thin leaves pass some of the light hitting the far side. Use
