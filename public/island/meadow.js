@@ -220,6 +220,8 @@ export function meadow(scene,low,world){
   }).catch(error=>console.warn('Meadow unavailable',error))
   return {
     load,
+    // How thickly the grass stands at a spot, 0 to 1.
+    thickness(x,z){const y=land(x,z);return Number.isFinite(y)?density(x,z,y):0},
     tend(x,z,r,amount=0){
       if(r===plot.r&&amount===plot.amount&&(!r||Math.hypot(x-plot.x,z-plot.z)<.01))return
       Object.assign(plot,{x,z,r,amount})
