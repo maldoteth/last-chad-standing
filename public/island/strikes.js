@@ -13,7 +13,13 @@ const tones={plain:new T.Color(1.15,1.25,1.35),heavy:new T.Color(1.6,1.42,1.12)}
 const brush=()=>new T.ShaderMaterial({
   uniforms:{hue:{value:new T.Color()}},side:T.DoubleSide,vertexColors:true,
   vertexShader:`varying vec4 mark;
-    void main(){mark=color;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+    void main(){
+      mark=color;
+      // A hand's width further off, so it never draws over their own back.
+      vec4 eye=modelViewMatrix*vec4(position,1.);
+      eye.xyz*=1.+.13/max(.4,-eye.z);
+      gl_Position=projectionMatrix*eye;
+    }`,
   fragmentShader:`uniform vec3 hue;
     varying vec4 mark;
     ${grain}

@@ -689,6 +689,16 @@ export function soundscape(ctx){
       else if(random()<(kick?.7:big?.5:.2))shout(to,'hurt',(big?.56:.4)*gain,pan,.045)
       else hush(to)
     },
+    // A strike that stops dead in the air: cloth cracks and the floor shakes.
+    snap(action,who,pan=0){
+      if(quiet)return
+      const kick=action.kind==='k'
+      sample(kick?'kick':'cross',.5,pan,1.12)
+      sample('ko',.42,pan*.5,1.1)
+      body(142,41,.5,.3,0,pan*.5)
+      shout(who,'strike',.7,pan)
+      duck(.5,.25)
+    },
     // Bone on bone: the ring of a parry over the smack of the strike itself.
     clash(kind,pan=0,gain=1){
       if(quiet)return
