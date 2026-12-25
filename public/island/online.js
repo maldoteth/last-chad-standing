@@ -360,7 +360,7 @@ export function onlineMatch(game){
     }
     if(d.y==='v'){f.evade=.24;f.slip=!!d.s;f.attack=null;return}
     if(!b||!slotOf(d.t)||b===f||!game.alive.includes(b)||!game.alive.includes(f)||!f.remote)return
-    if(d.y==='w')game.wind(f,b)
+    if(d.y==='w')game.wind(f,b,['j','k'].includes(d.d)?d.d:null)
     else if(d.y==='a'&&['j','k','f'].includes(d.k)&&Array.isArray(d.m))game.attack(f,b,d.k,number(d.d,.2,1.6),d.m)
     else if(d.y==='g'){if(f.attack)game.seize(f,b)}
     else if(d.y==='x')game.clash(f,b)

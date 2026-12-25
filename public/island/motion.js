@@ -3,7 +3,7 @@ import {footprints} from './soles.js'
 import {land as ground,earth,riverUnderpass,groundBelowSpan} from './field.js'
 import {keys,clips,sample,frameSet} from './moves.js'
 import {ragdoll} from './ragdoll.js'
-import {forms,aimsLow,limb,strikeAt,twice} from './styles.js'
+import {formOf,forms,leadKick,aimsLow,limb,strikeAt,twice} from './styles.js'
 
 const Q=T.Quaternion,V=T.Vector3
 const {clamp,lerp,smoothstep}=T.MathUtils
@@ -732,7 +732,7 @@ export function bindMotion(model,bones,get,cc){
       ['Victory',Math.min(clips.Victory.count-1,f.cheer*30),'act',.22]
     if(f.wind){
       const spin=f.wind.move.wind==='spin',m=f.wind.move
-      const name=moveFor(f,{kind:m.key,special:true,round:m.kick&&m.kick!=='front',rib:m.kick==='rib',
+      const name=moveFor(f,{kind:m.key,special:!m.dash,form:m.dash?formOf(m.hand??m.kick):0,round:m.kick&&!leadKick(m.kick),rib:m.kick==='rib',
         cross:m.hand==='cross'||m.hand==='upper',upper:m.hand==='upper',hook:m.hand==='high'||m.hand==='hook',high:m.hand==='high'})
       if(m.key==='f')return ['Guard',t*30%96,'stance',.1]
       const u=clamp(f.wind.age/f.wind.time,0,1)
