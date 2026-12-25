@@ -36,6 +36,7 @@ import {fighterSelect} from './fighterSelect.js'
 import {gamepad} from './gamepad.js'
 import {levels,think} from './rival.js'
 import {newBout,stages} from './bout.js'
+import {ringside} from './crowd.js'
 import {meadow} from './meadow.js'
 import {onlineMatch} from './online.js'
 
@@ -58,6 +59,7 @@ window.onresize=resize;resize()
 let resized=false
 window.addEventListener('resize',()=>{resized=true})
 const spray=impacts(scene,low)
+const stands=ringside(scene,{height,clear:p=>free(p,.36),low}),ringCentre=new V()
 const scree=rockfall(scene,low)
 // Start the roster transfers before generating the terrain. Neither
 // the landscape nor the district meshes depend on a loaded skeleton.
@@ -959,7 +961,10 @@ function wakeSound(){
     setTimeout(()=>{if(state==='menu'&&!$('choose').hidden&&!$('cover').inert)announce('choose_your_character')},1100)
   }
 }
-const announce=line=>{mix?.say(line)}
+const announce=line=>{
+  mix?.say(line)
+  if(line==='fight')excite(.65)
+}
 for(const type of ['click','keydown'])addEventListener(type,wakeSound,{once:true})
 $('go').onclick=()=>{
   wakeSound()
@@ -968,6 +973,9 @@ $('go').onclick=()=>{
   if(restart){
     reset();note(740)
     bout=drop?.pair&&!online.active?newBout():null
+    const other=bout&&alive.find(f=>f!==me)
+    if(other)stands.gather((me.p.x+other.p.x)/2,(me.p.z+other.p.z)/2)
+    else stands.leave()
     panel.wins(bout?.wins)
     $('hud').classList.toggle('duel',!!bout)
   }
@@ -1342,6 +1350,7 @@ function resolve(f,a,tip,contact,told=null){
     }
     if(drop)b.v.setScalar(0)
     b.v.addScaledVector(direction,a.kind==='f'?10:a.special?9:a.kind==='k'?7:4.4)
+    excite(b.hp<=0?1:drop?.85:counter?.7:kick||a.hook||a.upper?.4:.2)
   }
   const personal=f===me||b===me
   if(mix&&!muted){
@@ -1370,8 +1379,14 @@ function resolve(f,a,tip,contact,told=null){
     const weight=guard?.25:a.special||a.kind==='f'||b.hp<=0?1:kick||a.hook||a.cross?.6:.35
     controller.rumble(b===me?weight:weight*.6,60+150*weight)
     panel.hit({mine:f===me,damage,guard,parry,counter,special:a.special?styles[f.id].special.name:null,streak:f.streak})
-    if(b.hp<=0&&f===me&&!b.remote&&!online.active){ko++;message('Knockout  +1')}
+    if(b.hp<=0&&f===me&&!b.remote&&!online.active){ko++;if(!bout)message('Knockout  +1')}
   }
+}
+// The people round the ring answer what they see.
+function excite(strength){
+  if(!stands.active)return
+  stands.react(strength)
+  mix?.crowd(strength)
 }
 // Load the rear shoulder as a blocked jab comes back. Keep the link
 // only while the same guard stays in reach. A slip, a counter or a
@@ -1833,6 +1848,7 @@ function update(dt){
     }
     // Keep swimmers on the riverbed beneath the timber decks. Follow
     // the bed back up to the approaches if they turn along the span.
+    if(bout)stands.contain(f.p,f.v)
     const underDeck=riverUnderpass(f.p.x,f.p.z)&&
       (f.swim>0||riverUnderpass(oldX,oldZ)&&f.p.y<height(oldX,oldZ)-.3)
     const bed=underDeck?earth(f.p.x,f.p.z):
@@ -1999,6 +2015,7 @@ function endFight(winner,loser,call){
   panel.finish(winner===me,call)
   if(call==='Time')announce('time')
   else mix?.knockout()
+  excite(1)
   // Not a scratch on the winner.
   finish.flawless=!!bout&&call!=='Time'&&winner===me&&me.hp>=100
   for(const f of roster){f.bar.visible=false;f.block=false}
@@ -2321,7 +2338,7 @@ function hud(){
 // same fighters, but only moves the ones that it owns.
 function startOnline(){
   const match=online.match
-  bout=null;panel.wins(null);$('hud').classList.remove('duel')
+  bout=null;stands.leave();panel.wins(null);$('hud').classList.remove('duel')
   zone=match.zone
   radius=zone.wall
   me=self=roster[match.mine]
@@ -2577,7 +2594,7 @@ function render(now){
   controller.poll(dt)
   if(mix)mix.update(me.p,listenerRight.set(1,0,0).applyQuaternion(cam.quaternion),time,state==='fight')
   mix?.motor?.(ride.active&&state==='fight'?ride.speed:null,ride.loadFactor,ride.engineType,ride.tyreContacts,cam)
-  if(state==='paused')return
+  if(state==='paused'){mix?.stands(0);return}
   if(state!=='fight'&&state!=='finish')shotZoom(1)
   // During a fight, advance particles by the time the poses consume.
   // Finish playback has its own slow clock for impact droplets.
@@ -3414,6 +3431,8 @@ function render(now){
       cam.quaternion.slerp(orientation,retain)
     }
     showOff(dt)
+    stands.leave()
+    if(pair)stands.load()
     me.bar.visible=poser.bar.visible=false
     me.pose(time,0,cam)
     if(pair)poser.pose(time+3.1,0,cam)
@@ -3461,6 +3480,11 @@ function render(now){
   }
   drawFence(state==='menu'?initialWall:radius,cam.position,time,state==='menu'?0:elapsed)
   portal.draw(cam,time)
+  mix?.stands(stands.active?state==='finish'?.5:.34:0)
+  if(stands.active){
+    const [one,two]=finish?.cast??alive
+    if(two)stands.update(dt,time,ringCentre.copy(one.p).lerp(two.p,state==='finish'?0:.5),cam.position)
+  }
   const focus=state==='map'?250:state==='menu'?1.65:cam.position.distanceTo(me.p)+8*(1-duel)
   const ending=state==='finish'
   lawn.update(cam.position,time,state==='map'?[]:roster,state==='map')
