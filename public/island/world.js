@@ -1496,7 +1496,7 @@ export function build(scene,low){
     updateBluffs(t,eye,tour)
     updateWatch(t,eye,tour)
     drift(t,strideTime,eye,fighters)
-    portrait.intensity=menu?46:0
+    portrait.intensity=menu?78:0
     // Keep the trusses ahead of a chase camera in the shadow map.
     // Retain the tighter texel spacing for fighters on the same road.
     const driving=!tour&&!menu&&player?.root.visible===false
