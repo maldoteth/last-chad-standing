@@ -144,7 +144,7 @@ export function soundscape(ctx){
   record('impactMetal_medium','',1,false,()=>'impactMetal_medium_000')
   // Several takes of every blow, so a combination never repeats itself.
   for(const [name,count] of Object.entries({jab:5,cross:5,hook:5,body:5,kick:5,block:4,parry:2,ko:2,
-    fall:3,grab:2,swing:4,heave:4,breath:3}))record(name,'fight/',count,true)
+    fall:3,grab:2,swing:4,heave:4,charge:2,breath:3}))record(name,'fight/',count,true)
   // Three men's voices, each pitched for more than one fighter.
   for(const [who,hurt] of [['deep',2],['mid',3],['high',3]])
     for(const [kind,count] of [['strike',3],['hurt',hurt],['down',2]])
@@ -712,6 +712,11 @@ export function soundscape(ctx){
         burst(95,1.3,.62,.004,pan*.4,.006,60)
       }
       duck(.35,.4)
+    },
+    // A special begins: a deep hit, then air drawn in until it lands.
+    charge(pan=0){
+      if(quiet||!sample('charge',.8,pan*.5))return
+      duck(.5,.3)
     },
     cue(freq){
       if(quiet)return

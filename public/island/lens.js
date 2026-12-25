@@ -8,6 +8,8 @@ import * as T from 'three'
 
 // How wide the lens opens. A one on one throws the crowd further out of focus.
 export const iris={value:1}
+// Where a special starts, and how far the scenery around it dims.
+export const spotlight={value:new T.Vector3()}
 
 // One depth sample keeps foreground silhouettes sharp while distant scenery softens.
 export function lens(renderer,camera,low,weather){
@@ -103,7 +105,7 @@ export function lens(renderer,camera,low,weather){
     eyePosition:{value:camera.position},canopy:{value:noise},inverseViewProjection:{value:new T.Matrix4()},clock:{value:0},
     color:{value:target.texture},depthMap:{value:target.depthTexture},
     seaProjection:{value:new T.Matrix4()},farClip:{value:camera.far},
-    nearClip:{value:camera.near},focus:{value:2},iris,pixel:{value:new T.Vector2()}
+    nearClip:{value:camera.near},focus:{value:2},iris,spotlight,pixel:{value:new T.Vector2()}
   }
   const material=new T.ShaderMaterial({
     defines:low?{}:{LIGHT_SCATTER:1},uniforms,depthTest:false,depthWrite:false,
@@ -116,6 +118,7 @@ export function lens(renderer,camera,low,weather){
       ${cloudLayer}
       uniform sampler2D color,depthMap;
       uniform float nearClip,focus,iris;
+      uniform vec3 spotlight;
       uniform vec2 pixel;
       uniform sampler2D canopy;
       uniform vec3 eyePosition;
@@ -595,6 +598,10 @@ export function lens(renderer,camera,low,weather){
           c+=halo*vec3(.056,.051,.043);
         }
         #endif
+        if(spotlight.z>0.){
+          float around=depth<1.?smoothstep(1.3,5.,length(world.xz-spotlight.xy)):1.;
+          c*=1.-spotlight.z*around;
+        }
         float luma=dot(c,vec3(.2126,.7152,.0722));
         c=max(vec3(0.),mix(vec3(luma),c,1.1));
         c*=mix(vec3(.925,.987,1.055),vec3(1.057,1.016,.954),smoothstep(.035,.86,luma));

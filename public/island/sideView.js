@@ -113,7 +113,7 @@ export function sideView({height,open}){
       eye.y=Math.max(mid.y+lerp(.96,1.12,tall)+.02*reach+tilt,height(eye.x,eye.z)+.42)
       const slide=[Math.cos(angle)*drift,-Math.sin(angle)*drift]
       eye.x+=slide[0];eye.z+=slide[1]
-      aim.set(mid.x+slide[0],mid.y+lerp(.97,.6,tall)+tilt+stack*bars/2,mid.z+slide[1])
+      aim.set(mid.x+slide[0],mid.y+lerp(.97,.6,tall)+tilt+stack*bars/2+.07*push*(1-tall),mid.z+slide[1])
       this.p.copy(eye)
       cam.position.copy(eye)
       fresh=false

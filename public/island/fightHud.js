@@ -95,8 +95,9 @@ export function fightHud(low){
     o.classList.add('pop')
     return setTimeout(()=>o.classList.remove('pop'),time)
   }
-  const cry=(text,tone,time)=>{
+  const cry=(text,tone,time,side=tone)=>{
     clearTimeout(shoutTimer)
+    shout.dataset.side=side
     shout.textContent=text
     shoutTimer=pop(shout,tone,time)
   }
@@ -117,7 +118,7 @@ export function fightHud(low){
     },
     wins(tally){mine.wins(tally?.[0]);rival.wins(tally?.[1])},
     hit({mine:own,damage,guard,parry,counter,special:move,streak}){
-      if(parry)cry(own?'Parried':'Parry','parry',760)
+      if(parry)cry(own?'Parried':'Parry','parry',760,own?'theirs':'mine')
       else if(counter&&!move)cry(own?'Counter':'Countered',own?'mine':'theirs',700)
       if(own&&!guard){
         clearTimeout(chainTimer)
@@ -137,7 +138,7 @@ export function fightHud(low){
       last=now
       if(elapsed<before||round!==me&&elapsed<.5){
         round=me
-        if(!called)cry('Fight','mine',900)
+        if(!called)cry('Fight','go',900)
       }
       before=elapsed
       mine.show(me,styles[me.id],dt)

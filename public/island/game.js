@@ -24,7 +24,7 @@ import {garage} from './drive.js'
 import {impacts,rockfall} from './impact.js'
 import {islandMap} from './islandMap.js'
 import {palmOrbit,palmContact} from './palmOrbit.js'
-import {iris,lens} from './lens.js'
+import {iris,lens,spotlight} from './lens.js'
 import * as T from 'three'
 import {kickPlant,kickSettle} from './motion.js'
 import {build,V,cos,sin,PI,tau,clamp,gallery,bank} from './world.js'
@@ -383,7 +383,7 @@ function openRing(x,z){
   lawn.tend(x,z,laid?5.7:8.5,laid?0:1);unfaced=true
   iris.value=low?1.25:1.75
 }
-function closeRing(){stands.leave();thicket.close();mat.lift();lawn.tend(0,0,0);iris.value=1}
+function closeRing(){spotlight.value.z=0;stands.leave();thicket.close();mat.lift();lawn.tend(0,0,0);iris.value=1}
 // The solo cage takes twenty minutes to cross the island. Online
 // matches start inside a smaller ring and close on a shared clock.
 const soloZone={wall:initialWall,warn:warning,close:closing}
@@ -1549,7 +1549,12 @@ function yieldLane(f,walk){
 function windUp(f){
   if(f===me||f.p.distanceTo(me.p)<9){
     panel.call(styles[f.id].special.name,f===me)
-    if(mix&&!muted)note(f===me?520:390)
+    if(mix&&!muted)mix.charge(soundPan(f.p))
+  }
+  // One beat to see it coming, for both fighters.
+  if(bout&&(f===me||f.wind.target===me)){
+    impactTime=Math.max(impactTime,.24)
+    if(f===me)controller.rumble(.4,130)
   }
   spray.charge?.(f)
 }
@@ -2294,7 +2299,7 @@ function landingFrame(centre,side,cam){
 // Film a one on one from the side. The chase camera keeps its own place
 // underneath, so everything that reads it carries on as before.
 let chase=null
-function ringShot(dt,sinceHit){
+function ringShot(dt,sinceHit,frame){
   const [one,two]=ringView??alive
   if(!two)return
   if(!ringView){
@@ -2306,6 +2311,10 @@ function ringShot(dt,sinceHit){
   // Move in for a signature move and nudge the frame with every blow.
   const drama=still?0:mine.wind||theirs.wind?1:mine.attack?.special||theirs.attack?.special?.55:0
   const aim=profile.update(mine,theirs,cam,dt,{drama,free:!!drag||elapsed<manualUntil,cut:bout.held&&bout.intro<.4})
+  // Let the scenery fall away from the pair until it lands or misses.
+  const charged=drama&&[mine,theirs].some(f=>f.wind||f.attack?.special&&!f.attack.done)
+  const glow=spotlight.value
+  glow.set((mine.p.x+theirs.p.x)/2,(mine.p.z+theirs.p.z)/2,charged?Math.min(.68,glow.z+9*frame):glow.z)
   if(sinceHit<.28&&!still){
     const kickback=sinceHit<.11?sin(PI*sinceHit/.11):-.23*sin(PI*(sinceHit-.11)/.17)
     aim.addScaledVector(impactAxis,1.5*kickback*profile.focus)
@@ -2869,6 +2878,7 @@ function render(now){
   }
   ride.updateDust?.(dt,state==='fight'||state==='finish')
   time+=dt
+  spotlight.value.z=Math.max(0,spotlight.value.z-2.4*dt)
   opponentSight.value.w=0
   let sightRival=null
   let strideTime=dt
@@ -3396,7 +3406,7 @@ function render(now){
       aim.addScaledVector(impactAxis,kickback*cam.position.distanceTo(aim))
     }
     cam.lookAt(aim)
-    if(bout)ringShot(poseDt,sinceHit)
+    if(bout)ringShot(poseDt,sinceHit,dt)
     if(sinceHit>.075)$('hurt').style.boxShadow=''
     prepareBodyCover(alive)
     poseBatch.length=0
