@@ -24,23 +24,15 @@ The woodland uses [Forest Leaves 03](https://polyhaven.com/a/forest_leaves_03), 
 
 The seven character exports are from the original Last Chad Standing production scene. The terrain license does not apply to the fighters.
 
-The [Open Motion Project by ACCAD, The Ohio State University](https://accad.osu.edu/research/motion-lab/mocap-system-and-data) supplies eleven [Male 2 motion captures](https://accad.osu.edu/sites/accad.osu.edu/files/Male2_bvh.zip) under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). The game extracts hip and knee angles from G9 Roundhouse Right T2, G15 Roundhouse Body Right and G17 Push Kick Left, aligns their heading and timing and blends them into the fighter poses.
+The [Open Motion Project by ACCAD, The Ohio State University](https://accad.osu.edu/research/motion-lab/mocap-system-and-data) supplies the [Male 2 motion captures](https://accad.osu.edu/sites/accad.osu.edu/files/Male2_bvh.zip) under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). The fighters use A1 Stand, C3 Run, D9 Victory 1, E1 Jab Left, E4 Cross Right, E6 Hook Right, E7 Uppercut Left, E8 Bounce, E10 Body Hook Right, G2 Front Kick, G4 Spinning Back Kick, G9 Roundhouse Right T2, G15 Roundhouse Body Right, G18 Push Kick Right, G19 Reverse Spin Crescent Left and G20 Reverse Spin Crescent Right.
 
-E15 Block Left Middle and E16 Block Right Middle provide the timing of the rib kick and body hook guards. The game tracks the forearm relative to the hips, then fits the recorded joint movement to the existing contact pose.
-
-E11 Block Left High and E13 Block Right High supply separate wrist, elbow and shoulder timing for defending against straight punches. The game measures motion relative to the hips and aligns peak wrist height with contact.
-
-E8 Bounce supplies hip height, weight transfer, shoulder rotation and separate hand movements between strikes. The game centres the recorded changes on each fighter's own stance and blends the end of the recording into the beginning.
-
-The E1 Jab Left, E4 Cross Right and E9 Body Hook Left captures retain the original compressed BVH data from that archive. The game trims the holds, aligns the attack direction and scales shoulder travel, wrist reach and elbow movement to each fighter's proportions.
+The takes are trimmed, turned toward the rival, mirrored where a fighter needs the other side and scaled to each fighter's leg length. moves.bin stores the rotation of each joint from an upright T pose, the middle of the hips, both toes and which feet are on the ground, at 30 frames a second.
 
 Vehicles and recorded effects use Kenney's [Car Kit 3.1](https://kenney.nl/assets/car-kit) and [Impact Sounds 1.0](https://kenney.nl/assets/impact-sounds), both under [CC0](https://creativecommons.org/publicdomain/zero/1.0/).
 
-Motion curves for jabs, crosses, hit reactions, knockouts, jogging and sprinting are adapted from [Universal Animation Library Standard](https://quaternius.com/packs/universalanimationlibrary.html) by Quaternius, [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The source GLB has SHA-256 69591853d817488edaa8fd9bf8fc1d821eaeaf789f8627b3cd23b41c4ed67997. Curves in motion.json store character-space rotation changes from the T pose and pelvis offsets in metres.
+The fall, the get up and the knockout are adapted from [Universal Animation Library Standard](https://quaternius.com/packs/universalanimationlibrary.html) by Quaternius, [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The source GLB has SHA-256 69591853d817488edaa8fd9bf8fc1d821eaeaf789f8627b3cd23b41c4ed67997.
 
 The clearing uses [Mossy Rock](https://polyhaven.com/a/mossy_rock) colour and normal maps from Poly Haven under CC0.
-
-The third punch combines the hook and recovery curves from [Universal Animation Library 2 Standard](https://quaternius.com/packs/universalanimationlibrary2.html), by Quaternius under CC0.
 
 District architecture and roads use 1K diffuse and normal textures from Poly Haven under CC0.
 

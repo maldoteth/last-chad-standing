@@ -1,5 +1,4 @@
 import {Vector3,Line3,MathUtils} from 'three'
-import {blockPose} from './blockSources.js'
 
 // Sample incoming strikes before posing either skeleton. Take the
 // strongest request per direction so a crowd cannot amplify the tuck.
@@ -7,8 +6,6 @@ export function prepareBodyCover(fighters){
   for(const f of fighters){
     f.ribCover=f.frontCover=f.hookCover=0
     f.jabCover=f.crossCover=f.templeCover=0
-    f.jabElbow=f.crossElbow=f.jabShoulder=f.crossShoulder=0
-    f.ribElbow=f.hookElbow=f.ribShoulder=f.hookShoulder=0
   }
   for(const attacker of fighters){
     const strike=attacker.attack
@@ -31,11 +28,8 @@ export function prepareBodyCover(fighters){
     const scale=reach*MathUtils.smoothstep(facing,.52,.92)
     const amount=tuck*scale
     if(straight||strike.hook||strike.rib){
-      const [hand,elbow,shoulder]=blockPose(strike,u,tuck)
       const key=strike.rib?'rib':strike.hook?'hook':strike.cross?'cross':'jab'
-      f[key+'Cover']=Math.max(f[key+'Cover'],hand*scale)
-      f[key+'Elbow']=Math.max(f[key+'Elbow'],elbow*scale)
-      f[key+'Shoulder']=Math.max(f[key+'Shoulder'],shoulder*scale)
+      f[key+'Cover']=Math.max(f[key+'Cover'],amount)
     }else if(temple)f.templeCover=Math.max(f.templeCover,amount)
     else f.frontCover=Math.max(f.frontCover,amount)
   }
