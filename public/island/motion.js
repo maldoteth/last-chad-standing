@@ -697,9 +697,19 @@ export function bindMotion(model,bones,get,cc){
     sink=0;floorShift=0;run=going=0;gait=null
     for(const g of gaits)g.share=0
   }
-  function blendFrom(time){
+  // Joint by joint, a leg lying flat would swing up over the hips on its way
+  // to being tucked in. Whole bones take the short way round instead.
+  let whole=false
+  const posed=keys.map(()=>new Q()),target=keys.map(()=>new Q())
+  function chainUp(out,from){
+    for(let k=0;k<keys.length;k++)if(parents[k]<0)out[k].copy(from[k])
+    else out[k].multiplyQuaternions(out[parents[k]],from[k])
+  }
+  function blendFrom(time,bones=false){
+    whole=bones
+    if(whole){chainUp(posed,shown);chainUp(target,rel)}
     for(let k=0;k<keys.length;k++){
-      gap[k].copy(shown[k]).multiply(q1.copy(rel[k]).invert()).normalize()
+      gap[k].copy(whole?posed[k]:shown[k]).multiply(q1.copy(whole?target[k]:rel[k]).invert()).normalize()
       if(gap[k].w<0)gap[k].set(-gap[k].x,-gap[k].y,-gap[k].z,-gap[k].w)
     }
     gapHips.copy(shownHips).sub(hips)
@@ -828,14 +838,15 @@ export function bindMotion(model,bones,get,cc){
     dir.copy(f.v).setY(0)
     if(dir.lengthSq()<.01)dir.copy(ahead).applyQuaternion(f.root.quaternion).negate()
     dir.normalize()
-    const power=clamp(push/7,.55,1.15),low=f.bodyHit,turn=clamp(f.reactionSide||0,-1,1)
+    // Someone who is getting up again always goes over on their back.
+    const power=clamp(push/7,.55,1.15),low=f.bodyHit&&f.down!=null,turn=clamp(f.reactionSide||0,-1,1)
     side.set(dir.z,0,-dir.x)
     // The struck part leads and the rest is dragged after it.
     const share=low?[2.5,2.5,1.5,1.5,1,.3,1,1,.8,.8,1,1,0,0,0,0]:[1.5,1.5,3,3,3.8,5.6,2.1,2.1,1.5,1.5,.5,.5,0,0,0,0]
     const rise=low?.5:1.5
     // A big blow takes the feet off the ground: folded round a shot to the
     // body, laid out flat by one to the head.
-    const flight=smoothstep(push,6.4,11.5)
+    const flight=Math.max(smoothstep(push,6.4,11.5),f.down==null?.85:0)
     const away=low?[2.5,2.5,1.1,1.1,.6,.2,.4,.4,0,0,.9,.9,-.2,-.2,-.4,-.4]:[1.3,1.3,.9,.9,.7,.4,.9,.9,.9,.9,1.2,1.2,1.1,1.1,1.1,1.1]
     const loft=low?[1.9,1.9,1.3,1.3,1.1,1,1.3,1.3,1.3,1.3,2.2,2.2,2.6,2.6,2.8,2.8]:[1.5,1.5,.8,.8,.6,.4,.9,.9,.9,.9,2.1,2.1,2.5,2.5,2.5,2.5]
     speeds.forEach((v,i)=>{
@@ -844,7 +855,7 @@ export function bindMotion(model,bones,get,cc){
       v.addScaledVector(dir,away[i]*flight);v.y+=loft[i]*flight
       if(i===2||i===3)v.addScaledVector(side,0).addScaledVector(dir,(i===2?1:-1)*turn*1.5*power)
     })
-    heap.start(seen,speeds,1-(low?.97:.6)*flight)
+    heap.start(seen,speeds,1-(low?.97:f.down==null?.75:.6)*flight)
     f.v.set(0,0,0)
     hinges()
   }
@@ -947,7 +958,7 @@ export function bindMotion(model,bones,get,cc){
       const jumped=raw<0||raw>=.16||last<0||lastBase.distanceToSquared(f.p)>4
       last=t
       const hold=f.heldBy?.attack,carried=hold?.kind==='f'&&hold.age>seized*hold.duration&&hold.age<released*hold.duration
-      if((f.down!=null||carried||f.slammed&&(f.fall>.98||hold))&&!(f.swim>.2)){
+      if((f.down!=null||carried||(f.slammed||f.flung)&&(f.fall>.98||hold))&&!(f.swim>.2)){
         if(!limp){
           limp=true
           if(!watched){take('Guard',0);compose();mark(f,0)}
@@ -963,12 +974,12 @@ export function bindMotion(model,bones,get,cc){
         lastBase.copy(f.p)
         model.rotation.set(0,0,0)
         lie(f,raw>0&&raw<.16?raw:0)
-        if(f.slammed&&f.down==null)f.landing=(f.landing??new V()).copy(riseFrom).negate().applyQuaternion(f.root.quaternion).add(f.sprawl)
+        if((f.slammed||f.flung)&&f.down==null)f.landing=(f.landing??new V()).copy(riseFrom).negate().applyQuaternion(f.root.quaternion).add(f.sprawl)
         return
       }
-      const waking=limp&&f.slammed&&!jumped
+      const waking=limp&&(f.slammed||f.flung)&&!jumped
       if(limp){
-        limp=false;watched=0;f.sprawl=f.landing=null;f.slammed=false
+        limp=false;watched=0;f.sprawl=f.landing=null;f.slammed=f.flung=false
         woke=waking&&f.fall>0?1.88-f.fall:.73
       }else if(f.fall<=0)woke=.73
       if(jumped){fresh();watched=0;velocity.set(0,0,0);settled=false}
@@ -1010,13 +1021,20 @@ export function bindMotion(model,bones,get,cc){
       if(f.swim>.2)mode='air'
       const key=name+(f.attack&&name!=='Guard'?'!':'')
       if(jumped||!settled){blendAge=1;blendTime=.1;settled=true}
-      else if(waking)blendFrom(.36)
+      else if(waking)blendFrom(.46,true)
       else if(key!==source&&!(f.attack&&source===name))blendFrom(time)
       source=key
       if(blendAge<blendTime){
         blendAge+=dt
         const u=clamp(blendAge/blendTime,0,1),w=1-u*u*u*(u*(6*u-15)+10)
-        for(let k=0;k<keys.length;k++)rel[k].premultiply(q1.copy(identity).slerp(gap[k],w))
+        if(whole)chainUp(target,rel)
+        for(let k=0;k<keys.length;k++){
+          q1.copy(identity).slerp(gap[k],w)
+          if(!whole){rel[k].premultiply(q1);continue}
+          posed[k].multiplyQuaternions(q1,target[k])
+          if(parents[k]<0)rel[k].copy(posed[k])
+          else rel[k].copy(posed[parents[k]]).invert().multiply(posed[k])
+        }
         hips.addScaledVector(gapHips,w)
       }
       for(let k=0;k<keys.length;k++)shown[k].copy(rel[k])
@@ -1027,8 +1045,11 @@ export function bindMotion(model,bones,get,cc){
         compose()
         if(woke!==.73&&blendAge<blendTime){
           // Turning from the heap into the get-up must not dip into the floor.
+          // On a slope they lie lower or higher than where they will stand.
+          toWorld(f,v1.copy(hips))
+          const lies=clamp(ground(v1.x,v1.z)-f.p.y,-.5,.5)*(1-blendAge/blendTime)+.05
           const low=Math.min(...pointKeys.filter((k,i)=>i<6||i>9).map(k=>at[k].y))
-          if(low<.05){hips.y+=.05-low;compose()}
+          if(low<lies){hips.y+=lies-low;compose()}
         }
         mark(f,dt)
         for(const foot of feet){foot.planted=false;foot.swing=null;foot.weight=0;foot.offset.set(0,0,0);foot.turn=0}
