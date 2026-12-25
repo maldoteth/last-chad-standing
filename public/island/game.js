@@ -377,6 +377,10 @@ let coached=Number(localStorage.getItem('lcs-bouts'))||0
 // A one on one is filmed from the side. `ringView` is on once a bout starts.
 const profile=sideView({height:(x,z)=>height(x,z),open:p=>free(p,.2,false,true)})
 let ringView=null
+// The last two in a battle royale settle it the same way. `paired` is on
+// while they are close enough for it, `called` once it has been called.
+let paired=false,called=false
+const single=()=>!!bout||paired
 const cut=cutaway({height:(x,z)=>height(x,z)})
 const thicket=clearing(scene)
 const panel=fightHud(low),lawn=meadow(scene,low,world),mat=arenaFloor(scene,(x,z)=>height(x,z),low)
@@ -461,7 +465,7 @@ function soundLandings(){
       spray.slam?.(fallSite)
       if(state==='fight'){
         impactTime=.1;impactAt=time
-        fury.show(f,nearest(f)??null,fallSite,{flash:.5,lines:.9,hold:bout?.14:.08})
+        fury.show(f,nearest(f)??null,fallSite,{flash:.5,lines:.9,hold:single()?.14:.08})
       }
       controller.rumble(1,220)
     }
@@ -919,7 +923,7 @@ function reset(){
   arrival=null
   takeControl()
   shotZoom(1)
-  finish=ringView=null
+  finish=ringView=null;paired=called=false
   elapsed=0;zone=soloZone;self=null;watching=false;vehicleControls();radius=zone.wall;ko=0;yaw=.36;pitch=.15;cool=ttl=impactTime=0;impactAt=-1
   poseCarry=0
   clash.clear()
@@ -1146,7 +1150,7 @@ function mood(){
   if(state==='finish')return 'off'
   if(state!=='fight')return 'rest'
   if(bout?.held)return 'hold'
-  return bout&&(Math.min(...bout.wins)>0||alive.some(f=>f.hp<=25))?'last':'fight'
+  return called||bout&&(Math.min(...bout.wins)>0||alive.some(f=>f.hp<=25))?'last':'fight'
 }
 $('pause').onclick=pause
 window.onblur=()=>{if(online.active)input.clear();else pause()}
@@ -1243,7 +1247,7 @@ function act(f,k,special=null,quick=null){
     const target=nearest(f),move=style.special
     if(f.hype<100||!target||target.swim>0||target.fall>0||f.p.distanceTo(target.p)>4.6||
       freightRoutes.separates(f.p,target.p)){
-      if(f===me)message(f.hype<100?'Land hits to charge '+move.name:'Get closer for '+move.name)
+      if(f===me)message(f.hype<100?'Land hits to charge '+move.name:target?.fall>0?'Let them get up first':'Get closer for '+move.name)
       return
     }
     f.hype=0;f.block=false;f.attack=null;f.link=null
@@ -1673,7 +1677,7 @@ function resolve(f,a,tip,contact,told=null){
     const ended=b.hp<=0&&!b.remote
     if(ended&&tip&&a.kind!=='f')lastBlow={f,b,point:tip.clone(),time}
     // With others still fighting there is no time to hang around.
-    if(!bout)impactTime*=.55
+    if(!single())impactTime*=.55
     // A signature move, a smash in the air and the last blow of a fight
     // go off in the colour of whoever threw it.
     const signed=!guard&&(a.special||a.rush||a.air||ended),{hue}=styles[f.id]
@@ -1682,13 +1686,13 @@ function resolve(f,a,tip,contact,told=null){
     else if(!guard&&!(a.kind==='f'&&b.slammed&&!ended)&&(tip||ended)){
       const big=ended||a.special||felled
       fury.show(b,f,tip??null,{flash:big?1:heavy||counter?.6:.4,lines:ended||a.special?1:felled||counter||a.dash?.8:heavy?.45:0,
-        hold:!bout?.08:ended?.42:a.special?.2:felled||counter||a.dash?.12:.05,hue:signed?hue:null})
+        hold:!single()?.08:ended?.42:a.special?.2:felled||counter||a.dash?.12:.05,hue:signed?hue:null})
     }
     // Bigger blows shake harder, and taking one shakes more than landing it.
     const weight=guard?.25:a.special||a.kind==='f'||b.hp<=0?1:kick||a.hook||a.cross?.6:.35
     controller.rumble(b===me?weight:weight*.6,60+150*weight)
     panel.hit({mine:f===me,damage,guard,parry,counter,special:a.special?styles[f.id].special.name:a.air?'Air smash':null,streak:f.streak})
-    if(parry)fury.show(f,b,contact??tip??null,{flash:.6,lines:.6,hold:bout?.12:.06})
+    if(parry)fury.show(f,b,contact??tip??null,{flash:.6,lines:.6,hold:single()?.12:.06})
     if(b.hp<=0&&f===me&&!b.remote&&!online.active)scored(b)
   }
 }
@@ -1814,7 +1818,7 @@ function sprintOff(f,b){
   dust.puff(f.p,.7);dig(f.p,.35,f.v)
   if(mix&&!muted)mix.dash(soundPan(f.p),f===me||b===me?1:.5)
   if(f!==me&&b!==me)return
-  fury.show(b,f,null,{flash:0,lines:.5,hold:bout?.16:.1})
+  fury.show(b,f,null,{flash:0,lines:.5,hold:single()?.16:.1})
   jolt=Math.min(1,jolt*.5+.2)
 }
 // Specials open with a readable wind-up: a sprint into range or a
@@ -1824,11 +1828,11 @@ function windUp(f){
     panel.call(styles[f.id].special.name,f===me,styles[f.id].ink)
     if(f===me)notice=0
     // Cut to their face for a blink, then back to the fight.
-    if(bout&&!reducedCamera.matches){closeup={f,at:time};fury.show(f,null,null,{flash:0,hold:.3,hue:styles[f.id].hue})}
+    if(single()&&!reducedCamera.matches){closeup={f,at:time};fury.show(f,null,null,{flash:0,hold:.3,hue:styles[f.id].hue})}
     if(mix&&!muted)mix.charge(soundPan(f.p))
   }
   // One beat to see it coming, for both fighters.
-  if(bout&&(f===me||f.wind.target===me)){
+  if(single()&&(f===me||f.wind.target===me)){
     impactTime=Math.max(impactTime,.36)
     if(f===me)controller.rumble(.4,130)
   }
@@ -1856,7 +1860,7 @@ function windStep(f,walk,dt){
   f.cd=0
   // Catch them with their guard down and the signature move comes at the
   // end of a flurry.
-  if(bout&&!w.move.dash&&gap<1.7&&!b.block&&b.evade<=0&&!b.fall)f.rush={from:w,target:b,step:0,wait:0}
+  if(single()&&!w.move.dash&&gap<1.7&&!b.block&&b.evade<=0&&!b.fall)f.rush={from:w,target:b,step:0,wait:0}
   else act(f,w.move.key,w)
 }
 // Fists that meet in the air. Both arms bounce, sparks fly, and with
@@ -1877,10 +1881,10 @@ const clash=clashes({
     // Both colours meet in the middle and fly back at their owners.
     if((first||last)&&!reducedCamera.matches)for(const [x,side] of [[f,-1],[b,1]])
       paint.burst(at,away.clone().multiplyScalar(side),styles[x.id].hue,.85,cam)
-    impactTime=(first?.13:last?.1:.035)*(bout?1:.55)
+    impactTime=(first?.13:last?.1:.035)*(single()?1:.55)
     jolt=Math.min(1,jolt*.5+(first||last?.75:.45))
     heat=Math.min(1,heat+.2)
-    fury.show(b,f,at,{flash:0,lines:first||last?.9:.6,hold:!bout?.08:first?.24:.16})
+    fury.show(b,f,at,{flash:0,lines:first||last?.9:.6,hold:!single()?.08:first?.24:.16})
     controller.rumble(first||last?.8:.4,90)
     excite(first||last?.7:.3)
     if(mix&&!muted)mix.clash(kind,soundPan(at),first||last?1:.72)
@@ -1934,7 +1938,7 @@ function warmUp(f,rival,at,dt){
 }
 function flurry(f,dt){
   const r=f.rush,b=r.target,a=f.attack,list=r.from.move.rush
-  if(!bout||f.stun>0||f.fall>0||f.heldBy||f.hp<=0||b.hp<=0){f.rush=null;return}
+  if(!single()||f.stun>0||f.fall>0||f.heldBy||f.hp<=0||b.hp<=0){f.rush=null;return}
   f.link=null;f.block=false
   if(a&&!a.landed&&!a.done)return
   if(a?.landed&&(r.wait+=dt)<.045)return
@@ -2042,7 +2046,7 @@ function update(dt){
   if(!bout?.held&&!watching){
     // Online, one of the two machines calls it for both.
     const foe=me.attack?.target
-    if(foe&&(!foe.remote||me.id<foe.id)&&clash.watch(me,foe,elapsed,!!bout))online.emit('x',{f:me.id,t:foe.id})
+    if(foe&&(!foe.remote||me.id<foe.id)&&clash.watch(me,foe,elapsed,!!bout||paired&&!online.active))online.emit('x',{f:me.id,t:foe.id})
     clash.step(dt,elapsed,input.has('j'))
   }
   // One more clean hit could end it.
@@ -2883,7 +2887,7 @@ function ringShot(dt,sinceHit,frame){
   // Get down in front of a signature move, and cut back wide as it lands.
   const signing=f=>f.wind&&!f.wind.move.dash?1:f.rush?1-.6*f.rush.step/f.rush.from.move.rush.length:f.attack?.special&&!f.attack.landed&&!f.attack.done?.4:0
   const swoop=still||clash.live?0:signing(mine)||-signing(theirs)
-  const aim=profile.update(mine,theirs,cam,dt,{drama,swoop,free:!!drag||elapsed<manualUntil,cut:bout.held&&bout.intro<.4})
+  const aim=profile.update(mine,theirs,cam,dt,{drama,swoop,free:!!drag||elapsed<manualUntil,cut:!!bout?.held&&bout.intro<.4})
   // Let the scenery fall away from the pair until it lands or misses.
   const charged=drama&&[mine,theirs].some(f=>f.wind||f.attack?.rush&&!f.attack.shadow||f.attack?.special&&!f.attack.done)
   const glow=spotlight.value
@@ -2896,6 +2900,41 @@ function ringShot(dt,sinceHit,frame){
   heat=Math.max(0,heat-.32*frame)
   rattle(frame,aim)
   if(closeup)faceShot()
+}
+// Somewhere to film the pair from: level ground with nothing in the way on at
+// least one side of them.
+function roomy(a,b){
+  const middle=a.p.clone().lerp(b.p,.5),line=b.p.clone().sub(a.p).setY(0).normalize(),spot=new V()
+  return [1,-1].some(way=>{
+    for(let s=.8;s<4;s+=.4){
+      spot.set(middle.x+way*s*line.z,middle.y+1,middle.z-way*s*line.x)
+      if(height(spot.x,spot.z)>middle.y+.6||!free(spot,.2,false,true))return false
+    }
+    return true
+  })
+}
+// Close in on the last rival in a battle royale and it turns into a one on
+// one: the view from the side, flurries and all. Run for it and it's over.
+function lastTwo(){
+  // The blow that ends it falls in the same frame. Stay for it.
+  if(paired&&state!=='fight')return true
+  const rival=alive.length===2&&me.hp>0&&!watching&&!ride.active&&!aftermath&&!drop?.route&&nearest(me)
+  const on=!!rival&&!(me.swim>0)&&!(rival.swim>0)&&Math.abs(rival.p.y-me.p.y)<1.2&&
+    rival.p.distanceTo(me.p)<(paired?7.5:4.2)&&(paired||roomy(me,rival))
+  if(on===paired)return on
+  paired=on
+  $('hud').classList.toggle('duel',on)
+  if(!on){
+    ringView=chase=null;heat=spotlight.value.z=0
+    if(rival)yaw=PI-Math.atan2(rival.p.x-me.p.x,rival.p.z-me.p.z)
+  }else if(!called){
+    called=true
+    panel.say('Last two','plain',1300)
+    announce('final_round')
+    excite(1)
+    if(!reducedCamera.matches)fury.show(me,rival,null,{flash:0,lines:.7,hold:.2})
+  }
+  return on
 }
 // Open a round from the side with both fighters in frame, a little lower
 // and closer than the fight itself. Start from the end with a clear view.
@@ -3918,7 +3957,7 @@ function render(now){
       head.y-=lower;aim.y-=lower
     }
     const framing=1.32-.149*inside+.664*kickView+.21*clamp(range-1)
-    let distance=T.MathUtils.lerp(cam.aspect<1?3.9:3.05,Math.max(framing,(2.02-.12*inside)/cam.aspect),duel)+duel*(crowd*1.05+felled*(.3+.72*Math.max(0,range-2.2)))+3.74*sweep+8.78*ledge+2.55*exterior-(cam.aspect<1?.35:.7)*beside
+    let distance=T.MathUtils.lerp(cam.aspect<1?3.9:3.05,Math.max(framing,(2.02-.12*inside)/cam.aspect),duel)+duel*(crowd*1.05+felled*(.3+.72*clamp(range-2.2,0,5)))+3.74*sweep+8.78*ledge+2.55*exterior-(cam.aspect<1?.35:.7)*beside
     // Keep the chase view for the first step out of a parked car.
     // Sweep the blended boom through the same walls as normal play.
     if(arrival){
@@ -4073,7 +4112,7 @@ function render(now){
       aim.addScaledVector(impactAxis,kickback*cam.position.distanceTo(aim))
     }
     cam.lookAt(aim)
-    if(bout)ringShot(poseDt,sinceHit,dt)
+    if(bout||lastTwo())ringShot(poseDt,sinceHit,dt)
     else rattle(dt,aim)
     if(sinceHit>.075)$('hurt').style.boxShadow=''
     prepareBodyCover(alive)
@@ -4459,14 +4498,14 @@ function render(now){
   if(unfaced&&(ringView||crown!=null)){mat.face(cam.position);unfaced=false}
   lawn.update(cam.position,time,state==='map'?[]:roster,state==='map')
   faced=state==='fight'&&!ride.active?nearest(me):null
-  panel.update(state==='fight'?me:null,faced,elapsed,styles,!!bout)
+  panel.update(state==='fight'?me:null,faced,elapsed,styles,single())
   online.draw(cam,dt)
   cam.updateMatrixWorld()
   fury.update(dt)
   const aside=[]
   if(closeup?.rival?.root.visible)aside.push(closeup.rival.root)
   // In a crowd, somebody else's back must not cover the player's own fight.
-  if(state==='fight'&&!bout)for(const f of alive){
+  if(state==='fight'&&!single())for(const f of alive){
     if(f===me||f===faced||!f.root.visible||ride.active)continue
     const reach=Math.hypot(f.p.x-cam.position.x,f.p.y+1.2-cam.position.y,f.p.z-cam.position.z)
     f.tooClose=reach<(f.tooClose?1.75:1.4)
