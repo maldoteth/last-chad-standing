@@ -3,7 +3,7 @@ import {footprints} from './soles.js'
 import {land as ground,earth,riverUnderpass,groundBelowSpan} from './field.js'
 import {keys,clips,sample,frameSet} from './moves.js'
 import {ragdoll} from './ragdoll.js'
-import {forms,aimsLow} from './styles.js'
+import {forms,aimsLow,limb,strikeAt,twice} from './styles.js'
 
 const Q=T.Quaternion,V=T.Vector3
 const {clamp,lerp,smoothstep}=T.MathUtils
@@ -24,14 +24,12 @@ const armKeys=keys.map(key=>/clavicle|arm|hand/.test(key))
 const ankleRest=.1073,toeRest=.0375
 // When the kicking foot is back on the floor, shared with the landing
 // camera and sound.
-const plants={Side:.92,Axe:.74,Crescent:.85,Back:.87}
+const plants={Side:.92,Axe:.74,Crescent:.85,Back:.87,Switch:.83,Double:.97,Compass:.82}
 export const kickPlant=a=>plants[forms[a.form]]??(a.rib?.8:a.round?.94:.72)
 export const kickSettle=.196
-// Contact lands inside the window that the combat step tests.
-export const strikeAt=a=>a.kind==='k'?.505:.47
 
 // The move that carries each attack, and where its wind-up ends.
-const spins={0:'Tornado',4:'SpinBack',7:'Hurricane'}
+const spins={0:'Tornado',4:'SpinBack',7:'Compass'}
 function moveFor(f,a){
   if(forms[a.form])return forms[a.form]
   if(a.kind==='k'){
@@ -41,6 +39,8 @@ function moveFor(f,a){
   return a.upper?'Upper':a.hook?a.high?'Hook':'BodyHook':a.cross?'Cross':'Jab'
 }
 const windShare=.44
+// Frames between the two blows of a double kick.
+const doubleGap=7
 // Each fighter keeps their own guard over the shared footwork: where the
 // lead and rear fists sit from the head, how low the hips are, how far
 // the chest leans, and how lively the rhythm is.
@@ -58,7 +58,8 @@ const guards=[
 // then how far the face or the ribs stand out in front of the rival.
 const past=(leg,name)=>leg?/Front|Teep|Side|^Back$/.test(name)?.21:.12:/^Body/.test(name)?.24:.23
 const strikes={Jab:[0,0],Cross:[0,1],Hook:[0,0],BodyHook:[0,0],Upper:[0,1],Front:[1,0],Teep:[1,0],Round:[1,1],Rib:[1,1],
-  Side:[1,0],Axe:[1,0],Crescent:[1,1],Backfist:[0,0],BodyJab:[0,0],BodyCross:[0,1],Back:[1,0],Tornado:[1,1],Hurricane:[1,1],SpinBack:[1,1]}
+  Side:[1,0],Axe:[1,0],Crescent:[1,1],Backfist:[0,0],BodyJab:[0,0],BodyCross:[0,1],Back:[1,0],Tornado:[1,1],SpinBack:[1,1],
+  Switch:[1,0],Double:[1,0],Overhand:[0,1],Compass:[1,1]}
 
 export function bindMotion(model,bones,get,cc){
   const middle=['_l','_r'].map((s,i)=>get('middle_01'+s,'LR'[i]+'_Mid1'))
@@ -727,6 +728,11 @@ export function bindMotion(model,bones,get,cc){
       const from=a.special?clip.contact*(clip===clips[spins[f.id]]?windShare:.3):0
       // Come back at a natural speed. The next move takes over from
       // wherever the limb has got to.
+      if(twice(a)){
+        const pop=strikeAt({kind:'k'}),head=strikeAt({kind:'k',second:true})
+        return [name,u<pop?clip.contact*u/pop:u<head?clip.contact+doubleGap*(u-pop)/(head-pop):
+          clip.contact+doubleGap+(clip.count-1-clip.contact-doubleGap)*(u-head)/(1-head),'act',.075]
+      }
       const left=clip.count-1-clip.contact
       const rate=Math.min(left/(1-c),a.duration*30*(a.kind==='k'?2.2:1.7))
       const frame=u<c?from+(clip.contact-from)*u/c:clip.contact+rate*(u-c)
@@ -1062,7 +1068,7 @@ export function bindMotion(model,bones,get,cc){
     for(let i=0;i<2;i++){
       const s=i?-1:1
       const low=Math.max(i?f.hookCover||0:f.ribCover||0,.8*(f.frontCover||0))
-      const temple=i?0:f.templeCover||0
+      const temple=(i?f.farTempleCover:f.templeCover)||0
       fist.set(s*(.088+.04*temple),.035+.05*temple-.17*low,.135-.05*temple+.03*low).multiplyScalar(scale).add(head)
       reach('arm',i,fist.clone(),shell*.92)
     }
@@ -1118,7 +1124,9 @@ export function bindMotion(model,bones,get,cc){
     }
     const kicking=a.kind==='k',c=strikeAt(a)
     const hold=a.guarded||a.landed?.03:.015
-    const weight=smoothstep(u,c-(kicking?.24:.22),c-.025)*(1-smoothstep(u,c+hold,c+hold+(kicking?.17:.15)))
+    // The first half of a double kick lets go in time for the second.
+    const lead=a.second?.115:kicking?.24:.22,free=twice(a)&&!a.second?.045:kicking?.17:.15
+    const weight=smoothstep(u,c-lead,c-.025)*(1-smoothstep(u,c+Math.min(hold,free/3),c+Math.min(hold,free/3)+free))
     if(weight<=0)return
     if(!a.mark||!a.landed&&!a.guarded&&!a.done){
       const delta=b.p.clone().sub(f.p)
@@ -1130,7 +1138,7 @@ export function bindMotion(model,bones,get,cc){
     if(a.mark===true||!a.landed&&!a.guarded&&!a.done){
       const body=aimsLow(a)
       const goal=toLocal(f,(body?b.targets.chest:b.targets.head).getWorldPosition(new V()))
-      const i=kicking?a.round?1:0:a.cross?1:0
+      const i=limb(a)
       const tip=at[id[(kicking?'foot':'hand')+sides[i]]]
       // Stop short along the line the limb is already travelling.
       const straight=!a.round&&!a.hook&&!a.upper
@@ -1144,7 +1152,7 @@ export function bindMotion(model,bones,get,cc){
       a.mark=toWorld(f,goal)
     }
     const goal=toLocal(f,(a.guarded&&a.contact?a.contact:a.mark).clone())
-    const i=kicking?a.round?1:0:a.cross?1:0
+    const i=limb(a)
     const tip=at[id[(kicking?'foot':'hand')+sides[i]]]
     const off=goal.clone().sub(tip),far=off.length(),limit=kicking?.36:.3
     if(far>limit*2)return

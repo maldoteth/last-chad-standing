@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {limb} from './styles.js'
 
 // Loose stone at the edge of Ember Crossing. Each chip takes a short
 // hop off the broken lip before dropping past the basalt supports.
@@ -204,7 +205,7 @@ export function impacts(scene,low){
       const kick=attack.kind==='k'
       const heavy=kick||attack.hook
       const yaw=Math.atan2(direction.x,direction.z)
-      let glance=kick&&attack.round?.62:attack.hook?-.51:0
+      let glance=(limb(attack)?1:-1)*(kick&&attack.round?.62:attack.hook?.51:0)
       let lift=0,speed=1
       if(attack.approachTip){
         const travel=tip.clone().sub(attack.approachTip)

@@ -30,7 +30,7 @@ import {kickPlant,kickSettle} from './motion.js'
 import {build,V,cos,sin,PI,tau,clamp,gallery,bank} from './world.js'
 import {fighter,loadRoster,warmRoster,studioLight} from './fighters.js'
 import {makePortal} from './portal.js'
-import {styles,punch,leadKick,formOf,aimsLow,parryWindow} from './styles.js'
+import {styles,punch,leadKick,formOf,aimsLow,limb,strikeAt,twice,parryWindow} from './styles.js'
 import {fightHud} from './fightHud.js'
 import {fighterSelect} from './fighterSelect.js'
 import {gamepad} from './gamepad.js'
@@ -1162,12 +1162,12 @@ function act(f,k,special=null){
       if(f.round){
         // Commit at launch. A change of guard after the chamber must
         // never redirect the foot or bypass a block.
-        rib=token==='rib'||!special&&target.block
-        f.cd=rib?.86:.9
+        rib=/^(rib|double)$/.test(token)||!special&&target.block
+        f.cd=token==='double'?1.15:rib?.86:.9
       }
     }
     if(!special)f.cd/=style.tempo
-    const form=k==='f'||rib?0:formOf(token)
+    const form=k==='f'||rib&&token!=='double'?0:formOf(token)
     f.attack={kind:k,round:k==='k'&&f.round,rib,cross,hook,upper,high,form,special:!!special,age:0,duration:f.cd,damage,reach,target,done:false}
     f.lastMove=k
     sendAttack(f)
@@ -1327,7 +1327,8 @@ function resolve(f,a,tip,contact,told=null){
   // attacker open. Hitting a fighter mid-swing counts as a counter.
   const parry=told?told.parry:guard&&!a.special&&(b===me&&!watching||b.remote&&b.human||b.mind?.answer==='parry')&&elapsed-b.blockAt<parryWindow
   const counter=told?told.counter:!guard&&a.kind!=='f'&&!!(b.attack&&!b.attack.done&&b.attack.kind!=='f'||b.open>elapsed)
-  const damage=told?told.damage:Math.round(parry?0:guard?(a.special?a.damage*.4:3):a.damage*(counter?1.3:1))
+  const share=twice(a)?a.second?.65:.5:1
+  const damage=told?told.damage:Math.round(parry?0:guard?(a.special?a.damage*.4:3):a.damage*share*(counter?1.3:1))
   if(!told)online.emit('h',{f:f.id,t:b.id,guard,parry,counter,damage,k:a.kind})
   b.hp-=damage
   if(b.remote)b.hp=Math.max(1,b.hp)
@@ -1369,7 +1370,7 @@ function resolve(f,a,tip,contact,told=null){
     // Measure the opposing moment about the attacker's planted foot
     // before the guard separates. A square catch has little twist.
     if(a.kind==='k'&&contact){
-      const pivot=f.targets.legs[a.round?0:1][2].getWorldPosition(new V())
+      const pivot=f.targets.legs[1-limb(a)][2].getWorldPosition(new V())
       const torque=(contact.x-pivot.x)*impulse.z-(contact.z-pivot.z)*impulse.x
       a.blockTurn=T.MathUtils.clamp(torque/.64,-1,1)
     }
@@ -1399,7 +1400,7 @@ function resolve(f,a,tip,contact,told=null){
   else{
     b.guardImpact=null
     // Sample the defender before cancelling an interrupted stride.
-    const raisedLeg=b.attack?.kind==='k'?(b.attack.round?1:0):-1
+    const raisedLeg=b.attack?.kind==='k'?limb(b.attack):-1
     const raised=b.targets.legs[raisedLeg]
     const punchArm=b.attack?.kind==='j'?(b.attack.cross?1:0):-1
     const punching=b.targets.arms[punchArm]
@@ -1415,7 +1416,8 @@ function resolve(f,a,tip,contact,told=null){
     // an open swing puts them down.
     b.stun=kick?(a.rib?.44:.48):a.hook||a.upper?.4:a.cross?.34:.27
     b.attack=null;b.combo=0
-    b.reactionSide=a.kind==='k'?(a.rib?.87:a.round?1:-.23):(a.hook?-1.14:a.cross?.72:-.63)
+    const from=limb(a)?1:-1
+    b.reactionSide=a.kind==='k'?a.round?from*(a.rib?.87:1):-.23:a.hook?1.14*from:a.cross?.72:-.63
     b.bodyHit=body
     if(tip&&b.footing){
       const centre=(body?b.targets.chest:b.targets.head).getWorldPosition(new V())
@@ -1434,7 +1436,7 @@ function resolve(f,a,tip,contact,told=null){
       b.root.rotation.y=Math.atan2(-direction.x,-direction.z)
     }
     if(drop)b.v.setScalar(0)
-    b.v.addScaledVector(direction,a.kind==='f'?10:a.special?9:a.kind==='k'?5.4:a.hook||a.upper||a.cross?3.6:2.8)
+    b.v.addScaledVector(direction,a.kind==='f'?10:a.special?9:a.kind==='k'?twice(a)&&!a.second?1.6:5.4:a.hook||a.upper||a.cross?3.6:2.8)
     excite(b.hp<=0?1:drop?.85:counter?.7:kick||a.hook||a.upper?.4:.2)
   }
   const personal=f===me||b===me
@@ -1781,7 +1783,11 @@ function update(dt){
         const ideal=a.kind==='f'?.94:Math.max(apart,f.targets.range(f,a)??1)
         const step=spacing.length()-ideal
         if(step>0&&spacing.length()<2.2&&a.target.evade<=0&&!a.target.fall){
-          f.p.addScaledVector(spacing.normalize(),Math.min(step,dt*(a.kind==='j'?2.5:a.kind==='f'?3.5:2)))
+          // Stay with a rival who gives ground, so a strike thrown in
+          // range still gets there. Only a dodge leaves it behind.
+          const pace=a.kind==='j'?2.5:a.kind==='f'?3.5:2
+          const chase=a.kind==='f'?0:Math.min(5,step/Math.max(dt,.4*a.duration-a.age))
+          f.p.addScaledVector(spacing.normalize(),Math.min(step,dt*Math.max(pace,chase)))
         }
         const bearing=Math.atan2(a.target.p.x-f.p.x,a.target.p.z-f.p.z)
         const delta=bearing-f.root.rotation.y
@@ -2024,17 +2030,26 @@ function retractPunch(f){
 }
 // Preserve the actual contact pose for a frame. A hit applies velocity,
 // stun and reaction only after both skeletons have finished alignment.
-const contactStart=a=>a.kind==='k'?.475:.45
-const contactEnd=a=>a.kind==='k'?.555:.525
+const contactStart=a=>strikeAt(a)-(a.kind==='k'?.03:.02)
+const contactEnd=a=>strikeAt(a)+(a.kind==='k'?.05:.055)
+// The second half of a double kick is a fresh blow from the same leg,
+// up to the head this time.
+function rechamber(f){
+  const a=f.attack
+  if(!a?.done||a.second||!twice(a)||a.age/a.duration<.565||f.open>elapsed)return
+  Object.assign(a,{second:true,rib:false,done:false,landed:false,guarded:false,mark:null,contact:null,
+    contactVelocity:null,sampleTip:null,sampleAge:undefined,approachTip:null,blockSurface:null,blockedAt:null,strikeHit:null})
+}
 function impactFrame(){
   for(const f of alive){
+    rechamber(f)
     const a=f.attack
     if(!a||a.kind==='f'||a.done||f.hp<=0)continue
     const kick=a.kind==='k',u=a.age/a.duration
     if(u<.23)continue
     if(u>contactEnd(a)+1e-6){a.done=true;continue}
     const b=a.target
-    const joint=kick?f.targets.legs[a.round?1:0][2]:f.targets.arms[a.cross?1:0][2]
+    const joint=kick?f.targets.legs[limb(a)][2]:f.targets.arms[a.cross?1:0][2]
     const tip=joint.getWorldPosition(new V())
     const sampleDt=a.age-a.sampleAge
     if(sampleDt>.001&&sampleDt<.14){
@@ -2077,7 +2092,7 @@ function impactFrame(){
         contact=guard.point
         a.blockSurface=guard
         if(kick){
-          const knee=f.targets.legs[a.round?1:0][1].getWorldPosition(new V())
+          const knee=f.targets.legs[limb(a)][1].getWorldPosition(new V())
           a.caughtShin=tip.clone().sub(knee).normalize()
           a.caughtBoot=joint.getWorldQuaternion(new T.Quaternion())
         }
@@ -2614,7 +2629,7 @@ const online=onlineMatch({
   hit(f,b,told){
     const live=f.attack?.target===b&&f.attack.kind===told.k?f.attack:null
     const a=live??{kind:told.k,age:0,duration:.4,target:b,reach:9}
-    const joint=a.kind==='k'?f.targets.legs[a.round?1:0][2]:f.targets.arms[a.cross?1:0][2]
+    const joint=a.kind==='k'?f.targets.legs[limb(a)][2]:f.targets.arms[a.cross?1:0][2]
     const tip=joint.getWorldPosition(new V())
     a.done=true
     resolve(f,a,tip,told.guard?tip.clone():null,told)

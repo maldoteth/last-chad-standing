@@ -1,4 +1,5 @@
 import {Vector3,Vector4} from 'three'
+import {limb} from './styles.js'
 
 // The pose sampler runs before this pass. Project both samples through
 // the current camera so pans and a change of framing cannot smear a fist.
@@ -32,7 +33,7 @@ export function shutter(camera){
         if(fighter.attack||!(fighter.flinch>0)||!fighter.targets.arms[fighter.guardArm])continue
       }else if(action.kind==='f')continue
       const kick=!blocking&&action.kind==='k'
-      const side=blocking?fighter.guardArm:(kick?action.round:action.cross)?1:0
+      const side=blocking?fighter.guardArm:limb(action)
       const chain=kick?fighter.targets.legs[side]:fighter.targets.arms[side]
       chain[0].getWorldPosition(socket)
       chain[1].getWorldPosition(start)

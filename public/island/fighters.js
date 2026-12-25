@@ -3,6 +3,7 @@ import {islandAsset} from './islandAsset.js'
 import {catchFirelight} from './ventLight.js'
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
 import {bindMotion} from './motion.js'
+import {limb} from './styles.js'
 import * as T from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {clone} from 'three/addons/utils/SkeletonUtils.js'
@@ -757,7 +758,7 @@ function guardLighting(model,targets){
       const u=a.age/a.duration
       if(u<=.15||u>=.81)continue
       const kick=a.kind==='k'
-      const chain=kick?attacker.targets.legs[a.round?1:0]:attacker.targets.arms[a.cross?1:0]
+      const chain=kick?attacker.targets.legs[limb(a)]:attacker.targets.arms[a.cross?1:0]
       chain[2].getWorldPosition(tip)
       const gap=Math.min(tip.distanceToSquared(points[4]),tip.distanceToSquared(points[5]))
       if(gap>=best)continue

@@ -1,12 +1,12 @@
 import {Vector3,Line3,MathUtils} from 'three'
-import {aimsLow} from './styles.js'
+import {aimsLow,limb} from './styles.js'
 
 // Sample incoming strikes before posing either skeleton. Take the
 // strongest request per direction so a crowd cannot amplify the tuck.
 export function prepareBodyCover(fighters){
   for(const f of fighters){
     f.ribCover=f.frontCover=f.hookCover=0
-    f.jabCover=f.crossCover=f.templeCover=0
+    f.jabCover=f.crossCover=f.templeCover=f.farTempleCover=0
   }
   for(const attacker of fighters){
     const strike=attacker.attack
@@ -15,8 +15,10 @@ export function prepareBodyCover(fighters){
     const f=strike.target
     if(f.attack||f.heldBy||f.down!=null||f.fall||f.evade>0||f.hp<=0)continue
     if(!strike.guarded&&(strike.landed||!f.block||f.en<=7))continue
-    const u=strike.age/strike.duration
+    const u=strike.age/strike.duration-(strike.second?.175:0)
     const straight=strike.kind==='j'&&!strike.hook
+    // Blows from the rear side arrive at the left of the guard.
+    const rear=limb(strike),wide=strike.hook&&rear
     const temple=strike.kind==='k'&&strike.round&&!strike.rib
     const tuck=straight?MathUtils.smoothstep(u,.135,.409)*(1-MathUtils.smoothstep(u,.545,.913)):
       temple?MathUtils.smoothstep(u,.19,.405)*(1-MathUtils.smoothstep(u,.55,.802)):
@@ -28,10 +30,13 @@ export function prepareBodyCover(fighters){
     const reach=strike.guarded?1:1-MathUtils.smoothstep(f.p.distanceTo(attacker.p),strike.reach,strike.reach+.16)
     const scale=reach*MathUtils.smoothstep(facing,.52,.92)
     const amount=tuck*scale
-    if(straight&&!aimsLow(strike)||strike.hook||strike.rib){
-      const key=strike.rib?'rib':strike.hook?'hook':strike.cross?'cross':'jab'
+    if(straight&&!aimsLow(strike)||strike.hook&&!wide||strike.rib){
+      const key=strike.rib?rear?'rib':'hook':strike.hook?'hook':strike.cross?'cross':'jab'
       f[key+'Cover']=Math.max(f[key+'Cover'],amount)
-    }else if(temple)f.templeCover=Math.max(f.templeCover,amount)
+    }else if(temple||wide){
+      const key=rear?'templeCover':'farTempleCover'
+      f[key]=Math.max(f[key],amount)
+    }
     else f.frontCover=Math.max(f.frontCover,amount)
   }
 }
