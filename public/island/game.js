@@ -772,7 +772,7 @@ function place(f,x,z){
   f.reading=null
   f.mind=null;f.held=false
   f.guardImpact=null
-  f.atEase=0;f.cheer=f.joy=f.sprawl=f.landing=null;f.slammed=false
+  f.atEase=0;f.cheer=f.joy=f.sprawl=f.landing=null;f.slammed=f.flung=false
   f.holdCrossing=false
   f.lastMove=null
   f.resetUntil=0
@@ -1395,6 +1395,16 @@ function seize(f,b){
   a.age*=1.4/a.duration;a.duration=1.4
   f.cd=Math.max(f.cd,a.duration-a.age)
 }
+// A body only takes off with open ground behind it. With a wall, water or a
+// drop there it goes down on the spot.
+function roomBehind(p,way){
+  for(let d=.8;d<3.4;d+=.8){
+    const spot=p.clone().addScaledVector(way,d)
+    spot.y=height(spot.x,spot.z)
+    if(Math.abs(spot.y-p.y)>.45||!free(spot,.4)||inLake(spot.x,spot.z)||molten(spot.x,spot.z))return false
+  }
+  return true
+}
 function resolve(f,a,tip,contact,told=null){
   const b=a.target
   // The machine that owns the attacker decides. Everyone else plays
@@ -1548,6 +1558,7 @@ function resolve(f,a,tip,contact,told=null){
     if(drop){
       b.footing=null
       b.fall=1.88;b.stun=0
+      b.flung=a.kind!=='f'&&b.hp>0&&roomBehind(b.p,direction)
       b.root.rotation.y=b.slammed?f.root.rotation.y+PI:Math.atan2(-direction.x,-direction.z)
     }
     if(drop)b.v.setScalar(0)
@@ -1901,7 +1912,7 @@ function update(dt){
   }
   for(const f of alive){
     if(f.hp<=0)continue
-    f.flinch=Math.max(0,f.flinch-dt);f.fall=Math.max(0,f.fall-dt*(f.slammed?1:1.3))
+    f.flinch=Math.max(0,f.flinch-dt);f.fall=Math.max(0,f.fall-dt*(f.slammed||f.flung?1:1.3))
     f.cd-=dt;f.stun-=dt;f.evade-=dt
     if(f===me&&ride.active)continue
     if(!exploring)hunt(f)
