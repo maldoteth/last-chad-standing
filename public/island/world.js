@@ -493,7 +493,9 @@ export function build(scene,low){
       }
       // Fights on open ground get a lawn under the thick grass.
       float sward=turf.w*(1.-smoothstep(turf.z-1.,turf.z+4.,length(metres-turf.xy)+variation));
-      diffuseColor.rgb=mix(diffuseColor.rgb,grassland*vec3(.42,.68,.35)*(.82+.4*grit),.92*sward);
+      // Shaded moss and roots, so no bare soil shows between the blades.
+      vec3 moss=mix(grassland,vec3(dot(grassland,vec3(.36,.5,.14))),.7)*vec3(.34,.7,.19);
+      diffuseColor.rgb=mix(diffuseColor.rgb,moss*(.76+.42*grit),.95*sward);
       sandSlope*=1.-sward;surfaceFilm*=1.-sward;tideGloss*=1.-sward;
     `).replace('#include <emissivemap_fragment>',`
       #include <emissivemap_fragment>

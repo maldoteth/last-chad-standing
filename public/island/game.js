@@ -1435,7 +1435,8 @@ function resolve(f,a,tip,contact,told=null){
   const damage=told?told.damage:Math.round(parry?0:guard?(a.special?a.damage*.4:1.5):a.damage*share*(counter?1.3:1))
   const felled=!guard&&!a.rush&&(a.kind==='f'||!!a.special||a.air||counter&&a.kind==='k'&&a.round&&!a.rib||
     heavy&&!twice(a)&&f.streak>=5&&elapsed<f.streakEnd)
-  if(!told)online.emit('h',{f:f.id,t:b.id,guard,parry,counter,damage,k:a.kind,drop:felled})
+  if(told)a.air=told.air
+  else online.emit('h',{f:f.id,t:b.id,guard,parry,counter,damage,k:a.kind,drop:felled,u:a.air?1:0})
   b.hp-=damage
   b.provoked=elapsed+4
   // The flurry leaves the last word to the signature move.
@@ -1567,8 +1568,8 @@ function resolve(f,a,tip,contact,told=null){
         if(f===me)notice=0
         if(f===me||b===me)panel.say('Air smash',f===me?'mine':'theirs',800)
       }
-      else if(b.flung&&f===me&&!online.active&&hints-->0)message('Hit again before they land')
-      f.chaseAt=b.flung&&f!==me&&!a.air&&Math.random()<skill().chase?elapsed+.16:null
+      else if(b.flung&&f===me&&hints-->0)message('Hit again before they land')
+      f.chaseAt=b.flung&&f!==me&&!f.remote&&!a.air&&Math.random()<(online.active?levels.normal:skill()).chase?elapsed+.16:null
       b.root.rotation.y=b.slammed?f.root.rotation.y+PI:Math.atan2(-direction.x,-direction.z)
     }
     if(drop)b.v.setScalar(0)
@@ -1587,7 +1588,7 @@ function resolve(f,a,tip,contact,told=null){
     const source=contact??tip??b.p
     const gain=personal?1:.48*(1-T.MathUtils.smoothstep(source.distanceTo(me.p),1.8,11))
     if(gain>.025){
-      mix.hit(a,guard,soundPan(source),gain,speed,{from:f.id,to:b.id,parry,special:!!a.special,last:b.hp<=0})
+      mix.hit(a,guard,soundPan(source),gain,speed,{from:f.id,to:b.id,parry,special:!!a.special||!!a.air,last:b.hp<=0})
     }
   }
   if(personal){
@@ -1726,16 +1727,21 @@ function dashIn(f,k,b){
 // They hang in the air while the attacker sprints in.
 let hints=3
 function pursue(f,k,b){
-  if(!strikeKey(k)||online.active||!b?.flung||b.smashed||b.hp<=0||b.fall<1.2||b.fall>1.74||
+  if(!strikeKey(k)||!b?.flung||b.smashed||b.hp<=0||b.fall<1.2||b.fall>1.74||
      f.heldBy||f.fall>0||f.stun>0||f.hp<=0||f.wind||f.attack&&!f.attack.done||f.en<moves[k][1])return false
   const line=b.p.clone().sub(f.p).setY(0)
   if(line.length()>4.6||freightRoutes.separates(f.p,b.p)||!roomBehind(f.p,line.clone().normalize(),line.length()))return false
+  f.en-=moves[k][1];f.streakEnd=elapsed+1.5
+  leap(f,k,b)
+  online.emit('w',{f:f.id,t:b.id,d:k,u:1})
+  return true
+}
+function leap(f,k,b){
   b.smashed=true
   b.targets.air.float(.3)
-  f.block=false;f.link=null;f.attack=null;f.en-=moves[k][1];f.streakEnd=elapsed+1.5
+  f.block=false;f.link=null;f.attack=null
   f.wind={age:0,time:.06,move:dashOf(f,k),target:b,air:true}
   sprintOff(f,b)
-  return true
 }
 // A kick sends them further, a punch drives them into the ground.
 function smash(b,a,direction){
@@ -1890,7 +1896,7 @@ function puppet(f,dt){
 function sendAttack(f){
   const a=f.attack
   online.emit('a',{f:f.id,t:a.target.id,k:a.kind,d:a.duration,
-    m:[a.round,a.rib,a.cross,a.hook,a.upper,a.high,a.special,a.form,a.rush].map(Number)})
+    m:[a.round,a.rib,a.cross,a.hook,a.upper,a.high,a.special,a.form,a.rush,!!a.air].map(Number)})
 }
 function watch(step){
   const list=alive.filter(f=>f.hp>0)
@@ -3168,10 +3174,10 @@ const online=onlineMatch({
     if(by===self?.id&&f!==self){if(!bout)fury.show(f,self,null,{hold:.08});scored(f)}
     eliminations()
   },
-  attack(f,b,kind,duration,[round,rib,cross,hook,upper,high,special,form,rush]){
+  attack(f,b,kind,duration,[round,rib,cross,hook,upper,high,special,form,rush,air]){
     f.wind=null;f.block=false
     f.cd=duration
-    f.attack={kind,round:!!round,rib:!!rib,cross:!!cross,hook:!!hook,upper:!!upper,high:!!high,special:!!special,rush:!!rush,
+    f.attack={kind,round:!!round,rib:!!rib,cross:!!cross,hook:!!hook,upper:!!upper,high:!!high,special:!!special,rush:!!rush,air:!!air,
       form:Number.isInteger(form)?form:0,
       age:0,duration,damage:0,reach:moves[kind][3],target:b,done:false}
     if(kind==='k')f.round=!!round
@@ -3184,7 +3190,8 @@ const online=onlineMatch({
     if(clash.live||!f.attack||!b.attack||b.attack.landed||b.attack.done||f.attack.kind!==b.attack.kind)return
     clash.begin(f,b,!!bout)
   },
-  wind(f,b,dash){
+  wind(f,b,dash,air){
+    if(dash&&air){leap(f,dash,b);return}
     if(dash){f.wind={age:0,time:.1,move:dashOf(f,dash),target:b};sprintOff(f,b);return}
     f.wind={age:0,time:styles[f.id].special.time,move:styles[f.id].special,target:b};windUp(f)
   },

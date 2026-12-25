@@ -210,7 +210,7 @@ export function meadow(scene,low,world){
       plant(shapes.far,{step:.19,count:90,outer:8.4,size:.6})
       plant(shapes.daisy,{step:1.3,count:12,outer:7.6,size:.42,share:.2,salt:31,sway:.5})
     }else{
-      plant(shapes.tuft,{step:.19,count:64,outer:6,size:.6})
+      plant(shapes.tuft,{step:.152,count:80,outer:6,size:.6})
       plant(shapes.far,{step:.21,count:168,inner:4.6,outer:17.4,size:.68})
       plant(shapes.daisy,{step:.92,count:36,outer:16,size:.44,share:.3,salt:31,sway:.5})
       plant(shapes.clover,{step:.8,count:34,outer:13,size:.5,share:.34,salt:77,sway:.4})
