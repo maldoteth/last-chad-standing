@@ -1,11 +1,12 @@
 // How the computer fights once someone is in range. A rival reads the
 // other fighter, answers what it sees after a human delay, then picks its
 // moment to step in with a combination and step out again. mash is how often
-// it taps while fists clash, dash how often a second it sprints in.
+// it taps while fists clash, dash how often a second it sprints in, spring
+// how often it jumps straight back up from a knockdown.
 export const levels={
-  easy:{name:'Easy',react:.34,see:.32,dodge:.04,parry:0,rest:[.5,1.2],combo:[1,3],punish:.25,special:.35,power:.5,mash:2.4,dash:.3,chase:0},
-  normal:{name:'Normal',react:.18,see:.56,dodge:.12,parry:.07,rest:[.06,.4],combo:[2,4],punish:.6,special:.9,power:.6,mash:3.6,dash:.8,chase:.35},
-  hard:{name:'Hard',react:.12,see:.82,dodge:.2,parry:.17,rest:[.02,.18],combo:[3,5],punish:.88,special:2,power:.84,mash:5,dash:1.4,chase:.75}
+  easy:{name:'Easy',react:.34,see:.32,dodge:.04,parry:0,rest:[.5,1.2],combo:[1,3],punish:.25,special:.35,power:.5,mash:2.4,dash:.3,chase:0,spring:.15},
+  normal:{name:'Normal',react:.18,see:.56,dodge:.12,parry:.07,rest:[.06,.4],combo:[2,4],punish:.6,special:.9,power:.6,mash:3.6,dash:.8,chase:.35,spring:.55},
+  hard:{name:'Hard',react:.12,see:.82,dodge:.2,parry:.17,rest:[.02,.18],combo:[3,5],punish:.88,special:2,power:.84,mash:5,dash:1.4,chase:.75,spring:.9}
 }
 const reach={j:1.64,k:1.78,f:1.3},cost={j:6,k:12,f:20}
 const between=([low,high])=>low+Math.random()*(high-low)
@@ -102,7 +103,9 @@ export function think(f,target,dist,dt,now,level,style){
   }else{
     // Out of range between exchanges: drift around the rival, test the
     // distance and wait longer when short of breath.
-    const stay=target.fall>0?1.9:tired?1.9:m.stay+.13*Math.sin(now*2.3+f.id)
+    // Someone getting up is met at arm's length, with the next blow ready.
+    if(target.fall>0)m.rest=Math.min(m.rest,.3*(1-level.punish))
+    const stay=target.fall>.75?1.9:target.fall>0?1.5:tired?1.9:m.stay+.13*Math.sin(now*2.3+f.id)
     out.ahead=clamp((dist-stay)*1.5,-.34,.5)
     if(m.turning<=0){
       m.turning=.7+1.7*Math.random()

@@ -380,7 +380,7 @@ const panel=fightHud(low),lawn=meadow(scene,low,world),mat=arenaFloor(scene,(x,z
 let unfaced=false
 const stageAt=(x,z)=>stages.reduce((best,s,i)=>Math.hypot(s[1]-x,s[2]-z)<Math.hypot(stages[best][1]-x,stages[best][2]-z)?i:best,0)
 function openRing(x,z){
-  stands.gather(x,z);thicket.open(x,z,6.4)
+  stands.gather(x,z);thicket.open(x,z,13)
   const stage=stageAt(x,z),laid=mat.has(stage)
   mat.lay(stage,x,z)
   lawn.tend(x,z,laid?5.7:8.5,laid?0:1);unfaced=true
@@ -1186,10 +1186,19 @@ function dodgeWay(){
   const from=ringView&&nearest(me)
   return from?me.p.clone().sub(from.p).setY(0).normalize():facing().negate()
 }
+// A knockdown takes them through the air, onto the ground and back up.
+const fallPace=f=>(f.slammed||f.flung?1:1.3)*(f.fall>1.3?1:!f.sprung?1.12:f.fall>.98?2.6:1.65)
+// A tap on dodge while down springs them up as soon as they land.
+function spring(f){
+  if(f.sprung||f.hp<=0||f.en<12)return
+  f.sprung=true;f.en-=12
+  online.emit('v',{f:f.id,u:1})
+}
 function act(f,k,special=null,quick=null){
   if(online.frozen||bout?.held||clash.has(f)&&!quick)return
   if(f.swim>0)return
   if(f===me&&pursue(f,k,nearest(f)))return
+  if(k==='v'&&f.fall>0)return spring(f)
   if(f.heldBy||f.fall>0||f.cd>0||f.stun>0||f.hp<=0||f.wind)return
   const style=styles[f.id]
   if(k==='x'){
@@ -1561,6 +1570,8 @@ function resolve(f,a,tip,contact,told=null){
     if(drop){
       b.footing=null
       b.fall=1.88;b.stun=0
+      b.sprung=b===me||b.remote?a.air&&b.sprung:Math.random()<(online.active?levels.normal:skill()).spring
+      if(b===me&&b.hp>0&&tips-->0)message((low?'Tap Dodge':'Press V')+' to spring up')
       b.flung=a.kind!=='f'&&b.hp>0&&(a.air||roomBehind(b.p,direction))
       b.smashed=!!a.air
       if(a.air){
@@ -1725,7 +1736,7 @@ function dashIn(f,k,b){
 }
 // Someone knocked off their feet can be caught once more before they land.
 // They hang in the air while the attacker sprints in.
-let hints=3
+let hints=3,tips=3
 function pursue(f,k,b){
   if(!strikeKey(k)||!b?.flung||b.smashed||b.hp<=0||b.fall<1.2||b.fall>1.74||
      f.heldBy||f.fall>0||f.stun>0||f.hp<=0||f.wind||f.attack&&!f.attack.done||f.en<moves[k][1])return false
@@ -1956,7 +1967,10 @@ function update(dt){
   }
   for(const f of alive){
     if(f.hp<=0)continue
-    f.flinch=Math.max(0,f.flinch-dt);f.fall=Math.max(0,f.fall-dt*(f.slammed||f.flung?1:1.3))
+    const lay=f.fall
+    f.flinch=Math.max(0,f.flinch-dt);f.fall=Math.max(0,lay-dt*fallPace(f))
+    if(f.sprung&&lay>.98&&f.fall<=.98&&mix&&!muted)mix.dash(soundPan(f.p),f===me?.8:.45)
+    if(!f.fall)f.sprung=false
     f.cd-=dt;f.stun-=dt;f.evade-=dt
     if(f===me&&ride.active)continue
     if(!exploring)hunt(f)

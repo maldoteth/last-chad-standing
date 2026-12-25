@@ -358,6 +358,7 @@ export function onlineMatch(game){
       report(d.f,d.by)
       return
     }
+    if(d.y==='v'&&d.u){f.sprung=f.fall>0;return}
     if(d.y==='v'){f.evade=.24;f.slip=!!d.s;f.attack=null;return}
     if(!b||!slotOf(d.t)||b===f||!game.alive.includes(b)||!game.alive.includes(f)||!f.remote)return
     if(d.y==='w')game.wind(f,b,['j','k'].includes(d.d)?d.d:null,!!d.u)

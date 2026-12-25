@@ -162,7 +162,23 @@ function shave(geometry){
   for(let t=0;t<index.count;t+=3)if(size.get(root(index.getX(t)))<400)kept.push(index.getX(t),index.getX(t+1),index.getX(t+2))
   geometry.setIndex(kept)
 }
+// Swept-back hair stands off the crown, so the scalp under it takes the
+// colour of the roots. Bare skin showed through as a bald stripe.
+function dyeScalp(scene){
+  const step=(x,a,b)=>{const u=Math.min(1,Math.max(0,(x-a)/(b-a)));return u*u*(3-2*u)}
+  scene.traverse(o=>{
+    if(!o.isSkinnedMesh||!/Skin_Head/.test(o.material.name))return
+    const {position}=o.geometry.attributes,tint=new Float32Array(position.count*3)
+    for(let i=0;i<position.count;i++){
+      const roots=step(position.getY(i),1.765,1.79)*(1-step(position.getZ(i),-.035,-.005))
+      tint.fill(1-.93*roots,i*3,i*3+3)
+    }
+    o.geometry.setAttribute('color',new T.BufferAttribute(tint,3))
+    o.material.vertexColors=true
+  })
+}
 function groom(scene,name,low){
+  if(name==='Malik')dyeScalp(scene)
   const strands=[]
   scene.traverse(o=>{
     const m=o.material
