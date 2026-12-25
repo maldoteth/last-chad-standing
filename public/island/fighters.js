@@ -818,7 +818,7 @@ function secondColours(model){
         shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
           #include <map_fragment>
           vec3 kit=diffuseColor.rgb;
-          float red=smoothstep(2.6,4.4,kit.r/max(.004,kit.g))*smoothstep(1.9,3.,kit.r/max(.004,kit.b))*smoothstep(.02,.09,kit.r);
+          float red=smoothstep(3.1,4.6,kit.r/max(.004,kit.g))*smoothstep(1.9,3.,kit.r/max(.004,kit.b))*smoothstep(.02,.09,kit.r);
           diffuseColor.rgb=mix(kit,vec3(kit.g*.7,kit.r*.27+kit.g*.3,kit.r*1.05),red);
         `)
       }

@@ -1425,12 +1425,13 @@ function resolve(f,a,tip,contact,told=null){
   if(a.kind!=='f'&&!a.special&&!a.rush&&!f.remote&&!twice(a))f.cd=Math.min(f.cd,a.kind==='k'?.28:a.hook||a.upper?.15:.1)
   const guard=told?told.guard:b.block&&!a.sure&&a.kind!=='f'&&b.en>7
   // A block raised on the beat turns the strike away and leaves the
-  // attacker open. Hitting a fighter mid-swing counts as a counter.
+  // attacker open. Both hands are always moving, so a counter has to be a
+  // heavy blow that beats a strike already on its way.
   const parry=told?told.parry:guard&&!a.special&&((b===me&&!watching||b.remote&&b.human)&&b.sharp||b.mind?.answer==='parry')&&elapsed-b.blockAt<parryWindow
-  const counter=told?told.counter:!guard&&a.kind!=='f'&&!!(b.attack&&!b.attack.done&&b.attack.kind!=='f'||b.open>elapsed)
+  const heavy=a.kind==='k'||a.hook||a.upper
+  const counter=told?told.counter:!guard&&a.kind!=='f'&&!!(b.attack&&!b.attack.done&&b.attack.kind!=='f'&&heavy&&b.attack.age>b.attack.duration*.25||b.open>elapsed)
   const share=twice(a)?a.second?.65:.5:1
   const damage=told?told.damage:Math.round(parry?0:guard?(a.special?a.damage*.4:1.5):a.damage*share*(counter?1.3:1))
-  const heavy=a.kind==='k'||a.hook||a.upper
   const felled=!guard&&!a.rush&&(a.kind==='f'||!!a.special||counter&&a.kind==='k'&&a.round&&!a.rib||
     heavy&&!twice(a)&&f.streak>=5&&elapsed<f.streakEnd)
   if(!told)online.emit('h',{f:f.id,t:b.id,guard,parry,counter,damage,k:a.kind,drop:felled})
@@ -1605,8 +1606,11 @@ function resolve(f,a,tip,contact,told=null){
     // With others still fighting there is no time to hang around.
     if(!bout)impactTime*=.55
     if(!guard&&a.rush&&!ended)fury.show(b,f,tip??null,{flash:.6,lines:.6,hold:.16})
-    else if(!guard&&!(a.kind==='f'&&b.slammed&&!ended)&&(heavy||a.special||counter||ended))
-      fury.show(b,f,tip??null,{flash:ended||a.special||felled?1:.5,lines:ended||a.special?1:felled||counter||a.dash?.8:0,hold:!bout?.08:ended?.42:a.special?.2:.12})
+    else if(!guard&&!(a.kind==='f'&&b.slammed&&!ended)&&(tip||ended)){
+      const big=ended||a.special||felled
+      fury.show(b,f,tip??null,{flash:big?1:heavy||counter?.6:.4,lines:ended||a.special?1:felled||counter||a.dash?.8:heavy?.45:0,
+        hold:!bout?.08:ended?.42:a.special?.2:felled||counter||a.dash?.12:.05})
+    }
     // Bigger blows shake harder, and taking one shakes more than landing it.
     const weight=guard?.25:a.special||a.kind==='f'||b.hp<=0?1:kick||a.hook||a.cross?.6:.35
     controller.rumble(b===me?weight:weight*.6,60+150*weight)
@@ -2694,16 +2698,18 @@ function rattle(frame,aim){
   cam.rotateX(.0085*amount*sin(t*1.41))
   cam.rotateY(.0085*amount*sin(t*.97+.6))
 }
-// A blink of the attacker's face as their signature move starts, from the
-// side the fight camera is on so left stays left.
+// A blink of the attacker's face as their signature move starts, from in
+// front and on the fight camera's side, so left stays left. The rival would
+// stand in the way, so they sit out these few frames.
 function faceShot(){
   const {f,at}=closeup,age=time-at,rival=f.wind?.target
   if(age>.34||age<0||!rival){closeup=null;return}
   const chest=f.targets.chest.getWorldPosition(new V()),head=f.targets.head.getWorldPosition(new V())
   const ahead=rival.p.clone().sub(f.p).setY(0).normalize(),across=new V(ahead.z,0,-ahead.x)
   if(across.dot(profile.p.clone().sub(chest))<0)across.negate()
-  const near=1.12-.6*age,look=chest.clone().lerp(head,.62).addScaledVector(ahead,.16)
-  cam.position.copy(look).addScaledVector(ahead,.34*near).addScaledVector(across,near)
+  closeup.rival=rival
+  const near=1.06-.6*age,look=chest.clone().lerp(head,.7).addScaledVector(ahead,.08)
+  cam.position.copy(look).addScaledVector(ahead,.86*near).addScaledVector(across,.62*near)
   cam.position.y=Math.max(look.y-.16,height(cam.position.x,cam.position.z)+.3)
   cam.lookAt(look)
   cam.rotateZ(.09*Math.sign(ahead.x*cam.matrixWorld.elements[0]+ahead.z*cam.matrixWorld.elements[2]||1))
@@ -4254,8 +4260,11 @@ function render(now){
   online.draw(cam,dt)
   cam.updateMatrixWorld()
   fury.update(dt)
+  const aside=closeup?.rival?.root.visible&&closeup.rival.root
+  if(aside)aside.visible=false
   draw(scene,ending?finish.focus??focus:focus,time,state==='menu',
     ending?finish.cast:state==='fight'?alive:[],ending?strideTime:dt)
+  if(aside)aside.visible=true
   if((state==='fight'||state==='menu')&&document.body.hasAttribute('data-awaiting-match')){
     document.body.removeAttribute('data-awaiting-match')
     performance.mark('island-first-match-frame')
