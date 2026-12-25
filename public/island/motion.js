@@ -2,6 +2,7 @@ import * as T from 'three'
 import {footprints} from './soles.js'
 import {land as ground,earth,riverUnderpass,groundBelowSpan} from './field.js'
 import {keys,clips,sample,frameSet} from './moves.js'
+import {ragdoll} from './ragdoll.js'
 
 const Q=T.Quaternion,V=T.Vector3
 const {clamp,lerp,smoothstep}=T.MathUtils
@@ -574,6 +575,126 @@ export function bindMotion(model,bones,get,cc){
     return ['Guard',(t*30*guards[f.id%8].pace+f.id*23)%96,'stance',f.stun>0?.12:.17]
   }
 
+  // The knocked out body, from the last pose to a heap on the ground.
+  const pointKeys=['thigh_l','thigh_r','upperarm_l','upperarm_r','neck','Head','lowerarm_l','lowerarm_r','hand_l','hand_r',
+    'calf_l','calf_r','foot_l','foot_r','toe_l','toe_r'].map(key=>id[key])
+  const crown=new V(0,.1*scale,.015*scale)
+  const heap=ragdoll(pointKeys.map((k,i)=>home[k].clone().add(i===5?crown:v1.set(0,0,0))),scale)
+  const speeds=pointKeys.map(()=>new V()),seen=pointKeys.map(()=>new V()),here=pointKeys.map(()=>new V())
+  const trunk=new Q(),ribs=new Q(),skull=new Q(),chain=new Q(),bends=sides.flatMap(()=>[new V(),new V()])
+  let limp=false,watched=0
+  function mark(f,dt){
+    // Remember how fast each joint is travelling through the world.
+    for(let i=0;i<pointKeys.length;i++){
+      v1.copy(at[pointKeys[i]])
+      if(i===5)v1.add(v2.copy(crown).applyQuaternion(world[id.Head]))
+      toWorld(f,v1)
+      if(dt&&watched)speeds[i].lerp(v2.copy(v1).sub(seen[i]).divideScalar(dt).clampLength(0,7),.6)
+      else speeds[i].set(0,0,0)
+      seen[i].copy(v1)
+    }
+    watched=1
+  }
+  function collapse(f){
+    const push=f.v.length()
+    dir.copy(f.v).setY(0)
+    if(dir.lengthSq()<.01)dir.copy(ahead).applyQuaternion(f.root.quaternion).negate()
+    dir.normalize()
+    const power=clamp(push/7,.55,1.15),low=f.bodyHit&&push<8,turn=clamp(f.reactionSide||0,-1,1)
+    side.set(dir.z,0,-dir.x)
+    // The struck part leads and the rest is dragged after it.
+    const share=low?[2.5,2.5,1.5,1.5,1,.3,1,1,.8,.8,1,1,0,0,0,0]:[1.5,1.5,3,3,3.8,5.6,2.1,2.1,1.5,1.5,.5,.5,0,0,0,0]
+    const rise=low?.5:1.5
+    speeds.forEach((v,i)=>{
+      v.multiplyScalar(.7).addScaledVector(dir,share[i]*power)
+      if(i<8)v.y+=rise*power*(push>9.5?1.7:push>8?1.4:1)
+      if(i===2||i===3)v.addScaledVector(side,0).addScaledVector(dir,(i===2?1:-1)*turn*1.5*power)
+    })
+    heap.start(seen,speeds)
+    f.v.set(0,0,0)
+    // Start each elbow and knee on the side it already bends to.
+    for(let i=0;i<2;i++){
+      bends[i].set(0,i?1:-1,0).applyQuaternion(world[id['upperarm'+sides[i]]])
+      bends[2+i].set(1,0,0).applyQuaternion(world[id['thigh'+sides[i]]])
+    }
+  }
+  const across=new V(),rising=new V(),facing=new V()
+  function frameOf(out,left,right,top,bottom){
+    across.subVectors(left,right).normalize()
+    rising.subVectors(top,bottom)
+    rising.addScaledVector(across,-rising.dot(across)).normalize()
+    facing.crossVectors(across,rising)
+    return out.setFromRotationMatrix(basis.makeBasis(across,rising,facing))
+  }
+  function lie(f,dt){
+    heap.step(dt,(x,z,y)=>{
+      const h=ground(x,z)
+      return h-y>.6?f.p.y:h
+    })
+    f.sprawl=(f.sprawl??new V()).addVectors(heap.p[0],heap.p[1]).multiplyScalar(.5)
+    q1.copy(f.root.quaternion).invert()
+    heap.p.forEach((v,i)=>here[i].copy(v).sub(f.p).applyQuaternion(q1))
+    const [hl,hr,sl,sr,nk,hd]=here
+    v1.addVectors(hl,hr).multiplyScalar(.5)
+    frameOf(trunk,hl,hr,v2.addVectors(sl,sr).multiplyScalar(.5).clone(),v1)
+    frameOf(ribs,sl,sr,nk,v1)
+    hips.copy(v1).sub(v2.copy(hipCentre).applyQuaternion(trunk))
+    world[0].copy(trunk);full[0].copy(trunk);at[0].copy(hips)
+    for(const [key,u] of [['spine_01',.3],['spine_02',.65],['spine_03',1]]){
+      const k=id[key],b=parents[k]
+      world[k].copy(trunk).slerp(ribs,u)
+      full[k].copy(world[k])
+      at[k].copy(step[k]).applyQuaternion(full[b]).add(at[b])
+    }
+    // The neck gives first, then carries the head.
+    v1.subVectors(hd,nk).normalize()
+    v2.copy(home[id.Head]).add(crown).sub(home[id.neck]).normalize().applyQuaternion(ribs)
+    chain.setFromUnitVectors(v2,v1)
+    skull.copy(identity).slerp(chain,.55).multiply(ribs)
+    world[id.neck].copy(skull);world[id.Head].copy(chain).multiply(ribs)
+    for(const key of ['neck','Head']){
+      const k=id[key],b=parents[k]
+      full[k].copy(world[k])
+      at[k].copy(step[k]).applyQuaternion(full[b]).add(at[b])
+    }
+    for(let i=0;i<2;i++){
+      follow(id['clavicle'+sides[i]])
+      const s=i?-1:1
+      for(const arm of [true,false]){
+        const [a,b,c]=(arm?['upperarm','lowerarm','hand']:['thigh','calf','foot']).map(n=>id[n+sides[i]])
+        const [from,mid,to]=arm?[here[2+i],here[6+i],here[8+i]]:[here[i],here[10+i],here[12+i]]
+        const bend=bends[(arm?0:2)+i]
+        at[a].copy(step[a]).applyQuaternion(full[parents[a]]).add(at[parents[a]])
+        line.subVectors(to,from).normalize()
+        v1.subVectors(mid,from)
+        v1.addScaledVector(line,-v1.dot(line))
+        // A nearly straight limb keeps the hinge it had.
+        const sure=smoothstep(v1.length(),.012,.06)
+        hinge.crossVectors(v1.normalize(),line)
+        if(hinge.dot(bend)<0&&sure<.5)hinge.negate()
+        bend.lerp(hinge,sure*Math.min(1,dt*30+.05))
+        bend.addScaledVector(line,-bend.dot(line)).normalize()
+        aim(a,dir.subVectors(mid,from).normalize(),bend,arm,s)
+        at[b].copy(step[b]).applyQuaternion(full[a]).add(at[a])
+        aim(b,dir.subVectors(to,mid).normalize(),bend,arm,s)
+        at[c].copy(step[c]).applyQuaternion(full[b]).add(at[b])
+        if(arm){
+          rel[c].slerp(identity,1-Math.exp(-dt*5))
+          world[c].multiplyQuaternions(world[b],rel[c])
+        }else{
+          facing.subVectors(here[14+i],to).normalize()
+          across.copy(bend).addScaledVector(facing,-bend.dot(facing)).normalize()
+          rising.crossVectors(facing,across)
+          // The toe joint sits below the ankle, so level the sole.
+          world[c].setFromRotationMatrix(basis.makeBasis(across,rising,facing))
+            .multiply(q2.setFromAxisAngle(axisX,-Math.atan2(-step[id['toe'+sides[i]]].y,Math.hypot(step[id['toe'+sides[i]]].x,step[id['toe'+sides[i]]].z))))
+        }
+        full[c].multiplyQuaternions(world[c],fix[c])
+        if(!arm)follow(id['toe'+sides[i]])
+      }
+    }
+    write()
+  }
   survey()
   return {
     align,targets,legs,floorPoints,
@@ -582,7 +703,19 @@ export function bindMotion(model,bones,get,cc){
       const raw=t-last,dt=raw>0&&raw<.16?raw:0
       const jumped=raw<0||raw>=.16||last<0||lastBase.distanceToSquared(f.p)>4
       last=t
-      if(jumped){fresh();velocity.set(0,0,0);settled=false}
+      if(f.down!=null&&!(f.swim>.2)){
+        if(!limp){
+          limp=true
+          if(!watched){take('Guard',0);compose();mark(f,0)}
+          collapse(f)
+        }
+        lastBase.copy(f.p)
+        model.rotation.set(0,0,0)
+        lie(f,raw>0&&raw<.16?raw:0)
+        return
+      }
+      if(limp){limp=false;watched=0;f.sprawl=null}
+      if(jumped){fresh();watched=0;velocity.set(0,0,0);settled=false}
       else if(dt)velocity.lerp(v1.copy(f.p).sub(lastBase).divideScalar(dt),1-Math.exp(-dt*18))
       const travelled=jumped?0:Math.hypot(f.p.x-lastBase.x,f.p.z-lastBase.z)
       lastBase.copy(f.p)
@@ -628,6 +761,7 @@ export function bindMotion(model,bones,get,cc){
 
       if(mode==='air'){
         compose()
+        mark(f,dt)
         for(const foot of feet){foot.planted=false;foot.swing=null;foot.weight=0;foot.offset.set(0,0,0);foot.turn=0}
         write()
         if(f.swim>0&&f.down==null&&!f.fall)swimPose(f)
@@ -676,6 +810,7 @@ export function bindMotion(model,bones,get,cc){
       if(f.cheer!=null)salute(f)
       cover(f,shell)
       write()
+      mark(f,dt)
       if(f.swim>0)swimPose(f)
     }
   }

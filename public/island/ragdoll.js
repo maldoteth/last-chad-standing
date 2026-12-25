@@ -1,0 +1,120 @@
+import {Vector3} from 'three'
+
+// A knocked out body as sixteen weighted points. Bones hold their exact
+// length, joints stop at natural limits and the muscles let go over the
+// first moments, so the fall starts from the pose that took the blow.
+export const joints={hipL:0,hipR:1,shoulderL:2,shoulderR:3,neck:4,head:5,elbowL:6,elbowR:7,handL:8,handR:9,
+  kneeL:10,kneeR:11,ankleL:12,ankleR:13,toeL:14,toeR:15}
+const mass=[5,5,3.4,3.4,2.6,1.7,1.1,1.1,.6,.6,2,2,1,1,.35,.35]
+const radius=[.105,.105,.085,.085,.075,.115,.05,.05,.055,.055,.07,.07,.05,.05,.025,.025]
+const bones=[[0,1],[2,3],[2,4],[3,4],[4,5],[2,6],[3,7],[6,8],[7,9],[0,10],[1,11],[10,12],[11,13],[12,14],[13,15]]
+// Trunk braces give a little. The spine can curl, but never fold.
+const braces=[[0,2,.4],[1,3,.4],[0,3,.4],[1,2,.4],[0,4,.35],[1,4,.35],[2,5,.5],[3,5,.5]]
+// Closest and furthest a pair may come, as shares of the rest distance.
+const limits=[[0,12,.34,.995],[1,13,.34,.995],[2,8,.3,.995],[3,9,.3,.995],[10,14,.86,1.13],[11,15,.86,1.13]]
+// Limbs lie beside the body and each other, never inside it.
+const apart=[[10,11,.17],[12,13,.13],[8,4,.2],[9,4,.2],[6,7,.34],[8,9,.12],[6,0,.17],[7,1,.17],[8,0,.17],[9,1,.17],[8,1,.17],[9,0,.17]]
+const gravity=9.81
+
+export function ragdoll(rest,scale){
+  const p=rest.map(v=>v.clone()),before=p.map(v=>v.clone()),floor=p.map(()=>0),firm=[]
+  const length=(a,b)=>rest[a].distanceTo(rest[b])
+  const rods=bones.map(([a,b])=>[a,b,length(a,b),1])
+  const soft=braces.map(([a,b,k])=>[a,b,length(a,b),k])
+  const legs=[[0,10,12],[1,11,13]].map(([a,b,c])=>[a,b,c,length(a,b)+length(b,c)])
+  const arms=[[2,6,8],[3,7,9]].map(([a,b,c])=>[a,b,c,length(a,b)+length(b,c)])
+  const delta=new Vector3(),axis=new Vector3(),front=new Vector3(),side=new Vector3(),spine=new Vector3(),near=new Vector3()
+  let age=0,rested=0
+  function pull(a,b,want,k){
+    delta.subVectors(p[b],p[a])
+    const d=delta.length()
+    if(d<1e-5)return
+    const total=mass[a]+mass[b]
+    delta.multiplyScalar((d-want)/d*k)
+    p[a].addScaledVector(delta,mass[b]/total)
+    p[b].addScaledVector(delta,-mass[a]/total)
+  }
+  function relax(){
+    for(const [a,b,want,k] of soft)pull(a,b,want,k)
+    // Tension left in the body: it topples before it crumples.
+    const hold=Math.exp(-age*7)
+    if(hold>.02)for(const [a,b,want] of firm)pull(a,b,want,.12*hold)
+    for(const [pair,list] of [[legs,limits.slice(0,2)],[arms,limits.slice(2,4)]])pair.forEach(([a,,c,full],i)=>{
+      const d=p[a].distanceTo(p[c]),[,,low,high]=list[i]
+      if(d<full*low)pull(a,c,full*low,1)
+      else if(d>full*high)pull(a,c,full*high,1)
+    })
+    for(const [a,b,low,high] of limits.slice(4)){
+      const r=length(a,b),d=p[a].distanceTo(p[b])
+      if(d<r*low)pull(a,b,r*low,.7)
+      else if(d>r*high)pull(a,b,r*high,.7)
+    }
+    for(const [a,b,want] of apart){
+      const w=want*scale
+      if(p[a].distanceToSquared(p[b])<w*w)pull(a,b,w,.6)
+    }
+    // Knees fold one way only.
+    side.subVectors(p[0],p[1])
+    spine.addVectors(p[2],p[3]).sub(p[0]).sub(p[1])
+    front.crossVectors(side,spine).normalize()
+    for(const [a,b,c] of legs){
+      axis.subVectors(p[c],p[a])
+      const l=axis.lengthSq()
+      if(l<1e-4)continue
+      near.copy(p[a]).addScaledVector(axis,delta.subVectors(p[b],p[a]).dot(axis)/l)
+      delta.copy(front).addScaledVector(axis,-front.dot(axis)/l)
+      if(delta.lengthSq()<.04)continue
+      delta.normalize()
+      const bow=axis.subVectors(p[b],near).dot(delta)
+      if(bow<.015){
+        p[b].addScaledVector(delta,(.015-bow)*.6)
+        p[a].addScaledVector(delta,-(.015-bow)*.12)
+        p[c].addScaledVector(delta,-(.015-bow)*.28)
+      }
+    }
+    for(const [a,b,want] of rods)pull(a,b,want,1)
+  }
+  return {
+    p,
+    get age(){return age},
+    // Speeds are in metres a second, one per point.
+    start(points,speeds){
+      age=rested=0
+      points.forEach((v,i)=>{p[i].copy(v);before[i].copy(v).addScaledVector(speeds[i],-1/120)})
+      firm.length=0
+      for(const [a,b] of [[0,12],[1,13],[2,8],[3,9],[4,12],[4,13]])firm.push([a,b,p[a].distanceTo(p[b])])
+    },
+    step(time,ground){
+      if(rested>.6)return
+      for(let i=0;i<p.length;i++)floor[i]=ground(p[i].x,p[i].z,p[i].y)
+      let quick=0
+      for(let left=Math.min(time,.05);left>1e-5;left-=1/120){
+        const dt=1/120
+        age+=dt
+        for(let i=0;i<p.length;i++){
+          delta.subVectors(p[i],before[i]).multiplyScalar(.9965)
+          const l=delta.length()
+          if(l>.12)delta.multiplyScalar(.12/l)
+          before[i].copy(p[i])
+          p[i].add(delta)
+          p[i].y-=gravity*dt*dt
+        }
+        for(let n=0;n<10;n++){
+          relax()
+          for(let i=0;i<p.length;i++){
+            const low=floor[i]+radius[i]*scale
+            if(p[i].y>=low)continue
+            p[i].y=low
+            // Skin drags on the ground, and nothing bounces twice.
+            before[i].y=low+(before[i].y-low)*.25
+            const grip=n?.06:.3
+            before[i].x+=(p[i].x-before[i].x)*grip
+            before[i].z+=(p[i].z-before[i].z)*grip
+          }
+        }
+      }
+      for(let i=0;i<p.length;i++)quick=Math.max(quick,p[i].distanceToSquared(before[i]))
+      rested=age>1.2&&quick<1e-7?rested+time:0
+    }
+  }
+}
