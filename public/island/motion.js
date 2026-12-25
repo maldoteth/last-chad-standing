@@ -728,8 +728,7 @@ export function bindMotion(model,bones,get,cc){
       const age=1.88-f.fall
       return age<woke?['Fall',age/.73*(clips.Fall.count-1),'air',.07]:['Rise',(age-woke)/(1.88-woke)*(clips.Rise.count-1),'air',.1]
     }
-    if(f.cheer!=null&&!a)return f.id%7?['Guard',f.cheer*30%(clips.Guard.count-1),'act',.35]:
-      ['Victory',Math.min(clips.Victory.count-1,f.cheer*30),'act',.22]
+    if(f.cheer!=null&&!a)return f.joy&&!flaunt(f)?[f.joy,f.cheer*30,'act',.22]:['Guard',f.cheer*30%(clips.Guard.count-1),'act',.35]
     if(f.wind){
       const spin=f.wind.move.wind==='spin',m=f.wind.move
       const name=moveFor(f,{kind:m.key,special:!m.dash,form:m.dash?formOf(m.hand??m.kick):0,round:m.kick&&!leadKick(m.kick),rib:m.kick==='rib',
@@ -1046,7 +1045,8 @@ export function bindMotion(model,bones,get,cc){
       const shell=smoothstep(guard,0,1),low=shell*Math.max(f.ribCover||0,f.frontCover||0,f.hookCover||0)
       hips.y-=scale*(.035*shell+.05*low)
       hips.z-=.02*shell
-      if(f.cheer!=null&&f.id%7)curl(-.2*smoothstep(f.cheer,.1,.7),0,0,.5)
+      const proud=poses[f.id%8]?flaunt(f):0
+      if(proud)curl(-.2*smoothstep(proud,.1,.7),0,0,.5)
       if(shell)curl(.1*shell+.13*low,-.12*shell*((f.crossCover||0)-(f.jabCover||0)),0,-.4)
       if(f.evade>0){
         const slip=Math.sin(Math.PI*clamp(f.evade/.24,0,1))
@@ -1063,7 +1063,7 @@ export function bindMotion(model,bones,get,cc){
       stance=dt?lerp(stance,own,1-Math.exp(-dt*(own>stance?9:16))):own
       const style=guards[f.id%8]
       // The performer sat low between moves. Stand up out of the knees.
-      hips.y+=.048*scale*Math.max(stance*(1-.65*going),smoothstep(f.cheer??0,.1,.8)*(f.id%7?1:0))
+      hips.y+=.048*scale*Math.max(stance*(1-.65*going),smoothstep(proud,.1,.8))
       hips.y-=style.low*stance*scale*(1-.65*going)
       if(stance>.01)curl(style.lean*stance,0,0,-.8)
       grapple(f)
@@ -1082,7 +1082,7 @@ export function bindMotion(model,bones,get,cc){
       firm=dt?lerp(firm,f.stun>0?.3:1,1-Math.exp(-dt*14)):1
       if(stance>.01)hands(guards[f.id%8],stance*firm,f.preview)
       loosen()
-      if(f.cheer!=null)salute(f)
+      if(proud)salute(f,proud)
       cover(f,shell)
       shrug()
       write()
@@ -1124,10 +1124,13 @@ export function bindMotion(model,bones,get,cc){
   }
   // The winner shows off: both arms flexed, arms wide, or one fist up and
   // one arm flexed. The masked fighters have their own recorded pose.
-  function salute(f){
+  // Seconds into it: the recorded celebration plays out first.
+  function flaunt(f){
+    return f.cheer==null?0:Math.max(0,f.cheer-(f.joy?(clips[f.joy].count-7)/30:0))
+  }
+  function salute(f,age){
     const pose=poses[f.id%8]
-    if(!pose)return
-    const rise=smoothstep(f.cheer,.1,.8),pump=Math.sin(f.cheer*5.2)*smoothstep(f.cheer,.8,1.4)
+    const rise=smoothstep(age,.1,.8),pump=Math.sin(age*5.2)*smoothstep(age,.8,1.4)
     const chest=world[id.spine_03]
     for(let i=0;i<2;i++){
       const s=i?-1:1,[upper,fore]=pose[i],shoulder=at[id['upperarm'+sides[i]]]

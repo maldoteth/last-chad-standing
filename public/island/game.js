@@ -291,8 +291,8 @@ function select(step){
 // Where the menus stand their fighters, and the way they face.
 const podium=[-275,4,1.57]
 // Face the podium from this far away, sliding sideways across it.
-function menuCamera(distance,eyeX,eyeY,aimX,aimY){
-  const [x,z,turn]=podium,ahead=new V(sin(turn),0,cos(turn)),across=new V(cos(turn),0,-sin(turn))
+function menuCamera(distance,eyeX,eyeY,aimX,aimY,spot=podium){
+  const [x,z,turn]=spot,ahead=new V(sin(turn),0,cos(turn)),across=new V(cos(turn),0,-sin(turn))
   cam.position.set(x,eyeY,z).addScaledVector(ahead,distance).addScaledVector(across,eyeX)
   cam.lookAt(x+across.x*aimX,aimY,z+across.z*aimX)
 }
@@ -368,7 +368,7 @@ const drawIsland=islandRadar()
 const outerPins=regions.slice(2).map(([,x,z])=>({x,z}))
 let finish=null,faced=null,bout=null
 // What the big button does after a ladder fight, and the time since a win.
-let onward=null,crown=null
+let onward=null,crown=null,hero=null
 // The controls show at the start of the first few bouts.
 let coached=Number(localStorage.getItem('lcs-bouts'))||0
 // A one on one is filmed from the side. `ringView` is on once a bout starts.
@@ -772,7 +772,7 @@ function place(f,x,z){
   f.reading=null
   f.mind=null;f.held=false
   f.guardImpact=null
-  f.atEase=0;f.cheer=f.sprawl=f.landing=null;f.slammed=false
+  f.atEase=0;f.cheer=f.joy=f.sprawl=f.landing=null;f.slammed=false
   f.holdCrossing=false
   f.lastMove=null
   f.resetUntil=0
@@ -915,7 +915,7 @@ function reset(){
   // A pedestrian search at sea level can move a validated bridge
   // launch off the lane. Keep the tested position and heading paired.
   if(launch&&drop.route!=='steel')Object.assign(drop,launch)
-  const field=!drop&&!online.active?fields[matches++%fields.length]:null
+  const field=!drop&&!online.active?fields[matches%fields.length]:null
   place(me,...(launch?launch.spawn:drop?safePoint(...drop.spawn):field?safePoint(...field):[-78,130]))
   if(drop){
     const [tx,tz]=drop.aim||drop.zone.slice(1)
@@ -945,7 +945,6 @@ function reset(){
     yaw=Math.atan2(x-me.p.x,me.p.z-z)
   }else if(field){
     gather(others)
-    lawn.tend(me.p.x,me.p.z,36,1)
     // Over the shoulder, so the first rival isn't hidden behind the player.
     yaw=Math.atan2(others[0].p.x-me.p.x,me.p.z-others[0].p.z)-.24
   }else if(!exploring){
@@ -1068,6 +1067,11 @@ $('go').onclick=()=>{
     const other=bout&&alive.find(f=>f!==me)
     if(other)openRing((me.p.x+other.p.x)/2,(me.p.z+other.p.z)/2)
     else closeRing()
+    if(!drop&&!online.active){
+      // Thick grass all round, and somewhere else next time.
+      lawn.tend(me.p.x,me.p.z,36,1)
+      matches++
+    }
     panel.wins(bout?.wins)
     $('hud').classList.toggle('duel',!!bout)
     if(bout&&online.active)online.set(1)
@@ -2458,6 +2462,7 @@ function showResult(){
     const top=climb.on&&climb.settle(won)
     if(top){champion(top);return}
     state='over'
+    crownOn(winner)
     if(climb.on){
       cover(name+'<br><b>wins</b>',score+'  /  '+(won?'Next: '+portraits[climb.rival]+', '+stages[climb.stage][0]:
         'Fight '+(climb.step+1)+' of '+climb.total),won?'NEXT FIGHT':'TRY AGAIN')
@@ -2470,6 +2475,7 @@ function showResult(){
   state='over'
   if(online.active){online.finished(alive[0]??null,Math.floor(elapsed),ko);return}
   const won=me.hp>0
+  crownOn(won?me:finish?.winner)
   cover(won?'Last Chad<br><b>Standing</b>':'Knocked<br><b>out</b>',(won?'Victory':'Place #'+(alive.length+1))+'  /  '+ko+' KOs  /  '+Math.floor(elapsed)+' seconds','FIGHT AGAIN')
   note(won?430:170)
 }
@@ -2478,6 +2484,51 @@ function endDuel(){
   const other=roster.find(f=>f!==me&&f.root.visible)
   state='over'
   online.decided(online.deserted?online.present(me)?me:other:bout.wins[0]>bout.wins[1]?me:other,bout.wins)
+}
+// Winners alternate between two recorded celebrations.
+const joys=['Triumph','Victory']
+function rejoice(f){
+  f.cheer=0
+  f.joy=joys[f.joy?1-joys.indexOf(f.joy):(f.id+(bout?.round??ko))%2]
+}
+// Once it's all over, cut to the winner and circle them. Turn them to a
+// side with room for the camera, sun on their face and nobody lying in front.
+function crownOn(f,placed=false){
+  if(!f)return
+  hero=f;crown=0
+  rejoice(f)
+  for(const other of alive){
+    other.attack=other.wind=null
+    other.stun=other.fall=other.moving=0
+    other.block=false
+  }
+  if(placed)return
+  const facing=f.root.rotation.y
+  let best=facing,most=-9
+  for(let i=0;i<16;i++){
+    const turn=facing+(i%2?1:-1)*Math.ceil(i/2)*PI/8,x=sin(turn),z=cos(turn)
+    f.root.rotation.y=turn
+    let score=Math.min(...[-1,0,1].map(side=>heroCamera(0,side)))-.6*(.76*x+.65*z)
+    for(const b of roster){
+      const dx=b.p.x-f.p.x,dz=b.p.z-f.p.z,gap=Math.hypot(dx,dz)
+      if(b!==f&&b.root.visible&&gap<5&&dx*x+dz*z>-.2*gap)score-=1
+    }
+    if(score>most+.1){most=score;best=turn}
+  }
+  f.root.rotation.y=best
+}
+function heroCamera(age,side){
+  const tall=cam.aspect<1,{x,y,z}=hero.p,from=new V(x,y+1.2,z)
+  menuCamera(tall?3.7:2.55,side*.75-.4,y+.8+.3*Math.min(1,age/6),tall?0:-.62,y+(tall?.98:1.16),[x,z,hero.root.rotation.y+.12])
+  const way=cam.position.clone().sub(from),reach=way.length(),spot=new V()
+  way.divideScalar(reach)
+  let far=.9
+  for(;far<reach;far+=.2){
+    spot.copy(from).addScaledVector(way,far+.2)
+    if(spot.y<height(spot.x,spot.z)+.3||!free(spot,.22,true,true))break
+  }
+  if(far<reach)cam.position.copy(from).addScaledVector(way,far)
+  return Math.min(far,reach)
 }
 function nextRival(){
   toMenu()
@@ -2489,7 +2540,8 @@ function champion({falls,time}){
   drop=bout=null
   reset();select(0);menu.open(false)
   openRing(podium[0],podium[1])
-  state='over';crown=0;me.cheer=0
+  state='over'
+  crownOn(me,true)
   $('hud').hidden=true
   cover('Last Chad<br><b>Standing</b>',portraits[me.id]+' beat all '+climb.total+'  /  '+
     (falls?falls+(falls>1?' losses':' loss'):'Unbeaten')+'  /  '+Math.floor(time/60)+':'+seconds,'CLIMB AGAIN')
@@ -2528,7 +2580,10 @@ function finishPose(dt){
   }
   winner.block=false;winner.stun=0;winner.heldBy=null
   // Let the last blow finish, then the arms go up.
-  if(!winner.attack&&age>1.25)winner.cheer=(winner.cheer??0)+step
+  if(!winner.attack&&age>1.25){
+    if(winner.cheer==null)rejoice(winner)
+    winner.cheer+=step
+  }
   winner.pose(elapsed+finish.clock,0,cam)
   // Nobody fell if the clock ran out.
   if(finish.timeout)loser.pose(elapsed+finish.clock,0,cam)
@@ -4085,12 +4140,15 @@ function render(now){
     if(pair)poser.pose(time+3.1,0,cam)
   }else if(crown!=null){
     // Circle the champion while the crowd keeps roaring.
-    const before=crown,tall=cam.aspect<1
-    crown+=dt;me.cheer+=dt
-    menuCamera(tall?4.6:3.5,-.5+sin(crown*.22)*.9,me.p.y+.75+.35*Math.min(1,crown/6),tall?0:-.75,me.p.y+(tall?.75:1.15))
+    const before=crown
+    crown+=dt;hero.cheer+=dt
+    shotZoom(1)
+    heroCamera(crown,reducedCamera.matches?0:sin(crown*.22))
     if(Math.floor(before/3.1)!==Math.floor(crown/3.1))stands.react(1)
-    me.bar.visible=false
-    me.pose(time,0,cam)
+    for(const f of new Set([hero,...alive])){
+      f.bar.visible=false
+      f.pose(time+f.id,0,cam)
+    }
   }
   for(const f of roster){
     if(f.down==null||!f.root.visible)continue
@@ -4149,10 +4207,10 @@ function render(now){
   mix?.stands(stands.active?state==='finish'||crown!=null?.5:.34:0)
   mix?.music(tuneless?null:tune(),mood())
   if(stands.active){
-    const [one,two]=crown==null?finish?.cast??alive:[me,me]
+    const [one,two]=crown==null?finish?.cast??alive:[hero,hero]
     if(two)stands.update(dt,time,ringCentre.copy(one.p).lerp(two.p,state==='finish'?0:.5),cam.position)
   }
-  const focus=state==='map'?250:state==='menu'?1.65:closeUp||(ringView&&state==='fight'?profile.focus:cam.position.distanceTo(me.p)+8*(1-duel))
+  const focus=state==='map'?250:state==='menu'?1.65:closeUp||(ringView&&state==='fight'?profile.focus:crown!=null?cam.position.distanceTo(hero.p):cam.position.distanceTo(me.p)+8*(1-duel))
   const ending=state==='finish'
   if(unfaced&&(ringView||crown!=null)){mat.face(cam.position);unfaced=false}
   lawn.update(cam.position,time,state==='map'?[]:roster,state==='map')
