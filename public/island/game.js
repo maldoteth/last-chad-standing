@@ -654,7 +654,7 @@ function place(f,x,z){
   f.reading=null
   f.guardTime=0
   f.guardImpact=null
-  f.atEase=0;f.cheer=null
+  f.atEase=0;f.cheer=f.sprawl=null
   f.holdCrossing=false
   f.lastMove=null
   f.resetUntil=0
@@ -1979,8 +1979,8 @@ function showResult(){
 function finishPose(dt){
   const {winner,loser}=finish
   finish.age+=dt
-  const age=finish.age,tempo=T.MathUtils.smoothstep(age,.09,.84)
-  const step=dt*(.32+.68*tempo)
+  const age=finish.age,tempo=T.MathUtils.smoothstep(age,.55,1.15)
+  const step=dt*(.3+.7*tempo)
   finish.clock+=step
   spray.update(step,true)
   shotZoom(T.MathUtils.lerp(finish.zoom,1,T.MathUtils.smoothstep(age,0,.42)))
@@ -2034,8 +2034,51 @@ function landingFrame(centre,side,cam){
   return {target,altitude:base+height}
 }
 
+// Stay low beside the fall, then swing behind the fallen body and look
+// up at the winner. Give way to the roof shot where there is no room.
+function heroShot(dt){
+  const {winner,loser,age}=finish
+  const line=loser.p.clone().sub(winner.p)
+  line.y=0
+  const gap=line.length()
+  if(gap<.2)return false
+  const middle=winner.p.clone().lerp(loser.p,.5),wide=Math.max(1,1.15/cam.aspect)
+  if(finish.start==null){
+    const from=cam.position.clone().sub(middle)
+    finish.start=Math.atan2(from.x,from.z)
+    // Choose the shorter way round and end a little off the line.
+    const behind=Math.atan2(line.x,line.z)
+    const turn=Math.atan2(sin(behind-finish.start),cos(behind-finish.start))
+    finish.sweep=turn-Math.sign(turn)*.42
+  }
+  const swing=T.MathUtils.smootherstep(age,.75,2.7),near=T.MathUtils.smoothstep(age,0,.55)
+  const angle=finish.start+finish.sweep*swing
+  const radius=T.MathUtils.lerp(T.MathUtils.lerp(2.9,2.55,near)*wide,gap*.5+1.12*wide,swing)
+  const to=new V(middle.x+sin(angle)*radius,0,middle.z+cos(angle)*radius)
+  const floor=height(to.x,to.z)
+  to.y=Math.max(floor+.34,middle.y+T.MathUtils.lerp(T.MathUtils.lerp(1.15,.72,near),.6,swing))
+  if(!free(to,.2)||floor-middle.y>.7)return false
+  const aim=middle.clone().lerp(winner.p,.86*swing)
+  aim.y+=T.MathUtils.lerp(T.MathUtils.lerp(1.05,.62,T.MathUtils.smoothstep(age,.1,.8)),1.18,swing)
+  const settle=age<.05?1:1-Math.exp(-dt*11)
+  finish.eye??=cam.position.clone()
+  finish.look??=aim.clone()
+  finish.eye.lerp(to,settle*T.MathUtils.smoothstep(age,-.1,.4));finish.look.lerp(aim,settle)
+  cam.position.copy(finish.eye);cam.lookAt(finish.look)
+  if(age<.24)cam.quaternion.slerp(finish.rotation,1-T.MathUtils.smoothstep(age,0,.24))
+  finish.focus=cam.position.distanceTo(winner.p.clone().lerp(loser.p,.5*(1-swing)))
+  if(age>=3.7)showResult()
+  return true
+}
 function finishShot(dt){
   const {winner,loser,age}=finish
+  if(finish.hero!==false){
+    const open=finish.pair&&!passage(loser.p.x,loser.p.z)&&!inGarden(loser.p)&&!underTruss(loser.p)
+    // The shot can end the match, which clears the finish state.
+    const shown=open&&heroShot(dt)
+    if(shown||!finish)return
+    finish.hero=false
+  }
   const centre=loser.p.clone().lerp(winner.p,.47)
   if(!finish.pair)centre.copy(loser.p)
   const rise=T.MathUtils.smoothstep(age,.22,1.94)
@@ -3269,15 +3312,13 @@ function render(now){
     // Keep the solved contact pose for the frame that ended the fight.
     if(finalFall&&finish.age===0)continue
     const step=finalFall?strideTime:dt
-    if(f.down<.48&&f.v.lengthSq()>.001){
-      const next=f.p.clone().addScaledVector(f.v,step*.56)
-      if(free(next,.31)&&Math.hypot(next.x,next.z)<coast&&!molten(next.x,next.z)&&!inLake(next.x,next.z)){
-        f.p.copy(next);f.p.y=height(next.x,next.z)
-      }
-      f.v.multiplyScalar(Math.exp(-step*9))
+    if(f.sprawl){
+      // Keep the fighter's spot under the body for the camera and grass.
+      const next=f.p.clone().set(f.sprawl.x,0,f.sprawl.z)
+      if(free(next,.31)&&!molten(next.x,next.z)&&!inLake(next.x,next.z))f.p.set(next.x,height(next.x,next.z),next.z)
     }
     f.down+=step
-    if(f.down>3)f.root.visible=false
+    if(f.down>6)f.root.visible=false
     else f.pose(elapsed+f.down,0,cam)
   }
   if(state==='finish'&&finish.age>0)finishShot(dt)
