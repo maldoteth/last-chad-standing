@@ -2,7 +2,7 @@
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.min.js" crossorigin>
-<link rel="preload" as="fetch" href="/island/moves.bin?v=1317" crossorigin>
+<link rel="preload" as="fetch" href="/island/moves.bin?v=1423" crossorigin>
 <link rel="preload" as="fetch" href="/island/scenery/sky.hdr" crossorigin>
 <link rel="preload" as="fetch" href="/island/roster/Luchador.glb" crossorigin>
 <title>Play Last Chad Standing • Free MMA battle royale</title>
@@ -99,12 +99,12 @@ button:active,#go:hover{filter:brightness(.8)}
 <canvas id="world"></canvas><div id="hurt"></div><div id="cut" aria-hidden="true"></div>
 <div id="hud" hidden>
 <div id="clock"><strong id="stats"></strong><span id="status"></span></div><div id="notice"></div>
-<div id="top"><button id="audio" aria-label="Mute sound" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4zM15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"/><path class="off" d="M4 4l16 16"/></svg></button><button id="pause" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 5v14M15.5 5v14"/></svg></button></div>
+<div id="top"><button data-switch="sound" aria-label="Mute sound" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4zM15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"/><path class="off" d="M4 4l16 16"/></svg></button><button data-switch="music" aria-label="Turn music off" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17.5V5.6l10-2v11.7"/><circle cx="6.6" cy="17.5" r="2.4"/><circle cx="16.6" cy="15.3" r="2.4"/><path class="off" d="M4 4l16 16"/></svg></button><button id="pause" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 5v14M15.5 5v14"/></svg></button></div>
 <span id="power"></span>
 <canvas id="map" width="300" height="300"></canvas>
 <div id="keys" aria-hidden="true"><b>A D</b> Move <b>W S</b> Circle <b>J</b> Punch <b>K</b> Kick <b>F</b> Grab <b>C</b> Guard <b>V</b> Dodge</div>
 <div id="stick"><i></i></div><div id="touch"><button data-key="q">Portal</button><button data-key="c">Guard</button><button data-key="v">Dodge</button><button data-key="f">Grab</button><button data-key="k">Kick</button><button data-key="j">Punch</button><button data-key="x">Special</button></div></div>
-<div id="cover"><small id="label">Island Royale &nbsp; / &nbsp; Open alpha</small>
+<div id="cover"><div id="switches"><button data-switch="sound" aria-label="Mute sound" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4zM15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"/><path class="off" d="M4 4l16 16"/></svg></button><button data-switch="music" aria-label="Turn music off" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17.5V5.6l10-2v11.7"/><circle cx="6.6" cy="17.5" r="2.4"/><circle cx="16.6" cy="15.3" r="2.4"/><path class="off" d="M4 4l16 16"/></svg></button></div><small id="label">Island Royale &nbsp; / &nbsp; Open alpha</small>
 <h1 id="title">Last Chad<br><b>Standing</b></h1>
 <p id="summary">Outlast seven rivals. Step through a portal to cross the 6.4 km island before the cage closes.</p>
 <section id="choose" hidden aria-label="Choose your fighter"><small id="ask">Choose your fighter</small>

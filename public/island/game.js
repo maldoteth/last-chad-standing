@@ -30,7 +30,7 @@ import {kickPlant,kickSettle} from './motion.js'
 import {build,V,cos,sin,PI,tau,clamp,gallery,bank} from './world.js'
 import {fighter,loadRoster,warmRoster,studioLight} from './fighters.js'
 import {makePortal} from './portal.js'
-import {styles,punch,leadKick,formOf,parryWindow} from './styles.js'
+import {styles,punch,leadKick,formOf,aimsLow,parryWindow} from './styles.js'
 import {fightHud} from './fightHud.js'
 import {fighterSelect} from './fighterSelect.js'
 import {gamepad} from './gamepad.js'
@@ -1028,10 +1028,39 @@ $('go').onclick=()=>{
   }
   if(restart&&!drop?.pair&&!online.active)streetParking()
 }
-$('audio').onclick=()=>{muted=!muted;mix?.mute(muted);$('audio').setAttribute('aria-pressed',muted)}
+// Sound and music each have a switch in the fight and on the menus.
+let tuneless=localStorage.getItem('lcs-music')==='off'
+function switches(){
+  for(const b of document.querySelectorAll('[data-switch]'))
+    b.setAttribute('aria-pressed',b.dataset.switch==='music'?tuneless:muted)
+}
+for(const b of document.querySelectorAll('[data-switch]'))b.onclick=()=>{
+  if(b.dataset.switch==='music')localStorage.setItem('lcs-music',(tuneless=!tuneless)?'off':'on')
+  else mix?.mute(muted=!muted)
+  switches()
+}
+switches()
+// Every stage has its own tune. Battle royale borrows the bridge's and a
+// drive round the island the lawn's.
+function tune(){
+  if(state==='menu'||state==='map')return 'menu'
+  if(!bout)return state==='over'?'menu':drop?.route?'lawn':'bridge'
+  const off=([,x,z])=>(x-me.p.x)**2+(z-me.p.z)**2
+  return bout.tune??=stages.reduce((a,b)=>off(b)<off(a)?b:a)[5]
+}
+function mood(){
+  if(state==='menu'||state==='map'||state==='over'&&!bout)return 'menu'
+  if(state==='finish')return 'off'
+  if(state!=='fight')return 'rest'
+  if(bout?.held)return 'hold'
+  return bout&&(Math.min(...bout.wins)>0||alive.some(f=>f.hp<=25))?'last':'fight'
+}
 $('pause').onclick=pause
 window.onblur=()=>{if(online.active)input.clear();else pause()}
-document.onvisibilitychange=()=>{if(document.hidden&&!online.active)pause()}
+document.onvisibilitychange=()=>{
+  if(!document.hidden)sound?.resume()
+  else if(!online.active){pause();sound?.suspend()}
+}
 const moves={j:[.44,9,8,1.42],k:[.84,18,14,1.78],f:[.98,22,18,1.2]}
 const handReset=.29
 // How close two standing bodies can get.
@@ -1048,19 +1077,19 @@ function nearest(f){
 // Estimate the entry once, before the shoulders turn. A high cover
 // shortens the available stroke by the depth of the blocking forearm.
 // Leave a little bend at contact and never move a close fighter back.
-function straightEntry(f,target,cross){
+function straightEntry(f,target,strike){
   if(!target.block||target.en<=7)return 1
   const axis=target.p.clone().sub(f.p)
   axis.y=0
   const gap=axis.length()
   if(gap<1)return 1
   axis.normalize()
-  const goal=target.targets.head.getWorldPosition(new V()).addScaledVector(axis,-.205)
+  const goal=target.targets[aimsLow(strike)?'chest':'head'].getWorldPosition(new V()).addScaledVector(axis,-.205)
   goal.y+=.025
   intercept(target.targets.arms,goal,axis)
-  const [shoulder,elbow,wrist]=f.targets.arms[cross?1:0].map(b=>b.getWorldPosition(new V()))
+  const [shoulder,elbow,wrist]=f.targets.arms[strike.cross?1:0].map(b=>b.getWorldPosition(new V()))
   const span=shoulder.distanceTo(elbow)+elbow.distanceTo(wrist)
-  const other=f.targets.arms[cross?0:1][0].getWorldPosition(new V())
+  const other=f.targets.arms[strike.cross?0:1][0].getWorldPosition(new V())
   // Both shoulders change places on a cross. Measure the lead from
   // the centreline so a loaded rear shoulder doesn't shorten the step.
   const lead=.37*shoulder.distanceTo(other)
@@ -1143,7 +1172,7 @@ function prepareHands(f,target){
   {
     {
       const hook=f.attack.hook
-      if(!hook)f.attack.entry=straightEntry(f,target,f.attack.cross)
+      if(!hook)f.attack.entry=straightEntry(f,target,f.attack)
       f.attack.start=f.p.clone()
       f.attack.feet=f.targets.legs.map(([, ,boot,sole],i)=>{
         const at=boot.getWorldPosition(new V())
@@ -1325,7 +1354,7 @@ function resolve(f,a,tip,contact,told=null){
       impulse.lerp(arc,sweep*T.MathUtils.smoothstep(travel,.008,.063)).normalize()
     }
   }
-  const body=a.kind==='k'&&(!a.round||a.rib)||a.hook&&!a.high
+  const body=aimsLow(a)
   if(guard){
     a.guarded=true;b.en-=parry?0:a.special?34:7;b.flinch=.18;b.guardArm=a.guardArm
     a.blockedAt=a.age
@@ -2024,7 +2053,7 @@ function impactFrame(){
       }
       continue
     }
-    const body=kick?(!a.round||a.rib):a.hook&&!a.high
+    const body=aimsLow(a)
     const mark=body?b.targets.chest:b.targets.head
     const gap=tip.distanceTo(mark.getWorldPosition(new V()))
     let blocked=false,contact=null
@@ -2766,7 +2795,7 @@ function render(now){
   controller.poll(dt)
   if(mix)mix.update(me.p,listenerRight.set(1,0,0).applyQuaternion(cam.quaternion),time,state==='fight')
   mix?.motor?.(ride.active&&state==='fight'?ride.speed:null,ride.loadFactor,ride.engineType,ride.tyreContacts,cam)
-  if(state==='paused'){mix?.stands(0);return}
+  if(state==='paused'){mix?.stands(0);mix?.music(tuneless?null:tune(),'rest');return}
   if(state!=='fight'&&state!=='finish')shotZoom(1)
   // During a fight, advance particles by the time the poses consume.
   // Finish playback has its own slow clock for impact droplets.
@@ -3672,6 +3701,7 @@ function render(now){
   drawFence(state==='menu'?initialWall:radius,cam.position,time,state==='menu'?0:elapsed)
   portal.draw(cam,time)
   mix?.stands(stands.active?state==='finish'||crown!=null?.5:.34:0)
+  mix?.music(tuneless?null:tune(),mood())
   if(stands.active){
     const [one,two]=crown==null?finish?.cast??alive:[me,me]
     if(two)stands.update(dt,time,ringCentre.copy(one.p).lerp(two.p,state==='finish'?0:.5),cam.position)

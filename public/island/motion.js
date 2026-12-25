@@ -3,7 +3,7 @@ import {footprints} from './soles.js'
 import {land as ground,earth,riverUnderpass,groundBelowSpan} from './field.js'
 import {keys,clips,sample,frameSet} from './moves.js'
 import {ragdoll} from './ragdoll.js'
-import {forms} from './styles.js'
+import {forms,aimsLow} from './styles.js'
 
 const Q=T.Quaternion,V=T.Vector3
 const {clamp,lerp,smoothstep}=T.MathUtils
@@ -24,7 +24,7 @@ const armKeys=keys.map(key=>/clavicle|arm|hand/.test(key))
 const ankleRest=.1073,toeRest=.0375
 // When the kicking foot is back on the floor, shared with the landing
 // camera and sound.
-const plants={Side:.92,Axe:.74,Crescent:.85}
+const plants={Side:.92,Axe:.74,Crescent:.85,Back:.87}
 export const kickPlant=a=>plants[forms[a.form]]??(a.rib?.8:a.round?.94:.72)
 export const kickSettle=.196
 // Contact lands inside the window that the combat step tests.
@@ -56,9 +56,9 @@ const guards=[
 ]
 // Room past the wrist or ankle at contact: the rest of the fist or foot,
 // then how far the face or the ribs stand out in front of the rival.
-const past=(leg,name)=>leg?/Front|Teep|Side/.test(name)?.21:.12:name==='BodyHook'?.24:.23
+const past=(leg,name)=>leg?/Front|Teep|Side|^Back$/.test(name)?.21:.12:/^Body/.test(name)?.24:.23
 const strikes={Jab:[0,0],Cross:[0,1],Hook:[0,0],BodyHook:[0,0],Upper:[0,1],Front:[1,0],Teep:[1,0],Round:[1,1],Rib:[1,1],
-  Side:[1,0],Axe:[1,0],Crescent:[1,1],Backfist:[0,0],Tornado:[1,1],Hurricane:[1,1],SpinBack:[1,1]}
+  Side:[1,0],Axe:[1,0],Crescent:[1,1],Backfist:[0,0],BodyJab:[0,0],BodyCross:[0,1],Back:[1,0],Tornado:[1,1],Hurricane:[1,1],SpinBack:[1,1]}
 
 export function bindMotion(model,bones,get,cc){
   const middle=['_l','_r'].map((s,i)=>get('middle_01'+s,'LR'[i]+'_Mid1'))
@@ -1090,7 +1090,7 @@ export function bindMotion(model,bones,get,cc){
       else a.mark=true
     }
     if(a.mark===true||!a.landed&&!a.guarded&&!a.done){
-      const body=kicking?!a.round||a.rib:a.hook&&!a.high
+      const body=aimsLow(a)
       const goal=toLocal(f,(body?b.targets.chest:b.targets.head).getWorldPosition(new V()))
       const i=kicking?a.round?1:0:a.cross?1:0
       const tip=at[id[(kicking?'foot':'hand')+sides[i]]]
