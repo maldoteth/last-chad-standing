@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {limb} from './styles.js'
 
 // What a fight leaves in the air: a streak behind a fast glove or boot,
 // and the dust that a falling body beats out of the ground.
@@ -72,7 +73,7 @@ export function strikeTrails(scene){
         if(!f){r.clear();continue}
         const u=a?a.age/a.duration:1,kick=a?.kind==='k'
         const swinging=a&&a.kind!=='f'&&u>.16&&u<(kick?.58:.55)
-        r.update(dt,swinging?kick?f.targets.legs[a.round?1:0]:f.targets.arms[a.cross?1:0]:null,
+        r.update(dt,swinging?kick?f.targets.legs[limb(a)]:f.targets.arms[a.cross?1:0]:null,
           a?.special?'special':kick||a?.hook||a?.upper?'heavy':'plain')
       }
     }

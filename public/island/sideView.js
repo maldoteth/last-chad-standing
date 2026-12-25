@@ -84,7 +84,9 @@ export function sideView({height,open}){
       tilt=fresh?(floor+top-1.72)/2:lerp(tilt,(floor+top-1.72)/2,ease(6))
       // A body on the ground reaches toward the lens, so leave it room.
       const lying=me.fall>0||other.fall>0?.34*(1-tall):0
-      const rows=top-floor+lerp(.52,1.02,tall)+lying
+      // The health bars fill more of a short screen. Keep heads below them.
+      const bars=(1-tall)*clamp(104/innerHeight-.1,0,.09)
+      const rows=(top-floor+lerp(.6,1.02,tall)+lying)*(1+bars)
       stack=fresh?rows:lerp(stack,rows,ease(rows>stack?8:2))
       const far=clamp(Math.max(lerp(2.24,2.6,tall),stack,span/cam.aspect)/2/tangent,1.8,8.5)
       // Look again a few times a second and prefer to stay put.
@@ -111,7 +113,7 @@ export function sideView({height,open}){
       eye.y=Math.max(mid.y+lerp(.96,1.12,tall)+.02*reach+tilt,height(eye.x,eye.z)+.42)
       const slide=[Math.cos(angle)*drift,-Math.sin(angle)*drift]
       eye.x+=slide[0];eye.z+=slide[1]
-      aim.set(mid.x+slide[0],mid.y+lerp(1.01,.6,tall)+tilt,mid.z+slide[1])
+      aim.set(mid.x+slide[0],mid.y+lerp(.97,.6,tall)+tilt+stack*bars/2,mid.z+slide[1])
       this.p.copy(eye)
       cam.position.copy(eye)
       fresh=false

@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {limb} from './styles.js'
 
 // The suspension and shell rotate together around the overhead eye.
 export function trainingBags(){
@@ -79,7 +80,7 @@ export function trainingBags(){
       const range=Math.hypot(dx,dz),phase=strike.age/strike.duration
       if(range>2.65||phase<.2||phase>.63)continue
       const kick=strike.kind==='k'
-      const joint=kick?player.targets.legs[strike.round?1:0][2]:player.targets.arms[strike.cross?1:0][2]
+      const joint=kick?player.targets.legs[limb(strike)][2]:player.targets.arms[strike.cross?1:0][2]
       const tip=joint.getWorldPosition(new T.Vector3())
       const dt=strike.age-item.age
       const tracked=item.action===strike&&dt>.001&&dt<.14

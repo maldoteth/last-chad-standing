@@ -594,7 +594,7 @@ export function soundscape(ctx){
       if(quiet||bagHits.has(action))return
       listen(action)
       const sweep=sweeps.get(action)
-      if(sweep){
+      if(sweep&&sweep.second===!!action.second){
         sweep.side?.pan.setTargetAtTime(pan,ctx.currentTime,.009)
         return
       }
@@ -605,7 +605,7 @@ export function soundscape(ctx){
       const power=speed==null?.6:1-fade(speed,1.3,kick?10:7.5)
       const played=sample(big?'heave':'swing',gain*(kick?.62:big?.5:.42)*(.6+.4*power),pan,
         kick?.88:action.hook?.98:1.06,0,0,Math.max(0,lead-remaining))
-      sweeps.set(action,played||{})
+      sweeps.set(action,Object.assign(played||{},{second:!!action.second}))
       // Breath on the light ones, a shout behind some of the big ones.
       if(action.special)shout(who,'strike',.66*gain,pan)
       else if(big&&random()<(kick?.5:.38))shout(who,'strike',.5*gain,pan)

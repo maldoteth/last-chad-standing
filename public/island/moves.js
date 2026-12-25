@@ -3,7 +3,7 @@ import {Quaternion,Vector3} from 'three'
 // Full-body moves recorded from one martial artist, resampled at 30 Hz.
 // Every rotation is the change from an upright T pose with the rival
 // ahead on +Z. The hip centre and the toes are in leg lengths.
-const response=await fetch('/island/moves.bin?v=1423')
+const response=await fetch('/island/moves.bin?v=1548')
 if(!response.ok)throw new Error('Motion library unavailable')
 const data=new Int16Array(await response.arrayBuffer())
 export const keys=['pelvis','spine_01','spine_02','spine_03','neck','Head',
@@ -21,29 +21,32 @@ export const clips={
   Round:{at:332,count:36,contact:11},
   Rib:{at:368,count:38,contact:11},
   Tornado:{at:406,count:42,contact:20},
-  Hurricane:{at:448,count:41,contact:21},
-  SpinBack:{at:489,count:45,contact:23},
-  Rest:{at:534,count:61},
-  Victory:{at:595,count:129,contact:28},
-  Run:{at:724,count:24,speed:4.341},
-  Fall:{at:748,count:26,offset:1},
-  Rise:{at:774,count:47,offset:1},
-  Out:{at:821,count:73,offset:1},
-  Side:{at:894,count:33,contact:11},
-  Axe:{at:927,count:33,contact:17},
-  Crescent:{at:960,count:33,contact:13},
-  Backfist:{at:993,count:27,contact:9},
-  DuckRight:{at:1020,count:33,contact:13},
-  DuckLeft:{at:1053,count:33,contact:11},
-  Beckon:{at:1086,count:77},
-  Dare:{at:1163,count:81},
-  Advance:{at:1244,count:14,speed:2.029},
-  Retreat:{at:1258,count:13,speed:2.439},
-  StepLeft:{at:1271,count:24,speed:.878},
-  StepRight:{at:1295,count:22,speed:.84},
-  BodyJab:{at:1317,count:31,contact:9},
-  BodyCross:{at:1348,count:34,contact:11},
-  Back:{at:1382,count:41,contact:17}
+  SpinBack:{at:448,count:45,contact:23},
+  Rest:{at:493,count:61},
+  Victory:{at:554,count:129,contact:28},
+  Run:{at:683,count:24,speed:4.341},
+  Fall:{at:707,count:26,offset:1},
+  Rise:{at:733,count:47,offset:1},
+  Out:{at:780,count:73,offset:1},
+  Side:{at:853,count:33,contact:11},
+  Axe:{at:886,count:33,contact:17},
+  Crescent:{at:919,count:33,contact:13},
+  Backfist:{at:952,count:27,contact:9},
+  DuckRight:{at:979,count:33,contact:13},
+  DuckLeft:{at:1012,count:33,contact:11},
+  Beckon:{at:1045,count:77},
+  Dare:{at:1122,count:81},
+  Advance:{at:1203,count:14,speed:2.029},
+  Retreat:{at:1217,count:13,speed:2.439},
+  StepLeft:{at:1230,count:24,speed:.878},
+  StepRight:{at:1254,count:22,speed:.84},
+  BodyJab:{at:1276,count:31,contact:9},
+  BodyCross:{at:1307,count:34,contact:11},
+  Back:{at:1341,count:41,contact:17},
+  Switch:{at:1382,count:42,contact:15},
+  Double:{at:1424,count:45,contact:12},
+  Overhand:{at:1469,count:34,contact:12},
+  Compass:{at:1503,count:45,contact:22}
 }
 const stride=keys.length*4+10
 const next=new Quaternion()
