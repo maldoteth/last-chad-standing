@@ -491,10 +491,13 @@ export function bindMotion(model,bones,get,cc){
     const first=wave(0,.05,.03+.12*long,.2+.35*long),then=wave(.03,.085,.05+.2*long,.24+.5*long)
     if(t>.4+long*1.2){rocked=null;return}
     if(body){
-      // Folded over the glove or the foot, hips thrown back.
-      curl(.66*then*force,.3*across*then,-.12*across*then,.12)
-      hips.z-=.15*then*force*scale;hips.y-=(.02+.02*force)*then*scale;hips.x+=.07*across*then*scale
-      winded=then*(heavy?.9:.65)
+      // Folded over the glove or the foot, hips thrown back. A punch only
+      // buckles them, a kick doubles them up, and the eyes stay on the rival.
+      const fold=(heavy?.47:.31)*then*force
+      curl(fold,.3*across*then,-.12*across*then,.12)
+      bend('neck',axisX,-.3*fold);bend('Head',axisX,-.28*fold)
+      hips.z-=(heavy?.14:.09)*then*force*scale;hips.y-=(.02+.02*force)*then*scale;hips.x+=.07*across*then*scale
+      winded=then*(heavy?.85:.5)
     }else{
       const back=(heavy?.7:.5)*(1-.45*Math.abs(across))+.5*rise
       for(const [joint,share] of [['neck',.42],['Head',.58]]){
@@ -783,6 +786,7 @@ export function bindMotion(model,bones,get,cc){
     'calf_l','calf_r','foot_l','foot_r','toe_l','toe_r'].map(key=>id[key])
   const crown=new V(0,.1*scale,.015*scale)
   const heap=ragdoll(pointKeys.map((k,i)=>home[k].clone().add(i===5?crown:v1.set(0,0,0))),scale)
+  targets.air=heap
   const speeds=pointKeys.map(()=>new V()),seen=pointKeys.map(()=>new V()),here=pointKeys.map(()=>new V())
   const trunk=new Q(),ribs=new Q(),skull=new Q(),chain=new Q(),bends=sides.flatMap(()=>[new V(),new V()])
   let limp=false,watched=0

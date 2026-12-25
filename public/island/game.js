@@ -1189,6 +1189,7 @@ function dodgeWay(){
 function act(f,k,special=null,quick=null){
   if(online.frozen||bout?.held||clash.has(f)&&!quick)return
   if(f.swim>0)return
+  if(f===me&&pursue(f,k,nearest(f)))return
   if(f.heldBy||f.fall>0||f.cd>0||f.stun>0||f.hp<=0||f.wind)return
   const style=styles[f.id]
   if(k==='x'){
@@ -1218,7 +1219,7 @@ function act(f,k,special=null,quick=null){
     // Rivals go a little easier on each other, so there is someone left to beat.
     const damage=f===me||online.active?own:own*(target===me?skill().power:.7)
     const reach=special?range+.3:range
-    if(!target||target.swim>0||target.fall>0)return
+    if(!target||target.swim>0||target.fall>0&&!special?.air)return
     if(f.p.distanceToSquared(target.p)<9&&freightRoutes.separates(f.p,target.p))return
     f.block=false;f.en-=special||quick?0:cost;f.cd=duration
     const combo=k==='j'&&elapsed<f.chainEnd?f.combo%style.hands.length:0
@@ -1245,7 +1246,7 @@ function act(f,k,special=null,quick=null){
     if(quick)f.cd=k==='k'?.36:.29
     else if(!special)f.cd/=style.tempo
     const form=k==='f'||rib&&token!=='double'?0:formOf(token)
-    f.attack={kind:k,round:k==='k'&&f.round,rib,cross,hook,upper,high,form,special:!!special&&!special.move.dash,dash:!!special?.move.dash,rush:!!quick,age:0,duration:f.cd,damage,reach,target,done:false}
+    f.attack={kind:k,round:k==='k'&&f.round,rib,cross,hook,upper,high,form,special:!!special&&!special.move.dash,dash:!!special?.move.dash,air:!!special?.air,rush:!!quick,age:0,duration:f.cd,damage,reach,target,done:false}
     f.lastMove=k
     sendAttack(f)
     if(k==='j')prepareHands(f,target)
@@ -1401,7 +1402,7 @@ function roomBehind(p,way,far=3.4){
   for(let d=.8;d<far;d+=.8){
     const spot=p.clone().addScaledVector(way,d)
     spot.y=height(spot.x,spot.z)
-    if(Math.abs(spot.y-p.y)>.45||!free(spot,.4)||inLake(spot.x,spot.z)||molten(spot.x,spot.z))return false
+    if(stands.near(spot)||Math.abs(spot.y-p.y)>.45||!free(spot,.4)||inLake(spot.x,spot.z)||molten(spot.x,spot.z))return false
   }
   return true
 }
@@ -1410,7 +1411,7 @@ function resolve(f,a,tip,contact,told=null){
   // The machine that owns the attacker decides. Everyone else plays
   // the same reaction when the message arrives.
   if(f.remote&&!told)return
-  if(b.hp<=0||!told&&(b.fall>0||b.evade>0||b.p.distanceTo(f.p)>a.reach))return
+  if(b.hp<=0||!told&&(b.fall>0&&!a.air||b.evade>0||b.p.distanceTo(f.p)>a.reach))return
   if(!told&&freightRoutes.separates(f.p,b.p))return
   const direction=b.p.clone().sub(f.p).normalize()
   if(!told&&direction.dot(new V(sin(f.root.rotation.y),0,cos(f.root.rotation.y)))<.35)return
@@ -1432,7 +1433,7 @@ function resolve(f,a,tip,contact,told=null){
   const counter=told?told.counter:!guard&&a.kind!=='f'&&!!(b.attack&&!b.attack.done&&b.attack.kind!=='f'&&heavy&&b.attack.age>b.attack.duration*.25||b.open>elapsed)
   const share=twice(a)?a.second?.65:.5:1
   const damage=told?told.damage:Math.round(parry?0:guard?(a.special?a.damage*.4:1.5):a.damage*share*(counter?1.3:1))
-  const felled=!guard&&!a.rush&&(a.kind==='f'||!!a.special||counter&&a.kind==='k'&&a.round&&!a.rib||
+  const felled=!guard&&!a.rush&&(a.kind==='f'||!!a.special||a.air||counter&&a.kind==='k'&&a.round&&!a.rib||
     heavy&&!twice(a)&&f.streak>=5&&elapsed<f.streakEnd)
   if(!told)online.emit('h',{f:f.id,t:b.id,guard,parry,counter,damage,k:a.kind,drop:felled})
   b.hp-=damage
@@ -1559,14 +1560,25 @@ function resolve(f,a,tip,contact,told=null){
     if(drop){
       b.footing=null
       b.fall=1.88;b.stun=0
-      b.flung=a.kind!=='f'&&b.hp>0&&roomBehind(b.p,direction)
+      b.flung=a.kind!=='f'&&b.hp>0&&(a.air||roomBehind(b.p,direction))
+      b.smashed=!!a.air
+      if(a.air){
+        smash(b,a,direction)
+        if(f===me)notice=0
+        if(f===me||b===me)panel.say('Air smash',f===me?'mine':'theirs',800)
+      }
+      else if(b.flung&&f===me&&!online.active&&hints-->0)message('Hit again before they land')
+      f.chaseAt=b.flung&&f!==me&&!a.air&&Math.random()<skill().chase?elapsed+.16:null
       b.root.rotation.y=b.slammed?f.root.rotation.y+PI:Math.atan2(-direction.x,-direction.z)
     }
     if(drop)b.v.setScalar(0)
     // A slammed body carries the speed of the throw by itself.
     if(!b.slammed)b.v.addScaledVector(direction,a.rush&&b.hp>0?1.1:a.kind==='f'?10:a.special?9:a.kind==='k'?twice(a)&&!a.second?1.8:6.6:a.hook||a.upper?4.8:a.cross?3.6:2.2)
     // The one that ends it takes them off their feet.
-    if(b.hp<=0&&!b.slammed)b.v.addScaledVector(direction,a.special?roomBehind(b.p,direction,5.2)?4:2:heavy?4.6:a.cross?3.4:2)
+    if(b.hp<=0&&!b.slammed){
+      b.v.addScaledVector(direction,a.special?roomBehind(b.p,direction,5.2)?4:2:heavy?4.6:a.cross?3.4:2)
+      if(!roomBehind(b.p,direction,4.4))b.v.clampLength(0,7.2)
+    }
     excite(b.hp<=0?1:drop?.85:counter?.7:kick||a.hook||a.upper?.4:.2)
   }
   const personal=f===me||b===me
@@ -1614,7 +1626,7 @@ function resolve(f,a,tip,contact,told=null){
     // Bigger blows shake harder, and taking one shakes more than landing it.
     const weight=guard?.25:a.special||a.kind==='f'||b.hp<=0?1:kick||a.hook||a.cross?.6:.35
     controller.rumble(b===me?weight:weight*.6,60+150*weight)
-    panel.hit({mine:f===me,damage,guard,parry,counter,special:a.special?styles[f.id].special.name:null,streak:f.streak})
+    panel.hit({mine:f===me,damage,guard,parry,counter,special:a.special?styles[f.id].special.name:a.air?'Air smash':null,streak:f.streak})
     if(parry)fury.show(f,b,contact??tip??null,{flash:.6,lines:.6,hold:bout?.12:.06})
     if(b.hp<=0&&f===me&&!b.remote&&!online.active)scored(b)
   }
@@ -1710,6 +1722,27 @@ function dashIn(f,k,b){
   online.emit('w',{f:f.id,t:b.id,d:k})
   return true
 }
+// Someone knocked off their feet can be caught once more before they land.
+// They hang in the air while the attacker sprints in.
+let hints=3
+function pursue(f,k,b){
+  if(!strikeKey(k)||online.active||!b?.flung||b.smashed||b.hp<=0||b.fall<1.2||b.fall>1.74||
+     f.heldBy||f.fall>0||f.stun>0||f.hp<=0||f.wind||f.attack&&!f.attack.done||f.en<moves[k][1])return false
+  const line=b.p.clone().sub(f.p).setY(0)
+  if(line.length()>4.6||freightRoutes.separates(f.p,b.p)||!roomBehind(f.p,line.clone().normalize(),line.length()))return false
+  b.smashed=true
+  b.targets.air.float(.3)
+  f.block=false;f.link=null;f.attack=null;f.en-=moves[k][1];f.streakEnd=elapsed+1.5
+  f.wind={age:0,time:.06,move:dashOf(f,k),target:b,air:true}
+  sprintOff(f,b)
+  return true
+}
+// A kick sends them further, a punch drives them into the ground.
+function smash(b,a,direction){
+  const way=direction.clone().setY(0).normalize(),far=roomBehind(b.p,way,4.2)?1:.45
+  const kick=a.kind==='k'
+  b.targets.air.strike(way.multiplyScalar((kick?5.4:3.6)*far).setY(kick?1.7:-4.2),kick?1.7:.6)
+}
 function sprintOff(f,b){
   if(f!==me&&f.p.distanceTo(me.p)>9)return
   dust.puff(f.p,.7)
@@ -1744,6 +1777,7 @@ function windStep(f,walk,dt){
   line.y=0
   const gap=line.length(),bearing=Math.atan2(line.x,line.z)
   walk.copy(line).normalize()
+  if(w.air)b.fall=Math.max(b.fall,1.3)
   // They got away. No swing at thin air.
   if(w.move.dash&&w.age>=w.time+.46&&gap>2){f.wind=null;f.cd=.12;return}
   // The body turns inside its own frame, so the line stays on the rival.
@@ -2044,6 +2078,7 @@ function update(dt){
     if(f.fall>0||f.caught>elapsed)f.block=false
     if(clash.has(f)){walk.setScalar(0);f.block=false}
     if(bout?.held){walk.setScalar(0);f.block=false}
+    if(f.chaseAt&&elapsed>f.chaseAt){f.chaseAt=null;pursue(f,Math.random()<.5?'j':'k',nearest(f))}
     if(f.wind)windStep(f,walk,dt)
     if(f.rush)flurry(f,dt)
     if(f.stun>0||f.fall>0||f.evade>0||f.heldBy)walk.setScalar(0)
@@ -2060,7 +2095,8 @@ function update(dt){
         // approach earlier instead of crowding the raised knee.
         const ideal=a.kind==='f'?.94:Math.max(apart,f.targets.range(f,a)??1)
         const step=spacing.length()-ideal
-        if(step>0&&spacing.length()<2.2&&a.target.evade<=0&&!a.target.fall){
+        if(a.air&&!a.done)a.target.fall=Math.max(a.target.fall,1.3)
+        if(step>0&&spacing.length()<2.2&&a.target.evade<=0&&(!a.target.fall||a.air&&!a.done)){
           // Stay with a rival who gives ground, so a strike thrown in
           // range still gets there. Only a dodge leaves it behind.
           const pace=a.kind==='j'?2.5:a.kind==='f'?3.5:2
@@ -2363,7 +2399,9 @@ function impactFrame(){
     if(a.clash)continue
     const body=aimsLow(a)
     const mark=body?b.targets.chest:b.targets.head
-    const gap=tip.distanceTo(mark.getWorldPosition(new V()))
+    let gap=tip.distanceTo(mark.getWorldPosition(new V()))
+    // Any part of a body in the air will do.
+    if(a.air)gap=Math.min(gap,tip.distanceTo(b.targets.chest.getWorldPosition(new V())),tip.distanceTo(b.landing??b.p))
     let blocked=false,contact=null
     // Once the first of a flurry is in, the rest follow.
     a.sure=(a.rush||a.ender||a.won)&&b.stun>0
@@ -2385,7 +2423,7 @@ function impactFrame(){
         }
       }
     }
-    if(blocked||gap<=(a.sure?.8:kick?body?.405:.34:body?.365:.302))resolve(f,a,tip,contact)
+    if(blocked||gap<=(a.air?.75:a.sure?.8:kick?body?.405:.34:body?.365:.302))resolve(f,a,tip,contact)
     if(blocked&&a.guarded)a.contact=tip.clone()
     a.done=!!a.landed||u>=contactEnd(a)-1e-6||b.evade>0
     a.checkFinish=!a.done&&b.p.distanceTo(f.p)<=a.reach+.06

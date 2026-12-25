@@ -163,6 +163,8 @@ export function ringside(scene,{height,clear,low}){
       if(strength>.55)roar=Math.max(roar,strength)
       hold=Math.max(hold,strength>=1?3.4:.35*strength)
     },
+    // Too close to the front row for a body to come down.
+    near:p=>group.visible&&Math.hypot(p.x-centre.x,p.z-centre.z)>8,
     update(dt,time,focus,lens){
       if(!group.visible)return
       hold-=dt
