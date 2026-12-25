@@ -56,7 +56,7 @@ const guards=[
 ]
 // Room past the wrist or ankle at contact: the rest of the fist or foot,
 // then how far the face or the ribs stand out in front of the rival.
-const past=(leg,name)=>leg?/Front|Teep|Side|Flying|^Back$/.test(name)?.21:name==='Knee'?.2:.12:/^Body/.test(name)?.24:.23
+const past=(leg,name)=>leg?name==='Flying'?.42:/Front|Teep|Side|^Back$/.test(name)?.21:name==='Knee'?.2:.12:/^Body/.test(name)?.24:.23
 const strikes={Jab:[0,0],Cross:[0,1],Hook:[0,0],BodyHook:[0,0],Upper:[0,1],Front:[1,0],Teep:[1,0],Round:[1,1],Rib:[1,1],
   Side:[1,0],Axe:[1,0],Crescent:[1,1],Backfist:[0,0],BodyJab:[0,0],BodyCross:[0,1],Back:[1,0],Tornado:[1,1],SpinBack:[1,1],
   Switch:[1,0],Double:[1,0],Overhand:[0,1],Compass:[1,1],Flying:[1,0],Knee:[1,0],Superman:[0,1]}
