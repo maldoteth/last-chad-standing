@@ -19,8 +19,10 @@ export function newBout(waiting){
     // Whose close shot is on, and how far through it is.
     get shot(){return intro<this.entrance?Math.floor(intro/portrait):null},
     get shotAt(){return intro/portrait%1},
-    // Seconds into a taunt. Each fighter starts just before their shot.
-    taunt(who){return this.entrance?(intro+.35-who*portrait)/2.2:0},
+    // Seconds into a warm up. Each fighter starts just before their shot.
+    warmUp(who){return this.entrance?intro+.1-who*portrait:-1},
+    // Whoever took the last round calls the other one on.
+    taunt(who){return this.round>1&&results[this.round-1]===!who?intro/1.7:0},
     // Fighters hold their ground until the call.
     get held(){return intro<this.opening},
     get intro(){return Math.min(1,Math.max(0,(intro-this.entrance)/(this.opening-this.entrance)))},

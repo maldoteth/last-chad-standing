@@ -804,7 +804,7 @@ function place(f,x,z){
   f.dashed=f.spreeEnd=f.provoked=-9
   f.prey=null;f.waits=false
   f.shortStep=false
-  Object.assign(f,{hp:100,en:100,cd:0,evade:0,stun:0,fall:0,flinch:0,taunt:0,down:null,heldBy:null,round:false,kicks:0,nextRear:true,alertness:0,lookYaw:0,lookLift:0,combo:0,attack:null,block:false,
+  Object.assign(f,{hp:100,en:100,cd:0,evade:0,stun:0,fall:0,flinch:0,taunt:0,warmed:0,down:null,heldBy:null,round:false,kicks:0,nextRear:true,alertness:0,lookYaw:0,lookLift:0,combo:0,attack:null,block:false,
     hype:0,wind:null,open:0,blockAt:-9,sweep:null,swept:null,rush:null,caught:0,streak:0,streakEnd:0,fired:null,remote:false,net:null,sent:null})
   f.root.visible=true;f.v.setScalar(0)
 }
@@ -1904,6 +1904,34 @@ const clash=clashes({
   }
 })
 const kicked=token=>/^(front|side|axe|back|round|rib|switch|crescent)$/.test(token)
+// Three quick strikes at the air as a fighter is introduced. The last one
+// hangs in front of the camera while the name comes up.
+function warmUp(f,rival,at,dt){
+  const list=styles[f.id].warm
+  if(at<0||bout.shot==null)return
+  const a=f.attack
+  if(a?.shadow){
+    const u=a.age/a.duration
+    if(u<strikeAt(a))return
+    if(a.last){
+      if(f.warmed===list.length){
+        // From here on the name is up.
+        f.warmed++
+        mix?.snap(a,f.id,soundPan(f.p))
+        mix?.crowd(.75)
+        if(!reducedCamera.matches)fury.show(f,null,a.sampleTip,{flash:0,lines:.8,hold:.3,hue:styles[f.id].hue})
+      }
+      a.held=(a.held??0)+dt
+      a.tempo=a.held<.34?.07:1
+      return
+    }
+    if((a.held=(a.held??0)+dt)<.045)return
+  }
+  if(f.warmed>=list.length)return
+  const token=list[f.warmed++],kick=kicked(token),last=f.warmed===list.length
+  f.attack={kind:kick?'k':'j',round:kick&&!leadKick(token),rib:false,...punch(kick?'':token),form:formOf(token),
+    rush:true,shadow:true,last,age:0,duration:kick?.5:last?.42:.34,damage:0,reach:0,target:rival,done:false}
+}
 function flurry(f,dt){
   const r=f.rush,b=r.target,a=f.attack,list=r.from.move.rush
   if(!bout||f.stun>0||f.fall>0||f.heldBy||f.hp<=0||b.hp<=0){f.rush=null;return}
@@ -2058,7 +2086,8 @@ function update(dt){
     f.lookYaw=T.MathUtils.lerp(f.lookYaw,close*T.MathUtils.clamp(Math.atan2(across,ahead),-.44,.44),follow)
     f.lookLift=T.MathUtils.lerp(f.lookLift,close*T.MathUtils.clamp(Math.atan2(rise,Math.max(.5,ahead)),-.25,.25),follow)
     const taunt=bout?.held?bout.taunt(f===me?0:1):0
-    f.taunt=taunt<1?Math.max(0,taunt):0
+    f.taunt=taunt<1?taunt:0
+    if(bout?.held)warmUp(f,target,bout.warmUp(f===me?0:1),dt)
     if(f.remote){puppet(f,dt);continue}
     f.block=false
     f.shortStep=false
@@ -2476,6 +2505,7 @@ function impactFrame(){
       }
       continue
     }
+    if(a.shadow){a.done=true;continue}
     if(a.clash)continue
     const body=aimsLow(a)
     const mark=body?b.targets.chest:b.targets.head
@@ -2852,7 +2882,7 @@ function ringShot(dt,sinceHit,frame){
   const drama=still?0:clash.live?cam.aspect<.8?.15:.7:mine.wind||theirs.wind||mine.attack?.rush||theirs.attack?.rush?1:mine.attack?.special||theirs.attack?.special?.55:.62*heat
   const aim=profile.update(mine,theirs,cam,dt,{drama,free:!!drag||elapsed<manualUntil,cut:bout.held&&bout.intro<.4})
   // Let the scenery fall away from the pair until it lands or misses.
-  const charged=drama&&[mine,theirs].some(f=>f.wind||f.attack?.rush||f.attack?.special&&!f.attack.done)
+  const charged=drama&&[mine,theirs].some(f=>f.wind||f.attack?.rush&&!f.attack.shadow||f.attack?.special&&!f.attack.done)
   const glow=spotlight.value
   glow.set((mine.p.x+theirs.p.x)/2,(mine.p.z+theirs.p.z)/2,charged?Math.min(.68,glow.z+9*frame):glow.z)
   if(sinceHit<.28&&!still){
@@ -2879,9 +2909,11 @@ function sees(from,to){
 let closeUp=0,portraitSide=null
 function portraitShot(f,foe){
   const u=bout.shotAt,first=f===me,tall=cam.aspect<1
+  // A foot reaches further toward the lens than a fist.
+  const room=kicked(styles[f.id].warm.at(-1))?.55:0
   const line=foe.p.clone().sub(f.p).setY(0).normalize()
   const spot=way=>{
-    const angle=.82-.2*u,far=(tall?2.1:1.66)-.2*u
+    const angle=.46-.12*u,far=(tall?2.1:1.66)+room-.2*u
     const to=f.p.clone().addScaledVector(line,cos(angle)*far)
     to.x+=way*line.z*sin(angle)*far;to.z-=way*line.x*sin(angle)*far
     to.y=Math.max(f.p.y+1.3+.1*u,height(to.x,to.z)+.4)
@@ -2900,6 +2932,9 @@ function portraitShot(f,foe){
   right.set(-right.z,0,right.x)
   if(!tall)aim.addScaledVector(right,first?.38:-.38)
   cam.lookAt(aim)
+  // The last strike of the warm up rocks the camera.
+  const shake=f.attack?.last&&f.attack.held
+  if(shake)cam.rotateZ((first?-1:1)*.05*Math.exp(-9*shake)*cos(38*shake))
   closeUp=cam.position.distanceTo(f.p)
 }
 function introShot(){
@@ -3083,7 +3118,8 @@ function finishShot(dt){
 function hud(){
   const shot=bout?.held?bout.shot:null
   $('hud').classList.toggle('entrance',shot!=null)
-  panel.introduce(shot==null?null:shot?alive.find(f=>f!==me):me,styles,!shot)
+  const shown=shot==null?null:shot?alive.find(f=>f!==me):me
+  panel.introduce(shown&&(shown.warmed>styles[shown.id].warm.length||bout.shotAt>.5)?shown:null,styles,!shot)
   $('hud').classList.toggle('coach',!!bout&&coached<=3&&bout.round===1&&elapsed<12)
   const exploring=drop?.route==='roam'
   const pickup=exploring&&!ride.active&&!me.swim?ride.closestParking(me.p,260):null
