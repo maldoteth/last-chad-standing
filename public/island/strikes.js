@@ -9,17 +9,18 @@ const tones={plain:new T.Color(1.15,1.25,1.35),heavy:new T.Color(1.6,1.42,1.12),
 
 function ribbon(scene){
   const geometry=new T.BufferGeometry(),index=[]
-  const position=new T.BufferAttribute(new Float32Array(rungs*6),3).setUsage(T.DynamicDrawUsage)
-  const color=new T.BufferAttribute(new Float32Array(rungs*8),4).setUsage(T.DynamicDrawUsage)
+  const position=new T.BufferAttribute(new Float32Array(rungs*9),3).setUsage(T.DynamicDrawUsage)
+  const color=new T.BufferAttribute(new Float32Array(rungs*12),4).setUsage(T.DynamicDrawUsage)
   geometry.setAttribute('position',position)
   geometry.setAttribute('color',color)
-  for(let i=0;i<rungs-1;i++)index.push(2*i,2*i+1,2*i+2,2*i+1,2*i+3,2*i+2)
+  for(let i=0;i<rungs-1;i++)for(const q of [3*i,3*i+1])index.push(q,q+1,q+3,q+1,q+4,q+3)
   geometry.setIndex(index)
   const mesh=new T.Mesh(geometry,new T.MeshBasicMaterial({vertexColors:true,transparent:true,
     depthWrite:false,side:T.DoubleSide,fog:false}))
   mesh.frustumCulled=false;mesh.visible=false;mesh.renderOrder=5
   scene.add(mesh)
-  // Newest first: the tip, a point part way up the limb, and an age.
+  // Newest first: the tip, a point just up the limb, and an age. The band
+  // is brightest along the tip's path and fades out on both sides.
   const trail=[],tip=new T.Vector3(),root=new T.Vector3()
   let tone=tones.plain,strength=0
   const curve=(a,b,c,d,u)=>.5*(2*b+(c-a)*u+(2*a-5*b+4*c-d)*u*u+(3*b-a-3*c+d)*u*u*u)
@@ -30,13 +31,13 @@ function ribbon(scene){
       while(trail.length&&trail[trail.length-1].age>life)trail.pop()
       if(limb&&dt>0){
         limb[2].getWorldPosition(tip)
-        limb[1].getWorldPosition(root).lerp(tip,.4)
+        limb[1].getWorldPosition(root).lerp(tip,.7)
         const last=trail[0]
         // A new swing starts its own streak.
         if(last&&last.tip.distanceTo(tip)>1.3)trail.length=0
         const speed=trail[0]?trail[0].tip.distanceTo(tip)/dt:0
         tone=tones[kind]
-        strength=kind==='special'?.8:kind==='heavy'?.46:.27
+        strength=kind==='special'?.8:kind==='heavy'?.3:.2
         trail.unshift({tip:tip.clone(),root:root.clone(),age:0,power:T.MathUtils.smoothstep(speed,3.2,8.5)})
         if(trail.length>samples)trail.pop()
       }
@@ -47,11 +48,14 @@ function ribbon(scene){
         const s=Math.min(n-1,i/steps),k=Math.min(n-2,Math.floor(s)),u=s-k
         const [a,b,c,d]=[at(k-1),at(k),at(k+1),at(k+2)]
         const fade=(1-(b.age+(c.age-b.age)*u)/life)*(b.power+(c.power-b.power)*u)*strength*(1-s/(n-1))
-        for(const [j,key] of ['tip','root'].entries()){
-          position.setXYZ(2*i+j,curve(a[key].x,b[key].x,c[key].x,d[key].x,u),
-            curve(a[key].y,b[key].y,c[key].y,d[key].y,u),curve(a[key].z,b[key].z,c[key].z,d[key].z,u))
-          color.setXYZW(2*i+j,tone.r,tone.g,tone.b,j?0:Math.max(0,fade))
+        const on=(key,axis)=>curve(a[key][axis],b[key][axis],c[key][axis],d[key][axis],u)
+        for(const [j,axis] of ['x','y','z'].entries()){
+          const edge=on('tip',axis),inner=on('root',axis)
+          position.array[9*i+j]=edge+.55*(edge-inner)
+          position.array[9*i+3+j]=edge
+          position.array[9*i+6+j]=inner
         }
+        for(let j=0;j<3;j++)color.setXYZW(3*i+j,tone.r,tone.g,tone.b,j===1?Math.max(0,fade):0)
       }
       position.needsUpdate=color.needsUpdate=true
     }
