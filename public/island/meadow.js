@@ -207,7 +207,7 @@ export function meadow(scene,low,world){
     return r.json()
   }).then(shapes=>{
     if(low){
-      plant(shapes.far,{step:.27,count:64,outer:8.4,size:.62})
+      plant(shapes.far,{step:.19,count:90,outer:8.4,size:.6})
       plant(shapes.daisy,{step:1.3,count:12,outer:7.6,size:.42,share:.2,salt:31,sway:.5})
     }else{
       plant(shapes.tuft,{step:.19,count:64,outer:6,size:.6})
