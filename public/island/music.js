@@ -8,7 +8,7 @@ const lead=.1
 // Level, how much treble gets through and how fast it changes. Between
 // rounds the band plays behind a door, and the call to fight throws it open.
 const moods={
-  menu:[.42,18000,.5],hold:[.36,620,.3],fight:[.46,18000,.09],last:[.54,18000,.4],
+  menu:[.42,18000,.5],hold:[.3,620,.3],fight:[.3,18000,.09],last:[.37,18000,.4],
   rest:[.2,480,.2],off:[0,240,.07]
 }
 export function jukebox(ctx,out){

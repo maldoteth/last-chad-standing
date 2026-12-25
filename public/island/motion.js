@@ -858,13 +858,16 @@ export function bindMotion(model,bones,get,cc){
       v.multiplyScalar(.7).addScaledVector(dir,share[i]*(over?Math.max(power,.85):power)*(low?1:1-.35*over))
       if(i<8)v.y+=rise*power*(push>9.5?1.7:push>8?1.4:1)*(1-over)
       v.addScaledVector(dir,away[i]*flight);v.y+=low?loft[i]*flight:loft[i]*flight*(1-over)+1.6*over
+      // Caught under the chin: the head snaps back and the feet trail.
+      if(f.lofted&&over)v.addScaledVector(dir,i===5?1.8:i>1&&i<5?1:i>9?-.5:0)
       if(i===2||i===3)v.addScaledVector(side,0).addScaledVector(dir,(i===2?1:-1)*turn*1.5*power)
     })
     // Whatever the limbs do against each other, the body as a whole leaves
     // at a set speed: the harder the last blow, the further it carries.
     if(over>.1){
-      const big=smoothstep(push,7.4,10.4)
-      v3.copy(dir).multiplyScalar(2.7+3*big).setY(1.35+.75*smoothstep(over,.4,.85)+.9*big)
+      // An uppercut sends them up more than back.
+      const big=smoothstep(push,7.4,10.4),up=f.lofted?1:0
+      v3.copy(dir).multiplyScalar((2.7+3*big)*(1-.3*up)).setY(1.35+.75*smoothstep(over,.4,.85)+.9*big+1.5*up)
       let whole=0
       v2.set(0,0,0)
       speeds.forEach((v,i)=>{v2.addScaledVector(v,heft[i]);whole+=heft[i]})

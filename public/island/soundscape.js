@@ -11,8 +11,10 @@ const fade=(d,inner,outer)=>Math.max(0,Math.min(1,(outer-d)/(outer-inner)))
 export function soundscape(ctx){
   const bus=ctx.createGain(),effects=ctx.createGain()
   const limiter=ctx.createDynamicsCompressor()
-  limiter.threshold.value=-7;limiter.ratio.value=14
-  limiter.knee.value=5;limiter.attack.value=.002;limiter.release.value=.11
+  // Only the very top is held back. Lower, it lifted the crowd and the band
+  // up to the level of the punches.
+  limiter.threshold.value=-4;limiter.ratio.value=20
+  limiter.knee.value=3;limiter.attack.value=.002;limiter.release.value=.09
   effects.connect(bus);bus.connect(limiter);limiter.connect(ctx.destination)
   // Early reflections under the two shelters. No feedback path.
   const reflections=ctx.createGain()
@@ -681,7 +683,7 @@ export function soundscape(ctx){
       if(kick&&low)sample('cross',.34*force,pan,.86,.003)
       if(special)sample('ko',.6*gain,pan*.5)
       const big=family!=='jab'||special
-      if(big)duck(special||kick?.45:.62,.16)
+      if(big)duck(special||kick?.28:.42,.2)
       if(last)shout(to,'down',.8*gain,pan,.05)
       else if(special)shout(to,'down',.62*gain,pan,.06)
       else if(random()<(kick?.7:big?.5:.2))shout(to,'hurt',(big?.56:.4)*gain,pan,.045)
@@ -724,7 +726,7 @@ export function soundscape(ctx){
         body(118,31,.34,1.25,.004,pan*.4)
         burst(95,1.3,.62,.004,pan*.4,.006,60)
       }
-      duck(.35,.4)
+      duck(.12,.7)
     },
     // Off the mark: feet dig in and the air rushes past.
     dash(pan=0,gain=1){
@@ -736,6 +738,11 @@ export function soundscape(ctx){
     charge(pan=0){
       if(quiet||!sample('charge',.8,pan*.5))return
       duck(.5,.3)
+    },
+    heart(){
+      if(quiet)return
+      body(96,44,.42,.15)
+      body(82,38,.3,.17,.19)
     },
     cue(freq){
       if(quiet)return

@@ -789,7 +789,7 @@ function place(f,x,z){
   f.prey=null;f.waits=false
   f.shortStep=false
   Object.assign(f,{hp:100,en:100,cd:0,evade:0,stun:0,fall:0,flinch:0,taunt:0,down:null,heldBy:null,round:false,kicks:0,nextRear:true,alertness:0,lookYaw:0,lookLift:0,combo:0,attack:null,block:false,
-    hype:0,wind:null,open:0,blockAt:-9,sweep:null,swept:null,rush:null,caught:0,streak:0,streakEnd:0,remote:false,net:null,sent:null})
+    hype:0,wind:null,open:0,blockAt:-9,sweep:null,swept:null,rush:null,caught:0,streak:0,streakEnd:0,fired:null,remote:false,net:null,sent:null})
   f.root.visible=true;f.v.setScalar(0)
 }
 function openGate(preview=false){
@@ -1195,6 +1195,13 @@ function dodgeWay(){
   const from=ringView&&nearest(me)
   return from?me.p.clone().sub(from.p).setY(0).normalize():facing().negate()
 }
+function rouse(f){
+  f.fired=0
+  panel.say('Fired up',f===me?'mine':'theirs',1000)
+  fury.show(f,nearest(f),null,{lines:.8,hold:.24})
+  if(mix&&!muted)mix.charge(soundPan(f.p))
+  excite(.7)
+}
 // A knockdown takes them through the air, onto the ground and back up.
 const fallPace=f=>(f.slammed||f.flung?1:1.3)*(f.fall>1.3?1:!f.sprung?1.12:f.fall>.98?2.6:1.65)
 // A tap on dodge while down springs them up as soon as they land.
@@ -1462,6 +1469,11 @@ function resolve(f,a,tip,contact,told=null){
   else if(b.hp<=0)online.emit('k',{f:b.id,by:f.id})
   if(!f.remote)f.hype=Math.min(100,f.hype+(a.special||a.rush?0:damage*(counter?2.3:1.7)))
   if(!b.remote)b.hype=Math.min(100,b.hype+(parry?24:damage*.9))
+  // Nearly beaten, they dig in: the signature move is ready at once.
+  if(bout&&b.hp>0&&b.hp<=25&&b.fired==null){
+    b.fired=elapsed+(a.rush?1.4:.35)
+    if(!b.remote)b.hype=100
+  }
   if(!guard){
     f.streak=elapsed<f.streakEnd?f.streak+1:1
     f.streakEnd=felled?elapsed:elapsed+1.25
@@ -1563,7 +1575,7 @@ function resolve(f,a,tip,contact,told=null){
     b.attack=null;b.combo=0
     const from=limb(a)?1:-1
     b.reactionSide=a.kind==='k'?a.round?from*(a.rib?.87:1):-.23:a.hook?1.14*from:a.cross?.72:-.63
-    b.bodyHit=body
+    b.bodyHit=body;b.lofted=!!a.upper
     if(tip&&b.footing){
       const centre=(body?b.targets.chest:b.targets.head).getWorldPosition(new V())
       a.strikeHit={at:a.age,tip:tip.clone(),centre,impulse,body}
@@ -1745,7 +1757,7 @@ function dashIn(f,k,b){
 }
 // Someone knocked off their feet can be caught once more before they land.
 // They hang in the air while the attacker sprints in.
-let hints=3,tips=3
+let hints=3,tips=3,heartbeat=0
 function pursue(f,k,b){
   if(!strikeKey(k)||!b?.flung||b.smashed||b.hp<=0||b.fall<1.2||b.fall>1.74||
      f.heldBy||f.fall>0||f.stun>0||f.hp<=0||f.wind||f.attack&&!f.attack.done||f.en<moves[k][1])return false
@@ -1974,12 +1986,18 @@ function update(dt){
     if(foe&&(!foe.remote||me.id<foe.id)&&clash.watch(me,foe,elapsed,!!bout))online.emit('x',{f:me.id,t:foe.id})
     clash.step(dt,elapsed,input.has('j'))
   }
+  // One more clean hit could end it.
+  if(bout&&!bout.held&&me.hp>0&&me.hp<=25&&(heartbeat-=dt)<=0){
+    heartbeat=.72
+    if(mix&&!muted)mix.heart()
+  }
   for(const f of alive){
     if(f.hp<=0)continue
     const lay=f.fall
     f.flinch=Math.max(0,f.flinch-dt);f.fall=Math.max(0,lay-dt*fallPace(f))
     if(f.sprung&&lay>.98&&f.fall<=.98&&mix&&!muted)mix.dash(soundPan(f.p),f===me?.8:.45)
     if(!f.fall)f.sprung=false
+    if(f.fired&&elapsed>=f.fired)rouse(f)
     f.cd-=dt;f.stun-=dt;f.evade-=dt
     if(f===me&&ride.active)continue
     if(!exploring)hunt(f)
@@ -4331,7 +4349,7 @@ function render(now){
   else studioLight.value.set(0,0)
   drawFence(state==='menu'?initialWall:radius,cam.position,time,state==='menu'?0:elapsed)
   portal.draw(cam,time)
-  mix?.stands(stands.active?state==='finish'||crown!=null?.5:.34:0)
+  mix?.stands(stands.active?state==='finish'||crown!=null?.5:.2:0)
   mix?.music(tuneless?null:tune(),mood())
   if(stands.active){
     const [one,two]=crown==null?finish?.cast??alive:[hero,hero]
