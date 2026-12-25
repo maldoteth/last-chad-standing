@@ -44,7 +44,7 @@ export function newBout(waiting){
         }
         return false
       }
-      if(called<2){called=2;panel.say('Fight','mine',800);speak('fight')}
+      if(called<2){called=2;panel.say('Fight','go',800);speak('fight')}
       left-=dt
       return left<=0
     },
