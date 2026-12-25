@@ -1,7 +1,7 @@
 import * as T from 'three'
 
-// Flatten the ferns and broad leaves where a bout is held, so nothing
-// stands between the camera and the fighters. They spring back afterwards.
+// Flatten the ferns, tall grass and loose stones where a bout is held, so
+// nothing stands between the camera and the fighters. They spring back afterwards.
 export function clearing(scene){
   const folded=[],matrix=new T.Matrix4(),none=new T.Matrix4().makeScale(0,0,0)
   function close(){

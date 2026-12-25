@@ -166,7 +166,8 @@ export function bindMotion(model,bones,get,cc){
   const slack=new Q(),loose=new Q()
   function posture(out){
     for(const key of ['spine_02','spine_03','neck']){
-      const q=out[id[key]],pitch=2*Math.atan2(q.x,q.w)
+      // Either sign of a quaternion is the same turn. Read the short way.
+      const q=out[id[key]],pitch=2*Math.atan(q.x/(q.w||1e-6))
       if(pitch>0)q.multiply(slack.setFromAxisAngle(axisX,-pitch*(key==='neck'?.45:.3)))
     }
     for(const side of sides){
@@ -365,6 +366,11 @@ export function bindMotion(model,bones,get,cc){
     world[k].setFromRotationMatrix(basis)
     full[k].multiplyQuaternions(world[k],fix[k])
   }
+  // How each winner holds their arms, left and right: the upper arm, then
+  // the forearm, each as out, up and forward.
+  const flex=[[.93,.2,.2],[-.3,.93,.16]],wide=[[.72,.66,.12],[.4,.9,.1]],high=[[.42,.88,.2],[.12,.98,.1]]
+  const poses=[null,[flex,flex],[wide,wide],[high,flex],[flex,flex],[flex,high],[wide,wide],null]
+  const grip=new V(),outward=new V(),collar=new V(),crest=new V()
   const elbow=new V(),bow=new V()
   function reach(limb,i,goal,weight,twist=0,pole=null,track=0){
     if(weight<=0)return 0
@@ -706,7 +712,7 @@ export function bindMotion(model,bones,get,cc){
       const age=1.88-f.fall
       return age<.73?['Fall',age/.73*(clips.Fall.count-1),'air',.07]:['Rise',(age-.73)/1.15*(clips.Rise.count-1),'air',.1]
     }
-    if(f.cheer!=null&&!a)return f.id%7?['Rest',t*24%(clips.Rest.count-1),'act',.35]:
+    if(f.cheer!=null&&!a)return f.id%7?['Guard',f.cheer*30%(clips.Guard.count-1),'act',.35]:
       ['Victory',Math.min(clips.Victory.count-1,f.cheer*30),'act',.22]
     if(f.wind){
       const spin=f.wind.move.wind==='spin',m=f.wind.move
@@ -955,7 +961,7 @@ export function bindMotion(model,bones,get,cc){
         hips.y-=.075*windup*scale
       }else windup=0
       // Settle into this fighter's own stance whenever they are free.
-      const own=(name==='Guard'?1:weave?.85:0)*(1-ease)*(1-run)*(1-shell)
+      const own=(f.cheer!=null?0:name==='Guard'?1:weave?.85:0)*(1-ease)*(1-run)*(1-shell)
       stance=dt?lerp(stance,own,1-Math.exp(-dt*(own>stance?9:16))):own
       const style=guards[f.id%8]
       hips.y-=style.low*stance*scale*(1-.65*going)
@@ -978,6 +984,7 @@ export function bindMotion(model,bones,get,cc){
       loosen()
       if(f.cheer!=null)salute(f)
       cover(f,shell)
+      shrug()
       write()
       mark(f,dt)
       if(f.swim>0)swimPose(f)
@@ -1007,15 +1014,44 @@ export function bindMotion(model,bones,get,cc){
       reach('arm',i,fist.clone(),amount*style.hold)
     }
   }
-  // Fists to the sky for the winner. The masked fighters pose instead.
+  // The winner shows off: both arms flexed, arms wide, or one fist up and
+  // one arm flexed. The masked fighters have their own recorded pose.
   function salute(f){
-    if(f.id%7===0)return
-    const rise=smoothstep(f.cheer,.15,.75),pump=Math.sin(f.cheer*7.5)*smoothstep(f.cheer,.8,1.2)
+    const pose=poses[f.id%8]
+    if(!pose)return
+    const rise=smoothstep(f.cheer,.1,.8),pump=Math.sin(f.cheer*5.2)*smoothstep(f.cheer,.8,1.4)
+    const chest=world[id.spine_03]
     for(let i=0;i<2;i++){
-      const s=i?-1:1,solo=f.id%2&&i===0
-      if(solo)fist.set(.2,-.42,.06)
-      else fist.set(s*(.27+.02*pump),.5+.045*pump*(i?1:-1),.03+.05*pump)
-      reach('arm',i,fist.multiplyScalar(scale).add(at[id.Head]).clone(),rise)
+      const s=i?-1:1,[upper,fore]=pose[i],shoulder=at[id['upperarm'+sides[i]]]
+      const one=step[id['lowerarm'+sides[i]]].length(),two=step[id['hand'+sides[i]]].length()
+      grip.set(upper[0]*s,upper[1]+.05*pump,upper[2]).normalize().multiplyScalar(one)
+      outward.set((fore[0]-.12*pump)*s,fore[1],fore[2]).normalize().multiplyScalar(two)
+      const pole=grip.clone()
+      reach('arm',i,grip.add(outward).applyQuaternion(chest).add(shoulder).clone(),rise,0,pole.applyQuaternion(chest))
+      // Straight wrists: the fist carries on the line of the forearm.
+      const fist=id['hand'+sides[i]]
+      world[fist].slerp(world[id['lowerarm'+sides[i]]],rise*.9)
+      full[fist].multiplyQuaternions(world[fist],fix[fist])
+    }
+  }
+  // An arm can't rise past the shoulder on its own: the collarbone lifts
+  // with it and carries the joint up and in. Without this the skin folds
+  // into a notch and the arm looks bolted on.
+  function shrug(){
+    for(const side of sides){
+      const k=id['clavicle'+side],a=id['upperarm'+side],b=id['lowerarm'+side],c=id['hand'+side]
+      crest.copy(up).applyQuaternion(world[id.spine_03])
+      line.subVectors(at[b],at[a]).normalize()
+      const lift=.66*smoothstep(Math.asin(clamp(line.dot(crest),-1,1)),-.1,1.35)
+      if(lift<.005)continue
+      collar.subVectors(at[a],at[k])
+      hinge.crossVectors(collar,crest).normalize()
+      world[k].premultiply(q1.setFromAxisAngle(hinge,lift))
+      full[k].multiplyQuaternions(world[k],fix[k])
+      v1.copy(at[a])
+      at[a].copy(step[a]).applyQuaternion(full[k]).add(at[k])
+      v1.subVectors(at[a],v1)
+      at[b].add(v1);at[c].add(v1)
     }
   }
   function cover(f,shell){

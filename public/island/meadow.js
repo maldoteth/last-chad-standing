@@ -37,12 +37,17 @@ export function meadow(scene,low,world){
   }
   const covered=(x,z)=>columns.get(Math.floor(x/8)*4096+Math.floor(z/8))
     ?.some(b=>Math.abs(x-b.x)<b.w+.22&&Math.abs(z-b.z)<b.d+.22)
+  // The ground of a fight: thick grass, or none through a laid floor.
+  const plot={x:0,z:0,r:0,amount:0}
   function density(x,z,y){
+    const inside=plot.r?1-smooth(Math.hypot(x-plot.x,z-plot.z),plot.r,plot.r+(plot.amount?3:.01)):0
+    if(inside===1&&!plot.amount)return 0
     const r=Math.hypot(x,z)
     if(y<.8||y>205||poolInset(x,z)>-1.2||inLake(x,z))return 0
     if(Math.abs(y-earth(x,z))>.07||covered(x,z))return 0
     const slope=Math.max(Math.abs(land(x+.5,z)-y),Math.abs(land(x,z+.5)-y))*2
     let amount=1-smooth(slope,.42,.78)
+    if(inside===1)return amount*plot.amount
     if(r<330){
       if(road(x,z)||promenade(x,z)||reserved(x,z))return 0
       amount*=smooth(world.trail(x,z),.86,1.42)*(1-smooth(r,212,262))*smooth(y,.8,1.12)
@@ -53,7 +58,7 @@ export function meadow(scene,low,world){
       if(onRoad(x,z))return 0
       amount*=smooth(Math.hypot(x,z-summitZ),820,1020)*smooth(y,2.4,5)*.9
     }
-    return amount
+    return amount+(plot.amount-amount)*inside*(plot.amount?1:0)
   }
   function sample(i,j){
     const x=i*cell,z=j*cell,k=4*(((j%span+span)%span)*span+(i%span+span)%span)
@@ -190,7 +195,7 @@ export function meadow(scene,low,world){
     if(frame>250)return
     pace+=(frame-pace)*.04
     if(now-since<2500)return
-    const next=pace>27?Math.max(.18,share*.66):pace<17.5?Math.min(1,share*1.2):share
+    const next=pace>30?Math.max(.4,share*.8):pace<17.5?Math.min(1,share*1.2):share
     if(next===share)return
     share=next;since=now
     for(const mesh of group.children)mesh.geometry.instanceCount=Math.ceil(mesh.userData.total*share)
@@ -213,6 +218,11 @@ export function meadow(scene,low,world){
   }).catch(error=>console.warn('Meadow unavailable',error))
   return {
     load,
+    tend(x,z,r,amount=0){
+      if(r===plot.r&&amount===plot.amount&&(!r||Math.hypot(x-plot.x,z-plot.z)<.01))return
+      Object.assign(plot,{x,z,r,amount})
+      col=row=Infinity
+    },
     update(p,time,fighters,map){
       group.visible=ready&&!map&&p.y<260
       if(!group.visible)return

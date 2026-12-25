@@ -13,7 +13,7 @@ const figures=[
 ]
 // Fighters stay inside the first row.
 export const ringSize=5.3
-const rows=[[6.75,.94],[7.6,1.02]],room=12
+const rows=[[9.1,.95],[10,1.04]],room=13
 const shared=`attribute vec3 apart,together,raised,turnApart,turnRaised;
 attribute vec4 seat;
 uniform vec3 mood,look,eye;

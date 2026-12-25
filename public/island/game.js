@@ -24,7 +24,7 @@ import {garage} from './drive.js'
 import {impacts,rockfall} from './impact.js'
 import {islandMap} from './islandMap.js'
 import {palmOrbit,palmContact} from './palmOrbit.js'
-import {lens} from './lens.js'
+import {iris,lens} from './lens.js'
 import * as T from 'three'
 import {kickPlant,kickSettle} from './motion.js'
 import {build,V,cos,sin,PI,tau,clamp,gallery,bank} from './world.js'
@@ -36,6 +36,7 @@ import {fighterSelect} from './fighterSelect.js'
 import {gamepad} from './gamepad.js'
 import {levels,think} from './rival.js'
 import {newBout,stages} from './bout.js'
+import {arenaFloor} from './arenaFloor.js'
 import {newLadder} from './ladder.js'
 import {sideView} from './sideView.js'
 import {clearing} from './clearing.js'
@@ -372,9 +373,17 @@ const profile=sideView({height:(x,z)=>height(x,z),open:p=>free(p,.2,false,true)}
 let ringView=null
 const cut=cutaway({height:(x,z)=>height(x,z)})
 const thicket=clearing(scene)
-function openRing(x,z){stands.gather(x,z);thicket.open(x,z,6.4)}
-function closeRing(){stands.leave();thicket.close()}
-const panel=fightHud(low),lawn=meadow(scene,low,world)
+const panel=fightHud(low),lawn=meadow(scene,low,world),mat=arenaFloor(scene,(x,z)=>height(x,z),low)
+let unfaced=false
+const stageAt=(x,z)=>stages.reduce((best,s,i)=>Math.hypot(s[1]-x,s[2]-z)<Math.hypot(stages[best][1]-x,stages[best][2]-z)?i:best,0)
+function openRing(x,z){
+  stands.gather(x,z);thicket.open(x,z,6.4)
+  const stage=stageAt(x,z),laid=mat.has(stage)
+  mat.lay(stage,x,z)
+  lawn.tend(x,z,laid?5.7:8.5,laid?0:1);unfaced=true
+  iris.value=1.75
+}
+function closeRing(){stands.leave();thicket.close();mat.lift();lawn.tend(0,0,0);iris.value=1}
 // The solo cage takes twenty minutes to cross the island. Online
 // matches start inside a smaller ring and close on a shared clock.
 const soloZone={wall:initialWall,warn:warning,close:closing}
@@ -1045,8 +1054,7 @@ switches()
 function tune(){
   if(state==='menu'||state==='map')return 'menu'
   if(!bout)return state==='over'?'menu':drop?.route?'lawn':'bridge'
-  const off=([,x,z])=>(x-me.p.x)**2+(z-me.p.z)**2
-  return bout.tune??=stages.reduce((a,b)=>off(b)<off(a)?b:a)[5]
+  return bout.tune??=stages[stageAt(me.p.x,me.p.z)][5]
 }
 function mood(){
   if(state==='menu'||state==='map'||state==='over'&&!bout)return 'menu'
@@ -1448,7 +1456,7 @@ function resolve(f,a,tip,contact,told=null){
     impactAxis.copy(impulse)
     impactAxis.y=a.kind==='f'?-.65:(body?-.23:.32)+.28*lift
     impactAxis.normalize().multiplyScalar(response*(guard?.005:kick?.016:a.hook||a.cross?.012:.009))
-    if(b===me)$('hurt').style.boxShadow='inset 0 0 90px #fa3125ad'
+    if(b===me)$('hurt').style.boxShadow='inset 0 0 48px #fa312566'
     if(a.special&&!guard)impactTime=.15
     if(parry)impactTime=.1
     if(b.hp<=0&&!b.remote)impactTime=.2
@@ -3696,7 +3704,7 @@ function render(now){
     const active=tree.userData.cliff?reveal:playing
     u.sight.value.set(me.p.x,me.p.y+(me.fall||me.down!=null ? .51 : 1.22),me.p.z,active?1:0)
   }
-  if(ringView||crown!=null)studioLight.value.set(.62,.9)
+  if(ringView||crown!=null)studioLight.value.set(.14,.4)
   else studioLight.value.set(0,0)
   drawFence(state==='menu'?initialWall:radius,cam.position,time,state==='menu'?0:elapsed)
   portal.draw(cam,time)
@@ -3708,6 +3716,7 @@ function render(now){
   }
   const focus=state==='map'?250:state==='menu'?1.65:ringView&&state==='fight'?profile.focus:cam.position.distanceTo(me.p)+8*(1-duel)
   const ending=state==='finish'
+  if(unfaced&&(ringView||crown!=null)){mat.face(cam.position);unfaced=false}
   lawn.update(cam.position,time,state==='map'?[]:roster,state==='map')
   faced=state==='fight'&&!ride.active?nearest(me):null
   panel.update(state==='fight'?me:null,faced,elapsed,styles,!!bout)
@@ -3731,7 +3740,7 @@ function holdPace(now){
   if(pace.before&&frame>pace.before*.95){
     // Fewer pixels made no difference, so something else sets the pace.
     sharpness=Math.min(1,sharpness/.82);pace.settled=true;resize()
-  }else if(frame>21&&sharpness>.5){
+  }else if(frame>25&&sharpness>.7){
     pace.before=frame;sharpness*=.82;resize()
   }else pace.settled=pace.before>0
 }
