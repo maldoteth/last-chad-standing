@@ -11,7 +11,8 @@ const bones=[[0,1],[2,3],[2,4],[3,4],[4,5],[2,6],[3,7],[6,8],[7,9],[0,10],[1,11]
 // Trunk braces give a little. The spine can curl, but never fold.
 const braces=[[0,2,.4],[1,3,.4],[0,3,.4],[1,2,.4],[0,4,.35],[1,4,.35],[2,5,.5],[3,5,.5]]
 // Closest and furthest a pair may come, as shares of the rest distance.
-const limits=[[0,12,.34,.995],[1,13,.34,.995],[2,8,.3,.995],[3,9,.3,.995],[10,14,.86,1.13],[11,15,.86,1.13]]
+const limits=[[0,12,.34,.995],[1,13,.34,.995],[2,8,.3,.995],[3,9,.3,.995],[10,14,.86,1.13],[11,15,.86,1.13],
+  [4,12,.36,1.2],[4,13,.36,1.2]]
 // Limbs lie beside the body and each other, never inside it.
 const apart=[[10,11,.17],[12,13,.13],[8,4,.2],[9,4,.2],[6,7,.34],[8,9,.12],[6,0,.17],[7,1,.17],[8,0,.17],[9,1,.17],[8,1,.17],[9,0,.17]]
 // The trunk is a flattened column from hips to neck. Points along each
@@ -31,7 +32,7 @@ export function ragdoll(rest,scale){
   // The hips and shoulders while someone else has hold of them.
   const grips=[0,1,2,3].map(()=>({from:new Vector3(),to:new Vector3(),now:new Vector3()}))
   let held=0,slammed=false,landed=Infinity
-  let age=0,rested=0
+  let age=0,rested=0,tense=1
   function pull(a,b,want,k){
     delta.subVectors(p[b],p[a])
     const d=delta.length()
@@ -76,7 +77,7 @@ export function ragdoll(rest,scale){
   function relax(){
     for(const [a,b,want,k] of soft)pull(a,b,want,k)
     // Tension left in the body: it topples before it crumples.
-    const hold=Math.exp(-age*7)
+    const hold=tense*Math.exp(-age*7)
     if(hold>.02)for(const [a,b,want] of firm)pull(a,b,want,.12*hold)
     for(const [pair,list] of [[legs,limits.slice(0,2)],[arms,limits.slice(2,4)]])pair.forEach(([a,,c,full],i)=>{
       const d=p[a].distanceTo(p[c]),[,,low,high]=list[i]
@@ -121,8 +122,10 @@ export function ragdoll(rest,scale){
   return {
     p:shown,
     get age(){return age},
-    // Speeds are in metres a second, one per point.
-    start(points,speeds){
+    // Speeds are in metres a second, one per point. The harder the blow,
+    // the less the muscles hold the pose together: 1 is braced, 0 is limp.
+    start(points,speeds,braced=1){
+      tense=braced
       age=rested=held=spare=0;slammed=false;landed=Infinity
       facing.fill(1)
       points.forEach((v,i)=>{p[i].copy(v);last[i].copy(v);shown[i].copy(v);before[i].copy(v).addScaledVector(speeds[i],-1/120)})
