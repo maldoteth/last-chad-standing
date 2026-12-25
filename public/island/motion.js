@@ -1235,6 +1235,17 @@ export function bindMotion(model,bones,get,cc){
     const lead=a.second?.115:kicking?.24:.22,free=twice(a)&&!a.second?.045:kicking?.17:.15
     const weight=smoothstep(u,c-lead,c-.025)*(1-smoothstep(u,c+Math.min(hold,free/3),c+Math.min(hold,free/3)+free))
     if(weight<=0)return
+    if(a.clash){
+      // Fist to fist, or shin across shin, halfway between the two.
+      const i=limb(a),goal=toLocal(f,a.clash.point.clone()),tip=at[id[(kicking?'foot':'hand')+sides[i]]]
+      goal.z-=kicking?-.06:.09
+      const root=at[id[(kicking?'thigh':'upperarm')+sides[i]]],length=tip.distanceTo(root)
+      const off=goal.sub(root)
+      off.setLength(Math.max(off.length(),length*.7)).add(root)
+      reach(kicking?'leg':'arm',i,off,weight)
+      write()
+      return
+    }
     if(!a.mark||!a.landed&&!a.guarded&&!a.done){
       const delta=b.p.clone().sub(f.p)
       const lost=b.evade>0||b.hp<=0||b.fall>0||delta.length()>a.reach+.2||

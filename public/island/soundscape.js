@@ -687,6 +687,14 @@ export function soundscape(ctx){
       else if(random()<(kick?.7:big?.5:.2))shout(to,'hurt',(big?.56:.4)*gain,pan,.045)
       else hush(to)
     },
+    // Bone on bone: the ring of a parry over the smack of the strike itself.
+    clash(kind,pan=0,gain=1){
+      if(quiet)return
+      if(!sample('parry',.6*gain,pan,.94+.12*random()))burst(1500,.5*gain,.08,0,pan)
+      sample(kind==='k'?'kick':'cross',.66*gain,pan,1.06,.002)
+      body(150,48,.4*gain,.2,0,pan*.5)
+      if(gain>.9)duck(.55,.2)
+    },
     say(name,delay){return !quiet&&announce(name,delay)},
     music(track,mood){music(quiet?null:track,mood)},
     // Raise or drop the murmur as people arrive and settle.

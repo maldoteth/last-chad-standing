@@ -26,6 +26,7 @@ import {islandMap} from './islandMap.js'
 import {palmOrbit,palmContact} from './palmOrbit.js'
 import {iris,lens,spotlight} from './lens.js'
 import {impactFrames} from './fury.js'
+import {clashes} from './clash.js'
 import * as T from 'three'
 import {kickPlant,kickSettle} from './motion.js'
 import {build,V,cos,sin,PI,tau,clamp,gallery,bank} from './world.js'
@@ -857,6 +858,7 @@ function reset(){
   finish=ringView=null
   elapsed=0;zone=soloZone;self=null;watching=false;vehicleControls();radius=zone.wall;ko=0;yaw=.36;pitch=.24;cool=ttl=impactTime=0;impactAt=-1
   poseCarry=0
+  clash.clear()
   footfalls.clear()
   pendingFalls.clear()
   let launch=null
@@ -1123,7 +1125,7 @@ function dodgeWay(){
   return from?me.p.clone().sub(from.p).setY(0).normalize():facing().negate()
 }
 function act(f,k,special=null,quick=null){
-  if(online.frozen||bout?.held)return
+  if(online.frozen||bout?.held||clash.has(f)&&!quick)return
   if(f.swim>0)return
   if(f.heldBy||f.fall>0||f.cd>0||f.stun>0||f.hp<=0||f.wind)return
   const style=styles[f.id]
@@ -1211,6 +1213,7 @@ function prepareHands(f,target){
 function strikeKey(k){return k==='j'||k==='k'}
 function requestMove(k){
   if(ride.active)return
+  if(clash.has(me)){if(k==='j')clash.tap();return}
   const a=me.attack
   if(strikeKey(k)&&a&&strikeKey(a.kind)&&me.cd>0&&me.cd<=.15){
     me.link={from:a,key:k,tapped:true}
@@ -1612,6 +1615,7 @@ function yieldLane(f,walk){
 function windUp(f){
   if(f===me||f.p.distanceTo(me.p)<9){
     panel.call(styles[f.id].special.name,f===me)
+    if(f===me)notice=0
     // Cut to their face for a blink, then back to the fight.
     if(bout&&!reducedCamera.matches){closeup={f,at:time};fury.show(f,null,null,{flash:0,hold:.3})}
     if(mix&&!muted)mix.charge(soundPan(f.p))
@@ -1645,6 +1649,47 @@ function windStep(f,walk,dt){
   if(bout&&gap<1.7&&!b.block&&b.evade<=0&&!b.fall)f.rush={from:w,target:b,step:0,wait:0}
   else act(f,w.move.key,w)
 }
+// Fists that meet in the air. Both arms bounce, sparks fly, and with
+// punches the two of them go at it until one gives way.
+const clash=clashes({
+  strike(f,token){f.attack=null;f.cd=0;act(f,'j',null,token)},
+  met({f,b,a,kind,step,rounds}){
+    const tip=x=>(kind==='k'?x.targets.legs[limb(x.attack)]:x.targets.arms[limb(x.attack)])[2].getWorldPosition(new V())
+    const at=tip(f).add(tip(b)).multiplyScalar(.5),first=step===0,last=step===rounds
+    const push=last?3:.6,away=b.p.clone().sub(f.p).setY(0).normalize()
+    for(const [x,side] of [[f,-1],[b,1]]){
+      x.cd=.16
+      if(x.remote)continue
+      x.v.addScaledVector(away,side*push)
+      x.hype=Math.min(100,x.hype+(first?8:2))
+    }
+    spray.clash(b,away,a,at,first||last)
+    impactTime=(first?.13:last?.1:.035)*(bout?1:.55)
+    jolt=Math.min(1,jolt*.5+(first||last?.75:.45))
+    heat=Math.min(1,heat+.2)
+    fury.show(b,f,at,{flash:0,lines:first||last?.9:.6,hold:!bout?.08:first?.24:.16})
+    controller.rumble(first||last?.8:.4,90)
+    excite(first||last?.7:.3)
+    if(mix&&!muted)mix.clash(kind,soundPan(at),first||last?1:.72)
+    if(first)panel.say(rounds?'Clash! Tap punch':'Clash','go',rounds?1300:700)
+  },
+  over({f,b,taps,rounds}){
+    if(!rounds||f.remote||b.remote)return
+    // The rival taps too, as fast as their level allows.
+    const theirs=skill().mash+Math.random()*2-1,own=f===me||b===me
+    const winner=own?taps>theirs?me:f===me?b:f:Math.random()<.5?f:b,loser=winner===f?b:f
+    loser.attack=null;loser.link=null
+    loser.stun=.5;loser.open=elapsed+.7;loser.caught=elapsed+.5
+    loser.swept={at:elapsed,across:1}
+    winner.attack=null;winner.cd=0
+    act(winner,'j',null,'high')
+    const a=winner.attack
+    if(!a)return
+    Object.assign(a,{rush:false,won:true,duration:.4,damage:9*styles[winner.id].hand})
+    winner.cd=.4
+    if(own)panel.say(winner===me?'You broke through':'Overpowered',winner===me?'mine':'theirs',900)
+  }
+})
 const kicked=token=>/^(front|side|axe|back|round|rib|switch|crescent)$/.test(token)
 function flurry(f,dt){
   const r=f.rush,b=r.target,a=f.attack,list=r.from.move.rush
@@ -1670,7 +1715,7 @@ function flurry(f,dt){
 function puppet(f,dt){
   const n=f.net
   if(f.attack){
-    f.attack.age+=dt
+    f.attack.age+=dt*(f.attack.tempo??1)
     if(f.attack.age>=f.attack.duration||f.attack.swept)f.attack=null
   }
   if(f.heldBy&&(!f.heldBy.attack||f.heldBy.hp<=0||f.heldBy.attack.target!==f))f.heldBy=null
@@ -1752,6 +1797,12 @@ function update(dt){
   if(portal.gate.visible&&Math.hypot(me.p.x-portal.gate.position.x,me.p.z-portal.gate.position.z)<1.18){
     me.p.copy(portal.destination);yaw=Math.atan2(-me.p.x,me.p.z);portal.gate.visible=false
     message(district(me.p.x,me.p.z)[0]);note(860)
+  }
+  if(!bout?.held&&!watching){
+    // Online, one of the two machines calls it for both.
+    const foe=me.attack?.target
+    if(foe&&(!foe.remote||me.id<foe.id)&&clash.watch(me,foe,elapsed,!!bout))online.emit('x',{f:me.id,t:foe.id})
+    clash.step(dt,elapsed,input.has('j'))
   }
   for(const f of alive){
     if(f.hp<=0)continue
@@ -1862,6 +1913,7 @@ function update(dt){
       else f.v.copy(gap).normalize().multiplyScalar((gap.length()-.72)*22)
     }
     if(f.fall>0||f.caught>elapsed)f.block=false
+    if(clash.has(f)){walk.setScalar(0);f.block=false}
     if(bout?.held){walk.setScalar(0);f.block=false}
     if(f.wind)windStep(f,walk,dt)
     if(f.rush)flurry(f,dt)
@@ -1870,9 +1922,9 @@ function update(dt){
     // A rejected move must restore the last grounded position.
     const oldX=f.p.x,oldZ=f.p.z
     if(f.attack){
-      const a=f.attack;a.age+=dt
+      const a=f.attack;a.age+=dt*(a.tempo??1)
       const u=a.age/a.duration
-      if(u<.4&&a.target.hp>0){
+      if(u<.4&&a.target.hp>0&&!a.clash){
         const spacing=a.target.p.clone().sub(f.p)
         spacing.y=0
         // A forearm catches the instep before the chest. Stop the
@@ -2143,6 +2195,7 @@ function rechamber(f){
     contactVelocity:null,sampleTip:null,sampleAge:undefined,approachTip:null,blockSurface:null,blockedAt:null,strikeHit:null})
 }
 function impactFrame(){
+  clash.contact()
   for(const f of alive){
     rechamber(f)
     const a=f.attack
@@ -2178,12 +2231,13 @@ function impactFrame(){
       }
       continue
     }
+    if(a.clash)continue
     const body=aimsLow(a)
     const mark=body?b.targets.chest:b.targets.head
     const gap=tip.distanceTo(mark.getWorldPosition(new V()))
     let blocked=false,contact=null
     // Once the first of a flurry is in, the rest follow.
-    a.sure=(a.rush||a.ender)&&b.stun>0
+    a.sure=(a.rush||a.ender||a.won)&&b.stun>0
     if(b.block&&b.en>7&&!a.sure){
       // A body hit caught by a tucked elbow also needs an arm to
       // absorb the blow. Preserve the existing reach and damage rules.
@@ -2475,7 +2529,8 @@ function ringShot(dt,sinceHit,frame){
   if(state==='fight')chase={p:cam.position.clone(),q:cam.quaternion.clone()}
   const [mine,theirs]=ringView,still=reducedCamera.matches
   // Move in for a signature move and nudge the frame with every blow.
-  const drama=still?0:mine.wind||theirs.wind||mine.attack?.rush||theirs.attack?.rush?1:mine.attack?.special||theirs.attack?.special?.55:.62*heat
+  // An upright phone has no width to spare for two outstretched arms.
+  const drama=still?0:clash.live?cam.aspect<.8?.15:.7:mine.wind||theirs.wind||mine.attack?.rush||theirs.attack?.rush?1:mine.attack?.special||theirs.attack?.special?.55:.62*heat
   const aim=profile.update(mine,theirs,cam,dt,{drama,free:!!drag||elapsed<manualUntil,cut:bout.held&&bout.intro<.4})
   // Let the scenery fall away from the pair until it lands or misses.
   const charged=drama&&[mine,theirs].some(f=>f.wind||f.attack?.rush||f.attack?.special&&!f.attack.done)
@@ -2851,6 +2906,12 @@ const online=onlineMatch({
     if(kind==='j')prepareHands(f,b)
   },
   seize,
+  get clashing(){return clash.busy(elapsed)},
+  // The other side saw the strikes meet. If ours is still on its way, they do.
+  clash(f,b){
+    if(clash.live||!f.attack||!b.attack||b.attack.landed||b.attack.done||f.attack.kind!==b.attack.kind)return
+    clash.begin(f,b,!!bout)
+  },
   wind(f,b){f.wind={age:0,time:styles[f.id].special.time,move:styles[f.id].special,target:b};windUp(f)},
   hit(f,b,told){
     const live=f.attack?.target===b&&f.attack.kind===told.k?f.attack:null
@@ -3103,7 +3164,7 @@ function render(now){
         const opening=contactStart(a)
         const before=a.age/a.duration+1e-7<opening
         if(!before&&!a.checkFinish)continue
-        const remaining=a.duration*(before?opening:contactEnd(a))-a.age
+        const remaining=(a.duration*(before?opening:contactEnd(a))-a.age)/(a.tempo??1)
         if(remaining>0&&remaining<=step){
           step=remaining
           contactPose=true

@@ -188,6 +188,12 @@ export function impacts(scene,low){
   }
   return {
     slam(p){flash(new T.Vector3(p.x,p.y+.06,p.z),3,0xcdb58c,2.3,.62)},
+    // Two strikes meeting: white hot in the middle, sparks to both sides.
+    clash(f,direction,attack,at,big){
+      flash(at,1,0xe8c27a,big?1.05:.7,.16)
+      this.hit(f,direction,attack,at,at,true)
+      flash(at,2,0xf1f4ff,big?1.15:.75,big?.28:.2)
+    },
     charge(f){f.targets.chest.getWorldPosition(chestAt);flash(chestAt,1,0x9db832,.5,.3)},
     hit(f,direction,attack,tip,contact,parry=false,counter=false,framed=false){
       if(parry)flash(tip,2,0x5f9dbb,.68,.3)
