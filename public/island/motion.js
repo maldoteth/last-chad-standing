@@ -2,7 +2,7 @@ import * as T from 'three'
 import {footprints} from './soles.js'
 import {land as ground,earth,riverUnderpass,groundBelowSpan} from './field.js'
 import {keys,clips,sample,frameSet} from './moves.js'
-import {ragdoll} from './ragdoll.js'
+import {mass as heft,ragdoll} from './ragdoll.js'
 import {formOf,forms,leadKick,aimsLow,limb,strikeAt,twice} from './styles.js'
 
 const Q=T.Quaternion,V=T.Vector3
@@ -842,20 +842,32 @@ export function bindMotion(model,bones,get,cc){
     const power=clamp(push/7,.55,1.15),low=f.bodyHit&&f.down!=null,turn=clamp(f.reactionSide||0,-1,1)
     side.set(dir.z,0,-dir.x)
     // The struck part leads and the rest is dragged after it.
-    const share=low?[2.5,2.5,1.5,1.5,1,.3,1,1,.8,.8,1,1,0,0,0,0]:[1.5,1.5,3,3,3.8,5.6,2.1,2.1,1.5,1.5,.5,.5,0,0,0,0]
-    const rise=low?.5:1.5
+    const share=low?[2.2,2.2,1.7,1.7,1.4,1,1.2,1.2,.9,.9,1,1,.2,.2,0,0]:[1.5,1.5,3,3,3.8,5.6,2.1,2.1,1.5,1.5,.5,.5,0,0,0,0]
+    const rise=low?.3:1.5
     // A big blow takes the feet off the ground: folded round a shot to the
-    // body, laid out flat by one to the head.
-    const flight=Math.max(smoothstep(push,6.4,11.5),f.down==null?.85:0)
-    const away=low?[2.5,2.5,1.1,1.1,.6,.2,.4,.4,0,0,.9,.9,-.2,-.2,-.4,-.4]:[1.3,1.3,.9,.9,.7,.4,.9,.9,.9,.9,1.2,1.2,1.1,1.1,1.1,1.1]
-    const loft=low?[1.9,1.9,1.3,1.3,1.1,1,1.3,1.3,1.3,1.3,2.2,2.2,2.6,2.6,2.8,2.8]:[1.5,1.5,.8,.8,.6,.4,.9,.9,.9,.9,2.1,2.1,2.5,2.5,2.5,2.5]
+    // body, laid out flat by one to the head. When it ends the fight the body
+    // turns over in the air: head back and feet through, all at one height.
+    const flight=f.down==null?Math.max(smoothstep(push,6.4,11.5),.85):Math.max(smoothstep(push,6,10.2),.4),over=f.down==null?0:flight
+    const away=low?[2.7,2.7,2.4,2.4,2.3,2.1,1.6,1.6,1,1,1.9,1.9,1.3,1.3,1.1,1.1]:[1.3,1.3,.9,.9,.7,.4,.9,.9,.9,.9,1.2,1.2,1.1,1.1,1.1,1.1]
+    const loft=low?[2.3,2.3,1.3,1.3,1,.7,1.5,1.5,1.7,1.7,2.9,2.9,3.3,3.3,3.4,3.4]:[1.5,1.5,.8,.8,.6,.4,.9,.9,.9,.9,2.1,2.1,2.5,2.5,2.5,2.5]
     speeds.forEach((v,i)=>{
-      v.multiplyScalar(.7).addScaledVector(dir,share[i]*power)
-      if(i<8)v.y+=rise*power*(push>9.5?1.7:push>8?1.4:1)
-      v.addScaledVector(dir,away[i]*flight);v.y+=loft[i]*flight
+      v.multiplyScalar(.7).addScaledVector(dir,share[i]*(over?Math.max(power,.85):power)*(low?1:1-.35*over))
+      if(i<8)v.y+=rise*power*(push>9.5?1.7:push>8?1.4:1)*(1-over)
+      v.addScaledVector(dir,away[i]*flight);v.y+=low?loft[i]*flight:loft[i]*flight*(1-over)+1.6*over
       if(i===2||i===3)v.addScaledVector(side,0).addScaledVector(dir,(i===2?1:-1)*turn*1.5*power)
     })
-    heap.start(seen,speeds,1-(low?.97:f.down==null?.75:.6)*flight)
+    // Whatever the limbs do against each other, the body as a whole leaves
+    // at a set speed: the harder the last blow, the further it carries.
+    if(over>.1){
+      const big=smoothstep(push,7.4,10.4)
+      v3.copy(dir).multiplyScalar(2.7+3*big).setY(1.35+.75*smoothstep(over,.4,.85)+.9*big)
+      let whole=0
+      v2.set(0,0,0)
+      speeds.forEach((v,i)=>{v2.addScaledVector(v,heft[i]);whole+=heft[i]})
+      v3.addScaledVector(v2,-1/whole).multiplyScalar(smoothstep(over,.1,.5))
+      for(const v of speeds)v.add(v3)
+    }
+    heap.start(seen,speeds,1-(low?.97:f.down==null?.75:.6)*(over?Math.max(over,.8):flight))
     f.v.set(0,0,0)
     hinges()
   }
