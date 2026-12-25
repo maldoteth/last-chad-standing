@@ -37,7 +37,7 @@ import {fightHud} from './fightHud.js'
 import {fighterSelect} from './fighterSelect.js'
 import {gamepad} from './gamepad.js'
 import {levels,think} from './rival.js'
-import {newBout,stages} from './bout.js'
+import {newBout,rollCall,stages} from './bout.js'
 import {arenaFloor} from './arenaFloor.js'
 import {newLadder} from './ladder.js'
 import {sideView} from './sideView.js'
@@ -887,9 +887,20 @@ function shotZoom(value){
 // lawn by the pool, the lake shore, the west meadow and the beach.
 const fields=[[108,76],[62,-22],[-280.4,0],[24,62],[-60,258]]
 const ranks=[7,13,17,23,28,34,40]
+// Which way the sun stands. The first rivals come from the other side, so the
+// light falls on their faces and on the side of the fight the camera is on.
+const sunward=Math.atan2(world.sun.x,world.sun.z)
+const shaded=(x,z)=>world.blocks.some(b=>{
+  if(b.w>.5||b.d>.5)return false
+  const dx=b.x-x,dz=b.z-z,along=dx*sin(sunward)+dz*cos(sunward)
+  return along>-1.5&&along<9&&Math.abs(dx*cos(sunward)-dz*sin(sunward))<3.4
+})
 let matches=0
+// The roll call before a battle royale. Nobody moves until the call.
+let roll=null
+const held=()=>!!(roll||bout?.held)
 function gather(others){
-  const {x,z}=me.p,taken=[me.p],turn=Math.random()*2*PI
+  const {x,z}=me.p,taken=[me.p],way=Math.random()<.5?-1:1
   // How far a straight run from the middle stays clear.
   const clear=(a,limit)=>{
     let y=me.p.y
@@ -904,12 +915,12 @@ function gather(others){
   others.sort(()=>Math.random()-.5).forEach((f,i)=>{
     let best=null
     for(let k=0;k<20;k++){
-      const a=turn+i*2.4+k*.31,d=clear(a,ranks[i]),spot=new V(x+d*sin(a),0,z+d*cos(a))
+      const a=sunward+PI+way*([.95,-.2,-1.15][i]??i*2.4)+(k%2?-1:1)*Math.ceil(k/2)*.31,d=clear(a,ranks[i]),spot=new V(x+d*sin(a),0,z+d*cos(a))
       const room=Math.min(...taken.map(p=>Math.hypot(p.x-spot.x,p.z-spot.z)))
       if(d<3||room<3)continue
-      const score=d+Math.min(room,7)
+      const dark=shaded(spot.x,spot.z),score=d+Math.min(room,7)-(dark?8:0)
       if(!best||score>best.score)best={spot,score}
-      if(d>=ranks[i]&&room>=7)break
+      if(d>=ranks[i]&&room>=7&&!dark)break
     }
     const spot=best?.spot??new V(x+4*sin(i),0,z+4*cos(i))
     place(f,...safePoint(spot.x,spot.z))
@@ -924,7 +935,7 @@ function reset(){
   arrival=null
   takeControl()
   shotZoom(1)
-  finish=ringView=null;paired=called=false
+  finish=ringView=roll=null;paired=called=false
   elapsed=0;zone=soloZone;self=null;watching=false;vehicleControls();radius=zone.wall;ko=0;yaw=.36;pitch=.15;cool=ttl=impactTime=0;impactAt=-1
   poseCarry=0
   clash.clear()
@@ -979,8 +990,10 @@ function reset(){
     yaw=Math.atan2(x-me.p.x,me.p.z-z)
   }else if(field){
     gather(others)
-    // Over the shoulder, so the first rival isn't hidden behind the player.
-    yaw=Math.atan2(others[0].p.x-me.p.x,me.p.z-others[0].p.z)-.24
+    // Over the shoulder on the sunny side, so the first rival isn't hidden
+    // behind the player.
+    yaw=Math.atan2(others[0].p.x-me.p.x,me.p.z-others[0].p.z)
+    yaw-=.24*Math.sign(sin(sunward+yaw))
   }else if(!exploring){
     if(drop&&Math.hypot(me.p.x,me.p.z)>350){
       for(let i=0;i<spawns.length;i++){
@@ -1107,6 +1120,7 @@ $('go').onclick=()=>{
       // Thick grass all round, and somewhere else next time.
       lawn.tend(me.p.x,me.p.z,36,1)
       matches++
+      if(!reducedCamera.matches)callRoll()
     }
     panel.wins(bout?.wins)
     $('hud').classList.toggle('duel',!!bout)
@@ -1150,7 +1164,7 @@ function mood(){
   if(state==='menu'||state==='map'||state==='over'&&!bout)return 'menu'
   if(state==='finish')return 'off'
   if(state!=='fight')return 'rest'
-  if(bout?.held)return 'hold'
+  if(held())return 'hold'
   return called||bout&&(Math.min(...bout.wins)>0||alive.some(f=>f.hp<=25))?'last':'fight'
 }
 $('pause').onclick=pause
@@ -1238,7 +1252,7 @@ function spring(f){
   online.emit('v',{f:f.id,u:1})
 }
 function act(f,k,special=null,quick=null){
-  if(online.frozen||bout?.held||clash.has(f)&&!quick)return
+  if(online.frozen||held()||clash.has(f)&&!quick)return
   if(f.swim>0)return
   if(f===me&&pursue(f,k,nearest(f)))return
   if(k==='v'&&f.fall>0)return spring(f)
@@ -1369,7 +1383,7 @@ function press(k){
   if(watching){if(k==='j'||k===' '||k==='d')watch(1);else if(k==='a')watch(-1);return}
   if(online.active&&(k==='e'||k==='r'||k==='g')){message('Cars are parked for online matches');return}
   if(bout&&/^[ergq]$/.test(k))return
-  bout?.hurry()
+  bout?.hurry();roll?.hurry()
   takeControl()
   if(k==='e'||k==='r'||k==='g'){drive(k==='g'?'buggy':k==='r');return}
   if(ride.active&&k==='q'){
@@ -1420,7 +1434,7 @@ let drag
 $('world').onpointerdown=e=>{
   if(state==='finish'){showResult();return}
   if(state!=='fight')return
-  bout?.hurry()
+  bout?.hurry();roll?.hurry()
   takeControl()
   e.currentTarget.setPointerCapture(e.pointerId)
   drag={x:e.clientX,y:e.clientY,total:0}
@@ -1909,11 +1923,17 @@ const clash=clashes({
   }
 })
 const kicked=token=>/^(front|side|axe|back|round|rib|switch|crescent)$/.test(token)
+// The three nearest rivals land one strike each, then the player shows all three.
+function callRoll(){
+  const near=alive.filter(f=>f!==me).sort((a,b)=>b.p.distanceToSquared(me.p)-a.p.distanceToSquared(me.p)).slice(-3)
+  for(const f of near)f.warmed=styles[f.id].warm.length-1
+  roll=rollCall([...near,me],alive.length)
+}
 // Three quick strikes at the air as a fighter is introduced. The last one
 // hangs in front of the camera while the name comes up.
 function warmUp(f,rival,at,dt){
   const list=styles[f.id].warm
-  if(at<0||bout.shot==null)return
+  if(at<0||!(roll??bout).posing)return
   const a=f.attack
   if(a?.shadow){
     const u=a.age/a.duration
@@ -2044,7 +2064,7 @@ function update(dt){
     me.p.copy(portal.destination);yaw=Math.atan2(-me.p.x,me.p.z);portal.gate.visible=false
     message(district(me.p.x,me.p.z)[0]);note(860)
   }
-  if(!bout?.held&&!watching){
+  if(!held()&&!watching){
     // Online, one of the two machines calls it for both.
     const foe=me.attack?.target
     if(foe&&(!foe.remote||me.id<foe.id)&&clash.watch(me,foe,elapsed,!!bout||paired&&!online.active))online.emit('x',{f:me.id,t:foe.id})
@@ -2092,7 +2112,7 @@ function update(dt){
     f.lookLift=T.MathUtils.lerp(f.lookLift,close*T.MathUtils.clamp(Math.atan2(rise,Math.max(.5,ahead)),-.25,.25),follow)
     const taunt=bout?.held?bout.taunt(f===me?0:1):0
     f.taunt=taunt<1?taunt:0
-    if(bout?.held)warmUp(f,target,bout.warmUp(f===me?0:1),dt)
+    if(held())warmUp(f,target,roll?roll.warmUp(f):bout.warmUp(f===me?0:1),dt)
     if(f.remote){puppet(f,dt);continue}
     f.block=false
     f.shortStep=false
@@ -2191,7 +2211,7 @@ function update(dt){
     }
     if(f.fall>0||f.caught>elapsed)f.block=false
     if(clash.has(f)){walk.setScalar(0);f.block=false}
-    if(bout?.held){walk.setScalar(0);f.block=false}
+    if(held()){walk.setScalar(0);f.block=false}
     if(f.chaseAt&&elapsed>f.chaseAt){f.chaseAt=null;pursue(f,Math.random()<.5?'j':'k',nearest(f))}
     if(f.wind)windStep(f,walk,dt)
     if(f.rush)flurry(f,dt)
@@ -2444,6 +2464,7 @@ function update(dt){
     }
   }
   if(alive.some(f=>f.hp<=0))eliminations()
+  else if(roll){if(roll.tick(dt,panel,announce))roll=null}
   else if(bout?.tick(dt,panel,announce))timeUp()
 }
 
@@ -2950,11 +2971,11 @@ function sees(from,to){
 // Meet each fighter from just off their nose, a little below the eyes,
 // with room for the name beside them. The first stands on the left.
 let closeUp=0,portraitSide=null
-function portraitShot(f,foe){
-  const u=bout.shotAt,first=f===me,tall=cam.aspect<1
+function portraitShot(f,u){
+  const first=f===me,tall=cam.aspect<1
   // A foot reaches further toward the lens than a fist.
   const room=kicked(styles[f.id].warm.at(-1))?.55:0
-  const line=foe.p.clone().sub(f.p).setY(0).normalize()
+  const line=new V(sin(f.root.rotation.y),0,cos(f.root.rotation.y))
   const spot=way=>{
     const angle=.46-.12*u,far=(tall?2.1:1.66)+room-.2*u
     const to=f.p.clone().addScaledVector(line,cos(angle)*far)
@@ -2964,7 +2985,10 @@ function portraitShot(f,foe){
   }
   const chest=f.targets.chest.getWorldPosition(new V())
   if(portraitSide?.f!==f){
-    const natural=(first?-1:1)*profile.side
+    // In a one on one they face each other across the screen. Otherwise the
+    // camera goes where the light is.
+    const lit=way=>spot(way).sub(f.p).dot(world.sun)
+    const natural=roll?lit(1)>lit(-1)?1:-1:(first?-1:1)*profile.side
     portraitSide={f,way:[natural,-natural].find(way=>sees(spot(way),f.p))??natural,at:chest.clone()}
   }
   // Drift with the chest as they show off.
@@ -2980,11 +3004,33 @@ function portraitShot(f,foe){
   if(shake)cam.rotateZ((first?-1:1)*.05*Math.exp(-9*shake)*cos(38*shake))
   closeUp=cam.position.distanceTo(f.p)
 }
+// From the player's face, low round the shoulder to the fight behind them.
+function sweepShot(u){
+  const chest=me.p.clone().setY(me.p.y+1.3),end=cam.position.clone()
+  const ahead=end.clone().addScaledVector(cam.getWorldDirection(new V()),end.distanceTo(chest)+.6)
+  roll.from??=roll.seen.clone().sub(me.p)
+  const from=roll.from,to=end.clone().sub(me.p)
+  const a=Math.atan2(from.x,from.z),b=Math.atan2(to.x,to.z),turn=Math.atan2(sin(b-a),cos(b-a))
+  const swing=T.MathUtils.smootherstep(u,0,1),angle=a+turn*swing
+  const far=T.MathUtils.lerp(Math.hypot(from.x,from.z),Math.hypot(to.x,to.z),swing)+.35*sin(PI*swing)
+  const spot=new V(me.p.x+far*sin(angle),0,me.p.z+far*cos(angle))
+  spot.y=Math.max(height(spot.x,spot.z)+.4,me.p.y+T.MathUtils.lerp(from.y,to.y,swing)-.5*sin(PI*swing))
+  if(!sees(spot,me.p))return
+  cam.position.copy(spot)
+  cam.lookAt(chest.lerp(ahead,T.MathUtils.smoothstep(swing,.35,1)))
+}
 function introShot(){
-  const other=bout?.held&&alive.find(f=>f!==me)
   closeUp=0
-  if(!other||reducedCamera.matches||ride.active)return
-  if(bout.shot!=null){portraitShot(bout.shot?other:me,bout.shot?me:other);return}
+  if(reducedCamera.matches||ride.active)return
+  if(roll){
+    const f=roll.shot
+    if(f){portraitShot(f,roll.shotAt);roll.seen=cam.position.clone()}
+    else sweepShot(roll.sweep)
+    return
+  }
+  const other=bout?.held&&alive.find(f=>f!==me)
+  if(!other)return
+  if(bout.shot!=null){portraitShot(bout.shot?other:me,bout.shotAt);return}
   portraitSide=null
   // Upright, the fight camera already holds both.
   if(cam.aspect<1)return
@@ -3196,10 +3242,10 @@ function finishShot(dt){
 }
 
 function hud(){
-  const shot=bout?.held?bout.shot:null
-  $('hud').classList.toggle('entrance',shot!=null)
-  const shown=shot==null?null:shot?alive.find(f=>f!==me):me
-  panel.introduce(shown&&(shown.warmed>styles[shown.id].warm.length||bout.shotAt>.5)?shown:null,styles,!shot)
+  const shot=!roll&&bout?.held?bout.shot:null
+  const shown=roll?roll.shot:shot==null?null:shot?alive.find(f=>f!==me):me
+  $('hud').classList.toggle('entrance',!!shown)
+  panel.introduce(shown&&(shown.warmed>styles[shown.id].warm.length||(roll??bout).shotAt>.5)?shown:null,styles,shown===me)
   $('hud').classList.toggle('coach',!!bout&&coached<=3&&bout.round===1&&elapsed<12)
   const exploring=drop?.route==='roam'
   const pickup=exploring&&!ride.active&&!me.swim?ride.closestParking(me.p,260):null
@@ -3565,6 +3611,34 @@ function descend(dt){
   return true
 }
 const mixShot=(a,b,dt)=>T.MathUtils.lerp(a,b,1-Math.exp(-dt*6))
+// Someone steps in front of the lens: walk round them and stay low instead of
+// looking down on everyone. Returns how much is still in the way.
+let detour=0
+function clearLens(back,rival,weight,dt){
+  let best=0,left=0
+  if(weight&&rival){
+    const base=Math.atan2(back.x,back.z),x=(me.p.x+rival.p.x)/2,z=(me.p.z+rival.p.z)/2
+    let least=Infinity
+    for(let turn=-.9;turn<=.91;turn+=.15){
+      const dx=sin(base+turn),dz=cos(base+turn)
+      let hidden=0
+      for(const f of alive){
+        if(f===me||f===rival||!f.root.visible)continue
+        const px=f.p.x-x,pz=f.p.z-z,along=px*dx+pz*dz
+        if(along<.35||along>4.6)continue
+        hidden=Math.max(hidden,1-T.MathUtils.smoothstep(Math.abs(px*dz-pz*dx),.45,1.25))
+      }
+      const cost=hidden+.22*Math.abs(turn)+.3*Math.abs(turn-detour)
+      if(cost<least){least=cost;best=turn;left=hidden}
+    }
+  }
+  detour=mixShot(detour,best*weight,dt)
+  if(Math.abs(detour)>.001){
+    const {x,z}=back,c=cos(detour),s=sin(detour)
+    back.x=x*c+z*s;back.z=z*c-x*s
+  }
+  return left
+}
 // Begin the move on the visible chamber. Stay low as the heel
 // folds under the knee, including when a block slows the exchange.
 function kickChamber(attack){
@@ -3986,8 +4060,9 @@ function render(now){
     // Lower the eye along the boom, keeping the aim between the
     // fighters. Rail clearance and the head / sole fit run afterwards.
     if(duel>.001&&shot.lengthSq()>.1)back.lerp(shot.clone().add(new V(0,.025-.071*inside-.183*lowShot,0)),duel*.9).normalize()
+    const lens=clearLens(back,rival,crowd>.001&&elapsed>manualUntil?crowd:0,dt)
     if(crowd>.001&&elapsed>manualUntil){
-      back.y+=crowd*.3
+      back.y+=crowd*(.04+.22*lens)
       back.normalize()
     }
     if(falling){
@@ -3995,7 +4070,7 @@ function render(now){
       head.y-=lower;aim.y-=lower
     }
     const framing=1.32-.149*inside+.664*kickView+.21*clamp(range-1)
-    let distance=T.MathUtils.lerp(cam.aspect<1?3.9:3.05,Math.max(framing,(2.02-.12*inside)/cam.aspect),duel)+duel*(crowd*1.05+felled*(.3+.72*clamp(range-2.2,0,5)))+3.74*sweep+8.78*ledge+2.55*exterior-(cam.aspect<1?.35:.7)*beside
+    let distance=T.MathUtils.lerp(cam.aspect<1?3.9:3.05,Math.max(framing,(2.02-.12*inside)/cam.aspect),duel)+duel*(crowd*.55+felled*(.3+.72*clamp(range-2.2,0,5)))+3.74*sweep+8.78*ledge+2.55*exterior-(cam.aspect<1?.35:.7)*beside
     // Keep the chase view for the first step out of a parked car.
     // Sweep the blended boom through the same walls as normal play.
     if(arrival){
@@ -4536,7 +4611,7 @@ function render(now){
   if(unfaced&&(ringView||crown!=null)){mat.face(cam.position);unfaced=false}
   lawn.update(cam.position,time,state==='map'?[]:roster,state==='map')
   faced=state==='fight'&&!ride.active?nearest(me):null
-  panel.update(state==='fight'?me:null,faced,elapsed,styles,single())
+  panel.update(state==='fight'?me:null,faced,elapsed,styles,single()||!!roll)
   online.draw(cam,dt)
   cam.updateMatrixWorld()
   fury.update(dt)
