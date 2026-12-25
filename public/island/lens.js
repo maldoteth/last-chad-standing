@@ -10,6 +10,11 @@ import * as T from 'three'
 export const iris={value:1}
 // Where a special starts, and how far the scenery around it dims.
 export const spotlight={value:new T.Vector3()}
+// Impact frames: where the lines start on screen, how strong they are and
+// which set to draw, the two bodies they stay behind and the lit one.
+export const burst={value:new T.Vector4(),rush:{value:0}}
+export const blaze={value:0}
+export const bodies={value:[new T.Vector4(),new T.Vector4()]}
 
 // One depth sample keeps foreground silhouettes sharp while distant scenery softens.
 export function lens(renderer,camera,low,weather){
@@ -105,7 +110,7 @@ export function lens(renderer,camera,low,weather){
     eyePosition:{value:camera.position},canopy:{value:noise},inverseViewProjection:{value:new T.Matrix4()},clock:{value:0},
     color:{value:target.texture},depthMap:{value:target.depthTexture},
     seaProjection:{value:new T.Matrix4()},farClip:{value:camera.far},
-    nearClip:{value:camera.near},focus:{value:2},iris,spotlight,pixel:{value:new T.Vector2()}
+    nearClip:{value:camera.near},focus:{value:2},iris,spotlight,burst,blaze,bodies,rush:burst.rush,pixel:{value:new T.Vector2()}
   }
   const material=new T.ShaderMaterial({
     defines:low?{}:{LIGHT_SCATTER:1},uniforms,depthTest:false,depthWrite:false,
@@ -119,6 +124,9 @@ export function lens(renderer,camera,low,weather){
       uniform sampler2D color,depthMap;
       uniform float nearClip,focus,iris;
       uniform vec3 spotlight;
+      uniform vec4 burst;
+      uniform vec4 bodies[2];
+      uniform float blaze,rush;
       uniform vec2 pixel;
       uniform sampler2D canopy;
       uniform vec3 eyePosition;
@@ -490,6 +498,22 @@ export function lens(renderer,camera,low,weather){
         #endif
         return vec4(scatter+veil*transmission,transmission);
       }
+      float inBody(vec4 body,vec3 world){
+        return (1.-smoothstep(1.12,1.3,length(world-body.xyz)))*smoothstep(.03,.14,world.y-body.w);
+      }
+      float chance(float n){return fract(sin(n*12.9898)*43758.5453);}
+      // Tapered strokes thrown out from the blow, in two uneven sets.
+      float strokes(vec2 ray){
+        float r=length(ray)/(1.+.55*rush),turn=atan(ray.y,ray.x)*.1591549+.5,ink=0.;
+        for(int i=0;i<2;i++){
+          float n=i<1?41.:78.,slot=floor(turn*n),key=slot+burst.w*19.+float(i)*131.;
+          float start=mix(.24,.66,chance(key));
+          float width=mix(.05,.44,chance(key+71.))*smoothstep(start,start+.95,r);
+          float soft=n*.0011/max(.05,r);
+          ink=max(ink,(1.-smoothstep(width-soft,width+soft,abs(fract(turn*n)-.5)))*step(start,r)*step(.3,chance(key+37.)));
+        }
+        return ink;
+      }
       // Project the same moving gaps in the crowns onto solids and air.
       void main(){
         float depth=texture2D(depthMap,vUv).r;
@@ -601,6 +625,17 @@ export function lens(renderer,camera,low,weather){
         if(spotlight.z>0.){
           float around=depth<1.?smoothstep(1.3,5.,length(world.xz-spotlight.xy)):1.;
           c*=1.-spotlight.z*around;
+        }
+        if(burst.z>0.||blaze>0.){
+          float one=depth<1.?inBody(bodies[0],world):0.,two=depth<1.?inBody(bodies[1],world):0.;
+          float hit=one*step(distance(world.xz,bodies[0].xz),distance(world.xz,bodies[1].xz));
+          c=mix(c,vec3(1.5,1.38,1.12)*(.5+1.6*dot(c,vec3(.33))),blaze*hit);
+          if(burst.z>0.){
+            float behind=1.-max(one,two);
+            c*=1.-.84*burst.z*behind;
+            float ink=strokes((vUv-burst.xy)*vec2(pixel.y/pixel.x,1.));
+            c=mix(c,vec3(1.75,1.56,1.12),ink*behind*smoothstep(.05,.6,burst.z));
+          }
         }
         float luma=dot(c,vec3(.2126,.7152,.0722));
         c=max(vec3(0.),mix(vec3(luma),c,1.1));

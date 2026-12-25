@@ -449,7 +449,7 @@ export function bindMotion(model,bones,get,cc){
       // The head goes the way the blow was travelling.
       const across=Math.abs(blow.x)>.1?Math.sign(blow.x)*Math.min(1,Math.abs(blow.x)*2.2):0
       rocked={age:0,body:!!f.bodyHit,across,rise:clamp((f.footing.lift??0)*1.6,0,1),
-        force:clamp(force,.7,1.35),long:f.stun,heavy:f.stun>.3}
+        force:clamp(force*(f.footing.heavy?1.3:1.18),.85,1.75),long:Math.max(.3,f.stun*1.35),heavy:f.stun>.26}
       if(f.bodyHit){
         kick('pitch',.3*force);kick('nod',.2*force);kick('roll',-.3*blow.x*force)
         kick('z',.1*blow.z*force);kick('x',.1*blow.x*force);kick('y',-.07*force)
@@ -810,14 +810,20 @@ export function bindMotion(model,bones,get,cc){
     dir.copy(f.v).setY(0)
     if(dir.lengthSq()<.01)dir.copy(ahead).applyQuaternion(f.root.quaternion).negate()
     dir.normalize()
-    const power=clamp(push/7,.55,1.15),low=f.bodyHit&&push<8,turn=clamp(f.reactionSide||0,-1,1)
+    const power=clamp(push/7,.55,1.15),low=f.bodyHit,turn=clamp(f.reactionSide||0,-1,1)
     side.set(dir.z,0,-dir.x)
     // The struck part leads and the rest is dragged after it.
     const share=low?[2.5,2.5,1.5,1.5,1,.3,1,1,.8,.8,1,1,0,0,0,0]:[1.5,1.5,3,3,3.8,5.6,2.1,2.1,1.5,1.5,.5,.5,0,0,0,0]
     const rise=low?.5:1.5
+    // A big blow takes the feet off the ground: folded round a shot to the
+    // body, laid out flat by one to the head.
+    const flight=smoothstep(push,6.4,11.5)
+    const away=low?[2.5,2.5,1.1,1.1,.6,.2,.4,.4,0,0,.9,.9,-.2,-.2,-.4,-.4]:[1.3,1.3,.9,.9,.7,.4,.9,.9,.9,.9,1.2,1.2,1.1,1.1,1.1,1.1]
+    const loft=low?[1.9,1.9,1.3,1.3,1.1,1,1.3,1.3,1.3,1.3,2.2,2.2,2.6,2.6,2.8,2.8]:[1.5,1.5,.8,.8,.6,.4,.9,.9,.9,.9,2.1,2.1,2.5,2.5,2.5,2.5]
     speeds.forEach((v,i)=>{
       v.multiplyScalar(.7).addScaledVector(dir,share[i]*power)
       if(i<8)v.y+=rise*power*(push>9.5?1.7:push>8?1.4:1)
+      v.addScaledVector(dir,away[i]*flight);v.y+=loft[i]*flight
       if(i===2||i===3)v.addScaledVector(side,0).addScaledVector(dir,(i===2?1:-1)*turn*1.5*power)
     })
     heap.start(seen,speeds)
@@ -1076,7 +1082,15 @@ export function bindMotion(model,bones,get,cc){
     q2.setFromUnitVectors(dir,line)
     const angle=2*Math.acos(clamp(q2.w,-1,1))
     if(angle<.005)return
-    const amount=near*.85*Math.min(1,.8/angle)
+    let amount=near*.85*Math.min(1,.8/angle)
+    // A neck only turns so far off the shoulders before the skin wrings.
+    v1.copy(ahead).applyQuaternion(world[id.spine_03])
+    const furthest=Math.min(dir.dot(v1),Math.cos(.86))
+    for(let i=0;i<6&&amount>.02;i++){
+      v2.copy(dir).applyQuaternion(q1.copy(identity).slerp(q2,amount))
+      if(v2.dot(v1)>=furthest)break
+      amount*=.72
+    }
     add[id.neck].premultiply(q1.copy(identity).slerp(q2,amount*.45))
     add[id.Head].premultiply(q1.copy(identity).slerp(q2,amount*.55))
   }

@@ -672,6 +672,11 @@ export function soundscape(ctx){
         burst(1290,.71*level,.063,0,pan,.0018,620)
         burst(210,1.4*level,.2,.003,pan,.007,88)
       }
+      // The weight behind it: a drop you feel under the smack, with a
+      // crack on top of the heavy ones.
+      const heavy=kick||action.hook||action.upper||special
+      body(heavy?142:165,heavy?41:62,(special||last?.62:heavy?.46:action.cross?.26:.13)*force,heavy?.26:.13,0,pan*.5)
+      if(heavy)burst(2350,.3*force,.045,0,pan,.0015,1100)
       // A kick to the ribs slaps as well as thuds.
       if(kick&&low)sample('cross',.34*force,pan,.86,.003)
       if(special)sample('ko',.6*gain,pan*.5)

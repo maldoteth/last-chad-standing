@@ -365,7 +365,7 @@ export function onlineMatch(game){
     else if(d.y==='h'){
       // The defender has the last word on a hit from out of range.
       if(!b.remote&&(b.p.distanceTo(f.p)>4||b.evade>0||b.fall>0))return
-      game.hit(f,b,{guard:!!d.guard,parry:!!d.parry,counter:!!d.counter,k:['j','k','f'].includes(d.k)?d.k:'j',
+      game.hit(f,b,{guard:!!d.guard,parry:!!d.parry,counter:!!d.counter,drop:!!d.drop,k:['j','k','f'].includes(d.k)?d.k:'j',
         damage:number(d.damage,0,60)})
     }
   }

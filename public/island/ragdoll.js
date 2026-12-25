@@ -115,14 +115,17 @@ export function ragdoll(rest,scale){
     }
     for(const [a,b,want] of rods)pull(a,b,want,1)
   }
+  // What to draw: slow motion asks for less than a whole step at a time.
+  const shown=p.map(()=>new Vector3()),last=p.map(()=>new Vector3())
+  let spare=0
   return {
-    p,
+    p:shown,
     get age(){return age},
     // Speeds are in metres a second, one per point.
     start(points,speeds){
-      age=rested=held=0;slammed=false;landed=Infinity
+      age=rested=held=spare=0;slammed=false;landed=Infinity
       facing.fill(1)
-      points.forEach((v,i)=>{p[i].copy(v);before[i].copy(v).addScaledVector(speeds[i],-1/120)})
+      points.forEach((v,i)=>{p[i].copy(v);last[i].copy(v);shown[i].copy(v);before[i].copy(v).addScaledVector(speeds[i],-1/120)})
       firm.length=0
       for(const [a,b] of [[0,12],[1,13],[2,8],[3,9],[4,12],[4,13]])firm.push([a,b,p[a].distanceTo(p[b])])
     },
@@ -148,14 +151,15 @@ export function ragdoll(rest,scale){
       if(rested>.6)return
       for(let i=0;i<p.length;i++)floor[i]=ground(p[i].x,p[i].z,p[i].y)
       let quick=0
-      const whole=Math.min(time,.05)
-      for(let left=whole;left>1e-5;left-=1/120){
+      const whole=Math.min(time,.05),until=spare+whole+1e-6
+      for(let left=until;left>=1/120;left-=1/120){
         const dt=1/120
         age+=dt
-        if(held)for(const g of grips)g.now.lerpVectors(g.from,g.to,Math.min(1,(whole-left+dt)/whole))
+        if(held)for(const g of grips)g.now.lerpVectors(g.from,g.to,Math.min(1,(until-left+dt)/until))
+        for(let i=0;i<p.length;i++)last[i].copy(p[i])
         for(let i=0;i<p.length;i++){
           // The ground takes the speed out of a body slammed flat on it.
-          delta.subVectors(p[i],before[i]).multiplyScalar(age-landed<.1?.94:age>landed?.985:.9965)
+          delta.subVectors(p[i],before[i]).multiplyScalar(age<landed?.9965:age-landed<.1?.94:.985)
           const l=delta.length()
           if(l>.12)delta.multiplyScalar(.12/l)
           before[i].copy(p[i])
@@ -177,6 +181,8 @@ export function ragdoll(rest,scale){
           }
         }
       }
+      spare=until-1e-6-Math.floor(until*120)/120
+      for(let i=0;i<p.length;i++)shown[i].lerpVectors(last[i],p[i],Math.min(1,Math.max(0,spare*120)))
       for(let i=0;i<p.length;i++)quick=Math.max(quick,p[i].distanceToSquared(before[i]))
       rested=age>1.2&&quick<1e-7?rested+time:0
     }

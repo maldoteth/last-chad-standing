@@ -2,17 +2,17 @@
 // other fighter, answers what it sees after a human delay, then picks its
 // moment to step in with a combination and step out again.
 export const levels={
-  easy:{name:'Easy',react:.36,see:.34,dodge:.04,parry:0,rest:[.9,1.9],combo:[1,2],punish:.2,special:.35,power:.5},
-  normal:{name:'Normal',react:.2,see:.62,dodge:.12,parry:.03,rest:[.25,.8],combo:[1,3],punish:.55,special:.9,power:.66},
-  hard:{name:'Hard',react:.13,see:.86,dodge:.2,parry:.14,rest:[.06,.36],combo:[2,4],punish:.92,special:2,power:.96}
+  easy:{name:'Easy',react:.34,see:.32,dodge:.04,parry:0,rest:[.5,1.2],combo:[1,3],punish:.25,special:.35,power:.5},
+  normal:{name:'Normal',react:.18,see:.56,dodge:.12,parry:.05,rest:[.06,.4],combo:[2,4],punish:.6,special:.9,power:.6},
+  hard:{name:'Hard',react:.12,see:.82,dodge:.2,parry:.14,rest:[.02,.18],combo:[3,5],punish:.88,special:2,power:.84}
 }
-const reach={j:1.64,k:1.78,f:1.3},cost={j:9,k:18,f:22}
+const reach={j:1.64,k:1.78,f:1.3},cost={j:6,k:12,f:20}
 const between=([low,high])=>low+Math.random()*(high-low)
 const clamp=(x,low,high)=>Math.min(high,Math.max(low,x))
 
 export function mindset(){
   return {target:null,threat:null,answer:null,hurt:false,seen:0,guard:0,alarm:0,shell:0,
-    combo:[],patience:0,rest:.4,turn:Math.random()<.5?1:-1,turning:1,opening:false,stay:1.75}
+    combo:[],patience:0,rest:.2,turn:Math.random()<.5?1:-1,turning:1,opening:false,stay:1.5}
 }
 
 // Build a combination from what this fighter is good at.
@@ -20,7 +20,7 @@ function combination(style,target,covered,level,energy){
   const size=Math.round(between(level.combo)),keys=[]
   const kick=style.kick**4,grab=.5*style.grab**5
   // Gloves up for a while: go around them with a throw or under with a kick.
-  if(covered>.45&&Math.random()<(.35+.4*grab)*level.see*1.3)return energy>32?['j','f']:['j']
+  if(covered>.45&&Math.random()<(.35+.4*grab)*level.see*1.3)return energy>28?['j','f']:['j','j']
   for(let i=0;i<size;i++){
     const last=i===size-1
     keys.push(Math.random()*(1.7+kick)<(last?kick*1.35:kick*.35)?'k':'j')
@@ -80,7 +80,7 @@ export function think(f,target,dist,dt,now,level,style){
     m.rest=0
   }
   m.opening=open
-  const tired=f.en<24
+  const tired=f.en<16
   if(!m.combo.length&&m.rest<=0&&!tired&&target.fall<=0){
     m.combo=combination(style,target,m.shell,level,f.en)
     m.patience=1.5
@@ -96,12 +96,12 @@ export function think(f,target,dist,dt,now,level,style){
     }
     if(!m.combo.length){
       m.rest=between(level.rest)
-      m.stay=1.5+.5*Math.random()
+      m.stay=1.32+.36*Math.random()
     }
   }else{
     // Out of range between exchanges: drift around the rival, test the
     // distance and wait longer when short of breath.
-    const stay=target.fall>0?1.9:tired?2.15:m.stay+.13*Math.sin(now*2.3+f.id)
+    const stay=target.fall>0?1.9:tired?1.9:m.stay+.13*Math.sin(now*2.3+f.id)
     out.ahead=clamp((dist-stay)*1.5,-.34,.5)
     if(m.turning<=0){
       m.turning=.7+1.7*Math.random()
