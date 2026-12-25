@@ -2686,10 +2686,10 @@ function showResult(){
     state='over'
     crownOn(winner)
     if(climb.on){
-      cover(name+'<br><b>wins</b>',score+'  /  '+(won?'Next: '+portraits[climb.rival]+', '+stages[climb.stage][0]:
+      cover(winTitle(name),score+'  /  '+(won?'Next: '+portraits[climb.rival]+', '+stages[climb.stage][0]:
         'Fight '+(climb.step+1)+' of '+climb.total),won?'NEXT FIGHT':'TRY AGAIN',styles[best].ink)
       onward=won?nextRival:null
-    }else cover(name+'<br><b>wins</b>',score,'FIGHT AGAIN',styles[best].ink)
+    }else cover(winTitle(name),score,'FIGHT AGAIN',styles[best].ink)
     note(won?430:170)
     announce(won?'you_win':'you_lose')
     return
@@ -2698,9 +2698,12 @@ function showResult(){
   if(online.active){online.finished(alive[0]??null,Math.floor(elapsed),ko);return}
   const won=me.hp>0
   crownOn(won?me:finish?.winner)
-  cover(won?'Last Chad<br><b>Standing</b>':'Knocked<br><b>out</b>',(won?'Victory':'Place #'+(alive.length+1))+'  /  '+ko+' KOs  /  '+Math.floor(elapsed)+' seconds','FIGHT AGAIN',won?styles[me.id].ink:'')
+  cover(won?'Last Chad<br><b>Standing</b>':'Knocked<br><b>out</b>',(won?'Victory':'Place #'+(alive.length+1))+'  /  '+ko+(ko===1?' KO':' KOs')+'  /  '+Math.floor(elapsed)+' seconds','FIGHT AGAIN',won?styles[me.id].ink:'')
   note(won?430:170)
 }
+
+// A long name takes two lines, so it stays clear of the winner.
+function winTitle(name){return (name.length>9?name.replace(' ','<br>'):name)+'<br><b>wins</b>'}
 
 function endDuel(){
   const other=roster.find(f=>f!==me&&f.root.visible)
@@ -3085,6 +3088,26 @@ function introShot(){
 // Stay low beside the fall, cut down to the ground as the body hits it, then
 // cut to the winner. Give way to the roof shot where there is no room.
 const slamCut=1
+function winnerShot(f,age){
+  const head=f.targets.head.getWorldPosition(new V()),wide=clamp(1.15/cam.aspect,1,1.5)
+  const front=f.root.rotation.y,side=sin(Math.atan2(finish.eye.x-f.p.x,finish.eye.z-f.p.z)-front)<0?-1:1
+  finish.face??={at:head.clone(),way:null}
+  finish.face.at.lerp(head,.12)
+  const spot=way=>new V(f.p.x+sin(front+way)*(1.26-.13*age)*wide,0,f.p.z+cos(front+way)*(1.26-.13*age)*wide)
+  if(finish.face.way==null){
+    const way=[.42*side,-.42*side,.1].find(way=>{const at=spot(way);return free(at.setY(f.p.y+1.3),.15)&&height(at.x,at.z)-f.p.y<.6})
+    if(way==null)return
+    finish.face.way=way
+    if(!reducedCamera.matches)fury.show(f,null,null,{flash:0,lines:.8,hold:.34,hue:styles[f.id].hue})
+    stands.react(1)
+  }
+  const to=spot(finish.face.way)
+  to.y=Math.max(f.p.y+1.28,height(to.x,to.z)+.4)
+  cam.position.copy(to)
+  cam.lookAt(finish.face.at.clone().setY(finish.face.at.y-.1))
+  cam.rotateZ(-.045*Math.sign(finish.face.way))
+  finish.focus=to.distanceTo(head)
+}
 function heroShot(dt){
   const {winner,loser,age}=finish
   // The body flies on without its own marker, so follow the chest.
@@ -3158,7 +3181,10 @@ function heroShot(dt){
   else{cam.position.copy(finish.eye);cam.lookAt(finish.look)}
   if(age<.24)cam.quaternion.slerp(finish.rotation,1-T.MathUtils.smoothstep(age,0,.24))
   finish.focus=slam?slam.eye.distanceTo(flown):cam.position.distanceTo(winner.p.clone().lerp(loser.p,.5*(1-swing)))
-  if(age>=Math.max(bout&&!bout.last?3.4:4.4,(finish.landed??0)+slamCut+1.2))showResult()
+  // The fight is over: one more cut, right up to the winner.
+  const last=!bout||bout.last
+  if(last&&lying>slamCut+.85)winnerShot(winner,lying-slamCut-.85)
+  if(age>=Math.max(last?4.4:3.4,(finish.landed??0)+slamCut+(last?2.1:1.2)))showResult()
   return true
 }
 // Right down where the body hits the ground, with the winner standing over it
