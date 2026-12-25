@@ -153,28 +153,28 @@ export function bindMotion(model,bones,get,cc){
   const main=frameSet(),second=frameSet()
   const q1=new Q(),q2=new Q(),v1=new V(),v2=new V(),v3=new V()
 
-  function relative(set,out){
+  function relative(set,out,open=1){
     for(let k=0;k<keys.length;k++){
       const p=parents[k]
       if(p<0)out[k].copy(set.turn[k])
       else out[k].copy(set.turn[p]).invert().multiply(set.turn[k])
     }
-    posture(out)
+    if(open)posture(out,open)
   }
   // The performer carries the shoulders high and the chin far forward.
   // On these builds that buries the neck, so stand them up: part of the
   // shrug goes, the arms keep their direction, the back and neck open.
   const slack=new Q(),loose=new Q()
-  function posture(out){
+  function posture(out,open){
     for(const key of ['spine_02','spine_03','neck']){
       // Either sign of a quaternion is the same turn. Read the short way.
       const q=out[id[key]],pitch=2*Math.atan(q.x/(q.w||1e-6))
-      if(pitch>0)q.multiply(slack.setFromAxisAngle(axisX,-pitch*(key==='neck'?.45:.3)))
+      if(pitch>0)q.multiply(slack.setFromAxisAngle(axisX,-pitch*(key==='neck'?.45:.3)*open))
     }
     for(const side of sides){
       const c=out[id['clavicle'+side]],arm=out[id['upperarm'+side]]
       loose.copy(c)
-      c.slerp(identity,.55)
+      c.slerp(identity,.55*open)
       arm.premultiply(loose.premultiply(slack.copy(c).invert()))
     }
   }
@@ -187,7 +187,8 @@ export function bindMotion(model,bones,get,cc){
   function take(name,frame){
     const clip=clips[name]
     sample(clip,frame,main)
-    relative(main,rel)
+    // Pushing off the floor takes the whole reach of the arms and back.
+    relative(main,rel,name==='Press'?smoothstep(frame/(clip.count-1),.45,.9):1)
     pelvisAt(clip,main,hips)
     for(let i=0;i<2;i++){
       toes[i].copy(main.toes[i]).multiplyScalar(legLength)
@@ -200,8 +201,11 @@ export function bindMotion(model,bones,get,cc){
   const landing={},wander={}
   const standing=new V()
   function survey(){
-    take('Rise',0)
-    riseFrom.copy(hips).setY(0)
+    for(const name of ['Rise','Press']){
+      take(name,0)
+      v1.copy(up).applyQuaternion(rel[0])
+      risers[name]={from:hips.clone().setY(0),head:Math.atan2(v1.x,v1.z)}
+    }
     take('Guard',0)
     standing.copy(hips)
     for(const [name,[leg,i]] of Object.entries(strikes)){
@@ -451,7 +455,7 @@ export function bindMotion(model,bones,get,cc){
       rocked={age:0,body:!!f.bodyHit,across,rise:clamp((f.footing.lift??0)*1.6,0,1),
         force:clamp(force*(f.footing.heavy?1.3:1.18),.85,1.75),long:Math.max(.3,f.stun*1.35),heavy:f.stun>.26}
       if(f.bodyHit){
-        kick('pitch',.3*force);kick('nod',.2*force);kick('roll',-.3*blow.x*force)
+        kick('pitch',.2*force);kick('nod',.12*force);kick('roll',-.3*blow.x*force)
         kick('z',.1*blow.z*force);kick('x',.1*blow.x*force);kick('y',-.07*force)
       }else{
         kick('nod',.6*blow.z*force);kick('turn',.5*across*force);kick('tilt',-.5*blow.x*force)
@@ -493,13 +497,13 @@ export function bindMotion(model,bones,get,cc){
     if(body){
       // Folded over the glove or the foot, hips thrown back. A punch only
       // buckles them, a kick doubles them up, and the eyes stay on the rival.
-      const fold=(heavy?.47:.31)*then*force
+      const fold=(heavy?.34:.25)*then*force
       curl(fold,.3*across*then,-.12*across*then,.12)
       bend('neck',axisX,-.3*fold);bend('Head',axisX,-.28*fold)
-      hips.z-=(heavy?.14:.09)*then*force*scale;hips.y-=(.02+.02*force)*then*scale;hips.x+=.07*across*then*scale
+      hips.z-=(heavy?.065:.05)*then*force*scale;hips.y-=.022*then*scale;hips.x+=.07*across*then*scale
       winded=then*(heavy?.85:.5)
     }else{
-      const back=(heavy?.7:.5)*(1-.45*Math.abs(across))+.5*rise
+      const back=(heavy?.54:.4)*(1-.45*Math.abs(across))+.4*rise
       for(const [joint,share] of [['neck',.42],['Head',.58]]){
         bend(joint,axisX,-back*first*force*share)
         bend(joint,up,.95*across*first*force*share)
@@ -701,18 +705,21 @@ export function bindMotion(model,bones,get,cc){
     for(const g of gaits)g.share=0
   }
   // Joint by joint, a leg lying flat would swing up over the hips on its way
-  // to being tucked in. Whole bones take the short way round instead.
+  // to being tucked in. Whole bones go straight from where they lie to where
+  // the get-up has them by then.
   let whole=false
-  const posed=keys.map(()=>new Q()),target=keys.map(()=>new Q())
+  const posed=keys.map(()=>new Q()),target=keys.map(()=>new Q()),lain=keys.map(()=>new Q()),lainHips=new V()
   function chainUp(out,from){
     for(let k=0;k<keys.length;k++)if(parents[k]<0)out[k].copy(from[k])
     else out[k].multiplyQuaternions(out[parents[k]],from[k])
   }
   function blendFrom(time,bones=false){
     whole=bones
-    if(whole){chainUp(posed,shown);chainUp(target,rel)}
-    for(let k=0;k<keys.length;k++){
-      gap[k].copy(whole?posed[k]:shown[k]).multiply(q1.copy(whole?target[k]:rel[k]).invert()).normalize()
+    if(whole){
+      chainUp(lain,shown);chainUp(gap,rel);lainHips.copy(shownHips)
+      for(let k=0;k<keys.length;k++)if(gap[k].dot(lain[k])<0)gap[k].set(-gap[k].x,-gap[k].y,-gap[k].z,-gap[k].w)
+    }else for(let k=0;k<keys.length;k++){
+      gap[k].copy(shown[k]).multiply(q1.copy(rel[k]).invert()).normalize()
       if(gap[k].w<0)gap[k].set(-gap[k].x,-gap[k].y,-gap[k].z,-gap[k].w)
     }
     gapHips.copy(shownHips).sub(hips)
@@ -739,7 +746,10 @@ export function bindMotion(model,bones,get,cc){
     if(f.down!=null)return ['Out',Math.min(1,f.down/1.5)*(clips.Out.count-1),'air',.12]
     if(f.fall>0){
       const age=1.88-f.fall
-      return age<woke?['Fall',age/.73*(clips.Fall.count-1),'air',.07]:['Rise',(age-woke)/(1.88-woke)*(clips.Rise.count-1),'air',.1]
+      if(age<woke)return ['Fall',age/.73*(clips.Fall.count-1),'air',.07]
+      const up=(age-woke)/(1.88-woke)
+      // The hands find the floor first.
+      return [riser,(riser==='Press'?Math.max(0,up-.12)/.88:up)*(clips[riser].count-1),'air',.1]
     }
     if(f.cheer!=null&&!a)return f.joy&&!flaunt(f)?[f.joy,f.cheer*30,'act',.22]:['Guard',f.cheer*30%(clips.Guard.count-1),'act',.35]
     if(f.wind){
@@ -823,8 +833,21 @@ export function bindMotion(model,bones,get,cc){
     })
     heap.carry(held,.5)
   }
-  // Where the feet belong once this body gets up again.
-  const riseFrom=new V()
+  // Where the feet belong once this body gets up again. Someone on their
+  // back sits up, someone on their front pushes off the hands. Either way
+  // they start along the line they lie in and come round to face the rival.
+  const risers={}
+  let riser='Rise',askew=0
+  function settleOn(f){
+    v1.set(0,0,1).applyQuaternion(trunk)
+    if(v1.y<-.35)riser='Press'
+    else if(v1.y>-.1)riser='Rise'
+    v1.copy(up).applyQuaternion(trunk)
+    askew=Math.atan2(v1.x,v1.z)-risers[riser].head
+    askew=Math.atan2(Math.sin(askew),Math.cos(askew))
+    f.landing=(f.landing??new V()).copy(risers[riser].from).applyAxisAngle(up,askew).negate()
+      .applyQuaternion(f.root.quaternion).add(f.sprawl)
+  }
   function mark(f,dt){
     // Remember how fast each joint is travelling through the world.
     for(let i=0;i<pointKeys.length;i++){
@@ -993,14 +1016,15 @@ export function bindMotion(model,bones,get,cc){
         lastBase.copy(f.p)
         model.rotation.set(0,0,0)
         lie(f,raw>0&&raw<.16?raw:0)
-        if((f.slammed||f.flung)&&f.down==null)f.landing=(f.landing??new V()).copy(riseFrom).negate().applyQuaternion(f.root.quaternion).add(f.sprawl)
+        if((f.slammed||f.flung)&&f.down==null)settleOn(f)
         return
       }
       const waking=limp&&(f.slammed||f.flung)&&!jumped
       if(limp){
         limp=false;watched=0;f.sprawl=f.landing=null;f.slammed=f.flung=false
         woke=waking&&f.fall>0?1.88-f.fall:.73
-      }else if(f.fall<=0)woke=.73
+        if(!waking){riser='Rise';askew=0}
+      }else if(f.fall<=0){woke=.73;riser='Rise';askew=0}
       if(jumped){fresh();watched=0;velocity.set(0,0,0);settled=false}
       else if(dt)velocity.lerp(v1.copy(f.p).sub(lastBase).divideScalar(dt),1-Math.exp(-dt*18))
       const travelled=jumped?0:Math.hypot(f.p.x-lastBase.x,f.p.z-lastBase.z)
@@ -1009,6 +1033,10 @@ export function bindMotion(model,bones,get,cc){
       model.rotation.set(0,0,0)
       let [name,frame,mode,time]=choose(f,t,moving)
       take(name,frame)
+      if(askew&&name===riser){
+        q1.setFromAxisAngle(up,askew*(1-smoothstep(frame/(clips[name].count-1),.3,.85)))
+        rel[0].premultiply(q1);hips.applyQuaternion(q1)
+      }
       const free=name==='Guard'&&!f.attack&&!f.wind
       // Drop the hands when nobody is near.
       const calm=free&&!f.preview&&!f.block&&f.stun<=0&&!f.heldBy?smoothstep(f.atEase??0,.03,.98):0
@@ -1040,7 +1068,7 @@ export function bindMotion(model,bones,get,cc){
       if(f.swim>.2)mode='air'
       const key=name+(f.attack&&name!=='Guard'?'!':'')
       if(jumped||!settled){blendAge=1;blendTime=.1;settled=true}
-      else if(waking)blendFrom(.46,true)
+      else if(waking)blendFrom(riser==='Press'?.34:.46,true)
       else if(key!==source&&!(f.attack&&source===name))blendFrom(time)
       source=key
       if(blendAge<blendTime){
@@ -1048,13 +1076,16 @@ export function bindMotion(model,bones,get,cc){
         const u=clamp(blendAge/blendTime,0,1),w=1-u*u*u*(u*(6*u-15)+10)
         if(whole)chainUp(target,rel)
         for(let k=0;k<keys.length;k++){
-          q1.copy(identity).slerp(gap[k],w)
-          if(!whole){rel[k].premultiply(q1);continue}
-          posed[k].multiplyQuaternions(q1,target[k])
+          if(!whole){rel[k].premultiply(q1.copy(identity).slerp(gap[k],w));continue}
+          // Keep to the way round this bone set off on.
+          const a=lain[k],b=target[k],side=b.dot(gap[k])<0?w-1:1-w
+          gap[k].copy(b);if(side<0)gap[k].set(-b.x,-b.y,-b.z,-b.w)
+          posed[k].set(a.x*w+b.x*side,a.y*w+b.y*side,a.z*w+b.z*side,a.w*w+b.w*side).normalize()
           if(parents[k]<0)rel[k].copy(posed[k])
           else rel[k].copy(posed[parents[k]]).invert().multiply(posed[k])
         }
-        hips.addScaledVector(gapHips,w)
+        if(whole)hips.lerp(lainHips,w)
+        else hips.addScaledVector(gapHips,w)
       }
       for(let k=0;k<keys.length;k++)shown[k].copy(rel[k])
       shownHips.copy(hips)
@@ -1062,13 +1093,22 @@ export function bindMotion(model,bones,get,cc){
 
       if(mode==='air'){
         compose()
-        if(woke!==.73&&blendAge<blendTime){
+        if(woke!==.73&&(blendAge<blendTime||name==='Press')){
           // Turning from the heap into the get-up must not dip into the floor.
           // On a slope they lie lower or higher than where they will stand.
           toWorld(f,v1.copy(hips))
-          const lies=clamp(ground(v1.x,v1.z)-f.p.y,-.5,.5)*(1-blendAge/blendTime)+.05
+          const lies=clamp(ground(v1.x,v1.z)-f.p.y,-.5,.5)*Math.max(0,1-blendAge/blendTime)+.05
           const low=Math.min(...pointKeys.filter((k,i)=>i<6||i>9).map(k=>at[k].y))
           if(low<lies){hips.y+=lies-low;compose()}
+        }
+        if(name==='Press')for(let i=0;i<2;i++){
+          // The left hand leaves the floor first, then the right.
+          const on=smoothstep(blendAge/blendTime,.35,.9)*(1-smoothstep(frame/(clips.Press.count-1),i?.48:.34,i?.62:.46))
+          if(on<=0)continue
+          const palm=v3.copy(at[id['hand'+sides[i]]])
+          toWorld(f,v2.copy(palm))
+          palm.y=clamp(ground(v2.x,v2.z)-f.p.y,-.3,.3)+.09
+          reach('arm',i,palm,on)
         }
         mark(f,dt)
         for(const foot of feet){foot.planted=false;foot.swing=null;foot.weight=0;foot.offset.set(0,0,0);foot.turn=0}
