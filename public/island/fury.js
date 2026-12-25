@@ -1,5 +1,5 @@
 import {Vector3} from 'three'
-import {blaze,bodies,burst} from './lens.js'
+import {blaze,bodies,burst,flare} from './lens.js'
 
 // Impact frames for the biggest moments of a fight. The scenery drops away
 // behind lines rushing out of the point of contact, and the body that was
@@ -11,10 +11,14 @@ export function impactFrames(cam){
   const at=new Vector3(),spot=new Vector3()
   let age=9,life=0,power=0,glow=0,struck=null,other=null,seed=0
   return {
-    // hold is how long the lines stay up before they fade.
+    // hold is how long the lines stay up before they fade. Below full strength
+    // the flash stays around the point of contact.
     show(f,rival,point,{lines=1,hold=.2,flash=1}={}){
       if(reduced.matches)return
-      struck=f;other=rival;glow=Math.max(glow*.5,flash)
+      struck=f;other=rival
+      if(flash>=1||!point)flare.value.w=0
+      else if(flash&&(glow<.3||flare.value.w))flare.value.set(point.x,point.y,point.z,.16+.3*flash)
+      glow=Math.max(glow*.5,flash&&Math.min(1,flash+.45))
       if(!lines)return
       if(point)at.copy(point)
       else f.targets.chest.getWorldPosition(at)

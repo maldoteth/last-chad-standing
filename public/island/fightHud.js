@@ -87,7 +87,7 @@ export function fightHud(low){
     b.prepend(icon)
   }
   const charge=pads.find(b=>b.dataset.key==='x')
-  let chainTimer,shoutTimer,last=0,round=null,full=false,before=0
+  let chainTimer,shoutTimer,countered=-9e9,last=0,round=null,full=false,before=0
   const pop=(o,tone,time)=>{
     o.dataset.tone=tone
     o.classList.remove('pop')
@@ -119,7 +119,10 @@ export function fightHud(low){
     wins(tally){mine.wins(tally?.[0]);rival.wins(tally?.[1])},
     hit({mine:own,damage,guard,parry,counter,special:move,streak}){
       if(parry)cry(own?'Parried':'Parry','parry',760,own?'theirs':'mine')
-      else if(counter&&!move)cry(own?'Counter':'Countered',own?'mine':'theirs',700)
+      else if(counter&&!move&&performance.now()-countered>2600){
+        countered=performance.now()
+        cry(own?'Counter':'Countered',own?'mine':'theirs',700)
+      }
       if(own&&!guard){
         clearTimeout(chainTimer)
         tally.textContent=streak>1?streak+' hits':''

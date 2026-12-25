@@ -11,9 +11,11 @@ export const iris={value:1}
 // Where a special starts, and how far the scenery around it dims.
 export const spotlight={value:new T.Vector3()}
 // Impact frames: where the lines start on screen, how strong they are and
-// which set to draw, the two bodies they stay behind and the lit one.
+// which set to draw, the two bodies they stay behind and the lit one. A flare
+// lights only the part of that body around a point in the world.
 export const burst={value:new T.Vector4(),rush:{value:0}}
 export const blaze={value:0}
+export const flare={value:new T.Vector4()}
 export const bodies={value:[new T.Vector4(),new T.Vector4()]}
 
 // One depth sample keeps foreground silhouettes sharp while distant scenery softens.
@@ -110,7 +112,7 @@ export function lens(renderer,camera,low,weather){
     eyePosition:{value:camera.position},canopy:{value:noise},inverseViewProjection:{value:new T.Matrix4()},clock:{value:0},
     color:{value:target.texture},depthMap:{value:target.depthTexture},
     seaProjection:{value:new T.Matrix4()},farClip:{value:camera.far},
-    nearClip:{value:camera.near},focus:{value:2},iris,spotlight,burst,blaze,bodies,rush:burst.rush,pixel:{value:new T.Vector2()}
+    nearClip:{value:camera.near},focus:{value:2},iris,spotlight,burst,blaze,flare,bodies,rush:burst.rush,pixel:{value:new T.Vector2()}
   }
   const material=new T.ShaderMaterial({
     defines:low?{}:{LIGHT_SCATTER:1},uniforms,depthTest:false,depthWrite:false,
@@ -126,6 +128,7 @@ export function lens(renderer,camera,low,weather){
       uniform vec3 spotlight;
       uniform vec4 burst;
       uniform vec4 bodies[2];
+      uniform vec4 flare;
       uniform float blaze,rush;
       uniform vec2 pixel;
       uniform sampler2D canopy;
@@ -629,7 +632,12 @@ export function lens(renderer,camera,low,weather){
         if(burst.z>0.||blaze>0.){
           float one=depth<1.?inBody(bodies[0],world):0.,two=depth<1.?inBody(bodies[1],world):0.;
           float hit=one*step(distance(world.xz,bodies[0].xz),distance(world.xz,bodies[1].xz));
-          c=mix(c,vec3(1.5,1.38,1.12)*(.5+1.6*dot(c,vec3(.33))),blaze*hit);
+          vec3 off=(world-flare.xyz)/max(flare.w,.01);
+          hit*=flare.w>0.?min(1.,1.5*exp(-dot(off,off))):1.;
+          // Overexpose rather than fade to white, so a body never turns
+          // see-through on the way back.
+          hit*=blaze;
+          c=c*(1.+6.*hit)+vec3(1.25,1.08,.8)*hit*hit;
           if(burst.z>0.){
             float behind=1.-max(one,two);
             c*=1.-.84*burst.z*behind;
