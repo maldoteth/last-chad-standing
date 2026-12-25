@@ -190,9 +190,9 @@
 /* Rounds */
 .pips{grid-column:1/-1;justify-self:end;display:flex;gap:5px;margin-top:4px}#rival .pips{justify-self:start}
 .pips i{width:24px;height:9px;background:#030d12b8;border:1px solid #ffffff8c;transform:skewX(-14deg)}.pips .won{background:var(--tone);border-color:#fff}
-#shout[data-tone=plain]{color:#fff}#shout[data-tone=go]{color:#dcff49}
+#shout[data-tone=plain]{color:#fff}#shout:is([data-tone=go],[data-tone=clash]){color:#dcff49}
 /* On a wide screen a callout stands behind the fighter it belongs to. */
-@media(min-aspect-ratio:1/1){#shout:not([data-tone=plain],[data-tone=go]){top:24%;translate:0 0;max-width:22vw;white-space:normal;font-size:clamp(24px,3.7vw,64px)}
+@media(min-aspect-ratio:1/1){#shout[data-tone=clash]{top:74%}#shout:not([data-tone=plain],[data-tone=go],[data-tone=clash]){top:24%;translate:0 0;max-width:22vw;white-space:normal;font-size:clamp(24px,3.7vw,64px)}
 #shout[data-side=mine]{left:4.5vw}#shout[data-side=theirs]{left:auto!important;right:max(4.5vw,64px);text-align:right}}
 @media(max-aspect-ratio:1/1){#shout:not([data-tone=plain],[data-tone=go]){top:66%}}
 #cut{position:fixed;inset:0;background:#030d12;opacity:0;pointer-events:none;z-index:1}#cut.on{animation:cut .5s ease-out}

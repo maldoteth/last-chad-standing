@@ -726,6 +726,12 @@ export function soundscape(ctx){
       }
       duck(.35,.4)
     },
+    // Off the mark: feet dig in and the air rushes past.
+    dash(pan=0,gain=1){
+      if(quiet)return
+      burst(420,.3*gain,.12,0,pan,.004,180)
+      burst(1250,.2*gain,.3,.03,pan,.09,2600)
+    },
     // A special begins: a deep hit, then air drawn in until it lands.
     charge(pan=0){
       if(quiet||!sample('charge',.8,pan*.5))return
