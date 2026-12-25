@@ -1590,6 +1590,7 @@ function resolve(f,a,tip,contact,told=null){
     // Light up the body that was struck. The biggest blows tear the whole
     // picture open, but only for the two people in the fight.
     const ended=b.hp<=0&&!b.remote
+    if(ended&&tip&&a.kind!=='f')lastBlow={f,b,point:tip.clone(),time}
     // With others still fighting there is no time to hang around.
     if(!bout)impactTime*=.55
     if(!guard&&a.rush&&!ended)fury.show(b,f,tip??null,{flash:.6,lines:.6,hold:.16})
@@ -2385,6 +2386,7 @@ function timeUp(){
   if(!other||Math.ceil(me.hp)===Math.ceil(other.hp))return
   endFight(me.hp>other.hp?me:other,me.hp>other.hp?other:me,'Time')
 }
+let lastBlow=null
 function endFight(winner,loser,call){
   // The knockout shot picks up from the picture on screen.
   if(ringView){
@@ -2392,8 +2394,9 @@ function endFight(winner,loser,call){
     chase=null
     shotZoom(1)
   }
-  finish={age:0,clock:0,loser,winner,zoom:cam.zoom,rotation:cam.quaternion.clone(),cast:[winner,loser],timeout:call==='Time'}
+  finish={age:0,clock:0,snap:0,loser,winner,zoom:cam.zoom,rotation:cam.quaternion.clone(),cast:[winner,loser],timeout:call==='Time'}
   if(bout)bout.last=bout.wins[winner===me?0:1]===1
+  if(call==='K.O.'&&!reducedCamera.matches&&lastBlow?.b===loser&&time-lastBlow.time<.1)finish.blow=lastBlow.point
   if(bout&&online.judge)online.rule(bout.round,winner,call==='Time')
   state='finish';portal.gate.visible=false
   $('hud').hidden=true;$('hurt').style.boxShadow=''
@@ -2564,11 +2567,13 @@ function finishPose(dt){
   finish.age+=dt
   // Hang on the blow that ended it, let the body go in slow motion, then
   // come back to speed as it lands.
-  const age=finish.age,frozen=finish.timeout?0:1-T.MathUtils.smoothstep(age,.3,.46)
+  const age=finish.age,frozen=finish.timeout?0:1-(finish.blow?T.MathUtils.smoothstep(age,koCut-.02,koCut+.1):T.MathUtils.smoothstep(age,.3,.46))
   const tempo=T.MathUtils.smoothstep(age,.95,1.6)
   if(finish.flawless&&age>.95){finish.flawless=false;announce('flawless_victory')}
   const step=dt*(.3+.7*tempo)*(1-.93*frozen)
   finish.clock+=step
+  // The body starts to give way under the blow while everything else hangs.
+  if(finish.blow&&age<koCut)finish.snap+=dt*.5*T.MathUtils.smoothstep(age,.18,.36)
   spray.update(step,true)
   const punched=finish.timeout||reducedCamera.matches?0:.3*T.MathUtils.smoothstep(age,-.03,.07)*(1-T.MathUtils.smoothstep(age,.34,.72))
   finish.lean=.085*punched/.3
@@ -2834,12 +2839,31 @@ function heroShot(dt){
   if(age>=(bout&&!bout.last?3.4:4.4))showResult()
   return true
 }
+// Freeze on the blow that ended it: a hard cut in to the face and the fist,
+// then a hard cut back out as the body leaves the ground.
+const koCut=.46
+function koShot(){
+  const {winner,loser,blow,age}=finish
+  if(!blow||age<.05||age>koCut)return
+  const head=loser.targets.head.getWorldPosition(new V()),gap=head.distanceTo(blow)
+  const look=head.clone().lerp(blow,.5),ahead=loser.p.clone().sub(winner.p).setY(0).normalize()
+  const across=new V(ahead.z,0,-ahead.x)
+  if(across.dot(finish.eye.clone().sub(look))<0)across.negate()
+  const near=(1.12+.8*gap)*clamp(1.1/cam.aspect,1,1.7)-.3*age
+  const eye=look.clone().addScaledVector(across,near).addScaledVector(ahead,-.42*near)
+  eye.y=Math.max(look.y-.2*near,height(eye.x,eye.z)+.25)
+  if(!free(eye,.12,true,true))return
+  cam.position.copy(eye);cam.lookAt(look)
+  shotZoom(1.4)
+  finish.focus=near
+}
 function finishShot(dt){
   const {winner,loser,age}=finish
   if(finish.hero!==false){
     const open=finish.pair&&!passage(loser.p.x,loser.p.z)&&!inGarden(loser.p)&&!underTruss(loser.p)
     // The shot can end the match, which clears the finish state.
     const shown=open&&heroShot(dt)
+    if(shown&&finish)koShot()
     if(shown||!finish)return
     finish.hero=false
   }
@@ -4163,7 +4187,7 @@ function render(now){
     }
     f.down+=step
     if(f.down>6)f.root.visible=false
-    else f.pose(elapsed+f.down,0,cam)
+    else f.pose(elapsed+f.down+(finalFall?finish.snap:0),0,cam)
   }
   if(state==='finish'&&finish.age>0)finishShot(dt)
   if(state==='finish'&&finish?.lean)cam.rotateZ(finish.lean*(finish.tip??=Math.random()<.5?-1:1))

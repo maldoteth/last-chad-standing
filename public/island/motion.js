@@ -844,7 +844,7 @@ export function bindMotion(model,bones,get,cc){
       v.addScaledVector(dir,away[i]*flight);v.y+=loft[i]*flight
       if(i===2||i===3)v.addScaledVector(side,0).addScaledVector(dir,(i===2?1:-1)*turn*1.5*power)
     })
-    heap.start(seen,speeds)
+    heap.start(seen,speeds,1-(low?.97:.6)*flight)
     f.v.set(0,0,0)
     hinges()
   }
