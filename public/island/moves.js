@@ -3,7 +3,7 @@ import {Quaternion,Vector3} from 'three'
 // Full-body moves recorded from one martial artist, resampled at 30 Hz.
 // Every rotation is the change from an upright T pose with the rival
 // ahead on +Z. The hip centre and the toes are in leg lengths.
-const response=await fetch('/island/moves.bin?v=1317')
+const response=await fetch('/island/moves.bin?v=1423')
 if(!response.ok)throw new Error('Motion library unavailable')
 const data=new Int16Array(await response.arrayBuffer())
 export const keys=['pelvis','spine_01','spine_02','spine_03','neck','Head',
@@ -40,7 +40,10 @@ export const clips={
   Advance:{at:1244,count:14,speed:2.029},
   Retreat:{at:1258,count:13,speed:2.439},
   StepLeft:{at:1271,count:24,speed:.878},
-  StepRight:{at:1295,count:22,speed:.84}
+  StepRight:{at:1295,count:22,speed:.84},
+  BodyJab:{at:1317,count:31,contact:9},
+  BodyCross:{at:1348,count:34,contact:11},
+  Back:{at:1382,count:41,contact:17}
 }
 const stride=keys.length*4+10
 const next=new Quaternion()

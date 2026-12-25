@@ -31,15 +31,18 @@
 #status{font:700 12px Arial,sans-serif;color:#e4efed}
 #top{right:16px;top:18px;display:flex;flex-direction:column;align-items:flex-end;gap:6px}
 #top button{background:#081920c4;border-color:#ffffff40}#top button:not([aria-label]){order:3}
-#audio,#pause{width:40px;height:40px;padding:8px}
-#top svg,#touch svg{display:block;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-#audio .off{display:none}#audio[aria-pressed=true] .off{display:block}
+#top [data-switch],#switches button,#pause{width:40px;height:40px;padding:8px}
+#top svg,#switches svg,#touch svg{display:block;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+[data-switch] .off{display:none}[data-switch][aria-pressed=true] .off{display:block}[data-switch][aria-pressed=true]{color:#ffffff80}
+#switches{position:absolute;right:max(14px,env(safe-area-inset-right));top:max(14px,env(safe-area-inset-top));display:flex;gap:6px;z-index:1}
+@media(max-height:500px){#cover.select #switches{right:auto;left:150px;top:8px}}
+@media(max-width:720px) and (min-height:501px){#cover.select #switches{flex-direction:column;top:84px}}
 #map{right:20px;bottom:20px;width:148px;border-radius:50%;border:2px solid #ffffff88}
 #chain,#shout,#knockout{position:absolute;opacity:0;font:italic 400 34px/1 Anton,Impact,'Arial Narrow',sans-serif;text-transform:uppercase;pointer-events:none;white-space:nowrap}
 #chain{right:7vw;top:36%;display:grid;justify-items:end}
 #chain b{color:#fff;font:inherit;font-size:clamp(28px,3.6vw,52px)}#chain span{color:#ffd166}
 #chain[data-tone=special] span{color:#ff9a3d;font-size:1.5em}
-#shout{left:50%;top:27%;translate:-50% 0;font-size:clamp(34px,6.4vw,88px)}
+#shout{left:50%;top:15.5%;translate:-50% 0;font-size:clamp(30px,5.2vw,74px)}
 #shout[data-tone=mine]{color:#dcff49}#shout[data-tone=theirs]{color:#ff7d5e}#shout[data-tone=parry]{color:#8fdfff}
 #knockout{position:fixed;z-index:2;left:50%;top:50%;translate:-50% -50%;font-size:min(38vw,56vh);letter-spacing:.02em;text-shadow:0 .03em 0 #081920,0 .06em .2em #000a}
 #knockout[data-tone=mine]{color:#dcff49}#knockout[data-tone=theirs]{color:#ff5a4d}
@@ -62,8 +65,8 @@
 #touch [data-key=q]{--x:92px;--y:146px;--size:50px;font-size:9px}
 #touch.driving button svg{display:none}#touch.driving button{font-size:12px;background:#081920c4;border-color:#ffffff70}
 @media(pointer:coarse),(max-width:720px){#map{width:80px;top:112px;bottom:auto;left:20px;right:auto}}
-@media(max-height:500px){.plate{--face:50px;top:9px;width:clamp(180px,27vw,260px)}#mine{left:12px}#rival{right:58px}.plate b{font-size:16px}.plate em,#status,#power{font-size:11px}.life{height:14px}#special{height:16px}#specialName{font-size:11px;line-height:16px}#top{top:9px;right:10px}#clock{top:8px}#stats{font-size:24px}#audio,#pause{width:38px;height:38px}#map{left:12px;top:92px}#chain{font-size:24px;top:30%}}
-@media(max-width:720px) and (min-height:501px){.plate{--face:46px;top:12px;width:calc(50vw - 34px)}#mine{left:10px}#rival{right:54px}.plate em{display:none}.plate b{font-size:14px}#clock{top:100px}#map{width:72px;top:104px;left:10px}#specialName{padding:0 5px;font-size:10px}#shout{top:30%}#power{font-size:11px}}
+@media(max-height:500px){.plate{--face:50px;top:9px;width:clamp(180px,27vw,260px)}#mine{left:12px}#rival{right:58px}.plate b{font-size:16px}.plate em,#status,#power{font-size:11px}.life{height:14px}#special{height:16px}#specialName{font-size:11px;line-height:16px}#top{top:9px;right:10px}#clock{top:8px}#stats{font-size:24px}#top [data-switch],#pause{width:38px;height:38px}#map{left:12px;top:92px}#chain{font-size:24px;top:30%}}
+@media(max-width:720px) and (min-height:501px){.plate{--face:46px;top:12px;width:calc(50vw - 34px)}#mine{left:10px}#rival{right:54px}.plate em{display:none}.plate b{font-size:14px}#clock{top:100px}#map{width:72px;top:104px;left:10px}#specialName{padding:0 5px;font-size:10px}#shout{top:20.5%}#power{font-size:11px}}
 @media(prefers-reduced-motion:reduce){#chain.pop,#shout.pop,.plate *,#special.full #specialFill,#touch [data-key=x].ready{animation:none!important}#knockout.pop{animation:none;opacity:1}}
 [hidden]{display:none!important}
 #lobby{position:fixed;inset:0 auto 0 0;z-index:5;width:min(560px,100vw);padding:clamp(16px,3.4vh,34px) clamp(16px,3vw,38px);overflow:auto;display:flex;flex-direction:column;gap:12px;background:#04141af0;font:500 14px/1.4 Arial,sans-serif}

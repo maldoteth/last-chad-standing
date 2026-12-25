@@ -3,6 +3,8 @@ import {vents,sprayPower,lavaWidth,lavaHeight} from './magma.js'
 import {summitZ} from './highlands.js'
 import {crossingHeight} from './crossings.js'
 import {belt,beltLength,parcels,lightCount,millDoor} from './oreLine.js'
+import {jukebox} from './music.js'
+import {aimsLow} from './styles.js'
 
 const {sin,hypot,random}=Math
 const fade=(d,inner,outer)=>Math.max(0,Math.min(1,(outer-d)/(outer-inner)))
@@ -190,14 +192,17 @@ export function soundscape(ctx){
   // The people round the ring: a murmur under the fight, and a gasp, a
   // cheer or a roar for what they see. Loaded with the first bout.
   let ringside=null,nextCall=0
-  const seats=ctx.createGain()
-  seats.connect(bus)
-  // Lean the crowd back for a moment so a big hit has room.
+  const seats=ctx.createGain(),band=ctx.createGain()
+  seats.connect(bus);band.connect(bus)
+  const music=jukebox(ctx,band)
+  // Lean the crowd and the music back for a moment so a big hit has room.
   function duck(level,length,delay=0){
     const t=ctx.currentTime+delay
-    seats.gain.cancelScheduledValues(t)
-    seats.gain.setTargetAtTime(level,t,.02)
-    seats.gain.setTargetAtTime(1,t+length,.22)
+    for(const o of [seats,band]){
+      o.gain.cancelScheduledValues(t)
+      o.gain.setTargetAtTime(level,t,.02)
+      o.gain.setTargetAtTime(1,t+length,.22)
+    }
   }
   function openStands(){
     if(ringside)return
@@ -374,7 +379,7 @@ export function soundscape(ctx){
       receivers.set(action,pose)
     }
     pose.at=action.age
-    const bodyHit=action.hook||action.kind==='k'&&(!action.round||action.rib)
+    const bodyHit=action.hook||aimsLow(action)
     pose.joint=bodyHit?rig.chest:rig.head
     pose.joint.getWorldPosition(pose.mark)
     for(let i=0;i<2;i++){
@@ -646,7 +651,7 @@ export function soundscape(ctx){
         return
       }
       const kick=kind==='k'
-      const low=kick?!action.round||action.rib:action.hook&&!action.high
+      const low=aimsLow(action)
       const surface=guard&&action.blockSurface
       const pace=relativeMotion(action,surface)?.length()??speed
       const power=!Number.isFinite(pace)?.7:1-fade(pace,1.3,kick?10:7.5)
@@ -678,6 +683,7 @@ export function soundscape(ctx){
       else hush(to)
     },
     say(name,delay){return !quiet&&announce(name,delay)},
+    music(track,mood){music(quiet?null:track,mood)},
     // Raise or drop the murmur as people arrive and settle.
     stands(level){
       if(level)openStands()

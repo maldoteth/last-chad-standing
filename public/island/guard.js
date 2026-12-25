@@ -1,4 +1,5 @@
 import {Vector3,Line3,MathUtils} from 'three'
+import {aimsLow} from './styles.js'
 
 // Sample incoming strikes before posing either skeleton. Take the
 // strongest request per direction so a crowd cannot amplify the tuck.
@@ -27,7 +28,7 @@ export function prepareBodyCover(fighters){
     const reach=strike.guarded?1:1-MathUtils.smoothstep(f.p.distanceTo(attacker.p),strike.reach,strike.reach+.16)
     const scale=reach*MathUtils.smoothstep(facing,.52,.92)
     const amount=tuck*scale
-    if(straight||strike.hook||strike.rib){
+    if(straight&&!aimsLow(strike)||strike.hook||strike.rib){
       const key=strike.rib?'rib':strike.hook?'hook':strike.cross?'cross':'jab'
       f[key+'Cover']=Math.max(f[key+'Cover'],amount)
     }else if(temple)f.templeCover=Math.max(f.templeCover,amount)
