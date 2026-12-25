@@ -3,7 +3,7 @@
 // moment to step in with a combination and step out again.
 export const levels={
   easy:{name:'Easy',react:.36,see:.34,dodge:.04,parry:0,rest:[.9,1.9],combo:[1,2],punish:.2,special:.35,power:.5},
-  normal:{name:'Normal',react:.18,see:.62,dodge:.12,parry:.03,rest:[.25,.8],combo:[1,3],punish:.55,special:.9,power:.76},
+  normal:{name:'Normal',react:.2,see:.62,dodge:.12,parry:.03,rest:[.25,.8],combo:[1,3],punish:.55,special:.9,power:.66},
   hard:{name:'Hard',react:.13,see:.86,dodge:.2,parry:.14,rest:[.06,.36],combo:[2,4],punish:.92,special:2,power:.96}
 }
 const reach={j:1.2,k:1.3,f:1.04},cost={j:9,k:18,f:22}
