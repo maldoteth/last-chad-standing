@@ -1028,13 +1028,15 @@ function reset(){
     f.pose(0,0,cam)
   }
 }
-function cover(title,body,button){
+function cover(title,body,button,ink=''){
   roam.hidden=true
   if(waitingCar){waitingCar=null;vehicleControls()}
   startCars.hidden=true
   $('leave').hidden=false
   $('leave').textContent=drop?.route==='roam'?'CHOOSE ANOTHER DROP':state==='over'?'CHANGE FIGHTER':'LEAVE MATCH'
   $('cover').classList.toggle('result',state==='over')
+  $('cover').classList.toggle('signed',!!ink)
+  $('title').style.setProperty('--ink',ink)
   $('hud').hidden=true;$('cover').hidden=false;$('title').innerHTML=title;$('summary').textContent=body;$('go').textContent=button
   input.clear();me.link=null;stick.setScalar(0);$('stick').firstChild.style.transform=''
 }
@@ -1217,7 +1219,7 @@ function dodgeWay(){
 }
 function rouse(f){
   f.fired=0
-  panel.say('Fired up',f===me?'mine':'theirs',1000)
+  panel.call('Fired up',f===me,styles[f.id].ink,1000)
   fury.show(f,nearest(f),null,{lines:.8,hold:.24})
   if(mix&&!muted)mix.charge(soundPan(f.p))
   excite(.7)
@@ -1620,7 +1622,7 @@ function resolve(f,a,tip,contact,told=null){
       if(a.air){
         smash(b,a,direction)
         if(f===me)notice=0
-        if(f===me||b===me)panel.say('Air smash',f===me?'mine':'theirs',800)
+        if(f===me||b===me)panel.call('Air smash',f===me,styles[f.id].ink,800)
       }
       else if(b.flung&&f===me&&hints-->0)message('Hit again before they land',.9)
       f.chaseAt=b.flung&&f!==me&&!f.remote&&!a.air&&Math.random()<(online.active?levels.normal:skill()).chase?elapsed+.16:null
@@ -1819,7 +1821,7 @@ function sprintOff(f,b){
 // full turn on the spot. A clean hit during it cancels the move.
 function windUp(f){
   if(f===me||f.p.distanceTo(me.p)<9){
-    panel.call(styles[f.id].special.name,f===me)
+    panel.call(styles[f.id].special.name,f===me,styles[f.id].ink)
     if(f===me)notice=0
     // Cut to their face for a blink, then back to the fight.
     if(bout&&!reducedCamera.matches){closeup={f,at:time};fury.show(f,null,null,{flash:0,hold:.3,hue:styles[f.id].hue})}
@@ -1872,6 +1874,9 @@ const clash=clashes({
       x.hype=Math.min(100,x.hype+(first?8:2))
     }
     spray.clash(b,away,a,at,first||last)
+    // Both colours meet in the middle and fly back at their owners.
+    if((first||last)&&!reducedCamera.matches)for(const [x,side] of [[f,-1],[b,1]])
+      paint.burst(at,away.clone().multiplyScalar(side),styles[x.id].hue,.85,cam)
     impactTime=(first?.13:last?.1:.035)*(bout?1:.55)
     jolt=Math.min(1,jolt*.5+(first||last?.75:.45))
     heat=Math.min(1,heat+.2)
@@ -2590,7 +2595,7 @@ function showResult(){
     panel.wins(bout.wins)
     if(!bout.over&&winner&&loser&&!online.deserted){nextRound();return}
     if(online.active){endDuel();return}
-    const [mine,theirs]=bout.wins,name=portraits[(mine>theirs?me:winner??roster[drop.rival??(selection+1)%portraits.length]).id]
+    const [mine,theirs]=bout.wins,best=(mine>theirs?me:winner??roster[drop.rival??(selection+1)%portraits.length]).id,name=portraits[best]
     const won=mine>theirs,score=Math.max(mine,theirs)+' rounds to '+Math.min(mine,theirs)
     const top=climb.on&&climb.settle(won)
     if(top){champion(top);return}
@@ -2598,9 +2603,9 @@ function showResult(){
     crownOn(winner)
     if(climb.on){
       cover(name+'<br><b>wins</b>',score+'  /  '+(won?'Next: '+portraits[climb.rival]+', '+stages[climb.stage][0]:
-        'Fight '+(climb.step+1)+' of '+climb.total),won?'NEXT FIGHT':'TRY AGAIN')
+        'Fight '+(climb.step+1)+' of '+climb.total),won?'NEXT FIGHT':'TRY AGAIN',styles[best].ink)
       onward=won?nextRival:null
-    }else cover(name+'<br><b>wins</b>',score,'FIGHT AGAIN')
+    }else cover(name+'<br><b>wins</b>',score,'FIGHT AGAIN',styles[best].ink)
     note(won?430:170)
     announce(won?'you_win':'you_lose')
     return
@@ -2609,7 +2614,7 @@ function showResult(){
   if(online.active){online.finished(alive[0]??null,Math.floor(elapsed),ko);return}
   const won=me.hp>0
   crownOn(won?me:finish?.winner)
-  cover(won?'Last Chad<br><b>Standing</b>':'Knocked<br><b>out</b>',(won?'Victory':'Place #'+(alive.length+1))+'  /  '+ko+' KOs  /  '+Math.floor(elapsed)+' seconds','FIGHT AGAIN')
+  cover(won?'Last Chad<br><b>Standing</b>':'Knocked<br><b>out</b>',(won?'Victory':'Place #'+(alive.length+1))+'  /  '+ko+' KOs  /  '+Math.floor(elapsed)+' seconds','FIGHT AGAIN',won?styles[me.id].ink:'')
   note(won?430:170)
 }
 
@@ -2677,7 +2682,7 @@ function champion({falls,time}){
   crownOn(me,true)
   $('hud').hidden=true
   cover('Last Chad<br><b>Standing</b>',portraits[me.id]+' beat all '+climb.total+'  /  '+
-    (falls?falls+(falls>1?' losses':' loss'):'Unbeaten')+'  /  '+Math.floor(time/60)+':'+seconds,'CLIMB AGAIN')
+    (falls?falls+(falls>1?' losses':' loss'):'Unbeaten')+'  /  '+Math.floor(time/60)+':'+seconds,'CLIMB AGAIN',styles[me.id].ink)
   $('leave').textContent='MAIN MENU'
   onward=()=>{climb.start(me.id);nextRival()}
   flash()
@@ -2708,7 +2713,7 @@ function finishPose(dt){
   const punched=finish.timeout||reducedCamera.matches?0:.3*T.MathUtils.smoothstep(age,-.03,.07)*(1-T.MathUtils.smoothstep(age,.34,.72))
   finish.lean=.085*punched/.3
   shotZoom(T.MathUtils.lerp(finish.zoom,1,T.MathUtils.smoothstep(age,0,.42))+punched)
-  if(!finish.stamped&&age>.36&&!finish.timeout){finish.stamped=true;panel.finish(winner===me,'K.O.')}
+  if(!finish.stamped&&age>.36&&!finish.timeout){finish.stamped=true;panel.finish(winner===me,'K.O.',styles[winner.id].ink)}
   if(winner.attack){
     winner.attack.age+=step
     if(winner.attack.age>=winner.attack.duration)winner.attack=null
