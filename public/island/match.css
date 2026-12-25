@@ -94,7 +94,7 @@
 #lobby .players .mini{grid-column:4;padding:4px 0}
 #lobby .players .self .who{color:#dcff49}
 #lobby .who{font-weight:800;overflow:hidden;text-overflow:ellipsis}#lobby .who em{margin-left:8px;font:600 12px Arial;color:#a9bfbf}
-#lobby .pick strong{min-width:128px;text-align:center}
+#lobby .pick strong{min-width:128px;text-align:center}#lobby .who em.up{color:#dcff49}
 #lobby .log{flex:1 0 74px;max-height:180px;overflow:auto;padding:8px 10px;background:#020c10;user-select:text}
 #feed p b,#lobby .log b{color:#9fe4f2}#feed .mine b,#lobby .log .mine b{color:#dcff49}
 #feed{position:absolute;left:22px;top:156px;width:min(330px,42vw);font:600 14px/1.35 Arial,sans-serif}
@@ -109,7 +109,7 @@
 #banner .primary{background:#dcff49;color:#081920}
 #tags{position:fixed;inset:0;pointer-events:none;overflow:hidden}
 .tag{position:absolute;left:0;top:0;display:flex;flex-direction:column-reverse;align-items:center;gap:4px;font:800 13px Arial,sans-serif;text-shadow:0 1px 3px #000}
-.tag.speaking b{color:#dcff49}.tag.speaking b:after{content:' ◖))'}
+.tag.plain b{display:none}.tag.speaking b{color:#dcff49}.tag.speaking b:after{content:' ◖))'}
 .tag .bubble{max-width:220px;padding:6px 10px;border-radius:8px;background:#f5faf6;color:#081920;font-weight:600;text-shadow:none;overflow-wrap:anywhere}
 @media(pointer:coarse){#feed{top:200px}}
 @media(max-height:500px){#lobby{gap:8px}#lobby h2{font-size:28px}#comms{top:auto;bottom:8px;right:50%;transform:translateX(50%)}#feed{top:64px;left:96px;font-size:12px}}

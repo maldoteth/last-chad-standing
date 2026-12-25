@@ -1,4 +1,4 @@
-// A one on one against the computer runs over rounds: first to two wins.
+// A one on one runs over rounds: first to two wins.
 // Each round opens on both fighters, counts down, then hands over control.
 // Where they fight: a start and a point to face.
 export const stages=[
@@ -7,8 +7,9 @@ export const stages=[
   ['The Quay',104,238,104,222],['Lakeside',-275,4,-262,4]
 ]
 const roundTime=60
-export function newBout(){
+export function newBout(waiting){
   let intro=0,called=0,left=roundTime
+  const results=[]
   return {
     round:1,wins:[0,0],
     // The first round opens slowly, with time for a taunt.
@@ -24,6 +25,8 @@ export function newBout(){
     tick(dt,panel,speak){
       if(intro<this.opening){
         intro+=dt
+        // Online, the call waits until both fighters are in place.
+        if(intro>=this.opening&&waiting?.())intro=this.opening-.001
         if(called<1&&intro>.15){
           called=1
           const last=this.wins[0]===1&&this.wins[1]===1
@@ -36,6 +39,12 @@ export function newBout(){
       left-=dt
       return left<=0
     },
-    award(mine){this.wins[mine?0:1]++;this.round++}
+    award(mine){results[this.round]=!!mine;this.wins[mine?0:1]++;this.round++},
+    // The host saw an earlier round end the other way.
+    correct(round,mine){
+      if(round>=this.round||results[round]===!!mine)return
+      results[round]=!!mine
+      this.wins[mine?0:1]++;this.wins[mine?1:0]--
+    }
   }
 }
