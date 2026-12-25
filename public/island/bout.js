@@ -3,7 +3,7 @@
 // Where they fight: a start, a point to face and the music.
 export const stages=[
   ['Resort lawn',86,76,86,88,'lawn'],['Palm beach',-95.6,265,-110,265,'beach'],['Palmy Row',-158.6,161.4,-170,161.4,'row'],
-  ['Iron bridge',-60,250,-60,265,'bridge'],['Ripped Road gym',136,-10.6,136,-30,'gym'],['Volcano hill',-223.4,39,-210,39,'volcano'],
+  ['Iron bridge',-60,255,-60,270,'bridge'],['Ripped Road gym',136,-10.6,136,-30,'gym'],['Volcano hill',-223.4,39,-210,39,'volcano'],
   ['The Quay',105.4,236.6,90,236.6,'quay'],['Lakeside',-280.4,0,-269,0,'lake']
 ]
 const roundTime=60

@@ -3248,6 +3248,8 @@ function hud(){
   const shot=!roll&&bout?.held?bout.shot:null
   const shown=roll?roll.shot:shot==null?null:shot?alive.find(f=>f!==me):me
   $('hud').classList.toggle('entrance',!!shown)
+  // Cars and portals are for getting about. Nobody needs them mid fight.
+  $('hud').classList.toggle('brawl',!!roll||!bout&&!ride.active&&!portal.gate.visible&&!!faced&&faced.p.distanceTo(me.p)<7)
   panel.introduce(shown&&(shown.warmed>styles[shown.id].warm.length||(roll??bout).shotAt>.5)?shown:null,styles,shown===me)
   $('hud').classList.toggle('coach',!!bout&&coached<=3&&bout.round===1&&elapsed<12)
   const exploring=drop?.route==='roam'
@@ -4598,9 +4600,9 @@ function render(now){
     const active=tree.userData.cliff?reveal:playing
     u.sight.value.set(me.p.x,me.p.y+(me.fall||me.down!=null ? .51 : 1.22),me.p.z,active?1:0)
   }
-  if(ringView||crown!=null)studioLight.value.set(.14,.4)
+  if(ringView||crown!=null||roll?.posing)studioLight.value.set(.2,.42)
   // In a battle royale they come up as two fighters close in.
-  else studioLight.value.set(.1,.3).multiplyScalar(state==='fight'&&!ride.active?Math.max(duel,.75*flank):0)
+  else studioLight.value.set(.17,.34).multiplyScalar(state==='fight'&&!ride.active?Math.max(duel,.75*flank):0)
   drawFence(state==='menu'?initialWall:radius,cam.position,time,state==='menu'?0:elapsed)
   portal.draw(cam,time)
   mix?.stands(stands.active?state==='finish'||crown!=null?.5:.2:0)
