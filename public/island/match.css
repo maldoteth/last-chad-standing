@@ -47,6 +47,15 @@
 #knockout{position:fixed;z-index:2;left:50%;top:23%;translate:-50% -50%;font-size:min(27vw,36vh);letter-spacing:.02em;text-shadow:0 .03em 0 #081920,0 .06em .2em #000a}
 /* On a wide screen the letters stay clear of the faces. */
 @media(min-aspect-ratio:1/1){#knockout{top:80%;font-size:min(24vw,32vh)}}
+/* The close shots before round one: just the fighter and their name. */
+#hud.entrance>*:not(#card):not(#top){opacity:0!important;animation:none!important}
+#card{position:absolute;bottom:15%;opacity:0;pointer-events:none;text-transform:uppercase;text-shadow:0 .03em 0 #081920,0 .05em .25em #000a;font:italic 400 clamp(56px,10.5vw,190px)/.95 Anton,Impact,'Arial Narrow',sans-serif}
+#card b{display:block;font:inherit;color:#fff}#card span{display:block;font-size:.3em;line-height:1.5;letter-spacing:.03em}
+#card{max-width:39vw}#card[data-tone=mine]{right:6vw;text-align:right;--from:9vw}#card[data-tone=mine] span{color:#dcff49}
+#card[data-tone=theirs]{left:6vw;--from:-9vw}#card[data-tone=theirs] span{color:#ff7d5e}
+#card.pop{opacity:1;animation:enter .42s cubic-bezier(.1,.9,.2,1)}
+@media(max-aspect-ratio:1/1){#card[data-tone]{max-width:none;left:0;right:0;bottom:17%;text-align:center;font-size:17vw}}
+@keyframes enter{from{opacity:0;transform:translateX(var(--from))}}
 #knockout[data-tone=mine]{color:#dcff49}#knockout[data-tone=theirs]{color:#ff5a4d}
 #chain.pop,#shout.pop{opacity:1;animation:strike .16s cubic-bezier(.2,.9,.3,1)}
 #knockout.pop{animation:stamp 1.5s cubic-bezier(.2,.9,.3,1) both}

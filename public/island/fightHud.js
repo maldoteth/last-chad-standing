@@ -71,6 +71,8 @@ export function fightHud(low){
   mine.root.append($('power'))
   const chain=make('div','chain',hud),shout=make('div','shout',hud)
   const tally=make('b','',chain),cost=make('span','',chain)
+  const card=make('div','card',hud),title=make('b','',card),craft=make('span','',card)
+  let introduced=null
   const knockout=make('div','knockout',document.body)
   const pads=Array.from(document.querySelectorAll('#touch [data-key]'))
   for(const b of pads){
@@ -101,6 +103,18 @@ export function fightHud(low){
   return {
     call(name,own){cry(name,own?'mine':'theirs',950)},
     say:cry,
+    // The name beside a fighter in their close shot.
+    introduce(f,styles,own){
+      if(f===introduced)return
+      introduced=f
+      card.classList.remove('pop')
+      if(!f)return
+      title.textContent=f.label||styles[f.id].name
+      craft.textContent=styles[f.id].school
+      card.dataset.tone=own?'mine':'theirs'
+      void card.offsetWidth
+      card.classList.add('pop')
+    },
     wins(tally){mine.wins(tally?.[0]);rival.wins(tally?.[1])},
     hit({mine:own,damage,guard,parry,counter,special:move,streak}){
       if(parry)cry(own?'Parried':'Parry','parry',760)
