@@ -25,16 +25,24 @@ export function sideView({height,open}){
     }
     return [low,high,Math.min(0,floor),Math.max(1.72,top)]
   }
-  // How far a line from the fighters towards the camera stays clear.
+  // How far the ground lets the camera back away from the fighters.
   function clearance(a,far){
-    for(let s=1;s<=far;s+=.45){
-      spot.set(mid.x+Math.sin(a)*s,mid.y+1.05,mid.z+Math.cos(a)*s)
-      if(height(spot.x,spot.z)>mid.y+.75||!open(spot))return s-.45
-    }
+    for(let s=1;s<=far;s+=.45)
+      if(height(mid.x+Math.sin(a)*s,mid.z+Math.cos(a)*s)>mid.y+.75)return s-.45
     return far
   }
+  // Things close in front of the pair hide them. Anything nearer the lens
+  // is cut away, so it doesn't count.
+  function hidden(pair,a){
+    let n=0
+    for(const f of pair)for(const s of [.55,.95,1.35]){
+      spot.set(f.p.x+Math.sin(a)*s,f.p.y+1.05,f.p.z+Math.cos(a)*s)
+      if(!open(spot))n++
+    }
+    return n
+  }
   return {
-    p:new T.Vector3(),q:new T.Quaternion(),
+    p:new T.Vector3(),aim,
     // Which way "up" on the stick points: across the line between the two,
     // or away from the camera where it stands behind the shoulder.
     get heading(){return -steer},
@@ -55,7 +63,8 @@ export function sideView({height,open}){
       if(gap>.35){
         const line=Math.atan2(dx,dz)
         // Open with the player on the left, like their health bar.
-        if(fresh)side=clearance(line-Math.PI/2,5)+1.5<clearance(line+Math.PI/2,5)?-1:1
+        const view=a=>clearance(a,5)-hidden([me,other],a)
+        if(fresh)side=view(line-Math.PI/2)+1.5<view(line+Math.PI/2)?-1:1
         let across=line-side*Math.PI/2
         if(!fresh&&Math.cos(across-look)<0)across+=Math.PI
         look=wrap(across)
@@ -70,7 +79,7 @@ export function sideView({height,open}){
       const [low,high,floor,top]=extent([me,other],fresh?look+lean:angle)
       const width=high-low+lerp(1.05,.8,tall)
       span=fresh?width:lerp(span,width,ease(width>span?10:1.6))
-      drift=fresh?0:lerp(drift,(low+high)/2,ease(lerp(3,9,tall)))
+      drift=lerp(drift,(low+high)/2,ease(lerp(3,9,tall)))
       // On a slope one stands above the other: rise and step back for both.
       tilt=fresh?(floor+top-1.72)/2:lerp(tilt,(floor+top-1.72)/2,ease(6))
       const rows=top-floor+1.02
@@ -82,7 +91,7 @@ export function sideView({height,open}){
         let best=-Infinity
         for(const t of tries){
           const a=look+lean+t,run=clearance(a,far+.3)
-          const score=run/far*3-Math.abs(t)*.8-Math.abs(t-wanted)*.35
+          const score=run/far*3-hidden([me,other],a)*.55-Math.abs(t)*.8-Math.abs(t-wanted)*.35
           if(score>best){best=score;wanted=t;room=run}
         }
       }
@@ -93,6 +102,9 @@ export function sideView({height,open}){
       angle=fresh?goal:angle+clamp(turn,-most,most)
       const distance=Math.max(1.7,Math.min(far,room-.25))*(1-.15*push)
       reach=fresh?distance:lerp(reach,distance,ease(distance<reach?5:7))
+      // A body thrown across the ring outruns that, so back off at once.
+      const fit=Math.min((Math.max(high-drift,drift-low)+.32)/tangent/cam.aspect,8.5)
+      if(fit>reach)reach=Math.max(reach,lerp(reach,Math.min(fit,clearance(angle,fit+.25)-.25),ease(26)))
       eye.set(mid.x+Math.sin(angle)*reach,0,mid.z+Math.cos(angle)*reach)
       eye.y=Math.max(mid.y+1.12+.02*reach+tilt,height(eye.x,eye.z)+.42)
       const slide=[Math.cos(angle)*drift,-Math.sin(angle)*drift]

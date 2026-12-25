@@ -39,6 +39,7 @@ import {newBout,stages} from './bout.js'
 import {newLadder} from './ladder.js'
 import {sideView} from './sideView.js'
 import {clearing} from './clearing.js'
+import {cutaway} from './cutaway.js'
 import {strikeTrails,groundDust} from './strikes.js'
 import {ringside} from './crowd.js'
 import {meadow} from './meadow.js'
@@ -369,6 +370,7 @@ let coached=Number(localStorage.getItem('lcs-bouts'))||0
 // A one on one is filmed from the side. `ringView` is on once a bout starts.
 const profile=sideView({height:(x,z)=>height(x,z),open:p=>free(p,.2,false,true)})
 let ringView=null
+const cut=cutaway({height:(x,z)=>height(x,z)})
 const thicket=clearing(scene)
 function openRing(x,z){stands.gather(x,z);thicket.open(x,z,6.4)}
 function closeRing(){stands.leave();thicket.close()}
@@ -1030,8 +1032,10 @@ $('audio').onclick=()=>{muted=!muted;mix?.mute(muted);$('audio').setAttribute('a
 $('pause').onclick=pause
 window.onblur=()=>{if(online.active)input.clear();else pause()}
 document.onvisibilitychange=()=>{if(document.hidden&&!online.active)pause()}
-const moves={j:[.38,9,8,1.38],k:[.73,18,14,1.38],f:[.92,22,18,1.12]}
+const moves={j:[.44,9,8,1.42],k:[.84,18,14,1.78],f:[.98,22,18,1.2]}
 const handReset=.29
+// How close two standing bodies can get.
+const apart=.98
 function nearest(f){
   let best=null,d=Infinity,visible=null,close=3*3
   for(const b of alive)if(b!==f&&b.hp>0){
@@ -1110,8 +1114,9 @@ function act(f,k,special=null){
     let token=special?special.move.hand:style.hands[combo]
     const hand=k==='j'?punch(token):{}
     const {hook=false,cross=false,upper=false,high=false}=hand
-    if(hook)f.cd=.62
-    else if(upper)f.cd=.56
+    if(hook)f.cd=.64
+    else if(upper)f.cd=.62
+    else if(cross)f.cd=.5
     f.chainEnd=elapsed+f.cd+.42
     let rib=false
     if(k==='k'){
@@ -1121,7 +1126,7 @@ function act(f,k,special=null){
         // Commit at launch. A change of guard after the chamber must
         // never redirect the foot or bypass a block.
         rib=token==='rib'||!special&&target.block
-        f.cd=rib?.78:.84
+        f.cd=rib?.86:.9
       }
     }
     if(!special)f.cd/=style.tempo
@@ -1278,6 +1283,8 @@ function resolve(f,a,tip,contact,told=null){
   }
   a.landed=true
   b.heldBy=null
+  // A punch that connects flows straight into the next one.
+  if(a.kind==='j'&&!a.special&&!f.remote)f.cd=Math.min(f.cd,a.hook||a.upper?.22:.14)
   const guard=told?told.guard:b.block&&a.kind!=='f'&&b.en>7
   // A block raised on the beat turns the strike away and leaves the
   // attacker open. Hitting a fighter mid-swing counts as a counter.
@@ -1360,7 +1367,7 @@ function resolve(f,a,tip,contact,told=null){
     const punchArm=b.attack?.kind==='j'?(b.attack.cross?1:0):-1
     const punching=b.targets.arms[punchArm]
     b.footing=a.kind==='f'?null:{
-      origin:b.p.clone(),heavy:kick,rib:!!a.rib,impulse,response,lift,
+      at:elapsed,origin:b.p.clone(),heavy:kick,rib:!!a.rib,impulse,response,lift,
       punch:punching?{index:punchArm,upper:punching[0].getWorldQuaternion(new T.Quaternion()),
         elbow:punching[1].quaternion.clone(),wrist:punching[2].quaternion.clone()}:null,
       interrupted:raised?{index:raisedLeg,thigh:raised[0].getWorldQuaternion(new T.Quaternion()),
@@ -1369,7 +1376,7 @@ function resolve(f,a,tip,contact,told=null){
     }
     // Heavy blows keep a fighter reeling longer. A clean head kick into
     // an open swing puts them down.
-    b.stun=kick?(a.rib?.32:.36):a.hook||a.upper?.31:a.cross?.27:.23
+    b.stun=kick?(a.rib?.44:.48):a.hook||a.upper?.4:a.cross?.34:.27
     b.attack=null;b.combo=0
     b.reactionSide=a.kind==='k'?(a.rib?.87:a.round?1:-.23):(a.hook?-1.14:a.cross?.72:-.63)
     b.bodyHit=body
@@ -1390,7 +1397,7 @@ function resolve(f,a,tip,contact,told=null){
       b.root.rotation.y=Math.atan2(-direction.x,-direction.z)
     }
     if(drop)b.v.setScalar(0)
-    b.v.addScaledVector(direction,a.kind==='f'?10:a.special?9:a.kind==='k'?7:4.4)
+    b.v.addScaledVector(direction,a.kind==='f'?10:a.special?9:a.kind==='k'?5.4:a.hook||a.upper||a.cross?3.6:2.8)
     excite(b.hp<=0?1:drop?.85:counter?.7:kick||a.hook||a.upper?.4:.2)
   }
   const personal=f===me||b===me
@@ -1399,7 +1406,7 @@ function resolve(f,a,tip,contact,told=null){
     const source=contact??tip??b.p
     const gain=personal?1:.48*(1-T.MathUtils.smoothstep(source.distanceTo(me.p),1.8,11))
     if(gain>.025){
-      mix.hit(a,guard,soundPan(source),gain,speed)
+      mix.hit(a,guard,soundPan(source),gain,speed,{from:f.id,to:b.id,parry,special:!!a.special,last:b.hp<=0})
     }
   }
   if(personal){
@@ -1729,14 +1736,15 @@ function update(dt){
     if(f.attack){
       const a=f.attack;a.age+=dt
       const u=a.age/a.duration
-      if(u<.28&&a.target.hp>0){
+      if(u<.4&&a.target.hp>0){
         const spacing=a.target.p.clone().sub(f.p)
         spacing.y=0
         // A forearm catches the instep before the chest. Stop the
         // approach earlier instead of crowding the raised knee.
-        const step=spacing.length()-(a.rib?1.245:a.kind==='k'?1.16:a.kind==='f'?.9:a.hook?.89:a.entry??1)
-        if(step>0&&spacing.length()<1.9&&a.target.evade<=0&&!a.target.fall){
-          f.p.addScaledVector(spacing.normalize(),Math.min(step,dt*(a.kind==='j'?1.72:1.31)))
+        const ideal=a.kind==='f'?.94:Math.max(apart,f.targets.range(f,a)??1)
+        const step=spacing.length()-ideal
+        if(step>0&&spacing.length()<2.2&&a.target.evade<=0&&!a.target.fall){
+          f.p.addScaledVector(spacing.normalize(),Math.min(step,dt*(a.kind==='j'?2.5:a.kind==='f'?3.5:2)))
         }
         const bearing=Math.atan2(a.target.p.x-f.p.x,a.target.p.z-f.p.z)
         const delta=bearing-f.root.rotation.y
@@ -1801,7 +1809,7 @@ function update(dt){
     }else f.p.addScaledVector(walk,dt*pace)
     f.p.addScaledVector(f.v,dt)
     // Carry momentum until the back touches down, then brake on the ground.
-    const drag=f.fall>1.59?6.4:f.fall>0?21:f.evade>0?3:12
+    const drag=f.fall>1.59?6.4:f.fall>0?21:f.evade>0?3:f.stun>0?8:12
     f.v.multiplyScalar(Math.exp(-dt*drag))
     for(const b of alive)if(b!==f&&Math.abs(b.p.y-f.p.y)<1.9){
       const diff=f.p.clone().sub(b.p);diff.y=0
@@ -1812,12 +1820,13 @@ function update(dt){
       const swing=a=>{
         if(a?.kind!=='k')return 0
         const u=a.age/a.duration
-        return T.MathUtils.smoothstep(u,0,.27)*(1-T.MathUtils.smoothstep(u,.65,.95))
+        return T.MathUtils.smoothstep(u,0,.36)*(1-T.MathUtils.smoothstep(u,.65,.95))
       }
-      const room=.87+.32*Math.max(swing(f.attack),swing(b.attack))
+      const kick=(f,a)=>swing(a)&&swing(a)*Math.max(0,.94*(f.targets.range(f,a)??1.2)-apart)
+      const room=apart+Math.max(kick(f,f.attack),kick(b,b.attack))
       if(range<room){
         if(range<.0001)diff.set(f.id>b.id?1:-1,0,0)
-        f.p.addScaledVector(diff.normalize(),(room-range)*(range<.87?.5:1-Math.exp(-dt*16)))
+        f.p.addScaledVector(diff.normalize(),(room-range)*(range<apart?.5:1-Math.exp(-dt*16)))
       }
     }
     const below=Math.abs(oldX)<7&&Math.abs(Math.abs(oldZ)-286)<40&&
@@ -1967,8 +1976,8 @@ function update(dt){
 function retractPunch(f){
   if(!(f.stun>0)||f.down!=null||f.heldBy||f.fall>0||f.attack)return
   const punch=f.footing?.punch
-  const age=.25-f.stun
-  if(!punch||age>=.128)return
+  const age=elapsed-f.footing?.at
+  if(!punch||!(age<.128))return
   const [upper,elbow,wrist]=f.targets.arms[punch.index]
   const local=upper.parent.getWorldQuaternion(new T.Quaternion()).invert().multiply(punch.upper)
   upper.quaternion.slerp(local,1-T.MathUtils.smoothstep(age,.009,.128))
@@ -2007,7 +2016,7 @@ function impactFrame(){
         const gain=f===me?1:1-T.MathUtils.smoothstep(tip.distanceTo(me.p),1.6,5)
         const speed=a.contactVelocity?.length()??null
         const remaining=(contactStart(a)-u)*a.duration
-        if(gain>.025)mix.swing(a,soundPan(tip),gain,speed,remaining)
+        if(gain>.025)mix.swing(a,soundPan(tip),gain,speed,remaining,f.id)
       }
       if(!a.approachTip||a.age-a.approachAge>.036){
         a.approachTip=tip
@@ -2056,7 +2065,7 @@ function timeUp(){
 function endFight(winner,loser,call){
   // The knockout shot picks up from the picture on screen.
   if(ringView){
-    cam.position.copy(profile.p);cam.quaternion.copy(profile.q)
+    cam.position.copy(profile.p);cam.lookAt(profile.aim)
     chase=null
     shotZoom(1)
   }
@@ -2247,14 +2256,15 @@ function ringShot(dt,sinceHit){
     aim.addScaledVector(impactAxis,1.5*kickback*profile.focus)
   }
   cam.lookAt(aim)
-  profile.q.copy(cam.quaternion)
 }
 // Open a round from the side with both fighters in frame, a little lower
 // and closer than the fight itself. Start from the end with a clear view.
-const introAim=new T.Matrix4(),introSpot=new V()
+const introSpot=new V()
 let introWay=0,introLast=1
+// Only what stands right by a fighter hides them. The rest is cut away.
 function sees(from,to){
-  for(let k=1;k<9;k++)if(!free(introSpot.lerpVectors(from,to,k/9),.14,false,true))return false
+  const far=from.distanceTo(to)
+  for(let s=.5;s<1.7;s+=.3)if(!free(introSpot.lerpVectors(to,from,s/far),.14,false,true))return false
   return true
 }
 function introShot(){
@@ -2271,14 +2281,14 @@ function introShot(){
   const u=bout.intro
   if(u<introLast)introWay=[1,-1].find(way=>[0,.5].every(at=>{
     const from=place(way,at)
-    return free(from,.25,false,true)&&sees(from,me.p)&&sees(from,other.p)
+    return sees(from,me.p)&&sees(from,other.p)
   }))??0
   introLast=u
   if(!introWay)return
-  const to=place(introWay,u),hand=T.MathUtils.smootherstep(u,.5,1),{p,q}=profile
-  const look=new T.Quaternion().setFromRotationMatrix(introAim.lookAt(to,middle.clone().setY(middle.y+1.02),cam.up))
-  cam.position.copy(to).lerp(p,hand)
-  cam.quaternion.copy(look).slerp(q,hand)
+  const to=place(introWay,u),hand=T.MathUtils.smootherstep(u,.5,1)
+  // Keep the pair in the middle all the way into the fight camera.
+  cam.position.copy(to).lerp(profile.p,hand)
+  cam.lookAt(middle.setY(middle.y+1.02).lerp(profile.aim,hand))
 }
 // Stay low beside the fall, then swing behind the fallen body and look
 // up at the winner. Give way to the roof shot where there is no room.
@@ -3641,7 +3651,10 @@ function render(now){
   // movement pass. Reveal their poses only during that obstruction.
   const inRock=actor=>actor&&world.coastRocks.blocked(actor.p.x,actor.p.z,.34,terrainLevel)
   const playing=state==='fight'||state==='finish'
-  palmNear.value=state==='map'?cam.near:0
+  const filmed=ringView&&(state==='fight'?ringView:state==='finish'?finish?.cast:null)
+  if(filmed)cut.update(cam,filmed,dt)
+  else if(state!=='map')cut.clear(cam)
+  palmNear.value=state==='map'||filmed?cam.near:0
   if(playing&&ride.active&&ride.sightline)ride.sightline(cam,vehicleView.value,vehicleBounds.value)
   else vehicleBounds.value.setScalar(0)
   shelfShadows(palmPose.value,playing?me:null,sightRival)
