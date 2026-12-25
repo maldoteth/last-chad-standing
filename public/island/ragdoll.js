@@ -14,6 +14,9 @@ const braces=[[0,2,.4],[1,3,.4],[0,3,.4],[1,2,.4],[0,4,.35],[1,4,.35],[2,5,.5],[
 const limits=[[0,12,.34,.995],[1,13,.34,.995],[2,8,.3,.995],[3,9,.3,.995],[10,14,.86,1.13],[11,15,.86,1.13]]
 // Limbs lie beside the body and each other, never inside it.
 const apart=[[10,11,.17],[12,13,.13],[8,4,.2],[9,4,.2],[6,7,.34],[8,9,.12],[6,0,.17],[7,1,.17],[8,0,.17],[9,1,.17],[8,1,.17],[9,0,.17]]
+// The trunk is a flattened column from hips to neck. Points along each
+// forearm, out to the knuckles, stay on the side they fell from.
+const trunk={wide:.175,deep:.125},forearm=[[.5,.04],[1,.045],[1.4,.055]]
 const gravity=9.81
 
 export function ragdoll(rest,scale){
@@ -24,6 +27,7 @@ export function ragdoll(rest,scale){
   const legs=[[0,10,12],[1,11,13]].map(([a,b,c])=>[a,b,c,length(a,b)+length(b,c)])
   const arms=[[2,6,8],[3,7,9]].map(([a,b,c])=>[a,b,c,length(a,b)+length(b,c)])
   const delta=new Vector3(),axis=new Vector3(),front=new Vector3(),side=new Vector3(),spine=new Vector3(),near=new Vector3()
+  const centre=new Vector3(),spot=new Vector3(),facing=[1,1]
   let age=0,rested=0
   function pull(a,b,want,k){
     delta.subVectors(p[b],p[a])
@@ -33,6 +37,37 @@ export function ragdoll(rest,scale){
     delta.multiplyScalar((d-want)/d*k)
     p[a].addScaledVector(delta,mass[b]/total)
     p[b].addScaledVector(delta,-mass[a]/total)
+  }
+  function clearTrunk(){
+    centre.addVectors(p[0],p[1]).multiplyScalar(.5)
+    spine.addVectors(p[2],p[3]).multiplyScalar(.5).sub(centre)
+    const tall=spine.length()
+    spine.divideScalar(tall)
+    side.subVectors(p[0],p[1]).add(p[2]).sub(p[3])
+    side.addScaledVector(spine,-side.dot(spine)).normalize()
+    front.crossVectors(side,spine)
+    for(const i of [0,1]){
+      const elbow=p[6+i],hand=p[8+i],own=i?-1:1
+      for(const [along,thick] of forearm){
+        spot.lerpVectors(elbow,hand,along).sub(centre)
+        const y=spot.dot(spine),x=spot.dot(side),z=spot.dot(front)
+        if(y<-.12*scale||y>tall+.05*scale)continue
+        const wide=(trunk.wide+thick)*scale,deep=(trunk.deep+thick)*scale
+        if((x/wide)**2+(z/deep)**2>=1){
+          if(along===1)facing[i]=z<0?-1:1
+          continue
+        }
+        // Out through the front or back it came from, or past the ribs.
+        const ahead=facing[i]*deep*Math.sqrt(Math.max(0,1-(x/wide)**2))-z
+        const out=own*wide*Math.sqrt(Math.max(0,1-(z/deep)**2))-x
+        if(Math.abs(out)<Math.abs(ahead))delta.copy(side).multiplyScalar(out)
+        else delta.copy(front).multiplyScalar(ahead)
+        const near=Math.max(0,1-along),far=Math.min(1,along),share=.7/(near*near+far*far)
+        elbow.addScaledVector(delta,near*share)
+        hand.addScaledVector(delta,far*share)
+        for(let j=0;j<4;j++)p[j].addScaledVector(delta,-.03)
+      }
+    }
   }
   function relax(){
     for(const [a,b,want,k] of soft)pull(a,b,want,k)
@@ -53,6 +88,7 @@ export function ragdoll(rest,scale){
       const w=want*scale
       if(p[a].distanceToSquared(p[b])<w*w)pull(a,b,w,.6)
     }
+    clearTrunk()
     // Knees fold one way only.
     side.subVectors(p[0],p[1])
     spine.addVectors(p[2],p[3]).sub(p[0]).sub(p[1])
@@ -80,6 +116,7 @@ export function ragdoll(rest,scale){
     // Speeds are in metres a second, one per point.
     start(points,speeds){
       age=rested=0
+      facing.fill(1)
       points.forEach((v,i)=>{p[i].copy(v);before[i].copy(v).addScaledVector(speeds[i],-1/120)})
       firm.length=0
       for(const [a,b] of [[0,12],[1,13],[2,8],[3,9],[4,12],[4,13]])firm.push([a,b,p[a].distanceTo(p[b])])
