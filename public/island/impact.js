@@ -189,8 +189,10 @@ export function impacts(scene,low){
   return {
     slam(p){flash(new T.Vector3(p.x,p.y+.06,p.z),3,0xcdb58c,2.3,.62)},
     charge(f){f.targets.chest.getWorldPosition(chestAt);flash(chestAt,1,0x9db832,.5,.3)},
-    hit(f,direction,attack,tip,contact,parry=false,counter=false){
+    hit(f,direction,attack,tip,contact,parry=false,counter=false,framed=false){
       if(parry)flash(tip,2,0x5f9dbb,.68,.3)
+      // An impact frame draws its own burst.
+      else if(framed)flash(tip,1,0xc98a2c,.7,.14)
       else if(attack.special&&!contact)flash(tip,2,0xc98a2c,1.15,.4)
       else if(counter)flash(tip,2,0xb0924a,.72,.3)
       else if(!contact)flash(tip,1,0xb58a55,attack.kind==='k'||attack.hook||attack.upper?.62:.42,.19)

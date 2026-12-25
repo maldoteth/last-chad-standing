@@ -1,0 +1,42 @@
+import {Vector3} from 'three'
+import {blaze,bodies,burst} from './lens.js'
+
+// Impact frames for the biggest moments of a fight. The scenery drops away
+// behind lines rushing out of the point of contact, and the body that was
+// struck lights up for a blink. Everything runs on the real clock, so it
+// plays through a frozen hit.
+const smooth=(x,a,b)=>{const u=Math.min(1,Math.max(0,(x-a)/(b-a)));return u*u*(3-2*u)}
+export function impactFrames(cam){
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)')
+  const at=new Vector3(),spot=new Vector3()
+  let age=9,life=0,power=0,glow=0,struck=null,other=null,seed=0
+  return {
+    // hold is how long the lines stay up before they fade.
+    show(f,rival,point,{lines=1,hold=.2,flash=1}={}){
+      if(reduced.matches)return
+      struck=f;other=rival;glow=Math.max(glow*.5,flash)
+      if(!lines)return
+      if(point)at.copy(point)
+      else f.targets.chest.getWorldPosition(at)
+      age=0;life=hold;power=lines;seed=(seed+7)%53
+    },
+    clear(){power=glow=0;burst.value.z=blaze.value=0},
+    update(dt){
+      if(!power&&!glow)return
+      age+=dt
+      glow*=Math.exp(-dt*17)
+      if(glow<.02)glow=0
+      blaze.value=glow
+      const left=power*(1-smooth(age,life,life+.3))
+      if(age>life+.3)power=0
+      spot.copy(at).project(cam)
+      burst.value.set(spot.x*.5+.5,spot.y*.5+.5,spot.z<1?left:0,seed)
+      burst.rush.value=age
+      ;[struck,other].forEach((f,i)=>{
+        if(!f){bodies.value[i].set(0,-99,0,0);return}
+        f.targets.chest.getWorldPosition(spot)
+        bodies.value[i].set(spot.x,spot.y,spot.z,f.p.y)
+      })
+    }
+  }
+}

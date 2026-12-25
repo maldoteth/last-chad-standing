@@ -25,6 +25,7 @@ import {impacts,rockfall} from './impact.js'
 import {islandMap} from './islandMap.js'
 import {palmOrbit,palmContact} from './palmOrbit.js'
 import {iris,lens,spotlight} from './lens.js'
+import {impactFrames} from './fury.js'
 import * as T from 'three'
 import {kickPlant,kickSettle} from './motion.js'
 import {build,V,cos,sin,PI,tau,clamp,gallery,bank} from './world.js'
@@ -76,6 +77,7 @@ const fightersReady=loadRoster((n,total)=>{
 },low)
 const world=build(scene,low),portal=makePortal(scene,renderer,low)
 const draw=lens(renderer,cam,low,world.weather)
+const fury=impactFrames(cam)
 performance.mark('island-geometry')
 const [models]=await Promise.all([fightersReady,world.ready])
 const freightRoutes=freightWalk(world.blocks)
@@ -383,13 +385,13 @@ function openRing(x,z){
   lawn.tend(x,z,laid?5.7:8.5,laid?0:1);unfaced=true
   iris.value=low?1.25:1.75
 }
-function closeRing(){spotlight.value.z=0;stands.leave();thicket.close();mat.lift();lawn.tend(0,0,0);iris.value=1}
+function closeRing(){fury.clear();closeup=null;spotlight.value.z=0;stands.leave();thicket.close();mat.lift();lawn.tend(0,0,0);iris.value=1}
 // The solo cage takes twenty minutes to cross the island. Online
 // matches start inside a smaller ring and close on a shared clock.
 const soloZone={wall:initialWall,warn:warning,close:closing}
 let zone=soloZone,self=null,watching=false
 let state='menu',time=0,elapsed=0,radius=initialWall,yaw=0,pitch=.27,ttl=0,cool=0,notice=0,ko=0
-let sound,mix,muted=false,impactTime=0,impactAt=-1,alive=[]
+let sound,mix,muted=false,impactTime=0,impactAt=-1,jolt=0,heat=0,closeup=null,aftermath=null,alive=[]
 let poseCarry=0
 const impactAxis=new V()
 const footfalls=new Map(),listenerRight=new V()
@@ -1074,8 +1076,8 @@ document.onvisibilitychange=()=>{
   if(!document.hidden)sound?.resume()
   else if(!online.active){pause();sound?.suspend()}
 }
-const moves={j:[.44,9,8,1.42],k:[.84,18,14,1.78],f:[.98,22,18,1.2]}
-const handReset=.29
+const moves={j:[.34,6,5,1.42],k:[.62,12,9,1.78],f:[.92,20,15,1.2]}
+const handReset=.14
 // How close two standing bodies can get.
 const apart=.98
 function nearest(f){
@@ -1156,9 +1158,9 @@ function act(f,k,special=null){
     let token=special?special.move.hand:style.hands[combo]
     const hand=k==='j'?punch(token):{}
     const {hook=false,cross=false,upper=false,high=false}=hand
-    if(hook)f.cd=.64
-    else if(upper)f.cd=.62
-    else if(cross)f.cd=.5
+    if(hook)f.cd=.47
+    else if(upper)f.cd=.46
+    else if(cross)f.cd=.37
     f.chainEnd=elapsed+f.cd+.42
     let rib=false
     if(k==='k'){
@@ -1168,7 +1170,7 @@ function act(f,k,special=null){
         // Commit at launch. A change of guard after the chamber must
         // never redirect the foot or bypass a block.
         rib=/^(rib|double)$/.test(token)||!special&&target.block
-        f.cd=token==='double'?1.15:rib?.86:.9
+        f.cd=token==='double'?.9:rib?.64:.67
       }
     }
     if(!special)f.cd/=style.tempo
@@ -1338,16 +1340,19 @@ function resolve(f,a,tip,contact,told=null){
   }
   a.landed=true
   b.heldBy=null
-  // A punch that connects flows straight into the next one.
-  if(a.kind==='j'&&!a.special&&!f.remote)f.cd=Math.min(f.cd,a.hook||a.upper?.22:.14)
+  // A strike that connects flows straight into the next one.
+  if(a.kind!=='f'&&!a.special&&!f.remote&&!twice(a))f.cd=Math.min(f.cd,a.kind==='k'?.28:a.hook||a.upper?.15:.1)
   const guard=told?told.guard:b.block&&a.kind!=='f'&&b.en>7
   // A block raised on the beat turns the strike away and leaves the
   // attacker open. Hitting a fighter mid-swing counts as a counter.
   const parry=told?told.parry:guard&&!a.special&&(b===me&&!watching||b.remote&&b.human||b.mind?.answer==='parry')&&elapsed-b.blockAt<parryWindow
   const counter=told?told.counter:!guard&&a.kind!=='f'&&!!(b.attack&&!b.attack.done&&b.attack.kind!=='f'||b.open>elapsed)
   const share=twice(a)?a.second?.65:.5:1
-  const damage=told?told.damage:Math.round(parry?0:guard?(a.special?a.damage*.4:3):a.damage*share*(counter?1.3:1))
-  if(!told)online.emit('h',{f:f.id,t:b.id,guard,parry,counter,damage,k:a.kind})
+  const damage=told?told.damage:Math.round(parry?0:guard?(a.special?a.damage*.4:1.5):a.damage*share*(counter?1.3:1))
+  const heavy=a.kind==='k'||a.hook||a.upper
+  const felled=!guard&&(a.kind==='f'||!!a.special||counter&&a.kind==='k'&&a.round&&!a.rib||
+    heavy&&!twice(a)&&f.streak>=5&&elapsed<f.streakEnd)
+  if(!told)online.emit('h',{f:f.id,t:b.id,guard,parry,counter,damage,k:a.kind,drop:felled})
   b.hp-=damage
   if(b.remote)b.hp=Math.max(1,b.hp)
   else if(b.hp<=0)online.emit('k',{f:b.id,by:f.id})
@@ -1355,7 +1360,7 @@ function resolve(f,a,tip,contact,told=null){
   if(!b.remote)b.hype=Math.min(100,b.hype+(parry?24:damage*.9))
   if(!guard){
     f.streak=elapsed<f.streakEnd?f.streak+1:1
-    f.streakEnd=elapsed+1.25
+    f.streakEnd=felled?elapsed:elapsed+1.25
   }
   if(parry){
     f.open=elapsed+.7
@@ -1383,7 +1388,7 @@ function resolve(f,a,tip,contact,told=null){
   }
   const body=aimsLow(a)
   if(guard){
-    a.guarded=true;b.en-=parry?0:a.special?34:7;b.flinch=.18;b.guardArm=a.guardArm
+    a.guarded=true;b.en-=parry?0:a.special?34:5;b.flinch=.18;b.guardArm=a.guardArm
     a.blockedAt=a.age
     // Measure the opposing moment about the attacker's planted foot
     // before the guard separates. A square catch has little twist.
@@ -1415,7 +1420,7 @@ function resolve(f,a,tip,contact,told=null){
     b.guardImpact={impulse,at:elapsed,turn,shift,response,lift,leverage,straight,cross:straight&&a.cross,
       arm:a.guardArm,kick,low:body,previous}
     // The guard holds, but a heavy blow still drives its owner back.
-    const shove=parry?0:a.special?7:kick?twice(a)?1.8:3.6:a.hook||a.cross||a.upper?1.8:.8
+    const shove=parry?0:a.special?8:kick?twice(a)?2:4.6:a.hook||a.cross||a.upper?2.3:.9
     b.v.addScaledVector(direction,shove)
     if(shove>3&&b.p.distanceTo(me.p)<9)dust.puff(b.p,.1*shove)
   }
@@ -1436,7 +1441,9 @@ function resolve(f,a,tip,contact,told=null){
     }
     // Heavy blows keep a fighter reeling longer. A clean head kick into
     // an open swing puts them down.
-    b.stun=kick?(a.rib?.44:.48):a.hook||a.upper?.4:a.cross?.34:.27
+    // Each further hit of a flurry holds them for less, so there is
+    // always a way out.
+    b.stun=(kick?a.rib?.38:.42:a.hook||a.upper?.35:a.cross?.29:.22)*Math.max(.6,1.12-.06*f.streak)
     b.attack=null;b.combo=0
     const from=limb(a)?1:-1
     b.reactionSide=a.kind==='k'?a.round?from*(a.rib?.87:1):-.23:a.hook?1.14*from:a.cross?.72:-.63
@@ -1450,7 +1457,8 @@ function resolve(f,a,tip,contact,told=null){
       // Retain some follow-through even for a strike through the centre.
       b.reactionSide=.57*b.reactionSide+.63*turn
     }
-    const drop=a.kind==='f'||a.special||counter&&kick&&a.round&&!a.rib
+    // The big shot at the end of a long flurry puts them down as well.
+    const drop=told?told.drop:felled
     b.wind=null
     if(drop){
       b.footing=null
@@ -1459,7 +1467,9 @@ function resolve(f,a,tip,contact,told=null){
     }
     if(drop)b.v.setScalar(0)
     // A slammed body carries the speed of the throw by itself.
-    if(!b.slammed)b.v.addScaledVector(direction,a.kind==='f'?10:a.special?9:a.kind==='k'?twice(a)&&!a.second?1.6:5.4:a.hook||a.upper||a.cross?3.6:2.8)
+    if(!b.slammed)b.v.addScaledVector(direction,a.kind==='f'?10:a.special?9:a.kind==='k'?twice(a)&&!a.second?1.8:6.6:a.hook||a.upper?4.8:a.cross?3.6:2.2)
+    // The one that ends it takes them off their feet.
+    if(b.hp<=0&&!b.slammed)b.v.addScaledVector(direction,a.special?.8:heavy?4.6:a.cross?3.4:2)
     excite(b.hp<=0?1:drop?.85:counter?.7:kick||a.hook||a.upper?.4:.2)
   }
   const personal=f===me||b===me
@@ -1472,24 +1482,36 @@ function resolve(f,a,tip,contact,told=null){
     }
   }
   if(personal){
-    if(a.kind!=='f'&&tip&&(!guard||contact))spray.hit(b,direction,a,tip,guard?contact:null,parry,counter)
+    if(a.kind!=='f'&&tip&&(!guard||contact))spray.hit(b,direction,a,tip,guard?contact:null,parry,counter,!guard&&(a.special||b.hp<=0||counter)&&!reducedCamera.matches)
     if(a.kind==='f'&&!b.slammed)spray.slam?.(b.p)
-    impactTime=b.slammed&&a.kind==='f'?0:guard?.031:a.kind==='j'&&!a.hook?.05:.083
+    impactTime=b.slammed&&a.kind==='f'?0:guard?.03:heavy?.1:a.cross?.07:.045
+    if(counter)impactTime=.15
+    if(felled&&a.kind!=='f')impactTime=.18
     // Follow the same incoming arc as the defender. Aim in radians
     // so the response stays small even with the camera against a wall.
     impactAt=time
     impactAxis.copy(impulse)
     impactAxis.y=a.kind==='f'?-.65:(body?-.23:.32)+.28*lift
-    impactAxis.normalize().multiplyScalar(response*(guard?.005:kick?.016:a.hook||a.cross?.012:.009))
+    impactAxis.normalize().multiplyScalar(response*(guard?.006:kick?.024:a.hook||a.cross?.018:.012))
+    // The camera takes the blow too, and works its way in as they trade.
+    jolt=Math.min(1,Math.max(jolt*.5,guard?.16:felled||b.hp<=0?1:counter?.85:heavy?.62:a.cross?.4:.24))
+    heat=Math.min(1,heat+(guard?.05:heavy?.2:.12))
     if(b===me)$('hurt').style.boxShadow='inset 0 0 48px #fa312566'
-    if(a.special&&!guard&&!b.slammed)impactTime=.15
+    if(a.special&&!guard&&!b.slammed)impactTime=.2
     if(parry)impactTime=.1
-    if(b.hp<=0&&!b.remote)impactTime=.2
+    if(b.hp<=0&&!b.remote)impactTime=.26
+    // Light up the body that was struck. The biggest blows tear the whole
+    // picture open, but only for the two people in the fight.
+    const ended=b.hp<=0&&!b.remote
+    // With others still fighting there is no time to hang around.
+    if(!bout)impactTime*=.55
+    if(!guard&&!(a.kind==='f'&&b.slammed&&!ended)&&(heavy||a.special||counter||ended))
+      fury.show(b,f,tip??null,{flash:ended||a.special||felled?1:.5,lines:ended||a.special?1:felled||counter?.8:0,hold:!bout?.08:ended?.42:a.special?.2:.12})
     // Bigger blows shake harder, and taking one shakes more than landing it.
     const weight=guard?.25:a.special||a.kind==='f'||b.hp<=0?1:kick||a.hook||a.cross?.6:.35
     controller.rumble(b===me?weight:weight*.6,60+150*weight)
     panel.hit({mine:f===me,damage,guard,parry,counter,special:a.special?styles[f.id].special.name:null,streak:f.streak})
-    if(b.hp<=0&&f===me&&!b.remote&&!online.active){ko++;if(!bout)message('Knockout  +1')}
+    if(b.hp<=0&&f===me&&!b.remote&&!online.active){ko++;if(!bout){panel.say('K.O.','go',1000);savour(b)}}
   }
 }
 // The people round the ring answer what they see.
@@ -1570,14 +1592,16 @@ function yieldLane(f,walk){
 function windUp(f){
   if(f===me||f.p.distanceTo(me.p)<9){
     panel.call(styles[f.id].special.name,f===me)
+    // Cut to their face for a blink, then back to the fight.
+    if(bout&&!reducedCamera.matches){closeup={f,at:time};fury.show(f,null,null,{flash:0,hold:.3})}
     if(mix&&!muted)mix.charge(soundPan(f.p))
   }
   // One beat to see it coming, for both fighters.
   if(bout&&(f===me||f.wind.target===me)){
-    impactTime=Math.max(impactTime,.24)
+    impactTime=Math.max(impactTime,.36)
     if(f===me)controller.rumble(.4,130)
   }
-  spray.charge?.(f)
+  if(!closeup)spray.charge?.(f)
 }
 function windStep(f,walk,dt){
   const w=f.wind,b=w.target
@@ -1783,7 +1807,7 @@ function update(dt){
         yieldLane(f,walk)
     }
     if(f.swim>0){f.block=false;f.shortStep=false;f.link=null}
-    if(f.cd<=0&&!f.block&&walk.length()<=1)f.en=Math.min(100,f.en+dt*19*styles[f.id].regen)
+    if(f.cd<=0&&!f.block&&walk.length()<=1)f.en=Math.min(100,f.en+dt*30*styles[f.id].regen)
     if(f.heldBy&&(!f.heldBy.attack||f.heldBy.hp<=0||f.heldBy.attack.target!==f))f.heldBy=null
     if(f.heldBy){
       const grip=f.heldBy
@@ -1842,7 +1866,7 @@ function update(dt){
         if(gap>.5)f.p.addScaledVector(reach.normalize(),Math.min(gap-.5,dt*2.6))
       }
       if(a.age>=a.duration){
-        if(f!==me&&a.kind==='k'&&a.guarded)f.resetUntil=elapsed+.32
+        if(f!==me&&a.kind==='k'&&a.guarded)f.resetUntil=elapsed+.16
         if(f!==me&&a.kind==='j'&&a.guarded&&(a.cross||a.hook)){
           f.resetUntil=elapsed+handReset
           f.combo=0
@@ -2160,7 +2184,7 @@ function endFight(winner,loser,call){
   if(bout&&online.judge)online.rule(bout.round,winner,call==='Time')
   state='finish';portal.gate.visible=false
   $('hud').hidden=true;$('hurt').style.boxShadow=''
-  panel.finish(winner===me,call)
+  if(call!=='K.O.')panel.finish(winner===me,call)
   if(call==='Time')announce('time')
   else mix?.knockout()
   excite(1)
@@ -2264,19 +2288,25 @@ function flash(){
 function finishPose(dt){
   const {winner,loser}=finish
   finish.age+=dt
-  const age=finish.age,tempo=T.MathUtils.smoothstep(age,.55,1.15)
+  // Hang on the blow that ended it, let the body go in slow motion, then
+  // come back to speed as it lands.
+  const age=finish.age,frozen=finish.timeout?0:1-T.MathUtils.smoothstep(age,.3,.46)
+  const tempo=T.MathUtils.smoothstep(age,.95,1.6)
   if(finish.flawless&&age>.95){finish.flawless=false;announce('flawless_victory')}
-  const step=dt*(.3+.7*tempo)
+  const step=dt*(.3+.7*tempo)*(1-.93*frozen)
   finish.clock+=step
   spray.update(step,true)
-  shotZoom(T.MathUtils.lerp(finish.zoom,1,T.MathUtils.smoothstep(age,0,.42)))
+  const punched=finish.timeout||reducedCamera.matches?0:.3*T.MathUtils.smoothstep(age,-.03,.07)*(1-T.MathUtils.smoothstep(age,.34,.72))
+  finish.lean=.085*punched/.3
+  shotZoom(T.MathUtils.lerp(finish.zoom,1,T.MathUtils.smoothstep(age,0,.42))+punched)
+  if(!finish.stamped&&age>.36&&!finish.timeout){finish.stamped=true;panel.finish(winner===me,'K.O.')}
   if(winner.attack){
     winner.attack.age+=step
     if(winner.attack.age>=winner.attack.duration)winner.attack=null
   }
   winner.block=false;winner.stun=0;winner.heldBy=null
   // Let the last blow finish, then the arms go up.
-  if(!winner.attack&&age>.5)winner.cheer=(winner.cheer??0)+step
+  if(!winner.attack&&age>1.25)winner.cheer=(winner.cheer??0)+step
   winner.pose(elapsed+finish.clock,0,cam)
   // Nobody fell if the clock ran out.
   if(finish.timeout)loser.pose(elapsed+finish.clock,0,cam)
@@ -2322,6 +2352,70 @@ function landingFrame(centre,side,cam){
   return {target,altitude:base+height}
 }
 
+// With others still fighting, stay on a knockout just long enough to see
+// them fly, then settle back behind the player. Moving on ends it early.
+function savour(b){
+  if(duel>.25&&!ride.active&&!reducedCamera.matches)aftermath={b,age:0,out:0,eye:cam.position.clone(),aim:null}
+}
+function savourShot(dt){
+  const a=aftermath,next=nearest(me)
+  a.age+=dt
+  if(a.age>1.05||a.age>.35&&(me.moving>.2||me.attack&&!me.attack.done)||drag||next&&next.p.distanceTo(me.p)<3.4)a.out+=dt
+  const hold=1-T.MathUtils.smoothstep(a.out,0,.5)
+  if(!hold||me.hp<=0||ride.active||!a.b.root.visible){aftermath=null;return}
+  const [mine,body]=[me,a.b].map(f=>f.targets.chest.getWorldPosition(new V()))
+  const middle=mine.clone().lerp(body,.5)
+  a.way??=a.eye.clone().sub(middle).setY(0).normalize()
+  // Drift round to the side as the gap opens, so both stay in the shot.
+  const line=body.clone().sub(mine).setY(0),gap=line.length()
+  const side=new V(-line.z,0,line.x)
+  if(side.dot(a.way)<0)side.negate()
+  a.way.addScaledVector(side,3.4*dt).normalize()
+  middle.addScaledVector(line,.13)
+  a.aim=a.aim?.lerp(middle,1-Math.exp(-9*dt))??middle.clone()
+  const span=Math.max((gap+2.7)/cam.aspect,Math.abs(body.y-mine.y)+1.95)/2/Math.tan(cam.fov*PI/360)
+  const to=new V()
+  for(let far=.6;far<span;far+=.2){
+    const spot=a.aim.clone().addScaledVector(a.way,far)
+    spot.y=Math.max(spot.y+.05*far,height(spot.x,spot.z)+.4)
+    if(!free(spot,.22,true,true))break
+    to.copy(spot)
+  }
+  if(!to.lengthSq()){aftermath=null;return}
+  a.eye.lerp(to,1-Math.exp(-11*dt))
+  const home=cam.position.clone(),view=cam.quaternion.clone()
+  cam.position.copy(a.eye)
+  cam.lookAt(a.aim)
+  rattle(dt,a.aim)
+  cam.position.lerp(home,1-hold)
+  cam.quaternion.slerp(view,1-hold)
+}
+// A short punch toward the hit with a shake on top, on the real clock so
+// it plays through the hit stop.
+function rattle(frame,aim){
+  jolt*=Math.exp(-7.5*frame)
+  if(jolt<.01||reducedCamera.matches)return
+  const amount=jolt*jolt,t=time*61
+  cam.position.lerp(aim,.075*amount)
+  cam.rotateZ(.02*amount*sin(t*1.13+1.7))
+  cam.rotateX(.0085*amount*sin(t*1.41))
+  cam.rotateY(.0085*amount*sin(t*.97+.6))
+}
+// A blink of the attacker's face as their signature move starts, from the
+// side the fight camera is on so left stays left.
+function faceShot(){
+  const {f,at}=closeup,age=time-at,rival=f.wind?.target
+  if(age>.34||age<0||!rival){closeup=null;return}
+  const chest=f.targets.chest.getWorldPosition(new V()),head=f.targets.head.getWorldPosition(new V())
+  const ahead=rival.p.clone().sub(f.p).setY(0).normalize(),across=new V(ahead.z,0,-ahead.x)
+  if(across.dot(profile.p.clone().sub(chest))<0)across.negate()
+  const near=1.12-.6*age,look=chest.clone().lerp(head,.62).addScaledVector(ahead,.16)
+  cam.position.copy(look).addScaledVector(ahead,.34*near).addScaledVector(across,near)
+  cam.position.y=Math.max(look.y-.16,height(cam.position.x,cam.position.z)+.3)
+  cam.lookAt(look)
+  cam.rotateZ(.09*Math.sign(ahead.x*cam.matrixWorld.elements[0]+ahead.z*cam.matrixWorld.elements[2]||1))
+}
+
 // Film a one on one from the side. The chase camera keeps its own place
 // underneath, so everything that reads it carries on as before.
 let chase=null
@@ -2335,7 +2429,7 @@ function ringShot(dt,sinceHit,frame){
   if(state==='fight')chase={p:cam.position.clone(),q:cam.quaternion.clone()}
   const [mine,theirs]=ringView,still=reducedCamera.matches
   // Move in for a signature move and nudge the frame with every blow.
-  const drama=still?0:mine.wind||theirs.wind?1:mine.attack?.special||theirs.attack?.special?.55:0
+  const drama=still?0:mine.wind||theirs.wind?1:mine.attack?.special||theirs.attack?.special?.55:.62*heat
   const aim=profile.update(mine,theirs,cam,dt,{drama,free:!!drag||elapsed<manualUntil,cut:bout.held&&bout.intro<.4})
   // Let the scenery fall away from the pair until it lands or misses.
   const charged=drama&&[mine,theirs].some(f=>f.wind||f.attack?.special&&!f.attack.done)
@@ -2346,6 +2440,9 @@ function ringShot(dt,sinceHit,frame){
     aim.addScaledVector(impactAxis,1.5*kickback*profile.focus)
   }
   cam.lookAt(aim)
+  heat=Math.max(0,heat-.32*frame)
+  rattle(frame,aim)
+  if(closeup)faceShot()
 }
 // Open a round from the side with both fighters in frame, a little lower
 // and closer than the fight itself. Start from the end with a clear view.
@@ -2430,20 +2527,24 @@ function heroShot(dt){
     const turn=Math.atan2(sin(behind-finish.start),cos(behind-finish.start))
     finish.sweep=turn-Math.sign(turn)*.42
   }
-  const swing=T.MathUtils.smootherstep(age,.75,2.7),near=T.MathUtils.smoothstep(age,0,.55)
+  // Watch the flight from the side first, then swing round once they land.
+  const swing=T.MathUtils.smootherstep(age,1.45,3.1),near=T.MathUtils.smoothstep(age,0,.55)
+  const [up,flown]=[winner,loser].map(f=>f.targets.chest.getWorldPosition(new V()))
+  const tangent=Math.tan(cam.fov*PI/360)
+  const span=Math.max((Math.hypot(flown.x-up.x,flown.z-up.z)+1.9)/cam.aspect,Math.abs(flown.y-up.y)+2.05)/2/tangent
   const angle=finish.start+finish.sweep*swing
   // A long flight must not leave the winner small in the distance.
   const pivot=middle.clone().lerp(winner.p,swing)
   // With the loser out of the way, come in close and keep creeping.
   const clear=T.MathUtils.smoothstep(gap,1.9,2.7)
-  const close=Math.min(gap+1.12*wide,T.MathUtils.lerp(2.9,1.95-.35*T.MathUtils.smoothstep(age,2,3.9),clear)*Math.min(wide,1.45))
-  const radius=T.MathUtils.lerp(T.MathUtils.lerp(2.9,Math.max(2.55,.6*gap+1.6),near)*wide,close,swing)
+  const close=Math.min(gap+1.12*wide,T.MathUtils.lerp(2.9,1.95-.35*T.MathUtils.smoothstep(age,2.4,4.2),clear)*Math.min(wide,1.45))
+  const radius=T.MathUtils.lerp(Math.max(T.MathUtils.lerp(2.9,2.55,near)*wide,span),close,swing)
   const to=new V(pivot.x+sin(angle)*radius,0,pivot.z+cos(angle)*radius)
   const floor=height(to.x,to.z)
   to.y=Math.max(floor+.34,middle.y+T.MathUtils.lerp(T.MathUtils.lerp(1.15,.72,near),.6,swing))
   if(!free(to,.2)||floor-middle.y>.7)return false
   const aim=middle.clone().lerp(winner.p,.86*swing)
-  aim.y+=T.MathUtils.lerp(T.MathUtils.lerp(1.05,.62,T.MathUtils.smoothstep(age,.1,.8)),1.18,swing)
+  aim.y=T.MathUtils.lerp(Math.max((up.y+flown.y)/2-.08,middle.y+.62),aim.y+1.18,swing)
   const settle=age<.05?1:1-Math.exp(-dt*11)
   finish.eye??=cam.position.clone()
   finish.look??=aim.clone()
@@ -2452,7 +2553,7 @@ function heroShot(dt){
   cam.position.copy(finish.eye);cam.lookAt(finish.look)
   if(age<.24)cam.quaternion.slerp(finish.rotation,1-T.MathUtils.smoothstep(age,0,.24))
   finish.focus=cam.position.distanceTo(winner.p.clone().lerp(loser.p,.5*(1-swing)))
-  if(age>=(bout&&!bout.last?2.9:3.7))showResult()
+  if(age>=(bout&&!bout.last?3.4:4.4))showResult()
   return true
 }
 function finishShot(dt){
@@ -2691,7 +2792,7 @@ const online=onlineMatch({
     const f=roster[id]
     if(!alive.includes(f)||state!=='fight')return
     f.hp=0
-    if(by===self?.id&&f!==self){ko++;if(!bout)message('Knockout  +1')}
+    if(by===self?.id&&f!==self){ko++;if(!bout){panel.say('K.O.','go',1000);fury.show(f,self,null,{hold:.08});savour(f)}}
     eliminations()
   },
   attack(f,b,kind,duration,[round,rib,cross,hook,upper,high,special,form]){
@@ -3176,7 +3277,9 @@ function render(now){
       }
       shot.lerp(side,1-Math.exp(-poseDt*7)).normalize()
       const rise=Math.min(.14,.32*Math.abs(rival.p.y-me.p.y))
-      head.lerp(me.p.clone().lerp(rival.p,.5).add(new V(0,1.345+rise-.352*kickView-.023*inside,0)),duel)
+      // The next fighter can be across the island while this shot fades.
+      const middle=rival.p.clone().sub(me.p).multiplyScalar(.5).clampLength(0,1.7).add(me.p)
+      head.lerp(middle.add(new V(0,1.345+rise-.352*kickView-.023*inside,0)),duel)
       aim.lerp(head,duel)
     }
     const back=facing().negate().multiplyScalar(Math.cos(pitch));back.y=Math.sin(pitch)
@@ -3438,6 +3541,7 @@ function render(now){
     }
     cam.lookAt(aim)
     if(bout)ringShot(poseDt,sinceHit,dt)
+    else rattle(dt,aim)
     if(sinceHit>.075)$('hurt').style.boxShadow=''
     prepareBodyCover(alive)
     poseBatch.length=0
@@ -3704,6 +3808,7 @@ function render(now){
       ride.camera(cam,me.p,dt,!!drag,input.has('b')||input.has('v'))
     }
     if(state==='fight')introShot()
+    if(aftermath&&state==='fight')savourShot(dt)
     if(state==='fight')hearFeet(poseDt)
     if(state==='fight')impactFrame()
     if(state==='fight')hud()
@@ -3768,6 +3873,7 @@ function render(now){
     else f.pose(elapsed+f.down,0,cam)
   }
   if(state==='finish'&&finish.age>0)finishShot(dt)
+  if(state==='finish'&&finish?.lean)cam.rotateZ(finish.lean*(finish.tip??=Math.random()<.5?-1:1))
   if(pendingFalls.size)soundLandings()
   // Both run on fight time, so they hang with a landed blow.
   if(state==='fight'||state==='finish'){
@@ -3818,6 +3924,8 @@ function render(now){
   faced=state==='fight'&&!ride.active?nearest(me):null
   panel.update(state==='fight'?me:null,faced,elapsed,styles,!!bout)
   online.draw(cam,dt)
+  cam.updateMatrixWorld()
+  fury.update(dt)
   draw(scene,ending?finish.focus??focus:focus,time,state==='menu',
     ending?finish.cast:state==='fight'?alive:[],ending?strideTime:dt)
   if((state==='fight'||state==='menu')&&document.body.hasAttribute('data-awaiting-match')){
