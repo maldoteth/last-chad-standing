@@ -752,6 +752,11 @@ export function bindMotion(model,bones,get,cc){
       return [riser,(riser==='Press'?Math.max(0,up-.12)/.88:up)*(clips[riser].count-1),'air',.1]
     }
     if(f.cheer!=null&&!a)return f.joy&&!flaunt(f)?[f.joy,f.cheer*30,'act',.22]:['Guard',f.cheer*30%(clips.Guard.count-1),'act',.35]
+    // Face to camera before a special: a fist drawn back, or both up high.
+    if(f.wind&&f.glare){
+      const name=f.wind.move.key==='j'?'Overhand':'Cross'
+      return [name,clips[name].contact*(.34+.14*clamp(f.wind.age/f.wind.time,0,1)),'act',.05]
+    }
     if(f.wind){
       const spin=f.wind.move.wind==='spin',m=f.wind.move
       const name=moveFor(f,{kind:m.key,special:!m.dash,form:m.dash?formOf(m.hand??m.kick):0,round:m.kick&&!leadKick(m.kick),rib:m.kick==='rib',
