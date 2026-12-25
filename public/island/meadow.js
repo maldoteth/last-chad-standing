@@ -13,6 +13,8 @@ import {poolInset} from './pools.js'
 const smooth=T.MathUtils.smoothstep
 const cell=.5,span=80
 
+// Where the ground of a fight is greened: x, z, radius, amount.
+export const turf={value:new T.Vector4()}
 export function meadow(scene,low,world){
   const group=new T.Group()
   group.visible=false
@@ -43,7 +45,7 @@ export function meadow(scene,low,world){
     const inside=plot.r?1-smooth(Math.hypot(x-plot.x,z-plot.z),plot.r,plot.r+(plot.amount?3:.01)):0
     if(inside===1&&!plot.amount)return 0
     const r=Math.hypot(x,z)
-    if(y<.8||y>205||poolInset(x,z)>-1.2||inLake(x,z))return 0
+    if(y<(inside===1?.3:.8)||y>205||poolInset(x,z)>-1.2||inLake(x,z))return 0
     if(Math.abs(y-earth(x,z))>.07||covered(x,z))return 0
     const slope=Math.max(Math.abs(land(x+.5,z)-y),Math.abs(land(x,z+.5)-y))*2
     let amount=1-smooth(slope,.42,.78)
@@ -221,6 +223,7 @@ export function meadow(scene,low,world){
     tend(x,z,r,amount=0){
       if(r===plot.r&&amount===plot.amount&&(!r||Math.hypot(x-plot.x,z-plot.z)<.01))return
       Object.assign(plot,{x,z,r,amount})
+      turf.value.set(x,z,r,r?amount:0)
       col=row=Infinity
     },
     update(p,time,fighters,map){

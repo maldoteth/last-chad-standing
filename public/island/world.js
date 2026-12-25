@@ -8,6 +8,7 @@ import {roadside} from './roads.js'
 import {bluffWind} from './bluffWind.js'
 import {eastwatch} from './eastwatch.js'
 import {west,corridor} from './west.js'
+import {turf} from './meadow.js'
 import {landscape,earth,land,setShoreFooting,groundBelowSpan} from './field.js'
 import {caldera} from './caldera.js'
 import {scale,shift,bay,initialWall} from './scale.js'
@@ -236,7 +237,7 @@ export function build(scene,low){
   const litter=texture('forest_leaves_03',1),litterN=texture('forest_leaves_03',1,true)
   const paths=trails()
   sand.onBeforeCompile=s=>{
-    s.uniforms.footpaths={value:paths.map}
+    s.uniforms.footpaths={value:paths.map};s.uniforms.turf=turf
     s.uniforms.asphalt={value:asphalt};s.uniforms.roadN={value:roadN}
     s.uniforms.lavaRock={value:rock.map};s.uniforms.basalt={value:rock.normalMap};s.uniforms.swell=wind
     s.uniforms.litter={value:litter};s.uniforms.litterN={value:litterN}
@@ -264,7 +265,7 @@ export function build(scene,low){
       }
       return sqrt(second)-sqrt(first);
     }
-    uniform float swell;uniform sampler2D footpaths,lawn,lawnN,litter,litterN,asphalt,roadN,lavaRock,basalt;\n`+s.fragmentShader.replace('#include <map_fragment>',`
+    uniform vec4 turf;uniform float swell;uniform sampler2D footpaths,lawn,lawnN,litter,litterN,asphalt,roadN,lavaRock,basalt;\n`+s.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
       vec2 metres=(vMapUv/17.-.5)*vec2(715.,-715.);
       if(abs(metres.x-195.)<1.55&&abs(metres.y-120.25)<6.14)discard;
@@ -490,6 +491,10 @@ export function build(scene,low){
         sandSlope=loose*(windDir*(.142*crest*cos(train)*(1.+.38*cos(train)))+
           radial*(.092*wetSand*cos(washLine)));
       }
+      // Fights on open ground get a lawn under the thick grass.
+      float sward=turf.w*(1.-smoothstep(turf.z-1.,turf.z+4.,length(metres-turf.xy)+variation));
+      diffuseColor.rgb=mix(diffuseColor.rgb,grassland*vec3(.42,.68,.35)*(.82+.4*grit),.92*sward);
+      sandSlope*=1.-sward;surfaceFilm*=1.-sward;tideGloss*=1.-sward;
     `).replace('#include <emissivemap_fragment>',`
       #include <emissivemap_fragment>
       normal=normalize(normal-mat3(viewMatrix)*vec3(sandSlope.x,0.,sandSlope.y));
