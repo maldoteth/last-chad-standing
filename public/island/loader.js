@@ -3,6 +3,7 @@
 const tips=['Tap guard just before a punch lands to parry it. The attacker is left open.',
   'Every hit charges your special. When the bar turns green, get close and use it.',
   'Hit someone while they are swinging and it counts as a counter for extra damage.',
+  'When two punches meet in the air, tap punch as fast as you can. The faster hands break through.',
   'A guard stops most of a punch. It does nothing against a grab.',
   'Boxers throw longer combinations. Kickboxers hit harder from range.',
   'In an online match, voice and chat only carry to players near you.']
