@@ -450,7 +450,8 @@ function soundLandings(){
   }
   for(const [f,event] of pendingFalls){
     const age=f.down??(1.88-f.fall)
-    if(!f.root.visible||age>(f.down==null?.76:1.55)){
+    const latest=f.down!=null?1.44:event.way?.88:.71
+    if(!f.root.visible||age>latest+(f.down==null?.05:.11)){
       pendingFalls.delete(f)
       continue
     }
@@ -459,7 +460,7 @@ function soundLandings(){
     f.targets.chest.getWorldPosition(fallSite)
     const floor=height(fallSite.x,fallSite.z)
     const gap=fallSite.y-(Math.abs(floor-f.p.y)<.42?floor:f.p.y)
-    if(age<.14||gap>.32&&age<(f.down==null?.71:1.44))continue
+    if(age<.14||gap>.32&&age<latest)continue
     pendingFalls.delete(f)
     if(finish?.loser===f&&!reducedCamera.matches)fury.show(f,null,fallSite,{flash:0,lines:.7,hold:.12})
     if(event.thrown&&f.slammed&&event.personal){
@@ -470,15 +471,23 @@ function soundLandings(){
       }
       controller.rumble(1,220)
     }
+    // Someone who flew in shakes the screen and ploughs up the ground.
+    if(event.way&&event.personal&&state==='fight'){
+      impactTime=Math.max(impactTime,.07);impactAt=time
+      jolt=Math.max(jolt,.7)
+      fury.show(f,nearest(f)??null,fallSite,{flash:0,lines:.55,hold:single()?.1:.06})
+      controller.rumble(.8,150)
+    }
     if(floor-(f.water??-9)>.05){
-      dust.puff(fallSite.setY(floor),event.thrown||f.down!=null?1:.75)
-      dig(fallSite,event.thrown||f.flung||f.down!=null?1:.6,f.v)
+      dust.puff(fallSite.setY(floor),event.thrown||event.way||f.down!=null?1:.75)
+      dig(fallSite,event.thrown||f.flung||f.down!=null?1:.6,event.way??f.v)
+      if(event.way)dig(fallSite.addScaledVector(event.way,.35).setY(height(fallSite.x,fallSite.z)),.7,event.way)
     }
     if(muted||!mix)continue
     const gain=event.personal?1:.48*(1-T.MathUtils.smoothstep(fallSite.distanceTo(me.p),1.8,11))
     if(gain<=.025)continue
     const {wet,wash}=surfaceSound(fallSite,floor)
-    mix.landing(fallSite,soundPan(fallSite),gain,event.thrown,wet,wash)
+    mix.landing(fallSite,soundPan(fallSite),gain,event.thrown||!!event.way,wet,wash)
   }
 }
 function hearFeet(dt){
@@ -802,7 +811,7 @@ function place(f,x,z){
   f.reading=null
   f.mind=null;f.held=false
   f.guardImpact=null
-  f.atEase=0;f.cheer=f.joy=f.sprawl=f.landing=null;f.slammed=f.flung=false
+  f.atEase=0;f.cheer=f.joy=f.sprawl=f.landing=null;f.slammed=f.flung=false;f.hurled=null
   f.holdCrossing=false
   f.lastMove=null
   f.resetUntil=0
@@ -1244,7 +1253,7 @@ function rouse(f){
   excite(.7)
 }
 // A knockdown takes them through the air, onto the ground and back up.
-const fallPace=f=>(f.slammed||f.flung?1:1.3)*(f.fall>1.3?1:!f.sprung?1.12:f.fall>.98?2.6:1.65)
+const fallPace=f=>(f.slammed||f.flung?1:1.3)*(f.fall>1.3?f.hurled?.8:1:!f.sprung?1.12:f.fall>.98?2.6:1.65)
 // A tap on dodge while down springs them up as soon as they land.
 function spring(f){
   if(f.sprung||f.hp<=0||f.en<12)return
@@ -1639,6 +1648,7 @@ function resolve(f,a,tip,contact,told=null){
       if(b===me&&b.hp>0&&tips-->0)message((low?'Tap Dodge':'Press V')+' to spring up')
       b.flung=a.kind!=='f'&&b.hp>0&&(a.air||roomBehind(b.p,direction))
       b.smashed=!!a.air
+      b.hurled=b.flung&&!a.air?hurl(a,b,direction):null
       if(a.air){
         smash(b,a,direction)
         if(f===me)notice=0
@@ -1660,7 +1670,7 @@ function resolve(f,a,tip,contact,told=null){
   }
   const personal=f===me||b===me
   if(mix&&!muted){
-    if(b.fall>0||a.special||b.hp<=0)pendingFalls.set(b,{personal,thrown:a.kind==='f'})
+    if(b.fall>0||a.special||b.hp<=0)pendingFalls.set(b,{personal,thrown:a.kind==='f',way:b.hurled||a.air&&b.flung?direction.clone().setY(0).setLength(1.6):null})
     const source=contact??tip??b.p
     const gain=personal?1:.48*(1-T.MathUtils.smoothstep(source.distanceTo(me.p),1.8,11))
     if(gain>.025){
@@ -1807,8 +1817,10 @@ function dashIn(f,k,b){
 // They hang in the air while the attacker sprints in.
 let hints=3,tips=3,heartbeat=0
 function pursue(f,k,b){
-  if(!strikeKey(k)||!b?.flung||b.smashed||b.hp<=0||b.fall<1.2||b.fall>1.74||
-     f.heldBy||f.fall>0||f.stun>0||f.hp<=0||f.wind||f.attack&&!f.attack.done||f.en<moves[k][1])return false
+  if(!strikeKey(k)||!b?.flung||b.smashed||b.hp<=0||b.fall<1.2||
+     f.heldBy||f.fall>0||f.stun>0||f.hp<=0||f.wind||f.en<moves[k][1])return false
+  // Pressed while the first blow is still going through: go as soon as it is.
+  if(b.fall>1.74||f.attack&&!f.attack.done){f.chaseAt=elapsed;f.chaseKey=k;return true}
   const line=b.p.clone().sub(f.p).setY(0)
   if(line.length()>4.6||freightRoutes.separates(f.p,b.p)||!roomBehind(f.p,line.clone().normalize(),line.length()))return false
   f.en-=moves[k][1];f.streakEnd=elapsed+1.5
@@ -1818,15 +1830,27 @@ function pursue(f,k,b){
 }
 function leap(f,k,b){
   b.smashed=true
-  b.targets.air.float(.3)
+  const chest=b.targets.chest.getWorldPosition(new V())
+  // Carry them at the height where the blow comes in.
+  b.targets.air.float(.3,T.MathUtils.clamp((b.p.y+1.2-chest.y)/.4+.55,-.6,1.4))
   f.block=false;f.link=null;f.attack=null
-  f.wind={age:0,time:.06,move:dashOf(f,k),target:b,air:true}
+  const move=dashOf(f,k)
+  // A kick to the face goes over a body in the air. Bring the heel down on it.
+  if(move.kick==='flying')move.kick='axe'
+  f.wind={age:0,time:.06,move,target:b,air:true}
   sprintOff(f,b)
 }
-// A kick sends them further, a punch drives them into the ground.
+// A blow with a run-up behind it sends them flying: metres a second back
+// and up. The foot throws them furthest, the knee lifts them.
+function hurl(a,b,direction){
+  const [back,up,spin]=a.special?[4.6,2.7,2.2]:kneeing(a)?[3,3.2,1]:flying(a)?a.kind==='k'?[4.6,2.5,2.4]:[4.1,2.2,2.2]:[3.4,2.1,1.8]
+  const far=roomBehind(b.p,direction.clone().setY(0).normalize(),4.2)?1:.6
+  return {back:back*far,up,spin}
+}
+// A kick sends them further, a punch or a heel drives them into the ground.
 function smash(b,a,direction){
   const way=direction.clone().setY(0).normalize(),far=roomBehind(b.p,way,4.2)?1:.45
-  const kick=a.kind==='k'
+  const kick=a.kind==='k'&&a.form!==formOf('axe')
   b.targets.air.strike(way.multiplyScalar((kick?5.4:3.6)*far).setY(kick?1.7:-4.2),kick?1.7:.6)
 }
 function sprintOff(f,b){
@@ -2215,7 +2239,7 @@ function update(dt){
     if(f.fall>0||f.caught>elapsed)f.block=false
     if(clash.has(f)){walk.setScalar(0);f.block=false}
     if(held()){walk.setScalar(0);f.block=false}
-    if(f.chaseAt&&elapsed>f.chaseAt){f.chaseAt=null;pursue(f,Math.random()<.5?'j':'k',nearest(f))}
+    if(f.chaseAt&&elapsed>f.chaseAt){const key=f.chaseKey??(Math.random()<.5?'j':'k');f.chaseAt=f.chaseKey=null;pursue(f,key,nearest(f))}
     if(f.wind)windStep(f,walk,dt)
     if(f.rush)flurry(f,dt)
     if(f.stun>0||f.fall>0||f.evade>0||f.heldBy)walk.setScalar(0)
@@ -2226,11 +2250,12 @@ function update(dt){
       const a=f.attack;a.age+=dt*(a.tempo??1)
       const u=a.age/a.duration
       if(u<.4&&a.target.hp>0&&!a.clash){
-        const spacing=a.target.p.clone().sub(f.p)
-        spacing.y=0
+        // In the air go for the body itself, which trails their footing.
+        const spacing=a.air?a.target.targets.chest.getWorldPosition(new V()):a.target.p.clone()
+        spacing.sub(f.p).y=0
         // A forearm catches the instep before the chest. Stop the
         // approach earlier instead of crowding the raised knee.
-        const ideal=a.kind==='f'?.94:Math.max(apart,f.targets.range(f,a)??1)
+        const ideal=a.kind==='f'?.94:Math.max(apart,(f.targets.range(f,a)??1)-(a.air&&a.kind==='k'?.4:0))
         const step=spacing.length()-ideal
         if(a.air&&!a.done)a.target.fall=Math.max(a.target.fall,1.3)
         if(step>0&&spacing.length()<(flying(a)?3.6:2.2)&&a.target.evade<=0&&(!a.target.fall||a.air&&!a.done)){
