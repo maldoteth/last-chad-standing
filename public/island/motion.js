@@ -3,6 +3,7 @@ import {footprints} from './soles.js'
 import {land as ground,earth,riverUnderpass,groundBelowSpan} from './field.js'
 import {keys,clips,sample,frameSet} from './moves.js'
 import {ragdoll} from './ragdoll.js'
+import {forms} from './styles.js'
 
 const Q=T.Quaternion,V=T.Vector3
 const {clamp,lerp,smoothstep}=T.MathUtils
@@ -23,7 +24,8 @@ const armKeys=keys.map(key=>/clavicle|arm|hand/.test(key))
 const ankleRest=.1073,toeRest=.0375
 // When the kicking foot is back on the floor, shared with the landing
 // camera and sound.
-export const kickPlant=a=>a.rib?.8:a.round?.94:.72
+const plants={Side:.92,Axe:.74,Crescent:.85}
+export const kickPlant=a=>plants[forms[a.form]]??(a.rib?.8:a.round?.94:.72)
 export const kickSettle=.196
 // Contact lands inside the window that the combat step tests.
 export const strikeAt=a=>a.kind==='k'?.505:.47
@@ -31,6 +33,7 @@ export const strikeAt=a=>a.kind==='k'?.505:.47
 // The move that carries each attack, and where its wind-up ends.
 const spins={0:'Tornado',4:'SpinBack',7:'Hurricane'}
 function moveFor(f,a){
+  if(forms[a.form])return forms[a.form]
   if(a.kind==='k'){
     if(a.special&&spins[f.id])return spins[f.id]
     return a.rib?'Rib':a.round?'Round':a.special?'Teep':'Front'
@@ -52,7 +55,7 @@ const guards=[
   {lead:[.19,-.05,.32],rear:[-.2,-.1,.19],hold:.8,low:.03,lean:.05,pace:1.1}
 ]
 const strikes={Jab:[0,0],Cross:[0,1],Hook:[0,0],BodyHook:[0,0],Upper:[0,1],Front:[1,0],Teep:[1,0],Round:[1,1],Rib:[1,1],
-  Tornado:[1,1],Hurricane:[1,1],SpinBack:[1,1]}
+  Side:[1,0],Axe:[1,0],Crescent:[1,1],Backfist:[0,0],Tornado:[1,1],Hurricane:[1,1],SpinBack:[1,1]}
 
 export function bindMotion(model,bones,get,cc){
   const middle=['_l','_r'].map((s,i)=>get('middle_01'+s,'LR'[i]+'_Mid1'))
@@ -194,7 +197,7 @@ export function bindMotion(model,bones,get,cc){
     if(strikes[name]&&(f.attack||f.wind)){
       const clip=clips[name],rival=(f.attack||f.wind).target
       const gap=Math.hypot(rival.p.x-f.p.x,rival.p.z-f.p.z)
-      const [leg]=strikes[name],straight=/Jab|Cross|Front|Teep/.test(name)
+      const [leg]=strikes[name],straight=/Jab|Cross|Front|Teep|Side/.test(name)
       const pad=leg?straight?.3:.2:straight?.2:.12
       const into=smoothstep(frame,0,clip.contact*.92)*(1-smoothstep(frame,clip.contact+1,clip.contact+(clip.count-clip.contact)*.7))
       const home=smoothstep(frame,clip.contact+1,clip.contact+(clip.count-clip.contact)*.85)
@@ -549,7 +552,22 @@ export function bindMotion(model,bones,get,cc){
     blendAge=0;blendTime=time
   }
 
-  function choose(f,t){
+  // A dodge ducks under the blow, to the side the fighter is leaving by.
+  let weave=null,lastSide=0
+  function duck(f,t,moving){
+    if(f.evade>0&&!weave&&!f.attack){
+      const across=v1.copy(f.v).applyQuaternion(q1.copy(f.root.quaternion).invert()).x
+      lastSide=Math.abs(across)>3?Math.sign(across):lastSide>0?-1:1
+      weave={at:t,name:lastSide>0?'DuckLeft':'DuckRight'}
+    }
+    const age=weave?t-weave.at:0
+    if(weave&&(age<0||age>.56||f.attack||f.wind||f.block||f.stun>0||f.heldBy||f.evade<=0&&moving>.05))weave=null
+    if(!weave)return null
+    const {count,contact}=clips[weave.name],deep=.15
+    return [weave.name,age<deep?contact*Math.sin(age/deep*Math.PI/2):contact+(count-1-contact)*(age-deep)/(.56-deep),'act',.07]
+  }
+
+  function choose(f,t,moving){
     const a=f.attack
     if(f.down!=null)return ['Out',Math.min(1,f.down/1.5)*(clips.Out.count-1),'air',.12]
     if(f.fall>0){
@@ -571,6 +589,12 @@ export function bindMotion(model,bones,get,cc){
       const from=a.special?clip.contact*(clip===clips[spins[f.id]]?windShare:.3):0
       const frame=u<c?from+(clip.contact-from)*u/c:clip.contact+(clip.count-1-clip.contact)*(u-c)/(1-c)
       return [name,frame,'act',.075]
+    }
+    const weaving=duck(f,t,moving)
+    if(weaving)return weaving
+    if(f.taunt>0){
+      const name=f.id%2?'Dare':'Beckon'
+      return [name,Math.min(1,f.taunt)*(clips[name].count-1),'stance',.2]
     }
     return ['Guard',(t*30*guards[f.id%8].pace+f.id*23)%96,'stance',f.stun>0?.12:.17]
   }
@@ -721,7 +745,7 @@ export function bindMotion(model,bones,get,cc){
       lastBase.copy(f.p)
       for(const q of add)q.identity()
       model.rotation.set(0,0,0)
-      let [name,frame,mode,time]=choose(f,t)
+      let [name,frame,mode,time]=choose(f,t,moving)
       take(name,frame)
       const free=name==='Guard'&&!f.attack&&!f.wind
       // Drop the hands when nobody is near.
@@ -779,7 +803,7 @@ export function bindMotion(model,bones,get,cc){
       if(shell)curl(.1*shell+.13*low,-.12*shell*((f.crossCover||0)-(f.jabCover||0)),0,-.4)
       if(f.evade>0){
         const slip=Math.sin(Math.PI*clamp(f.evade/.24,0,1))
-        curl(-.34*slip,.1*slip,.12*slip,-.9)
+        if(!weave)curl(-.34*slip,.1*slip,.12*slip,-.9)
         hips.y-=.07*slip
       }
       if(f.wind&&f.wind.move.wind!=='spin'){
@@ -788,7 +812,7 @@ export function bindMotion(model,bones,get,cc){
         hips.y-=.075*windup*scale
       }else windup=0
       // Settle into this fighter's own stance whenever they are free.
-      const own=name==='Guard'?(1-ease)*(1-run)*(1-shell):0
+      const own=(name==='Guard'?1:weave?.85:0)*(1-ease)*(1-run)*(1-shell)
       stance=dt?lerp(stance,own,1-Math.exp(-dt*(own>stance?9:16))):own
       const style=guards[f.id%8]
       hips.y-=style.low*stance*scale

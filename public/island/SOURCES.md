@@ -59,3 +59,5 @@ The outdoor light probe uses [Kloofendal 48d Partly Cloudy](https://polyhaven.co
 The meadow uses grass, daisy and clover shapes generated with [WeedsJS](https://github.com/maxliebscher/weedsjs), copyright (c) 2026 maxliebscher, under the MIT License in `meadow.LICENSE`.
 
 Online lobbies use [realtime-js](https://github.com/supabase/supabase-js) 2.121.0 by Supabase, under the MIT License in `net/LICENSE`.
+
+Titles use [Anton](https://github.com/googlefonts/AntonFont) by The Anton Project Authors, unmodified, under the SIL Open Font License 1.1 in `anton.LICENSE`.

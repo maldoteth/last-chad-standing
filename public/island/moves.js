@@ -28,7 +28,15 @@ export const clips={
   Run:{at:724,count:24,speed:4.341},
   Fall:{at:748,count:26,offset:1},
   Rise:{at:774,count:47,offset:1},
-  Out:{at:821,count:73,offset:1}
+  Out:{at:821,count:73,offset:1},
+  Side:{at:894,count:33,contact:11},
+  Axe:{at:927,count:33,contact:17},
+  Crescent:{at:960,count:33,contact:13},
+  Backfist:{at:993,count:27,contact:9},
+  DuckRight:{at:1020,count:33,contact:13},
+  DuckLeft:{at:1053,count:33,contact:11},
+  Beckon:{at:1086,count:77},
+  Dare:{at:1163,count:81}
 }
 const stride=keys.length*4+10
 const next=new Quaternion()
