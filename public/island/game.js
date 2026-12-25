@@ -862,7 +862,9 @@ function shotZoom(value){
 }
 // A battle royale starts on open ground with everyone already in sight. The
 // nearest rival is a few steps away, the last ones run in from the edges.
-const fields=['Resort lawn','Lakeside','Resort lawn','Iron bridge'].map(name=>stages.find(s=>s[0]===name).slice(1,3))
+// Each spot has at least 15 m of sunlit ground round it: the resort lawn, the
+// lawn by the pool, the lake shore, the west meadow and the beach.
+const fields=[[108,76],[62,-22],[-280.4,0],[24,62],[-60,258]]
 const ranks=[7,13,17,23,28,34,40]
 let matches=0
 function gather(others){
@@ -894,6 +896,8 @@ function gather(others){
   })
 }
 function reset(){
+  // Everyone starts the match fresh. Between rounds the marks stay.
+  for(const f of roster)f.wear.clean()
   if(ride.active)dismount()
   ride.clearParked?.()
   arrival=null
@@ -1550,6 +1554,8 @@ function resolve(f,a,tip,contact,told=null){
   }
   else{
     b.guardImpact=null
+    if(tip)b.wear.bruise(tip,a.special?.95:kick?.5:a.hook||a.upper?.42:a.cross?.34:.22,body)
+    b.wear.sweat(.02)
     // Sample the defender before cancelling an interrupted stride.
     const raisedLeg=b.attack?.kind==='k'?limb(b.attack):-1
     const raised=b.targets.legs[raisedLeg]
@@ -1995,6 +2001,8 @@ function update(dt){
     if(f.hp<=0)continue
     const lay=f.fall
     f.flinch=Math.max(0,f.flinch-dt);f.fall=Math.max(0,lay-dt*fallPace(f))
+    f.wear.sweat(dt*(f.attack?.035:.005))
+    if(lay>.98&&f.fall<=.98)f.wear.soil(.34)
     if(f.sprung&&lay>.98&&f.fall<=.98&&mix&&!muted)mix.dash(soundPan(f.p),f===me?.8:.45)
     if(!f.fall)f.sprung=false
     if(f.fired&&elapsed>=f.fired)rouse(f)
@@ -3257,6 +3265,7 @@ $('leave').onclick=()=>{
 }
 function toMenu(){
   drop=onward=crown=null;state='menu'
+  for(const f of roster)f.wear.clean()
   $('cover').classList.remove('result')
   roam.hidden=false
   reset();select(0)
@@ -4346,7 +4355,8 @@ function render(now){
     u.sight.value.set(me.p.x,me.p.y+(me.fall||me.down!=null ? .51 : 1.22),me.p.z,active?1:0)
   }
   if(ringView||crown!=null)studioLight.value.set(.14,.4)
-  else studioLight.value.set(0,0)
+  // In a battle royale they come up as two fighters close in.
+  else studioLight.value.set(.1,.3).multiplyScalar(state==='fight'&&!ride.active?duel:0)
   drawFence(state==='menu'?initialWall:radius,cam.position,time,state==='menu'?0:elapsed)
   portal.draw(cam,time)
   mix?.stands(stands.active?state==='finish'||crown!=null?.5:.2:0)
