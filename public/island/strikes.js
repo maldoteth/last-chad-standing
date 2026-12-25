@@ -1,14 +1,31 @@
 import * as T from 'three'
-import {limb} from './styles.js'
+import {limb,styles} from './styles.js'
+import {grain} from './paint.js'
 
 // What a fight leaves in the air: a streak behind a fast glove or boot,
 // and the dust that a falling body beats out of the ground.
 const samples=12,steps=4,rungs=(samples-1)*steps+1
-const life=.2
 // Brighter than white, so a streak still reads against a sunny lawn.
-const tones={plain:new T.Color(1.15,1.25,1.35),heavy:new T.Color(1.6,1.42,1.12),special:new T.Color(3.4,1.75,.38)}
+const tones={plain:new T.Color(1.15,1.25,1.35),heavy:new T.Color(1.6,1.42,1.12)}
 
-function ribbon(scene){
+// A brush stroke in the fighter's own colour, for signature moves. The bristles
+// follow the length of the stroke, so they stay put while it dries up.
+const brush=()=>new T.ShaderMaterial({
+  uniforms:{hue:{value:new T.Color()}},side:T.DoubleSide,vertexColors:true,
+  vertexShader:`varying vec4 mark;
+    void main(){mark=color;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+  fragmentShader:`uniform vec3 hue;
+    varying vec4 mark;
+    ${grain}
+    void main(){
+      float across=1.-abs(2.*mark.g-1.);
+      float bristle=.62*grain(vec2(mark.g*17.,mark.r*2.3))+.38*grain(vec2(mark.g*41.,mark.r*5.));
+      if(mark.a*(.08+1.25*across)<bristle*.8+.08)discard;
+      vec3 tone=.95*pow(hue,vec3(mix(2.,.8,bristle)));
+      gl_FragColor=vec4(mix(tone,vec3(1.7,1.6,1.45),.7*smoothstep(.7,1.,mark.a)*smoothstep(.55,.95,across)*smoothstep(.25,.6,bristle)),1.);
+    }`
+})
+function ribbon(scene,paint){
   const geometry=new T.BufferGeometry(),index=[]
   const position=new T.BufferAttribute(new Float32Array(rungs*9),3).setUsage(T.DynamicDrawUsage)
   const color=new T.BufferAttribute(new Float32Array(rungs*12),4).setUsage(T.DynamicDrawUsage)
@@ -16,18 +33,18 @@ function ribbon(scene){
   geometry.setAttribute('color',color)
   for(let i=0;i<rungs-1;i++)for(const q of [3*i,3*i+1])index.push(q,q+1,q+3,q+1,q+4,q+3)
   geometry.setIndex(index)
-  const mesh=new T.Mesh(geometry,new T.MeshBasicMaterial({vertexColors:true,transparent:true,
+  const mesh=new T.Mesh(geometry,paint?brush():new T.MeshBasicMaterial({vertexColors:true,transparent:true,
     depthWrite:false,side:T.DoubleSide,fog:false}))
   mesh.frustumCulled=false;mesh.visible=false;mesh.renderOrder=5
   scene.add(mesh)
   // Newest first: the tip, a point just up the limb, and an age. The band
   // is brightest along the tip's path and fades out on both sides.
-  const trail=[],tip=new T.Vector3(),root=new T.Vector3()
+  const trail=[],tip=new T.Vector3(),root=new T.Vector3(),life=paint?.34:.2
   let tone=tones.plain,strength=0
   const curve=(a,b,c,d,u)=>.5*(2*b+(c-a)*u+(2*a-5*b+4*c-d)*u*u+(3*b-a-3*c+d)*u*u*u)
   return {
     clear(){trail.length=0;mesh.visible=false},
-    update(dt,limb,kind){
+    update(dt,limb,kind,hue){
       for(const t of trail)t.age+=dt
       while(trail.length&&trail[trail.length-1].age>life)trail.pop()
       if(limb&&dt>0){
@@ -37,9 +54,9 @@ function ribbon(scene){
         // A new swing starts its own streak.
         if(last&&last.tip.distanceTo(tip)>1.3)trail.length=0
         const speed=trail[0]?trail[0].tip.distanceTo(tip)/dt:0
-        tone=tones[kind]
-        strength=kind==='special'?.8:kind==='heavy'?.3:.2
-        trail.unshift({tip:tip.clone(),root:root.clone(),age:0,power:T.MathUtils.smoothstep(speed,3.2,8.5)})
+        if(paint)mesh.material.uniforms.hue.value.copy(hue)
+        else{tone=tones[kind];strength=kind==='heavy'?.3:.2}
+        trail.unshift({tip:tip.clone(),root:root.clone(),age:0,run:(trail[0]?.run??0)+speed*dt,power:T.MathUtils.smoothstep(speed,3.2,8.5)})
         if(trail.length>samples)trail.pop()
       }
       mesh.visible=trail.length>2
@@ -52,11 +69,15 @@ function ribbon(scene){
         const on=(key,axis)=>curve(a[key][axis],b[key][axis],c[key][axis],d[key][axis],u)
         for(const [j,axis] of ['x','y','z'].entries()){
           const edge=on('tip',axis),inner=on('root',axis)
-          position.array[9*i+j]=edge+.55*(edge-inner)
-          position.array[9*i+3+j]=edge
-          position.array[9*i+6+j]=inner
+          position.array[9*i+j]=edge+(paint?.95:.55)*(edge-inner)
+          position.array[9*i+3+j]=paint?edge-.25*(edge-inner):edge
+          position.array[9*i+6+j]=paint?inner-.45*(edge-inner):inner
         }
-        for(let j=0;j<3;j++)color.setXYZW(3*i+j,tone.r,tone.g,tone.b,j===1?Math.max(0,fade):0)
+        if(paint){
+          // Leave the glove itself clean: the stroke starts just behind it.
+          const age=b.age+(c.age-b.age)*u,wet=(b.power+(c.power-b.power)*u)*T.MathUtils.smoothstep(age,0,.03)*(1-(age/life)**1.6)*(1-.8*(s/(n-1))**1.4)
+          for(let j=0;j<3;j++)color.setXYZW(3*i+j,b.run+(c.run-b.run)*u,j/2,0,Math.max(0,wet))
+        }else for(let j=0;j<3;j++)color.setXYZW(3*i+j,tone.r,tone.g,tone.b,j===1?Math.max(0,fade):0)
       }
       position.needsUpdate=color.needsUpdate=true
     }
@@ -64,17 +85,19 @@ function ribbon(scene){
 }
 
 export function strikeTrails(scene){
-  const ribbons=[ribbon(scene),ribbon(scene)]
+  const ribbons=[ribbon(scene),ribbon(scene)],strokes=[ribbon(scene,true),ribbon(scene,true)]
   return {
-    clear(){for(const r of ribbons)r.clear()},
+    clear(){for(const r of [...ribbons,...strokes])r.clear()},
     update(dt,pair){
       for(const [i,r] of ribbons.entries()){
         const f=pair[i],a=f?.attack
-        if(!f){r.clear();continue}
+        if(!f){r.clear();strokes[i].clear();continue}
         const u=a?a.age/a.duration:1,kick=a?.kind==='k'
         const swinging=a&&a.kind!=='f'&&u>.16&&u<(kick?.58:.55)
-        r.update(dt,swinging?kick?f.targets.legs[limb(a)]:f.targets.arms[a.cross?1:0]:null,
-          a?.special?'special':kick||a?.hook||a?.upper?'heavy':'plain')
+        const moving=swinging?kick?f.targets.legs[limb(a)]:f.targets.arms[a.cross?1:0]:null
+        const signed=a?.special||a?.rush||a?.air
+        r.update(dt,signed?null:moving,kick||a?.hook||a?.upper?'heavy':'plain')
+        strokes[i].update(dt,signed?moving:null,'signed',styles[f.id].hue)
       }
     }
   }

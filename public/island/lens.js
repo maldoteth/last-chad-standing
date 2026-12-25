@@ -12,8 +12,9 @@ export const iris={value:1}
 export const spotlight={value:new T.Vector3()}
 // Impact frames: where the lines start on screen, how strong they are and
 // which set to draw, the two bodies they stay behind and the lit one. A flare
-// lights only the part of that body around a point in the world.
-export const burst={value:new T.Vector4(),rush:{value:0}}
+// lights only the part of that body around a point in the world. A signature
+// move draws half of the lines in its own hue, with w as the strength.
+export const burst={value:new T.Vector4(),rush:{value:0},hue:{value:new T.Vector4()}}
 export const blaze={value:0}
 export const flare={value:new T.Vector4()}
 export const bodies={value:[new T.Vector4(),new T.Vector4()]}
@@ -112,7 +113,7 @@ export function lens(renderer,camera,low,weather){
     eyePosition:{value:camera.position},canopy:{value:noise},inverseViewProjection:{value:new T.Matrix4()},clock:{value:0},
     color:{value:target.texture},depthMap:{value:target.depthTexture},
     seaProjection:{value:new T.Matrix4()},farClip:{value:camera.far},
-    nearClip:{value:camera.near},focus:{value:2},iris,spotlight,burst,blaze,flare,bodies,rush:burst.rush,pixel:{value:new T.Vector2()}
+    nearClip:{value:camera.near},focus:{value:2},iris,spotlight,burst,blaze,flare,bodies,rush:burst.rush,hue:burst.hue,pixel:{value:new T.Vector2()}
   }
   const material=new T.ShaderMaterial({
     defines:low?{}:{LIGHT_SCATTER:1},uniforms,depthTest:false,depthWrite:false,
@@ -127,6 +128,7 @@ export function lens(renderer,camera,low,weather){
       uniform float nearClip,focus,iris;
       uniform vec3 spotlight;
       uniform vec4 burst;
+      uniform vec4 hue;
       uniform vec4 bodies[2];
       uniform vec4 flare;
       uniform float blaze,rush;
@@ -506,14 +508,16 @@ export function lens(renderer,camera,low,weather){
       }
       float chance(float n){return fract(sin(n*12.9898)*43758.5453);}
       // Tapered strokes thrown out from the blow, in two uneven sets.
-      float strokes(vec2 ray){
-        float r=length(ray)/(1.+.55*rush),turn=atan(ray.y,ray.x)*.1591549+.5,ink=0.;
+      vec2 strokes(vec2 ray){
+        float r=length(ray)/(1.+.55*rush),turn=atan(ray.y,ray.x)*.1591549+.5;
+        vec2 ink=vec2(0.);
         for(int i=0;i<2;i++){
           float n=i<1?41.:78.,slot=floor(turn*n),key=slot+burst.w*19.+float(i)*131.;
           float start=mix(.24,.66,chance(key));
           float width=mix(.05,.44,chance(key+71.))*smoothstep(start,start+.95,r);
           float soft=n*.0011/max(.05,r);
-          ink=max(ink,(1.-smoothstep(width-soft,width+soft,abs(fract(turn*n)-.5)))*step(start,r)*step(.3,chance(key+37.)));
+          float line=(1.-smoothstep(width-soft,width+soft,abs(fract(turn*n)-.5)))*step(start,r)*step(.3,chance(key+37.));
+          if(i<1)ink.x=line;else ink.y=line;
         }
         return ink;
       }
@@ -631,7 +635,7 @@ export function lens(renderer,camera,low,weather){
         }
         if(burst.z>0.||blaze>0.){
           float one=depth<1.?inBody(bodies[0],world):0.,two=depth<1.?inBody(bodies[1],world):0.;
-          float hit=one*step(distance(world.xz,bodies[0].xz),distance(world.xz,bodies[1].xz));
+          float hit=one*smoothstep(-.12,.16,distance(world.xz,bodies[1].xz)-distance(world.xz,bodies[0].xz));
           vec3 off=(world-flare.xyz)/max(flare.w,.01);
           hit*=flare.w>0.?min(1.,1.5*exp(-dot(off,off))):1.;
           // Overexpose rather than fade to white, so a body never turns
@@ -641,8 +645,10 @@ export function lens(renderer,camera,low,weather){
           if(burst.z>0.){
             float behind=1.-max(one,two);
             c*=1.-.84*burst.z*behind;
-            float ink=strokes((vUv-burst.xy)*vec2(pixel.y/pixel.x,1.));
-            c=mix(c,vec3(1.75,1.56,1.12),ink*behind*smoothstep(.05,.6,burst.z));
+            c+=hue.rgb*hue.w*burst.z*behind*.05;
+            vec2 ink=strokes((vUv-burst.xy)*vec2(pixel.y/pixel.x,1.))*behind*smoothstep(.05,.6,burst.z);
+            c=mix(c,mix(vec3(1.75,1.56,1.12),hue.rgb*1.1,hue.w),ink.x);
+            c=mix(c,vec3(1.75,1.56,1.12),ink.y);
           }
         }
         float luma=dot(c,vec3(.2126,.7152,.0722));
