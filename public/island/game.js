@@ -43,7 +43,7 @@ import {newLadder} from './ladder.js'
 import {sideView} from './sideView.js'
 import {clearing} from './clearing.js'
 import {cutaway} from './cutaway.js'
-import {strikeTrails,groundDust} from './strikes.js'
+import {strikeTrails,groundDust,torn} from './strikes.js'
 import {ringside} from './crowd.js'
 import {meadow} from './meadow.js'
 import {onlineMatch} from './online.js'
@@ -66,7 +66,7 @@ function resize(){
 window.onresize=resize;resize()
 let resized=false
 window.addEventListener('resize',()=>{resized=true})
-const spray=impacts(scene,low),streaks=strikeTrails(scene),dust=groundDust(scene,low)
+const spray=impacts(scene,low),streaks=strikeTrails(scene),dust=groundDust(scene,low),turf=torn(scene,low)
 const stands=ringside(scene,{height,clear:p=>free(p,.36),low}),ringCentre=new V()
 const scree=rockfall(scene,low)
 // Start the roster transfers before generating the terrain. Neither
@@ -281,6 +281,8 @@ let landingPartner=null,landingUntil=0
 let punchPartner=null,punchUntil=0,punchArc=0,kickAngle=0
 const shot=new V(),bridgeAim=new V()
 let bridgeShoulder=0
+// How far the lens stands to the side while closing in on a rival, and on which side.
+let flank=0,flankSide=1,felled=0
 const portraits=styles.map(s=>s.name)
 function select(step){
   selection=(selection+step+portraits.length)%portraits.length
@@ -429,6 +431,13 @@ function surfaceSound(pad,y){
     : wash>=0
   return {wet,wash}
 }
+// Tear up whatever they are standing on.
+function dig(p,force,travel){
+  const natural=Math.abs(height(p.x,p.z)-earth(p.x,p.z))<.08,here=stages[stageAt(p.x,p.z)]
+  const kind=lawn.thickness(p.x,p.z)>.15?'turf':!natural?'grit':here[5]==='volcano'&&Math.hypot(here[1]-p.x,here[2]-p.z)<30?'ash':
+    beachHeight(p.x,p.z,earth,height,world.onBeach)!=null?'sand':'grit'
+  turf.burst(p,force,kind,travel)
+}
 function soundLandings(){
   if(state!=='fight'&&state!=='finish'){
     pendingFalls.clear()
@@ -449,10 +458,16 @@ function soundLandings(){
     pendingFalls.delete(f)
     if(event.thrown&&f.slammed&&event.personal){
       spray.slam?.(fallSite)
-      if(state==='fight'){impactTime=.1;impactAt=time}
+      if(state==='fight'){
+        impactTime=.1;impactAt=time
+        fury.show(f,nearest(f)??null,fallSite,{flash:.5,lines:.9,hold:bout?.14:.08})
+      }
       controller.rumble(1,220)
     }
-    if(floor-(f.water??-9)>.05)dust.puff(fallSite.setY(floor),event.thrown||f.down!=null?1:.75)
+    if(floor-(f.water??-9)>.05){
+      dust.puff(fallSite.setY(floor),event.thrown||f.down!=null?1:.75)
+      dig(fallSite,event.thrown||f.flung||f.down!=null?1:.6,f.v)
+    }
     if(muted||!mix)continue
     const gain=event.personal?1:.48*(1-T.MathUtils.smoothstep(fallSite.distanceTo(me.p),1.8,11))
     if(gain<=.025)continue
@@ -908,7 +923,7 @@ function reset(){
   poseCarry=0
   clash.clear()
   footfalls.clear()
-  pendingFalls.clear()
+  pendingFalls.clear();turf.clear()
   let launch=null
   if(drop?.route==='steel'){
     const [x,z]=drop.spawn
@@ -943,7 +958,7 @@ function reset(){
   dampBridgeView(0,0,0,true)
   frameCrater(0,0,0,true)
   landingPartner=null;landingUntil=0
-  bridgeShoulder=0;bridgeAim.setScalar(0)
+  bridgeShoulder=0;bridgeAim.setScalar(0);flank=felled=0
   scree.clear()
   if(online.active){startOnline();return}
   const others=roster.filter(f=>f!==me)
@@ -1550,7 +1565,7 @@ function resolve(f,a,tip,contact,told=null){
     // The guard holds, but a heavy blow still drives its owner back.
     const shove=parry?0:a.special?8:kick?twice(a)?2:4.6:a.hook||a.cross||a.upper?2.3:.9
     b.v.addScaledVector(direction,shove)
-    if(shove>3&&b.p.distanceTo(me.p)<9)dust.puff(b.p,.1*shove)
+    if(shove>3&&b.p.distanceTo(me.p)<9){dust.puff(b.p,.1*shove);dig(b.p,.05*shove,b.v)}
   }
   else{
     b.guardImpact=null
@@ -1789,7 +1804,7 @@ function smash(b,a,direction){
 }
 function sprintOff(f,b){
   if(f!==me&&f.p.distanceTo(me.p)>9)return
-  dust.puff(f.p,.7)
+  dust.puff(f.p,.7);dig(f.p,.35,f.v)
   if(mix&&!muted)mix.dash(soundPan(f.p),f===me||b===me?1:.5)
   if(f!==me&&b!==me)return
   fury.show(b,f,null,{flash:0,lines:.5,hold:bout?.16:.1})
@@ -2532,7 +2547,8 @@ function scored(b){
   savour(b)
 }
 function eliminations(){
-  for(const f of alive)if(f.hp<=0){
+  const beaten=alive.filter(f=>f.hp<=0)
+  for(const f of beaten){
     f.down=0;f.attack=null;f.bar.visible=false
   }
   alive=alive.filter(f=>f.hp>0)
@@ -2542,7 +2558,8 @@ function eliminations(){
   }
   if(me.hp<=0||alive.length===1){
     if(ride.active)dismount()
-    const loser=me.hp>0?roster.find(f=>f.down===0):me
+    // Several can drop at once: follow the one the last blow sent flying.
+    const loser=me.hp>0?beaten.find(f=>f===lastBlow?.b)??beaten[0]??roster.find(f=>f.down===0):me
     const winner=me.hp>0?me:nearest(me)
     endFight(winner,loser,'K.O.')
   }
@@ -3555,7 +3572,9 @@ function render(now){
     // out as the player backs out of striking range or starts running.
     const shuffle=automatic&&me.block&&me.evade<=0&&!me.heldBy&&!reducedCamera.matches&&
       me.moving<=1&&duel>.18&&range<2.55
-    const close=automatic&&range<3.25&&(me.moving<.2||punchPartner===rival||shuffle)
+    // Stay beside the pair while a rival sent flying lands and gets up.
+    const down=automatic&&rival.fall>0&&range<6.5&&me.moving<.2&&duel>.2&&cam.aspect>1.1&&!reducedCamera.matches
+    const close=down||automatic&&range<3.25&&(me.moving<.2||punchPartner===rival||shuffle)
     // Open up the shot before a third fighter crosses the near plane.
     // Keep a consistent screen direction as the group breaks apart.
     // Someone behind the pair only adds to the picture.
@@ -3568,7 +3587,8 @@ function render(now){
     }
     crowd=T.MathUtils.lerp(crowd,pressure,1-Math.exp(-dt*(pressure>crowd?11:3)))
     const retreat=shuffle&&me.moving>=.2&&punchPartner!==rival?T.MathUtils.smoothstep(range,1.94,2.55):0
-    const desired=close?clamp((3.25-range)/1.6)*(1-retreat):0
+    const desired=down?clamp((7-range)/1.6):close?clamp((3.25-range)/1.6)*(1-retreat):0
+    felled=mixShot(felled,down?1:0,dt)
     duel=mixShot(duel,desired,close?poseDt:dt)
     // Keep the landing and the whole diagonal reset in frame. A punch
     // can take over once both feet have settled, even in a fast chain.
@@ -3722,7 +3742,7 @@ function render(now){
       shot.lerp(side,1-Math.exp(-poseDt*7)).normalize()
       const rise=Math.min(.14,.32*Math.abs(rival.p.y-me.p.y))
       // The next fighter can be across the island while this shot fades.
-      const middle=rival.p.clone().sub(me.p).multiplyScalar(.5).clampLength(0,1.7).add(me.p)
+      const middle=rival.p.clone().sub(me.p).multiplyScalar(.5).clampLength(0,1.7+1.3*felled).add(me.p)
       head.lerp(middle.add(new V(0,1.345+rise-.352*kickView-.023*inside,0)),duel)
       aim.lerp(head,duel)
     }
@@ -3803,6 +3823,26 @@ function render(now){
       back.normalize()
       aim.addScaledVector(bridgeAim,release)
     }
+    // Closing in on someone, or running after a body that was sent flying:
+    // step off the player's shoulder so their own back never hides the rival.
+    const ahead=rival?rival.p.clone().sub(me.p).setY(0).normalize():null
+    const chasing=automatic&&!furnace&&!drag&&!reducedCamera.matches&&!passage(me.p.x,me.p.z)&&!inGarden(me.p)
+      ?(1-T.MathUtils.smoothstep(range,7,11))*T.MathUtils.smoothstep(ahead.dot(facing()),.55,.85)*(1-ledge)*(1-vault):0
+    if(flank<.04&&ahead){
+      // Stay on the side of the pair the lens is on already.
+      const over=(cam.position.x-me.p.x)*-ahead.z+(cam.position.z-me.p.z)*ahead.x
+      if(Math.abs(over)>.2)flankSide=Math.sign(over)
+    }
+    flank=mixShot(flank,chasing,dt)
+    const beside=flank*(1-duel)
+    if(beside>.001&&ahead){
+      back.addScaledVector(new V(-ahead.z,0,ahead.x),flankSide*.5*beside)
+      back.y=T.MathUtils.lerp(back.y,.1,beside)
+      back.normalize()
+      const pair=me.p.clone().addScaledVector(ahead,Math.min(range*.5,2.4))
+      pair.y+=1.2
+      aim.lerp(pair,.75*beside)
+    }
     // Let the tunnel frame the falls first. Rise above the exposed
     // span, then return to shoulder height on the central shelf.
     const crossing=me.p.z+221
@@ -3829,7 +3869,7 @@ function render(now){
       head.y-=lower;aim.y-=lower
     }
     const framing=1.32-.149*inside+.664*kickView+.21*clamp(range-1)
-    let distance=T.MathUtils.lerp(cam.aspect<1?3.9:3.05,Math.max(framing,(2.02-.12*inside)/cam.aspect),duel)+crowd*duel*1.05+3.74*sweep+8.78*ledge+2.55*exterior
+    let distance=T.MathUtils.lerp(cam.aspect<1?3.9:3.05,Math.max(framing,(2.02-.12*inside)/cam.aspect),duel)+duel*(crowd*1.05+felled*(.3+.72*Math.max(0,range-2.2)))+3.74*sweep+8.78*ledge+2.55*exterior-(cam.aspect<1?.35:.7)*beside
     // Keep the chase view for the first step out of a parked car.
     // Sweep the blended boom through the same walls as normal play.
     if(arrival){
@@ -4325,7 +4365,7 @@ function render(now){
   // Both run on fight time, so they hang with a landed blow.
   if(state==='fight'||state==='finish'){
     streaks.update(strideTime,finish?.cast??[me,faced])
-    dust.update(strideTime)
+    dust.update(strideTime);turf.update(strideTime)
   }else streaks.clear()
   ride.shadeTyres?.(cam.position,state==='fight'||state==='finish')
   world.animate(time,dt,cam.position,state==='menu',me,state==='fight'?radius:initialWall,state==='fight'?alive:[],state==='map'?atlas.shadow:null,strideTime,bagSound,strokeSound)
@@ -4356,7 +4396,7 @@ function render(now){
   }
   if(ringView||crown!=null)studioLight.value.set(.14,.4)
   // In a battle royale they come up as two fighters close in.
-  else studioLight.value.set(.1,.3).multiplyScalar(state==='fight'&&!ride.active?duel:0)
+  else studioLight.value.set(.1,.3).multiplyScalar(state==='fight'&&!ride.active?Math.max(duel,.75*flank):0)
   drawFence(state==='menu'?initialWall:radius,cam.position,time,state==='menu'?0:elapsed)
   portal.draw(cam,time)
   mix?.stands(stands.active?state==='finish'||crown!=null?.5:.2:0)
