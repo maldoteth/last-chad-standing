@@ -511,7 +511,7 @@ export function lens(renderer,camera,low,weather){
             float near=distanceAt(imageUV+side*stride*3.2);
             outline=max(outline,1.-smoothstep(sharp,sharp+1.2,near));
           }
-          if(outline>0.){lod*=1.-.6*outline;c=textureLod(color,imageUV,lod).rgb;}
+          if(outline>0.){lod*=1.-.2*outline;c=textureLod(color,imageUV,lod).rgb;}
           // Fewer samples count beside an outline, so take more of them.
           int taps=outline>0.?${low?10:36}:iris>1.?${low?8:20}:${low?6:12};
           float spread=sqrt(${low?'6.':'12.'}/float(taps));
@@ -557,6 +557,8 @@ export function lens(renderer,camera,low,weather){
             // Leave distant air, the glowing lake and the vault untouched.
             float range=length(world-eyePosition);
             float daylight=(1.-smoothstep(420.,2350.,range));
+            // Its crisp outlines would show through a deep blur.
+            if(iris>1.)daylight*=1.-smoothstep(.12,.6,blur);
             float crater=length(world.xz-vec2(0.,-2028.));
             daylight*=max(smoothstep(635.,855.,crater),smoothstep(190.,350.,world.y));
             if(daylight>.001){
