@@ -177,6 +177,53 @@ function dyeScalp(scene){
     o.material.vertexColors=true
   })
 }
+// Short curls are flat cards. Lit by its own facing, every card caught the
+// sun on its own and the hair looked like dry leaves. Light it as one rounded
+// shape instead, darker towards the roots and without the shine of the sky.
+const curly=['John','Dave']
+function roundHair(meshes){
+  const box=new T.Box3(),part=new T.Box3(),v=new V(),centre=new V(),span=new V()
+  for(const o of meshes){
+    o.geometry.computeBoundingBox()
+    box.union(part.copy(o.geometry.boundingBox).applyMatrix4(o.bindMatrix))
+  }
+  box.getCenter(centre);box.getSize(span).multiplyScalar(.5)
+  centre.y-=span.y*.35
+  const done=new Set()
+  for(const o of meshes){
+    if(done.has(o.geometry))continue
+    done.add(o.geometry)
+    const {position,normal}=o.geometry.attributes,depth=new Float32Array(position.count)
+    const turn=new T.Matrix3().setFromMatrix4(o.bindMatrix.clone().invert()),n=new V(),own=new V()
+    for(let i=0;i<position.count;i++){
+      v.fromBufferAttribute(position,i).applyMatrix4(o.bindMatrix).sub(centre)
+      n.copy(v).divide(span)
+      depth[i]=T.MathUtils.smoothstep(n.length(),.62,1.12)
+      n.copy(v).normalize().applyMatrix3(turn).normalize()
+      own.fromBufferAttribute(normal,i)
+      if(own.dot(n)<0)own.negate()
+      n.multiplyScalar(.72).addScaledVector(own,.28).normalize()
+      normal.setXYZ(i,n.x,n.y,n.z)
+    }
+    o.geometry.setAttribute('depth',new T.BufferAttribute(depth,1))
+  }
+}
+function hairShader(s){
+  s.vertexShader='attribute float depth;varying float vDepth;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvDepth=depth;')
+  s.fragmentShader='#define CURLS\nvarying float vDepth;\n'+s.fragmentShader
+    // The sheet is filled with a pale tone between the strands, which showed
+    // up as a grey edge. Hold the tone and keep only the strands' own shade.
+    .replace('#include <map_fragment>',`
+      vec4 lock=texture2D(map,vMapUv);
+      vec3 even=texture2D(map,vMapUv,6.).rgb;
+      lock.rgb=min(lock.rgb,mix(even,lock.rgb,.35))*mix(.3,.95,vDepth);
+      diffuseColor*=lock;`)
+    // Both sides of a card belong to the same shape.
+    .replace('#include <normal_fragment_begin>','#include <normal_fragment_begin>\nnormal=normalize(vNormal);')
+    .replace('#include <lights_fragment_end>',`#include <lights_fragment_end>
+      reflectedLight.directSpecular*=.45;
+      reflectedLight.indirectSpecular*=.12;`)
+}
 function groom(scene,name,low){
   if(name==='Malik')dyeScalp(scene)
   const strands=[]
@@ -184,14 +231,20 @@ function groom(scene,name,low){
     const m=o.material
     if(o.isSkinnedMesh&&m.alphaTest&&!/lash|_Base/i.test(m.name)&&!/scalp_down/i.test(m.name))strands.push(o)
   })
-  const done=new Map()
+  const done=new Map(),head=curly.includes(name)?strands.filter(o=>/^Hair/.test(o.material.name)):[]
+  if(head.length)roundHair(head)
   for(const o of strands){
     if(name==='Dave'&&/^Hair/.test(o.material.name))shave(o.geometry)
     const core=o.material,brow=/Brow|Flat|Trimmed/.test(core.name),scalp=/scalp/i.test(core.name)
     if(!done.has(core)){
       if(dyes[name]&&!brow)core.color.setRGB(...dyes[name])
+      if(head.includes(o)){
+        core.onBeforeCompile=hairShader;core.customProgramCacheKey=()=>'locks'
+        core.roughness=.8;core.normalMap=null
+      }
       const ends=core.clone()
       Object.assign(ends,{transparent:true,alphaTest:.02,depthWrite:false,name:core.name+'_ends'})
+      if(head.includes(o)){ends.onBeforeCompile=hairShader;ends.customProgramCacheKey=()=>'lock-ends'}
       if(brow||scalp){ends.customProgramCacheKey=()=>brow?'brow-ends':'cap-ends';ends.onBeforeCompile=s=>{
         // Fill the partings of the cap from its own surroundings.
         s.fragmentShader=s.fragmentShader.replace('#include <alphatest_fragment>',(brow?
@@ -877,7 +930,7 @@ function guardLighting(model,targets,wear){
   }
 }
 // In a one on one the fighters get their own lights, as they would on a set:
-// a soft key over the camera's shoulder that only fills what the sun leaves
+// a soft key over each of the camera's shoulders that only fills what the sun leaves
 // dark, and a pair of back lights that lift their outline off the scene.
 export const studioLight={value:new T.Vector2()}
 function catchStudioLight(material){
@@ -890,13 +943,21 @@ function catchStudioLight(material){
       if(studioLight.x+studioLight.y>0.){
         vec3 weight=vec3(.24,.67,.09);
         float dim=1.-smoothstep(.45,1.35,dot(outgoingLight,weight)/max(.03,dot(diffuseColor.rgb,weight)));
-        float keyed=max(0.,dot(normal,normalize(vec3(-.5,.6,.62)))*.8+.2);
+        // One either side of the camera, so whoever faces right has light on
+        // their face as well.
+        float keyed=max(0.,max(dot(normal,normalize(vec3(-.5,.6,.62))),.9*dot(normal,normalize(vec3(.62,.38,.69))))*.8+.2);
         // Dark skin needs a larger share to keep its features in the shade.
         outgoingLight+=studioLight.x*dim*keyed*pow(diffuseColor.rgb,vec3(.72))*.9*vec3(1.04,.97,.88);
         float away=1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.);
         float warm=smoothstep(-.05,.8,dot(normal,normalize(vec3(.8,.42,-.42))));
         float cool=smoothstep(-.05,.8,dot(normal,normalize(vec3(-.8,.42,-.42))));
-        outgoingLight+=studioLight.y*pow(away,2.6)*(diffuseColor.rgb*.8+.2)*
+        // Black curls keep only a thin edge, or the back light greys them.
+        #ifdef CURLS
+          const float edge=.04;
+        #else
+          const float edge=.2;
+        #endif
+        outgoingLight+=studioLight.y*pow(away,2.6)*(diffuseColor.rgb*.8+edge)*
           (warm*vec3(1.,.82,.58)+cool*vec3(.62,.82,1.));
       }
       #include <opaque_fragment>
