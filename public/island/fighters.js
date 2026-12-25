@@ -306,6 +306,9 @@ export async function loadRoster(progress,low){
         }
       }
       if(o.material.name.includes('Cornea'))o.material.roughness=.21
+      // Leather catches the light, the satin of the shorts a little less.
+      if(/^Gloves/.test(o.material.name))o.material.roughness=.46
+      if(/^obj_default/.test(o.material.name))o.material.roughness=.6
       // Bodies come after the floor of the arena, which is laid over the
       // finished ground. Glass, lashes and ground shadows keep their
       // original passes.

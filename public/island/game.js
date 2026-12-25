@@ -1397,8 +1397,8 @@ function seize(f,b){
 }
 // A body only takes off with open ground behind it. With a wall, water or a
 // drop there it goes down on the spot.
-function roomBehind(p,way){
-  for(let d=.8;d<3.4;d+=.8){
+function roomBehind(p,way,far=3.4){
+  for(let d=.8;d<far;d+=.8){
     const spot=p.clone().addScaledVector(way,d)
     spot.y=height(spot.x,spot.z)
     if(Math.abs(spot.y-p.y)>.45||!free(spot,.4)||inLake(spot.x,spot.z)||molten(spot.x,spot.z))return false
@@ -1566,7 +1566,7 @@ function resolve(f,a,tip,contact,told=null){
     // A slammed body carries the speed of the throw by itself.
     if(!b.slammed)b.v.addScaledVector(direction,a.rush&&b.hp>0?1.1:a.kind==='f'?10:a.special?9:a.kind==='k'?twice(a)&&!a.second?1.8:6.6:a.hook||a.upper?4.8:a.cross?3.6:2.2)
     // The one that ends it takes them off their feet.
-    if(b.hp<=0&&!b.slammed)b.v.addScaledVector(direction,a.special?.8:heavy?4.6:a.cross?3.4:2)
+    if(b.hp<=0&&!b.slammed)b.v.addScaledVector(direction,a.special?roomBehind(b.p,direction,5.2)?4:2:heavy?4.6:a.cross?3.4:2)
     excite(b.hp<=0?1:drop?.85:counter?.7:kick||a.hook||a.upper?.4:.2)
   }
   const personal=f===me||b===me
@@ -2607,7 +2607,7 @@ function finishPose(dt){
   winner.pose(elapsed+finish.clock,0,cam)
   // Nobody fell if the clock ran out.
   if(finish.timeout)loser.pose(elapsed+finish.clock,0,cam)
-  finish.pair??=winner.p.distanceToSquared(loser.p)<9
+  finish.pair??=winner.p.distanceToSquared(loser.p)<25
   return step
 }
 
@@ -2814,11 +2814,14 @@ function introShot(){
 // up at the winner. Give way to the roof shot where there is no room.
 function heroShot(dt){
   const {winner,loser,age}=finish
-  const line=loser.p.clone().sub(winner.p)
+  // The body flies on without its own marker, so follow the chest.
+  const [up,flown]=[winner,loser].map(f=>f.targets.chest.getWorldPosition(new V()))
+  const down=new V(flown.x,loser.p.y,flown.z)
+  const line=down.clone().sub(winner.p)
   line.y=0
   const gap=line.length()
   if(gap<.2)return false
-  const middle=winner.p.clone().lerp(loser.p,.5),wide=clamp(1.15/cam.aspect,1,1.8)
+  const middle=winner.p.clone().lerp(down,.5),wide=clamp(1.15/cam.aspect,1,1.8)
   if(finish.start==null){
     const from=cam.position.clone().sub(middle)
     finish.start=Math.atan2(from.x,from.z)
@@ -2828,10 +2831,9 @@ function heroShot(dt){
     finish.sweep=turn-Math.sign(turn)*.42
   }
   // Watch the flight from the side first, then swing round once they land.
-  const swing=T.MathUtils.smootherstep(age,1.45,3.1),near=T.MathUtils.smoothstep(age,0,.55)
-  const [up,flown]=[winner,loser].map(f=>f.targets.chest.getWorldPosition(new V()))
+  const swing=T.MathUtils.smootherstep(age,1.7,3.2),near=T.MathUtils.smoothstep(age,0,.55)
   const tangent=Math.tan(cam.fov*PI/360)
-  const span=Math.max((Math.hypot(flown.x-up.x,flown.z-up.z)+1.9)/cam.aspect,Math.abs(flown.y-up.y)+2.05)/2/tangent
+  const span=Math.max((Math.hypot(flown.x-up.x,flown.z-up.z)+2.7)/cam.aspect,Math.abs(flown.y-up.y)+2.05)/2/tangent
   const angle=finish.start+finish.sweep*swing
   // A long flight must not leave the winner small in the distance.
   const pivot=middle.clone().lerp(winner.p,swing)
@@ -2839,11 +2841,25 @@ function heroShot(dt){
   const clear=T.MathUtils.smoothstep(gap,1.9,2.7)
   const close=Math.min(gap+1.12*wide,T.MathUtils.lerp(2.9,1.95-.35*T.MathUtils.smoothstep(age,2.4,4.2),clear)*Math.min(wide,1.45))
   const radius=T.MathUtils.lerp(Math.max(T.MathUtils.lerp(2.9,2.55,near)*wide,span),close,swing)
-  const to=new V(pivot.x+sin(angle)*radius,0,pivot.z+cos(angle)*radius)
-  const floor=height(to.x,to.z)
-  to.y=Math.max(floor+.34,middle.y+T.MathUtils.lerp(T.MathUtils.lerp(1.15,.72,near),.6,swing))
-  if(!free(to,.2)||floor-middle.y>.7)return false
-  const aim=middle.clone().lerp(winner.p,.86*swing)
+  // A tree or a slope in the way: step round it, the spot of the last frame
+  // first, before giving the shot up.
+  const to=new V(),spot=new V()
+  for(const step of [finish.step??0,0,.35,-.35,.7,-.7,1.05,-1.05])for(const far of [1,.82]){
+    if(to.lengthSq())break
+    spot.set(pivot.x+sin(angle+step)*radius*far,0,pivot.z+cos(angle+step)*radius*far)
+    const floor=height(spot.x,spot.z)
+    spot.y=Math.max(floor+.34,middle.y+T.MathUtils.lerp(T.MathUtils.lerp(1.15,.72,near),.6,swing))
+    if(floor-middle.y>.7||!free(spot,.2))continue
+    to.copy(spot)
+    finish.step=step
+  }
+  if(!to.lengthSq()){
+    if(!finish.eye)return false
+    to.copy(finish.eye)
+  }
+  // On the way round, pass over whoever lies there and not through them.
+  to.y+=.6*swing*(1-T.MathUtils.smoothstep(Math.hypot(to.x-down.x,to.z-down.z),.9,2))
+  const aim=winner.p.clone().lerp(down,T.MathUtils.lerp(.55,.07,swing))
   aim.y=T.MathUtils.lerp(Math.max((up.y+flown.y)/2-.08,middle.y+.62),aim.y+1.18,swing)
   const settle=age<.05?1:1-Math.exp(-dt*11)
   finish.eye??=cam.position.clone()
@@ -2877,7 +2893,7 @@ function koShot(){
 function finishShot(dt){
   const {winner,loser,age}=finish
   if(finish.hero!==false){
-    const open=finish.pair&&!passage(loser.p.x,loser.p.z)&&!inGarden(loser.p)&&!underTruss(loser.p)
+    const open=finish.open??=finish.pair&&!passage(loser.p.x,loser.p.z)&&!inGarden(loser.p)&&!underTruss(loser.p)
     // The shot can end the match, which clears the finish state.
     const shown=open&&heroShot(dt)
     if(shown&&finish)koShot()
@@ -3596,10 +3612,11 @@ function render(now){
         const room=depth*(1-crowd)*T.MathUtils.smoothstep(duel,.37,.92)
         lowShot=kickAngle*room*kickView
         // Swing in angle space so the return of the first glove carries
-        // the eye behind the near shoulder. Keep half a metre between
-        // projected centrelines as the pair step into each other.
+        // the eye toward the near shoulder, never so far that one back
+        // hides the exchange. Keep half a metre between projected
+        // centrelines as the pair step into each other.
         const limit=Math.acos(clamp(.5/Math.max(.5,range)))
-        const turn=T.MathUtils.lerp(.11,Math.min(.99,limit),punchArc)
+        const turn=T.MathUtils.lerp(.11,Math.min(.46,limit),punchArc)
         const shoulderView=Math.tan(T.MathUtils.lerp(Math.atan(.29),turn,shoulder))
         // The hand blend already releases during a chamber. Only mix
         // the remaining profile offset here to avoid damping it twice.
@@ -4260,11 +4277,19 @@ function render(now){
   online.draw(cam,dt)
   cam.updateMatrixWorld()
   fury.update(dt)
-  const aside=closeup?.rival?.root.visible&&closeup.rival.root
-  if(aside)aside.visible=false
+  const aside=[]
+  if(closeup?.rival?.root.visible)aside.push(closeup.rival.root)
+  // In a crowd, somebody else's back must not cover the player's own fight.
+  if(state==='fight'&&!bout)for(const f of alive){
+    if(f===me||f===faced||!f.root.visible||ride.active)continue
+    const reach=Math.hypot(f.p.x-cam.position.x,f.p.y+1.2-cam.position.y,f.p.z-cam.position.z)
+    f.tooClose=reach<(f.tooClose?1.75:1.4)
+    if(f.tooClose)aside.push(f.root)
+  }
+  for(const root of aside)root.visible=false
   draw(scene,ending?finish.focus??focus:focus,time,state==='menu',
     ending?finish.cast:state==='fight'?alive:[],ending?strideTime:dt)
-  if(aside)aside.visible=true
+  for(const root of aside)root.visible=true
   if((state==='fight'||state==='menu')&&document.body.hasAttribute('data-awaiting-match')){
     document.body.removeAttribute('data-awaiting-match')
     performance.mark('island-first-match-frame')

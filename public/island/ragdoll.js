@@ -5,14 +5,14 @@ import {Vector3} from 'three'
 // first moments, so the fall starts from the pose that took the blow.
 export const joints={hipL:0,hipR:1,shoulderL:2,shoulderR:3,neck:4,head:5,elbowL:6,elbowR:7,handL:8,handR:9,
   kneeL:10,kneeR:11,ankleL:12,ankleR:13,toeL:14,toeR:15}
-const mass=[5,5,3.4,3.4,2.6,1.7,1.1,1.1,.6,.6,2,2,1,1,.35,.35]
+export const mass=[5,5,3.4,3.4,2.6,1.7,1.1,1.1,.6,.6,2,2,1,1,.35,.35]
 const radius=[.105,.105,.085,.085,.075,.115,.05,.05,.055,.055,.07,.07,.05,.05,.025,.025]
 const bones=[[0,1],[2,3],[2,4],[3,4],[4,5],[2,6],[3,7],[6,8],[7,9],[0,10],[1,11],[10,12],[11,13],[12,14],[13,15]]
 // Trunk braces give a little. The spine can curl, but never fold.
 const braces=[[0,2,.4],[1,3,.4],[0,3,.4],[1,2,.4],[0,4,.35],[1,4,.35],[2,5,.5],[3,5,.5]]
 // Closest and furthest a pair may come, as shares of the rest distance.
 const limits=[[0,12,.34,.995],[1,13,.34,.995],[2,8,.3,.995],[3,9,.3,.995],[10,14,.86,1.13],[11,15,.86,1.13],
-  [4,12,.36,1.2],[4,13,.36,1.2]]
+  [4,12,.5,1.2],[4,13,.5,1.2]]
 // Limbs lie beside the body and each other, never inside it.
 const apart=[[10,11,.17],[12,13,.13],[8,4,.2],[9,4,.2],[6,7,.34],[8,9,.12],[6,0,.17],[7,1,.17],[8,0,.17],[9,1,.17],[8,1,.17],[9,0,.17]]
 // The trunk is a flattened column from hips to neck. Points along each
