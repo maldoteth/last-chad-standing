@@ -13,7 +13,7 @@ export function impactFrames(cam){
   return {
     // hold is how long the lines stay up before they fade. Below full strength
     // the flash stays around the point of contact.
-    show(f,rival,point,{lines=1,hold=.2,flash=1}={}){
+    show(f,rival,point,{lines=1,hold=.2,flash=1,hue=null}={}){
       if(reduced.matches)return
       struck=f;other=rival
       if(flash>=1||!point)flare.value.w=0
@@ -23,6 +23,8 @@ export function impactFrames(cam){
       if(point)at.copy(point)
       else f.targets.chest.getWorldPosition(at)
       age=0;life=hold;power=lines;seed=(seed+7)%53
+      if(hue)burst.hue.value.set(hue.r,hue.g,hue.b,1)
+      else burst.hue.value.w=0
     },
     clear(){power=glow=0;burst.value.z=blaze.value=0},
     update(dt){

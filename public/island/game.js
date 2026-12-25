@@ -44,6 +44,7 @@ import {sideView} from './sideView.js'
 import {clearing} from './clearing.js'
 import {cutaway} from './cutaway.js'
 import {strikeTrails,groundDust,torn} from './strikes.js'
+import {splashes} from './paint.js'
 import {ringside} from './crowd.js'
 import {meadow} from './meadow.js'
 import {onlineMatch} from './online.js'
@@ -66,7 +67,7 @@ function resize(){
 window.onresize=resize;resize()
 let resized=false
 window.addEventListener('resize',()=>{resized=true})
-const spray=impacts(scene,low),streaks=strikeTrails(scene),dust=groundDust(scene,low),turf=torn(scene,low)
+const spray=impacts(scene,low),streaks=strikeTrails(scene),dust=groundDust(scene,low),turf=torn(scene,low),paint=splashes(scene)
 const stands=ringside(scene,{height,clear:p=>free(p,.36),low}),ringCentre=new V()
 const scree=rockfall(scene,low)
 // Start the roster transfers before generating the terrain. Neither
@@ -923,7 +924,7 @@ function reset(){
   poseCarry=0
   clash.clear()
   footfalls.clear()
-  pendingFalls.clear();turf.clear()
+  pendingFalls.clear();turf.clear();paint.clear()
   let launch=null
   if(drop?.route==='steel'){
     const [x,z]=drop.spawn
@@ -1671,11 +1672,15 @@ function resolve(f,a,tip,contact,told=null){
     if(ended&&tip&&a.kind!=='f')lastBlow={f,b,point:tip.clone(),time}
     // With others still fighting there is no time to hang around.
     if(!bout)impactTime*=.55
-    if(!guard&&a.rush&&!ended)fury.show(b,f,tip??null,{flash:.6,lines:.6,hold:.16})
+    // A signature move, a smash in the air and the last blow of a fight
+    // go off in the colour of whoever threw it.
+    const signed=!guard&&(a.special||a.rush||a.air||ended),{hue}=styles[f.id]
+    if(signed&&(tip||ended)&&!reducedCamera.matches)paint.burst(tip??b.targets.chest.getWorldPosition(new V()),direction,hue,a.rush&&!ended?.5:ended?1.45:1.2,cam)
+    if(!guard&&a.rush&&!ended)fury.show(b,f,tip??null,{flash:.6,lines:.6,hold:.16,hue})
     else if(!guard&&!(a.kind==='f'&&b.slammed&&!ended)&&(tip||ended)){
       const big=ended||a.special||felled
       fury.show(b,f,tip??null,{flash:big?1:heavy||counter?.6:.4,lines:ended||a.special?1:felled||counter||a.dash?.8:heavy?.45:0,
-        hold:!bout?.08:ended?.42:a.special?.2:felled||counter||a.dash?.12:.05})
+        hold:!bout?.08:ended?.42:a.special?.2:felled||counter||a.dash?.12:.05,hue:signed?hue:null})
     }
     // Bigger blows shake harder, and taking one shakes more than landing it.
     const weight=guard?.25:a.special||a.kind==='f'||b.hp<=0?1:kick||a.hook||a.cross?.6:.35
@@ -1817,7 +1822,7 @@ function windUp(f){
     panel.call(styles[f.id].special.name,f===me)
     if(f===me)notice=0
     // Cut to their face for a blink, then back to the fight.
-    if(bout&&!reducedCamera.matches){closeup={f,at:time};fury.show(f,null,null,{flash:0,hold:.3})}
+    if(bout&&!reducedCamera.matches){closeup={f,at:time};fury.show(f,null,null,{flash:0,hold:.3,hue:styles[f.id].hue})}
     if(mix&&!muted)mix.charge(soundPan(f.p))
   }
   // One beat to see it coming, for both fighters.
@@ -4365,8 +4370,8 @@ function render(now){
   // Both run on fight time, so they hang with a landed blow.
   if(state==='fight'||state==='finish'){
     streaks.update(strideTime,finish?.cast??[me,faced])
-    dust.update(strideTime);turf.update(strideTime)
-  }else streaks.clear()
+    dust.update(strideTime);turf.update(strideTime);paint.update(strideTime,dt)
+  }else{streaks.clear();paint.clear()}
   ride.shadeTyres?.(cam.position,state==='fight'||state==='finish')
   world.animate(time,dt,cam.position,state==='menu',me,state==='fight'?radius:initialWall,state==='fight'?alive:[],state==='map'?atlas.shadow:null,strideTime,bagSound,strokeSound)
   if(state==='fight'||state==='finish'){
