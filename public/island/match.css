@@ -44,7 +44,7 @@
 #chain[data-tone=special] span{color:#ff9a3d;font-size:1.5em}
 #shout{left:50%;top:15.5%;translate:-50% 0;font-size:clamp(30px,5.2vw,74px)}
 #shout[data-tone=mine]{color:#dcff49}#shout[data-tone=theirs]{color:#ff7d5e}#shout[data-tone=parry]{color:#8fdfff}
-#knockout{position:fixed;z-index:2;left:50%;top:50%;translate:-50% -50%;font-size:min(38vw,56vh);letter-spacing:.02em;text-shadow:0 .03em 0 #081920,0 .06em .2em #000a}
+#knockout{position:fixed;z-index:2;left:50%;top:23%;translate:-50% -50%;font-size:min(27vw,36vh);letter-spacing:.02em;text-shadow:0 .03em 0 #081920,0 .06em .2em #000a}
 #knockout[data-tone=mine]{color:#dcff49}#knockout[data-tone=theirs]{color:#ff5a4d}
 #chain.pop,#shout.pop{opacity:1;animation:strike .16s cubic-bezier(.2,.9,.3,1)}
 #knockout.pop{animation:stamp 1.5s cubic-bezier(.2,.9,.3,1) both}

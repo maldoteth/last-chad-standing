@@ -2346,8 +2346,10 @@ function heroShot(dt){
   }
   const swing=T.MathUtils.smootherstep(age,.75,2.7),near=T.MathUtils.smoothstep(age,0,.55)
   const angle=finish.start+finish.sweep*swing
-  const radius=T.MathUtils.lerp(T.MathUtils.lerp(2.9,2.55,near)*wide,gap*.5+1.12*wide,swing)
-  const to=new V(middle.x+sin(angle)*radius,0,middle.z+cos(angle)*radius)
+  // A long flight must not leave the winner small in the distance.
+  const pivot=middle.clone().lerp(winner.p,swing)
+  const radius=T.MathUtils.lerp(T.MathUtils.lerp(2.9,2.55,near)*wide,Math.min(gap+1.12*wide,2.9*wide),swing)
+  const to=new V(pivot.x+sin(angle)*radius,0,pivot.z+cos(angle)*radius)
   const floor=height(to.x,to.z)
   to.y=Math.max(floor+.34,middle.y+T.MathUtils.lerp(T.MathUtils.lerp(1.15,.72,near),.6,swing))
   if(!free(to,.2)||floor-middle.y>.7)return false

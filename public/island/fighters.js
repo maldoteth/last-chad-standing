@@ -147,12 +147,60 @@ function easeCrotch(mesh,cloth,length){
     skinWeight.setXYZW(i,...top.map(([v])=>v/sum))
   }
 }
+// Hair is drawn twice: a solid core, then the fine ends blended over it.
+// Cut at a single threshold, strands turned into chips and brows vanished.
+const dyes={Malik:[.42,.42,.46],John:[.72,.72,.74],Dave:[.74,.7,.66]}
+// One long sheet of loose strands runs round the shaved sides. From any
+// distance it reads as painted stripes, so keep only the short tufts.
+function shave(geometry){
+  const index=geometry.index,parent=Array.from({length:geometry.attributes.position.count},(_,i)=>i)
+  const root=i=>{while(parent[i]!==i)i=parent[i]=parent[parent[i]];return i}
+  for(let t=0;t<index.count;t+=3)for(const k of [1,2])parent[root(index.getX(t))]=root(index.getX(t+k))
+  const size=new Map(),kept=[]
+  for(let t=0;t<index.count;t+=3){const r=root(index.getX(t));size.set(r,(size.get(r)??0)+1)}
+  for(let t=0;t<index.count;t+=3)if(size.get(root(index.getX(t)))<400)kept.push(index.getX(t),index.getX(t+1),index.getX(t+2))
+  geometry.setIndex(kept)
+}
+function groom(scene,name,low){
+  const strands=[]
+  scene.traverse(o=>{
+    const m=o.material
+    if(o.isSkinnedMesh&&m.alphaTest&&!/lash|_Base/i.test(m.name)&&!/scalp_down/i.test(m.name))strands.push(o)
+  })
+  const done=new Map()
+  for(const o of strands){
+    if(name==='Dave'&&/^Hair/.test(o.material.name))shave(o.geometry)
+    const core=o.material,brow=/Brow|Flat|Trimmed/.test(core.name),scalp=/scalp/i.test(core.name)
+    if(!done.has(core)){
+      if(dyes[name]&&!brow)core.color.setRGB(...dyes[name])
+      const ends=core.clone()
+      Object.assign(ends,{transparent:true,alphaTest:.02,depthWrite:false,name:core.name+'_ends'})
+      if(brow||scalp){ends.customProgramCacheKey=()=>brow?'brow-ends':'cap-ends';ends.onBeforeCompile=s=>{
+        // Fill the partings of the cap from its own surroundings.
+        s.fragmentShader=s.fragmentShader.replace('#include <alphatest_fragment>',(brow?
+          'diffuseColor.a=min(1.,diffuseColor.a*2.2);diffuseColor.rgb*=.45;':
+          'vec4 near=texture2D(map,vMapUv,4.);diffuseColor.a=max(diffuseColor.a,near.a*smoothstep(.3,.6,near.a));')+
+          '\n#include <alphatest_fragment>')
+      }}
+      done.set(core,ends)
+    }
+    // Phones keep the solid strands, with soft brows and stubble.
+    if(low&&!brow&&!scalp)continue
+    const soft=new T.SkinnedMesh(o.geometry,done.get(core))
+    soft.name=o.name+'_ends';soft.position.copy(o.position);soft.quaternion.copy(o.quaternion);soft.scale.copy(o.scale)
+    soft.bind(o.skeleton,o.bindMatrix);soft.renderOrder=scalp?6.5:7
+    o.parent.add(soft)
+    // The cap under the hair only needs its soft pass.
+    if(scalp)o.visible=false
+  }
+}
 export async function loadRoster(progress,low){
   let count=0
   const models=await Promise.all(names.map(async name=>{
     const {scene}=await islandAsset(loader,'/island/roster/'+name+'.glb')
     fitShorts(scene)
     if(!low)roundBody(scene)
+    groom(scene,name,low)
     const surfaces=new Set()
     scene.traverse(o=>{
       if(!o.isMesh)return
@@ -162,8 +210,9 @@ export async function loadRoster(progress,low){
         o.visible=false
         return
       }
-      if(!low&&o.material.alphaTest)o.material.alphaToCoverage=true
-      o.castShadow=o.receiveShadow=true
+      const ends=o.material.name.endsWith('_ends')
+      if(!low&&o.material.alphaTest&&!ends)o.material.alphaToCoverage=true
+      o.castShadow=!ends;o.receiveShadow=true
       // Enclose the full strike, stride and fall in bind space. The
       // per-mesh inverse also handles centimetre-scale imported rigs.
       if(o.isSkinnedMesh){
@@ -265,7 +314,7 @@ export async function loadRoster(progress,low){
           o.material.transparent||/Cornea|Eye|Teeth/.test(o.material.name)?3:2
         o.material.defines={...o.material.defines,LCS_ROSTER_PASS:group}
         catchFirelight(o.material)
-        if(!o.material.transparent)catchStudioLight(o.material)
+        if(!o.material.transparent||o.material.name.endsWith('_ends'))catchStudioLight(o.material)
       }
     })
     progress(++count,names.length)
@@ -741,7 +790,8 @@ function catchStudioLight(material){
         vec3 weight=vec3(.24,.67,.09);
         float dim=1.-smoothstep(.45,1.35,dot(outgoingLight,weight)/max(.03,dot(diffuseColor.rgb,weight)));
         float keyed=max(0.,dot(normal,normalize(vec3(-.5,.6,.62)))*.8+.2);
-        outgoingLight+=studioLight.x*dim*keyed*diffuseColor.rgb*vec3(1.04,.97,.88);
+        // Dark skin needs a larger share to keep its features in the shade.
+        outgoingLight+=studioLight.x*dim*keyed*pow(diffuseColor.rgb,vec3(.72))*.9*vec3(1.04,.97,.88);
         float away=1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.);
         float warm=smoothstep(-.05,.8,dot(normal,normalize(vec3(.8,.42,-.42))));
         float cool=smoothstep(-.05,.8,dot(normal,normalize(vec3(-.8,.42,-.42))));

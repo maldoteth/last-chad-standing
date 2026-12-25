@@ -176,6 +176,10 @@ export function lens(renderer,camera,low,weather){
         }
         return vec2(u,gap+1.16*(1.-smoothstep(.07,.38,u)));
       }
+      // Shift the exposure samples from pixel to pixel. Evenly spaced
+      // copies of a fist read as a stack of outlines.
+      const int exposures=14;
+      float grain(){return fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));}
       // Reconstruct previous coverage on the trailing side of the
       // silhouette. A depth match alone could pick up a nearby face.
       vec3 sweepTip(vec3 base,float z){
@@ -198,8 +202,9 @@ export function lens(renderer,camera,low,weather){
           if(strength<=0.)continue;
           vec3 sum=vec3(0.);
           float coverage=0.;
-          for(int k=1;k<=5;k++){
-            float age=float(k)*.19;
+          float start=grain();
+          for(int k=0;k<exposures;k++){
+            float age=(float(k)+start)*.95/float(exposures);
             vec2 uv=vUv+speed*age;
             if(any(lessThan(uv,vec2(0.)))||any(greaterThan(uv,vec2(1.))))continue;
             float raw=textureLod(depthMap,uv,0.).r;
@@ -217,7 +222,7 @@ export function lens(renderer,camera,low,weather){
             sum+=textureLod(color,uv,0.).rgb*weight;
             coverage+=weight;
           }
-          base+=strength*.19*(sum-coverage*base);
+          base+=strength*.95/float(exposures)*(sum-coverage*base);
         }
         return base;
       }
@@ -247,12 +252,13 @@ export function lens(renderer,camera,low,weather){
           if(dot(v,v)>dot(velocity,velocity))velocity=v;
         }
         if(dot(velocity,velocity)<.000004)return base;
-        vec3 sum=base*2.;
-        float total=2.;
-        for(int j=1;j<=5;j++){
-          vec2 uv=vUv+velocity*(float(j)*.2);
+        vec3 sum=base*5.;
+        float total=5.,start=grain();
+        for(int j=0;j<exposures;j++){
+          float age=(float(j)+start)/float(exposures);
+          vec2 uv=vUv+velocity*age;
           float sampleZ=nearClip/max(.00001,1.-texture2D(depthMap,uv).r);
-          float w=(1.-float(j)*.125)*smoothstep(z-.23,z-.04,sampleZ);
+          float w=(1.-.625*age)*smoothstep(z-.23,z-.04,sampleZ);
           sum+=w*textureLod(color,uv,0.).rgb;
           total+=w;
         }
