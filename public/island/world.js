@@ -495,6 +495,10 @@ export function build(scene,low){
       float sward=turf.w*(1.-smoothstep(turf.z-1.,turf.z+4.,length(metres-turf.xy)+variation));
       // Shaded moss and roots, so no bare soil shows between the blades.
       vec3 moss=mix(grassland,vec3(dot(grassland,vec3(.36,.5,.14))),.7)*vec3(.34,.7,.19);
+      // The blades stop some way out. From there on the ground takes over
+      // their sunny green, or the lawn seems to end at a dark line.
+      float beyond=smoothstep(${low?"5.,8.":"10.,17."},distance(metres,cameraPosition.xz));
+      moss=mix(moss,grassland*vec3(.67,1.24,.48)+vec3(.007,.024,0.),beyond);
       diffuseColor.rgb=mix(diffuseColor.rgb,moss*(.76+.42*grit),.95*sward);
       sandSlope*=1.-sward;surfaceFilm*=1.-sward;tideGloss*=1.-sward;
     `).replace('#include <emissivemap_fragment>',`
