@@ -314,7 +314,7 @@ function stage(id){
   posing=0
   // A key light over the camera's shoulder keeps faces out of the shade.
   const y=height(x,z)
-  world.portrait.position.set(x+sin(turn-.62)*3.6,y+2.9,z+cos(turn-.62)*3.6)
+  world.portrait.position.set(x+sin(turn-.9)*3.2,y+1.9,z+cos(turn-.9)*3.2)
   world.portrait.target.position.set(x,y+1.05,z)
 }
 let level=levels[localStorage.getItem('lcs-level')]??levels.normal
@@ -379,19 +379,28 @@ const thicket=clearing(scene)
 const panel=fightHud(low),lawn=meadow(scene,low,world),mat=arenaFloor(scene,(x,z)=>height(x,z),low)
 let unfaced=false
 const stageAt=(x,z)=>stages.reduce((best,s,i)=>Math.hypot(s[1]-x,s[2]-z)<Math.hypot(stages[best][1]-x,stages[best][2]-z)?i:best,0)
+let paraded=false
+// Between fights they stand on thick grass too.
+function parade(){
+  if(paraded)return
+  const [x,z]=podium
+  closeRing();thicket.open(x,z,9);lawn.tend(x,z,15,1)
+  paraded=true
+}
 function openRing(x,z){
+  paraded=false
   stands.gather(x,z);thicket.open(x,z,13)
   const stage=stageAt(x,z),laid=mat.has(stage)
   mat.lay(stage,x,z)
   lawn.tend(x,z,laid?5.7:8.5,laid?0:1);unfaced=true
   iris.value=low?1.25:1.75
 }
-function closeRing(){fury.clear();closeup=null;spotlight.value.z=0;stands.leave();thicket.close();mat.lift();lawn.tend(0,0,0);iris.value=1}
+function closeRing(){paraded=false;fury.clear();closeup=null;spotlight.value.z=0;stands.leave();thicket.close();mat.lift();lawn.tend(0,0,0);iris.value=1}
 // The solo cage takes twenty minutes to cross the island. Online
 // matches start inside a smaller ring and close on a shared clock.
 const soloZone={wall:initialWall,warn:warning,close:closing}
 let zone=soloZone,self=null,watching=false
-let state='menu',time=0,elapsed=0,radius=initialWall,yaw=0,pitch=.27,ttl=0,cool=0,notice=0,ko=0
+let state='menu',time=0,elapsed=0,radius=initialWall,yaw=0,pitch=.15,ttl=0,cool=0,notice=0,ko=0
 let sound,mix,muted=false,impactTime=0,impactAt=-1,jolt=0,heat=0,closeup=null,aftermath=null,alive=[]
 let poseCarry=0
 const impactAxis=new V()
@@ -891,7 +900,7 @@ function reset(){
   takeControl()
   shotZoom(1)
   finish=ringView=null
-  elapsed=0;zone=soloZone;self=null;watching=false;vehicleControls();radius=zone.wall;ko=0;yaw=.36;pitch=.24;cool=ttl=impactTime=0;impactAt=-1
+  elapsed=0;zone=soloZone;self=null;watching=false;vehicleControls();radius=zone.wall;ko=0;yaw=.36;pitch=.15;cool=ttl=impactTime=0;impactAt=-1
   poseCarry=0
   clash.clear()
   footfalls.clear()
@@ -1588,7 +1597,7 @@ function resolve(f,a,tip,contact,told=null){
     if(!b.slammed)b.v.addScaledVector(direction,a.rush&&b.hp>0?1.1:a.kind==='f'?10:a.special?9:a.kind==='k'?twice(a)&&!a.second?1.8:6.6:a.hook||a.upper?4.8:a.cross?3.6:2.2)
     // The one that ends it takes them off their feet.
     if(b.hp<=0&&!b.slammed){
-      b.v.addScaledVector(direction,a.special?roomBehind(b.p,direction,5.2)?4:2:heavy?4.6:a.cross?3.4:2)
+      b.v.addScaledVector(direction,a.special?roomBehind(b.p,direction,5.2)?4:2:heavy?4.6:a.cross?3.9:3.2)
       if(!roomBehind(b.p,direction,4.4))b.v.clampLength(0,7.2)
     }
     excite(b.hp<=0?1:drop?.85:counter?.7:kick||a.hook||a.upper?.4:.2)
@@ -3311,6 +3320,7 @@ if(opening&&!opening.hidden){
 
 function openingShot(dt){
   const portrait=cam.aspect<1
+  parade()
   const previous=openingAge
   openingAge+=dt
   const beat=openingAge%7
@@ -4239,7 +4249,7 @@ function render(now){
     const pair=poser!==me,tall=cam.aspect<1
     const from=openingExit?cam.position.clone():null
     const orientation=openingExit?cam.quaternion.clone():null
-    const distance=tall?pair?5.3:3.7:pair?3.1:2.75
+    const distance=tall?pair?5.3:3.7:pair?3:2.5
     const aim=me.p.y+(tall?.42:pair?.78:.86)
     menuCamera(distance,sin(time*.24)*.2-.1,me.p.y+1.12+sin(time*.42)*.05,pair&&!tall&&cam.aspect<2?-.3:0,aim)
     if(openingExit){
@@ -4250,7 +4260,7 @@ function render(now){
       cam.quaternion.slerp(orientation,retain)
     }
     showOff(dt)
-    closeRing()
+    parade()
     if(pair)stands.load()
     me.bar.visible=poser.bar.visible=false
     me.pose(time,0,cam)
