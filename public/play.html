@@ -35,7 +35,7 @@ if(new URLSearchParams(location.search).has('opening'))document.documentElement.
 body{background:#07161c;color:#fff;margin:0;overflow:hidden;font:700 14px Arial,sans-serif}
 canvas{display:block}#world,#hud,#cover,#hurt{position:fixed;inset:0}
 #cover{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;padding:6vw;background:linear-gradient(90deg,#021019ed,transparent 79%),linear-gradient(0deg,#02101985,transparent 40%)}
-[hidden]{display:none!important}small,#status{letter-spacing:.18em;font: bold 12px monospace;color:#dcff49;text-transform:uppercase}
+[hidden]{display:none!important}small{letter-spacing:.18em;font: bold 12px monospace;color:#dcff49;text-transform:uppercase}
 h1{font:italic 400 clamp(40px,min(10vw,14vh),160px)/.96 Impact,'Arial Black',sans-serif;letter-spacing:.005em;margin:.22em 0;text-transform:uppercase}
 b{color:#dcff49}p{max-width:390px;font:500 16px/1.5 Arial;color:#e5eaec;text-shadow:0 1px 3px #000}
 button,a{border:0;color:inherit;cursor:pointer;text-decoration:none;font:900 13px Arial;letter-spacing:.05em}
@@ -45,28 +45,14 @@ button{background:#081920ab;border:1px solid #ffffff60;border-radius:5px;padding
 #garage button{padding:10px 8px;font-size:clamp(10px,2.4vw,12px)}
 button:active,#go:hover{filter:brightness(.8)}
 #hud,#hurt{pointer-events:none;text-shadow:0 2px 4px #001}
-#hud button,#stick{pointer-events:auto}#stats,#top,#notice,#bars,#touch,#stick,#map,#status{position:absolute}
-#stats{top:22px;left:22px;font-size:18px}#top{right:18px;top:16px}#notice,#status{left:50%;transform:translateX(-50%);text-align:center;white-space:nowrap}
-#notice{top:21%;font-size:20px}#status{top:22px;background:#06191bcc;padding:10px}
-#bars{left:22px;bottom:26px;width:min(32vw,320px)}
-meter{width:100%;display:block;height:18px;appearance:none;background:#03121a88}
-meter::-webkit-meter-bar{background:#03121a88;border:none;border-radius:0}
-meter::-webkit-meter-optimum-value{background:#dcff49}#energy::-webkit-meter-optimum-value{background:#5ddaf6}
-#map{right:22px;bottom:22px;width:148px;border-radius:50%;border:2px solid #ffffff88}
+#hud button,#stick{pointer-events:auto}
+#top,#notice,#touch,#stick,#map{position:absolute}
+#notice{left:50%;top:24%;transform:translateX(-50%);text-align:center;white-space:nowrap;font-size:20px}
 #touch,#stick{display:none}#tips{font:12px/1.6 monospace;color:#d6e5f0;max-width:490px}
-#touch{right:15px;bottom:14px;grid-template-columns:repeat(3,1fr);gap:6px}
 #stick{bottom:25px;left:25px;border:1px solid #fffa;width:112px;height:112px;border-radius:50%;background:#02101944}
 #stick i{position:absolute;left:35px;top:35px;background:#fffb;width:40px;height:40px;border-radius:50%}
-@media(pointer:coarse),(max-width:720px){#touch{display:grid}#stick{display:block}#map{width:88px;bottom:auto;top:65px;right:12px}#bars{bottom:auto;top:55px;left:12px}#stats{top:14px;left:12px;font-size:14px}#status{top:100px;font-size:10px}#notice{top:35%;font-size:15px}#top{top:8px;right:8px}#tips{display:none}#touch button{font-size:11px;padding:14px 8px}}
-@media(max-height:500px){#cover{padding:3vw}h1{font-size:12vh}p{margin:4px 0;font-size:13px}#go{padding:11px 24px;margin:7px 0}#status{top:10px}}
-@media (orientation:landscape) and (max-height:500px) and (pointer:coarse),
-       (orientation:landscape) and (max-height:500px) and (max-width:720px){
-  #stats{top:9px;line-height:16px}
-  #bars{top:28px;width:clamp(112px,23vw,182px)}
-  #power{display:block;font-size:11px;line-height:15px}
-  #bars meter{height:12px}
-  #map{width:clamp(60px,19vh,82px);top:56px}
-}
+@media(pointer:coarse),(max-width:720px){#touch,#stick{display:block}#notice{top:35%;font-size:15px}#tips{display:none}}
+@media(max-height:500px){#cover{padding:3vw}h1{font-size:12vh}p{margin:4px 0;font-size:13px}#go{padding:11px 24px;margin:7px 0}}
 #choose{display:flex;align-items:center;gap:5px;margin:0 0 8px}
 #fighter{text-align:center;min-width:118px;text-transform:uppercase;letter-spacing:.08em;font-size:13px}
 #choose button{background:#090e10ab;padding:6px 13px;font-size:19px}
@@ -114,11 +100,11 @@ meter::-webkit-meter-optimum-value{background:#dcff49}#energy::-webkit-meter-opt
 </style>
 <canvas id="world"></canvas><div id="hurt"></div>
 <div id="hud" hidden>
-<div id="stats"></div><div id="status"></div><div id="notice"></div>
-<div id="top"><button id="audio">Sound on</button> <button id="pause">II</button></div>
-<div id="bars"><span id="power"></span><meter id="health" min="0" max="100"></meter><meter id="energy" min="0" max="100"></meter></div>
+<div id="clock"><strong id="stats"></strong><span id="status"></span></div><div id="notice"></div>
+<div id="top"><button id="audio" aria-label="Mute sound" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4zM15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"/><path class="off" d="M4 4l16 16"/></svg></button><button id="pause" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 5v14M15.5 5v14"/></svg></button></div>
+<span id="power"></span>
 <canvas id="map" width="300" height="300"></canvas>
-<div id="stick"><i></i></div><div id="touch"><button data-key="q">PORTAL</button><button data-key="c">GUARD</button><button data-key="v">DODGE</button><button data-key="f">GRAB</button><button data-key="k">KICK</button><button data-key="j">PUNCH</button><button data-key="x">SPECIAL</button></div></div>
+<div id="stick"><i></i></div><div id="touch"><button data-key="q">Portal</button><button data-key="c">Guard</button><button data-key="v">Dodge</button><button data-key="f">Grab</button><button data-key="k">Kick</button><button data-key="j">Punch</button><button data-key="x">Special</button></div></div>
 <div id="cover"><small id="label">Island Royale &nbsp; / &nbsp; Open alpha</small>
 <h1 id="title">Last Chad<br><b>Standing</b></h1>
 <p id="summary">Outlast seven rivals. Step through a portal to cross the 6.4 km island before the cage closes.</p>

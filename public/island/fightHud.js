@@ -1,58 +1,138 @@
-// Meter, hit counter and callouts. Text always goes in as text because
-// online names come from other players.
+// Fighter plates, hit counter, callouts and touch pads. Text always goes
+// in as text because online names come from other players.
 const make=(tag,id,parent)=>{
   const o=document.createElement(tag)
-  o.id=id
+  if(id)o.id=id
   parent.append(o)
   return o
 }
+const glyphs={
+  j:'M6 10V8.4a1.9 1.9 0 0 1 3.7-.5 1.9 1.9 0 0 1 3.6 0 1.9 1.9 0 0 1 3.6.4A1.7 1.7 0 0 1 20 9.6V14a6 6 0 0 1-6 6h-3.4a5.6 5.6 0 0 1-4.3-2l-2-2.6a1.9 1.9 0 0 1 2.6-2.7L8.6 14M9.7 8.3V11M13.3 8.3V11M16.9 8.6V11',
+  k:'M8 3v7.5l-3.6 5.7a2.3 2.3 0 0 0 1.9 3.6h12.2a2 2 0 0 0 .8-3.8L14 13.5V3M8 7.5h6',
+  c:'M12 3l7.5 2.8V11c0 5-3.3 8.2-7.5 10-4.2-1.8-7.5-5-7.5-10V5.8z',
+  v:'M12.5 6l-6 6 6 6M19 6l-6 6 6 6',
+  f:'M3 12h7M21 12h-7M6.5 8l4 4-4 4M17.5 8l-4 4 4 4',
+  x:'M13.5 2.5L5 14h6l-1.5 7.5L19 9.5h-6.5z',
+  q:'M12 3c3.6 0 6 4 6 9s-2.4 9-6 9-6-4-6-9 2.4-9 6-9zM12 7.5c1.6 0 2.6 2 2.6 4.5S13.6 16.5 12 16.5 9.4 14.5 9.4 12 10.4 7.5 12 7.5z'
+}
+const svg='http://www.w3.org/2000/svg'
+function plate(id,hud){
+  const root=make('div',id,hud)
+  root.className='plate'
+  const face=make('img','',root)
+  face.alt=''
+  const name=make('b','',root),school=make('em','',root)
+  const bar=make('div','',root)
+  bar.className='life'
+  const trail=make('i','',bar),fill=make('i','',bar)
+  let hp=100,behind=100,hold=0,shown=null
+  return {
+    root,
+    // The lost part of the bar stays lit for a moment, then drains.
+    show(f,style,dt){
+      if(shown!==f){
+        shown=f;hp=behind=f.hp;hold=0
+        face.src='/island/faces/'+f.id+'.webp'
+        name.textContent=f.label||style.name
+        school.textContent=style.school
+      }
+      if(f.hp<hp){
+        hold=.42
+        root.classList.remove('struck')
+        void root.offsetWidth
+        root.classList.add('struck')
+      }
+      hp=f.hp
+      hold-=dt
+      if(hold<=0)behind=Math.max(hp,behind-dt*58)
+      behind=Math.max(hp,behind)
+      fill.style.transform='scaleX('+Math.max(0,hp)/100+')'
+      trail.style.transform='scaleX('+Math.max(0,behind)/100+')'
+      root.classList.toggle('danger',hp<=25)
+    }
+  }
+}
 export function fightHud(low){
   const $=id=>document.getElementById(id),hud=$('hud')
-  const special=make('div','special',$('bars'))
+  const mine=plate('mine',hud),rival=plate('rival',hud)
+  rival.root.hidden=true
+  const stamina=make('div','stamina',mine.root),breath=make('i','',stamina)
+  const special=make('div','special',mine.root)
   const fill=make('i','specialFill',special),label=make('span','specialName',special)
-  const rival=make('div','rival',hud)
-  const rivalName=make('span','rivalName',rival),rivalBar=make('div','rivalBar',rival)
-  const rivalTrail=make('i','rivalTrail',rivalBar),rivalFill=make('i','rivalFill',rivalBar)
+  mine.root.append($('power'))
   const chain=make('div','chain',hud),shout=make('div','shout',hud)
+  const tally=make('b','',chain),cost=make('span','',chain)
+  const knockout=make('div','knockout',document.body)
   const school=make('small','school',$('choose'))
-  let trail=100,shown=null,chainTimer,shoutTimer,last=0
-  const pop=(o,text,tone,time)=>{
-    o.textContent=text
+  const pads=Array.from(document.querySelectorAll('#touch [data-key]'))
+  for(const b of pads){
+    const word=make('span','',b)
+    word.textContent=b.firstChild.textContent
+    b.firstChild.remove()
+    const icon=document.createElementNS(svg,'svg'),path=document.createElementNS(svg,'path')
+    icon.setAttribute('viewBox','0 0 24 24')
+    icon.setAttribute('aria-hidden','true')
+    path.setAttribute('d',glyphs[b.dataset.key])
+    icon.append(path)
+    b.prepend(icon)
+  }
+  const charge=pads.find(b=>b.dataset.key==='x')
+  let chainTimer,shoutTimer,last=0,round=null,full=false,before=0
+  const pop=(o,tone,time)=>{
     o.dataset.tone=tone
     o.classList.remove('pop')
     void o.offsetWidth
     o.classList.add('pop')
     return setTimeout(()=>o.classList.remove('pop'),time)
   }
+  const cry=(text,tone,time)=>{
+    clearTimeout(shoutTimer)
+    shout.textContent=text
+    shoutTimer=pop(shout,tone,time)
+  }
   return {
     style(s){school.textContent=s.school+' • '+s.special.name},
-    call(name,mine){
-      clearTimeout(shoutTimer)
-      shoutTimer=pop(shout,name,mine?'mine':'theirs',950)
-    },
-    hit({mine,damage,guard,parry,counter,special,streak}){
-      if(parry){clearTimeout(shoutTimer);shoutTimer=pop(shout,mine?'Parried':'Parry','parry',760)}
-      else if(counter&&!special){clearTimeout(shoutTimer);shoutTimer=pop(shout,mine?'Counter':'Countered',mine?'mine':'theirs',700)}
-      if(mine&&!guard){
+    call(name,own){cry(name,own?'mine':'theirs',950)},
+    hit({mine:own,damage,guard,parry,counter,special:move,streak}){
+      if(parry)cry(own?'Parried':'Parry','parry',760)
+      else if(counter&&!move)cry(own?'Counter':'Countered',own?'mine':'theirs',700)
+      if(own&&!guard){
         clearTimeout(chainTimer)
-        chainTimer=pop(chain,(streak>1?streak+' hits  ':'')+'−'+damage,special?'special':'hit',1150)
+        tally.textContent=streak>1?streak+' hits':''
+        cost.textContent='−'+damage
+        chainTimer=pop(chain,move?'special':'hit',1150)
       }
     },
-    update(me,target,elapsed,styles,names){
-      if(!me){rival.hidden=true;return}
+    // Full-screen stamp when the last fighter drops.
+    finish(own){
+      knockout.textContent='K.O.'
+      pop(knockout,own?'mine':'theirs',1500)
+    },
+    update(me,target,elapsed,styles){
+      if(!me){rival.root.hidden=true;return}
       const now=performance.now(),dt=Math.min(.1,(now-last)*.001)
       last=now
+      if(elapsed<before||round!==me&&elapsed<.5){
+        round=me
+        cry('Fight','mine',900)
+      }
+      before=elapsed
+      mine.show(me,styles[me.id],dt)
+      breath.style.transform='scaleX('+Math.max(0,me.en)/100+')'
+      stamina.classList.toggle('spent',me.en<18)
+      const ready=me.hype>=100
       fill.style.transform='scaleX('+me.hype/100+')'
-      special.classList.toggle('full',me.hype>=100)
-      label.textContent=(me.hype>=100?(low?'':'X  /  '):'')+styles[me.id].special.name
+      charge?.style.setProperty('--charge',me.hype+'%')
+      if(ready!==full){
+        full=ready
+        special.classList.toggle('full',ready)
+        charge?.classList.toggle('ready',ready)
+      }
+      const text=(ready&&!low?'X  ':'')+styles[me.id].special.name
+      if(label.textContent!==text)label.textContent=text
       const near=target&&target.hp>0&&target.p.distanceToSquared(me.p)<49
-      rival.hidden=!near
-      if(!near)return
-      if(shown!==target){shown=target;trail=target.hp}
-      trail=Math.max(target.hp,trail-dt*46)
-      rivalName.textContent=(target.label||styles[target.id].name)+'  /  '+styles[target.id].school
-      rivalFill.style.transform='scaleX('+Math.max(0,target.hp)/100+')'
-      rivalTrail.style.transform='scaleX('+Math.max(0,trail)/100+')'
+      rival.root.hidden=!near
+      if(near)rival.show(target,styles[target.id],dt)
     }
   }
 }
