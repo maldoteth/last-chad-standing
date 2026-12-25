@@ -9,7 +9,7 @@ const tries=[0,.22,-.22,.44,-.44,.68,-.68,.95,-.95]
 
 export function sideView({height,open}){
   const mid=new T.Vector3(),aim=new T.Vector3(),spot=new T.Vector3(),eye=new T.Vector3()
-  let angle=0,reach=4,swing=0,wanted=0,look=0,steer=0,orbit=0,push=0,wait=0,room=Infinity,fresh=true,side=1,span=0,drift=0,tilt=0,stack=0
+  let angle=0,reach=4,swing=0,wanted=0,look=0,steer=0,orbit=0,push=0,wait=0,room=Infinity,fresh=true,side=1,span=0,drift=0,tilt=0,stack=0,dive=0
   // The pair from end to end as the camera sees them, a body on the
   // ground included, and how far the highest head and lowest foot are
   // from the middle of a pair on level ground.
@@ -48,11 +48,14 @@ export function sideView({height,open}){
     get heading(){return -steer},
     get side(){return side},
     get focus(){return this.p.distanceTo(aim)},
-    reset(){fresh=true;orbit=swing=wanted=push=wait=0;room=Infinity},
+    reset(){fresh=true;orbit=swing=wanted=push=wait=dive=0;room=Infinity},
     turn(dx){orbit=clamp(orbit+dx,-1.3,1.3)},
-    // dt is fight time, so the shot holds still with a landed blow.
-    update(me,other,cam,dt,{drama=0,free=false,cut=false}){
+    // dt is fight time, so the shot holds still with a landed blow. A swoop
+    // drops low and round to face whoever is letting go: 1 the player, -1 the
+    // rival. It ends on a cut.
+    update(me,other,cam,dt,{drama=0,free=false,cut=false,swoop=0}){
       fresh||=cut
+      const back=!swoop&&dive
       const dx=other.p.x-me.p.x,dz=other.p.z-me.p.z,gap=Math.hypot(dx,dz)
       const tall=smoothstep(-cam.aspect,-1.3,-.6)
       const ease=rate=>fresh?1:1-Math.exp(-dt*rate)
@@ -73,13 +76,16 @@ export function sideView({height,open}){
       const left=Math.cos(look)*dx-Math.sin(look)*dz>0?1:-1
       const lean=-left*lerp(.13,.96,tall)
       steer=look+lean*tall
+      dive=back||fresh?0:lerp(dive,swoop,1-Math.exp(-dt*11))
+      const low=Math.abs(dive)
+      const lead=look+lean+left*dive*.62*(1-tall)
       if(!free)orbit*=Math.exp(-dt*2.6)
       push=lerp(push,drama,1-Math.exp(-dt*(drama>push?7:3)))
       const tangent=Math.tan(cam.fov*Math.PI/360)
-      const [low,high,floor,top]=extent([me,other],fresh?look+lean:angle)
-      const width=high-low+lerp(.96,.42,tall)
+      const [near,high,floor,top]=extent([me,other],fresh||back?lead:angle)
+      const width=high-near+lerp(.96,.42,tall)
       span=fresh?width:lerp(span,width,ease(width>span?10:1.6))
-      drift=lerp(drift,(low+high)/2,ease(lerp(3,9,tall)))
+      drift=back?(near+high)/2:lerp(drift,(near+high)/2,ease(lerp(3,9,tall)))
       // On a slope one stands above the other: rise and step back for both.
       tilt=fresh?(floor+top-1.72)/2:lerp(tilt,(floor+top-1.72)/2,ease(6))
       // A body on the ground reaches toward the lens, so leave it room.
@@ -94,26 +100,26 @@ export function sideView({height,open}){
         wait=.12
         let best=-Infinity
         for(const t of tries){
-          const a=look+lean+t,run=clearance(a,far+.3)
+          const a=lead+t,run=clearance(a,far+.3)
           const score=run/far*3-hidden([me,other],a)*.55-Math.abs(t)*.8-Math.abs(t-wanted)*.35
           if(score>best){best=score;wanted=t;room=run}
         }
       }
       swing=lerp(swing,wanted,ease(3.2))
-      const goal=look+lean+swing+orbit
+      const goal=lead+swing+orbit
       // Come round briskly, never in a whip.
       const turn=wrap(goal-angle)*ease(5.5),most=2.8*dt
-      angle=fresh?goal:angle+clamp(turn,-most,most)
-      const distance=Math.max(1.7,Math.min(far,room-.25))*(1-.15*push)
-      reach=fresh?distance:lerp(reach,distance,ease(distance<reach?5:7))
+      angle=fresh||back?goal:angle+clamp(turn,-most,most)
+      const distance=Math.max(1.7,Math.min(far,room-.25))*(1-.15*push)*(1+.04*low)
+      reach=fresh||back?distance:lerp(reach,distance,ease(distance<reach?5:7))
       // A body thrown across the ring outruns that, so back off at once.
-      const fit=Math.min((Math.max(high-drift,drift-low)+.32)/tangent/cam.aspect,8.5)
+      const fit=Math.min((Math.max(high-drift,drift-near)+.32)/tangent/cam.aspect,8.5)
       if(fit>reach)reach=Math.max(reach,lerp(reach,Math.min(fit,clearance(angle,fit+.25)-.25),ease(26)))
       eye.set(mid.x+Math.sin(angle)*reach,0,mid.z+Math.cos(angle)*reach)
-      eye.y=Math.max(mid.y+lerp(.96,1.12,tall)+.02*reach+tilt,height(eye.x,eye.z)+.42)
+      eye.y=Math.max(mid.y+lerp(.96,1.12,tall)+.02*reach+tilt-.38*low,height(eye.x,eye.z)+.42)
       const slide=[Math.cos(angle)*drift,-Math.sin(angle)*drift]
       eye.x+=slide[0];eye.z+=slide[1]
-      aim.set(mid.x+slide[0],mid.y+lerp(.97,.6,tall)+tilt+stack*bars/2+.07*push*(1-tall),mid.z+slide[1])
+      aim.set(mid.x+slide[0],mid.y+lerp(.97,.6,tall)+tilt+.13*low+stack*bars/2+.07*push*(1-tall),mid.z+slide[1])
       this.p.copy(eye)
       cam.position.copy(eye)
       fresh=false
