@@ -1398,6 +1398,10 @@ function resolve(f,a,tip,contact,told=null){
     const leverage=a.blockSurface?.glove?1:(a.blockSurface?.along??null)
     b.guardImpact={impulse,at:elapsed,turn,shift,response,lift,leverage,straight,cross:straight&&a.cross,
       arm:a.guardArm,kick,low:body,previous}
+    // The guard holds, but a heavy blow still drives its owner back.
+    const shove=parry?0:a.special?7:kick?twice(a)?1.8:3.6:a.hook||a.cross||a.upper?1.8:.8
+    b.v.addScaledVector(direction,shove)
+    if(shove>3&&b.p.distanceTo(me.p)<9)dust.puff(b.p,.1*shove)
   }
   else{
     b.guardImpact=null
@@ -2408,7 +2412,10 @@ function heroShot(dt){
   const angle=finish.start+finish.sweep*swing
   // A long flight must not leave the winner small in the distance.
   const pivot=middle.clone().lerp(winner.p,swing)
-  const radius=T.MathUtils.lerp(T.MathUtils.lerp(2.9,2.55,near)*wide,Math.min(gap+1.12*wide,2.9*Math.min(wide,1.45)),swing)
+  // With the loser out of the way, come in close and keep creeping.
+  const clear=T.MathUtils.smoothstep(gap,1.9,2.7)
+  const close=Math.min(gap+1.12*wide,T.MathUtils.lerp(2.9,1.95-.35*T.MathUtils.smoothstep(age,2,3.9),clear)*Math.min(wide,1.45))
+  const radius=T.MathUtils.lerp(T.MathUtils.lerp(2.9,Math.max(2.55,.6*gap+1.6),near)*wide,close,swing)
   const to=new V(pivot.x+sin(angle)*radius,0,pivot.z+cos(angle)*radius)
   const floor=height(to.x,to.z)
   to.y=Math.max(floor+.34,middle.y+T.MathUtils.lerp(T.MathUtils.lerp(1.15,.72,near),.6,swing))
@@ -2418,7 +2425,8 @@ function heroShot(dt){
   const settle=age<.05?1:1-Math.exp(-dt*11)
   finish.eye??=cam.position.clone()
   finish.look??=aim.clone()
-  finish.eye.lerp(to,settle*T.MathUtils.smoothstep(age,-.1,.4));finish.look.lerp(aim,settle)
+  // Stay in close for the blow itself, then open up as the body goes.
+  finish.eye.lerp(to,settle*T.MathUtils.smoothstep(age,.12,.8));finish.look.lerp(aim,settle*T.MathUtils.smoothstep(age,-.1,.5))
   cam.position.copy(finish.eye);cam.lookAt(finish.look)
   if(age<.24)cam.quaternion.slerp(finish.rotation,1-T.MathUtils.smoothstep(age,0,.24))
   finish.focus=cam.position.distanceTo(winner.p.clone().lerp(loser.p,.5*(1-swing)))

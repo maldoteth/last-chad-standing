@@ -79,7 +79,7 @@ function trim(c,path,r,soft=0){
     const g=c.createRadialGradient(0,0,r-soft,0,0,r)
     g.addColorStop(0,'#000');g.addColorStop(.5,'#000a');g.addColorStop(1,'#0000')
     c.fillStyle=g;c.fillRect(-6,-6,12,12)
-  }else{path(c,r);c.fill()}
+  }else{path(c,r);c.fillStyle='#000';c.fill()}
   c.restore()
 }
 function boards(c,random,width,dark){
@@ -122,7 +122,7 @@ const floors=[null,
   null,
   // Ripped Road gym: a competition mat.
   {maps:['damaged_plaster'],draw(c,[grain],marks,random){
-    c.fillStyle='#dfe3e6';c.fillRect(-6,-6,12,12)
+    c.fillStyle='#c6cacb';c.fillRect(-6,-6,12,12)
     outline(c,octagon,5.15,.9,'#c8202b')
     outline(c,octagon,4.68,.07,'#14181c')
     outline(c,ring,1.9,.12,'#c8202b')
@@ -133,22 +133,22 @@ const floors=[null,
     c.font="italic .52px Anton,Impact,'Arial Narrow',sans-serif"
     for(let i=0;i<8;i++){c.fillText(i%2?'LAST CHAD STANDING':'RIPPED ROAD',0,4.79);c.rotate(PI/4)}
     c.restore()
-    brand(c,marks,.5)
-    fill(c,grain,2.6,'multiply',.2)
+    brand(c,marks,.3)
+    fill(c,grain,2.6,'multiply',.28)
     scuffs(c,random,120,'#39434b40')
     trim(c,octagon,edge)
   }},
   null,
   // The Quay: painted dock concrete.
   {maps:['cracked_concrete'],draw(c,[cement],marks,random){
-    fill(c,cement,2.6);tint(c,'#dfe6ea','soft-light',.9)
+    fill(c,cement,1.7);tint(c,'#dfe6ea','soft-light',.9)
     c.save();octagon(c,4.7);c.clip()
-    tint(c,'#2e86b8','source-over',.82);fill(c,cement,2.6,'overlay',.8)
+    tint(c,'#2e86b8','source-over',.82);fill(c,cement,1.7,'overlay',.5)
     c.restore()
     outline(c,octagon,4.74,.13,'#ffd12e')
     outline(c,ring,1.85,.1,'#f4f7f8')
-    brand(c,marks,.5)
-    fill(c,cement,2.6,'soft-light',.55)
+    brand(c,marks,.32)
+    fill(c,cement,1.7,'soft-light',.4)
     scuffs(c,random,90,'#e9eef140')
     trim(c,octagon,edge)
   }},null
