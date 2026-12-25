@@ -225,13 +225,14 @@
 #cover.result{background:linear-gradient(90deg,#021019c4,transparent 52%),linear-gradient(0deg,#02101980,transparent 34%)}
 #cover.result>:is(#label,#tips,p:has(#backSite)){display:none}
 #cover.result #title{font-size:clamp(44px,min(11vw,19vh),168px);margin:0}
+#cover.result #title:has(br~br){font-size:clamp(40px,min(9.5vw,15.5vh),140px)}
 #cover.signed #title b{position:relative;display:inline-block;isolation:isolate;color:#fff}
 #cover.signed #title b::before{inset:.04em -.4em 0 -.3em;animation:brushed .34s .12s cubic-bezier(.2,.8,.3,1) backwards}
 #cover.result #summary{display:block;margin:18px 0 14px;font:700 clamp(15px,1.5vw,21px)/1.35 Arial,sans-serif;text-shadow:0 1px 4px #000}
 #cover.result #go{margin:0;font:italic 400 clamp(22px,2vw,30px)/1 Anton,Impact,'Arial Narrow',sans-serif}
 @media(max-width:720px) and (min-height:501px){
 #cover.result{justify-content:flex-start;align-items:stretch;text-align:center;padding:calc(max(12px,env(safe-area-inset-top)) + 52px) 14px max(22px,env(safe-area-inset-bottom));background:linear-gradient(180deg,#021019c4,transparent 34%),linear-gradient(0deg,#021019c4,transparent 26%)}
-#cover.result #title{font-size:clamp(56px,19vw,104px)}#cover.result #summary{max-width:none;margin-top:12px}
+#cover.result #title,#cover.result #title:has(br~br){font-size:clamp(56px,19vw,104px)}#cover.result #summary{max-width:none;margin-top:12px}
 #cover.result #actions{display:grid;gap:8px;margin-top:auto}#cover.result #actions button{margin:0;transform:none}#cover.result #go{padding:21px 12px}
 }
 /* Which keys do what, for the first few bouts on a keyboard. */
