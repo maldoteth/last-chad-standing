@@ -1,6 +1,7 @@
 import {directory,room} from './link.js'
 import {voices,hearing} from './voice.js'
 import {stages} from './bout.js'
+import {raise} from './styles.js'
 
 const seats=8,letters='ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 const arenas={
@@ -343,7 +344,7 @@ export function onlineMatch(game){
         const f=roster[row[0]],[,x,y,z,yaw,vx,vz,moving,bits,hp,en,hype]=row
         if(!f.remote||![x,y,z,yaw].every(Number.isFinite))continue
         const block=!!(bits&1)
-        if(block&&!f.net?.block)f.blockAt=game.elapsed
+        if(block&&!f.net?.block)raise(f,game.elapsed)
         f.net={x:number(x,-3300,3300),y:number(y,-20,900),z:number(z,-3300,3300),yaw,
           vx:number(vx,-14,14),vz:number(vz,-14,14),moving:number(moving,0,2.6),block,swim:bits&2?1:0,age:0}
         f.hp=number(hp,1,100);f.en=number(en,0,100);f.hype=number(hype,0,100)
@@ -357,7 +358,7 @@ export function onlineMatch(game){
       report(d.f,d.by)
       return
     }
-    if(d.y==='v'){f.evade=.24;f.attack=null;return}
+    if(d.y==='v'){f.evade=.24;f.slip=!!d.s;f.attack=null;return}
     if(!b||!slotOf(d.t)||b===f||!game.alive.includes(b)||!game.alive.includes(f)||!f.remote)return
     if(d.y==='w')game.wind(f,b)
     else if(d.y==='a'&&['j','k','f'].includes(d.k)&&Array.isArray(d.m))game.attack(f,b,d.k,number(d.d,.2,1.6),d.m)

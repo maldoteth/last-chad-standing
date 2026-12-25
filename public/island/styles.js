@@ -1,33 +1,39 @@
 // One style per roster slot. Hands and kicks are the routes a held or
 // tapped button walks through. The scales are relative to the base move.
+// The rush is the flurry that opens a special in a one on one.
 export const styles=[
   {name:'Luchador',school:'Lucha libre',hands:['jab','cross','backfist'],kicks:['crescent','side','rib'],
     hand:.94,kick:1.08,grab:1.12,pace:1.06,tempo:1.04,regen:1.1,
-    special:{name:'Tornado kick',wind:'spin',time:.36,key:'k',kick:'round',damage:24}},
+    special:{name:'Tornado kick',rush:['jab','cross','side','backfist','crescent'],wind:'spin',time:.36,key:'k',kick:'round',damage:24}},
   {name:'BMF Fighter',school:'Brawler',hands:['cross','high','bodycross','overhand'],kicks:['round','switch','rib'],
     hand:1.16,kick:.96,grab:1,pace:.98,tempo:.93,regen:.95,
-    special:{name:'BMF overhand',wind:'rush',time:.42,key:'j',hand:'overhand',damage:27}},
+    special:{name:'BMF overhand',rush:['cross','high','bodycross','hook','cross'],wind:'rush',time:.42,key:'j',hand:'overhand',damage:27}},
   {name:'Dave',school:'Wrestler',hands:['bodyjab','cross','hook'],kicks:['front','rib'],
     hand:.96,kick:.92,grab:1.32,pace:.99,tempo:.98,regen:1,
-    special:{name:'Freight train',wind:'rush',time:.46,key:'f',damage:30}},
+    special:{name:'Freight train',rush:['bodyjab','bodycross','hook','cross'],wind:'rush',time:.46,key:'f',damage:30}},
   {name:'John',school:'Boxer',hands:['jab','bodyjab','cross','high','upper'],kicks:['front'],
     hand:1.04,kick:.84,grab:.86,pace:1.03,tempo:1.12,regen:1.12,
-    special:{name:'Rising uppercut',wind:'rush',time:.3,key:'j',hand:'upper',damage:26}},
+    special:{name:'Rising uppercut',rush:['jab','cross','bodyjab','high','bodycross','hook'],wind:'rush',time:.3,key:'j',hand:'upper',damage:26}},
   {name:'BMF Blue',school:'Kickboxer',hands:['jab','cross','hook'],kicks:['side','double','round','back','switch','axe'],
     hand:.96,kick:1.14,grab:.9,pace:1.01,tempo:1.03,regen:1,
-    special:{name:'Spinning liver kick',wind:'spin',time:.34,key:'k',kick:'rib',damage:26}},
+    special:{name:'Spinning liver kick',rush:['jab','cross','round','hook','switch'],wind:'spin',time:.34,key:'k',kick:'rib',damage:26}},
   {name:'Malik',school:'Muay Thai',hands:['jab','cross','upper'],kicks:['front','rib','switch','round'],
     hand:.98,kick:1.12,grab:1.04,pace:1,tempo:1,regen:1.04,
-    special:{name:'Teep of doom',wind:'rush',time:.34,key:'k',kick:'front',damage:24}},
+    special:{name:'Teep of doom',rush:['jab','cross','rib','hook','switch'],wind:'rush',time:.34,key:'k',kick:'front',damage:24}},
   {name:'Mike',school:'Heavyweight',hands:['jab','overhand','bodycross','high','upper'],kicks:['round'],
     hand:1.24,kick:.98,grab:1.1,pace:.93,tempo:.88,regen:.9,
-    special:{name:'Lights out',wind:'rush',time:.38,key:'j',hand:'high',damage:30}},
+    special:{name:'Lights out',rush:['jab','overhand','bodycross','hook','cross'],wind:'rush',time:.38,key:'j',hand:'high',damage:30}},
   {name:'Luchador Azul',school:'High flyer',hands:['jab','backfist','cross'],kicks:['axe','back','crescent','rib'],
     hand:.9,kick:1.1,grab:1.02,pace:1.1,tempo:1.08,regen:1.14,
-    special:{name:'Capoeira kick',wind:'spin',time:.36,key:'k',kick:'compass',damage:25}}
+    special:{name:'Capoeira kick',rush:['jab','backfist','axe','cross','round'],wind:'spin',time:.36,key:'k',kick:'compass',damage:25}}
 ]
 // A block raised this close to the impact turns the strike away.
 export const parryWindow=.17
+// Mashing guard doesn't count. It has to be one press, on time.
+export const raise=(f,now)=>{
+  f.sharp=now-f.blockAt>.45
+  f.blockAt=now
+}
 export const punch=token=>({cross:/cross$|^upper$|^overhand$/.test(token),hook:/^(hook|high|backfist|overhand)$/.test(token),
   upper:token==='upper',high:/^(high|backfist|overhand)$/.test(token)})
 // Straight kicks go to the body, the others swing round at the side.

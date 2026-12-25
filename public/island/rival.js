@@ -3,8 +3,8 @@
 // moment to step in with a combination and step out again.
 export const levels={
   easy:{name:'Easy',react:.34,see:.32,dodge:.04,parry:0,rest:[.5,1.2],combo:[1,3],punish:.25,special:.35,power:.5},
-  normal:{name:'Normal',react:.18,see:.56,dodge:.12,parry:.05,rest:[.06,.4],combo:[2,4],punish:.6,special:.9,power:.6},
-  hard:{name:'Hard',react:.12,see:.82,dodge:.2,parry:.14,rest:[.02,.18],combo:[3,5],punish:.88,special:2,power:.84}
+  normal:{name:'Normal',react:.18,see:.56,dodge:.12,parry:.07,rest:[.06,.4],combo:[2,4],punish:.6,special:.9,power:.6},
+  hard:{name:'Hard',react:.12,see:.82,dodge:.2,parry:.17,rest:[.02,.18],combo:[3,5],punish:.88,special:2,power:.84}
 }
 const reach={j:1.64,k:1.78,f:1.3},cost={j:6,k:12,f:20}
 const between=([low,high])=>low+Math.random()*(high-low)
