@@ -461,6 +461,7 @@ function soundLandings(){
     const gap=fallSite.y-(Math.abs(floor-f.p.y)<.42?floor:f.p.y)
     if(age<.14||gap>.32&&age<(f.down==null?.71:1.44))continue
     pendingFalls.delete(f)
+    if(finish?.loser===f&&!reducedCamera.matches)fury.show(f,null,fallSite,{flash:0,lines:.7,hold:.12})
     if(event.thrown&&f.slammed&&event.personal){
       spray.slam?.(fallSite)
       if(state==='fight'){
@@ -2990,9 +2991,9 @@ function introShot(){
   const line=other.p.clone().sub(me.p).setY(0).normalize()
   const middle=me.p.clone().lerp(other.p,.5),wide=clamp(1.3/cam.aspect,1,1.85)
   const place=(way,u)=>{
-    const angle=profile.side*(PI/2+way*(.38-.5*u)),dir=new V(-line.x*cos(angle)-line.z*sin(angle),0,-line.z*cos(angle)+line.x*sin(angle))
-    const to=middle.clone().addScaledVector(dir,(3.9-.3*u)*wide)
-    to.y=Math.max(height(to.x,to.z)+.5,middle.y+.95+.25*u)
+    const angle=profile.side*(PI/2+way*(.62-.8*u)),dir=new V(-line.x*cos(angle)-line.z*sin(angle),0,-line.z*cos(angle)+line.x*sin(angle))
+    const to=middle.clone().addScaledVector(dir,(3.25-.15*u)*wide)
+    to.y=Math.max(height(to.x,to.z)+.5,middle.y+.66+.4*u)
     return to
   }
   const u=bout.intro
@@ -3007,8 +3008,9 @@ function introShot(){
   cam.position.copy(to).lerp(profile.p,hand)
   cam.lookAt(middle.setY(middle.y+1.02).lerp(profile.aim,hand))
 }
-// Stay low beside the fall, then swing behind the fallen body and look
-// up at the winner. Give way to the roof shot where there is no room.
+// Stay low beside the fall, cut down to the ground as the body hits it, then
+// cut to the winner. Give way to the roof shot where there is no room.
+const slamCut=1
 function heroShot(dt){
   const {winner,loser,age}=finish
   // The body flies on without its own marker, so follow the chest.
@@ -3027,17 +3029,31 @@ function heroShot(dt){
     const turn=Math.atan2(sin(behind-finish.start),cos(behind-finish.start))
     finish.sweep=turn-Math.sign(turn)*.42
   }
-  // Watch the flight from the side first, then swing round once they land.
-  const swing=T.MathUtils.smootherstep(age,1.7,3.2),near=T.MathUtils.smoothstep(age,0,.55)
+  // Cut on the way down, a moment before the ground, and wait there.
+  if(finish.landed==null&&age>.7){
+    const drop=flown.y-height(flown.x,flown.z),speed=flown.clone().sub(finish.was??flown).multiplyScalar(1/Math.max(dt,.001))
+    if(drop<.45||drop<1.05&&speed.y<-.4||age>3){
+      const left=clamp((drop-.25)/Math.max(.6,-speed.y),0,.4)
+      finish.landed=age
+      finish.site=new V(down.x+speed.x*left,down.y,down.z+speed.z*left)
+    }
+  }
+  finish.was=flown.clone()
+  const lying=finish.landed==null?-1:age-finish.landed
+  const slam=lying>=0&&lying<slamCut&&slamShot(lying,dt,flown,line,gap)
+  const swing=lying<slamCut?0:.94+.06*T.MathUtils.smoothstep(lying,slamCut,slamCut+1.6),near=T.MathUtils.smoothstep(age,0,.55)
   const tangent=Math.tan(cam.fov*PI/360)
   const span=Math.max((Math.hypot(flown.x-up.x,flown.z-up.z)+2.7)/cam.aspect,Math.abs(flown.y-up.y)+2.05)/2/tangent
   const angle=finish.start+finish.sweep*swing
   // A long flight must not leave the winner small in the distance.
   const pivot=middle.clone().lerp(winner.p,swing)
+  // Go along with the body rather than hang back to hold them both.
+  const along=(1-swing)*T.MathUtils.smoothstep(age,.75,1.5)
+  pivot.lerp(down,.6*along)
   // With the loser out of the way, come in close and keep creeping.
   const clear=T.MathUtils.smoothstep(gap,1.9,2.7)
   const close=Math.min(gap+1.12*wide,T.MathUtils.lerp(2.9,1.95-.35*T.MathUtils.smoothstep(age,2.4,4.2),clear)*Math.min(wide,1.45))
-  const radius=T.MathUtils.lerp(Math.max(T.MathUtils.lerp(2.9,2.55,near)*wide,span),close,swing)
+  const radius=T.MathUtils.lerp(Math.max(T.MathUtils.lerp(2.9,2.55,near)*wide,T.MathUtils.lerp(span,2.8*wide,along)),close,swing)
   // A tree or a slope in the way: step round it, the spot of the last frame
   // first, before giving the shot up.
   const to=new V(),spot=new V()
@@ -3056,18 +3072,40 @@ function heroShot(dt){
   }
   // On the way round, pass over whoever lies there and not through them.
   to.y+=.6*swing*(1-T.MathUtils.smoothstep(Math.hypot(to.x-down.x,to.z-down.z),.9,2))
-  const aim=winner.p.clone().lerp(down,T.MathUtils.lerp(.55,.07,swing))
+  const aim=winner.p.clone().lerp(down,T.MathUtils.lerp(.55+.3*along,.07,swing))
   aim.y=T.MathUtils.lerp(Math.max((up.y+flown.y)/2-.08,middle.y+.62),aim.y+1.18,swing)
   const settle=age<.05?1:1-Math.exp(-dt*11)
+  if(swing&&!finish.turned){finish.turned=true;finish.eye=to.clone();finish.look=aim.clone()}
   finish.eye??=cam.position.clone()
   finish.look??=aim.clone()
   // Stay in close for the blow itself, then open up as the body goes.
   finish.eye.lerp(to,settle*T.MathUtils.smoothstep(age,.12,.8));finish.look.lerp(aim,settle*T.MathUtils.smoothstep(age,-.1,.5))
-  cam.position.copy(finish.eye);cam.lookAt(finish.look)
+  if(slam){cam.position.copy(slam.eye);cam.lookAt(slam.look)}
+  else{cam.position.copy(finish.eye);cam.lookAt(finish.look)}
   if(age<.24)cam.quaternion.slerp(finish.rotation,1-T.MathUtils.smoothstep(age,0,.24))
-  finish.focus=cam.position.distanceTo(winner.p.clone().lerp(loser.p,.5*(1-swing)))
-  if(age>=(bout&&!bout.last?3.4:4.4))showResult()
+  finish.focus=slam?slam.eye.distanceTo(flown):cam.position.distanceTo(winner.p.clone().lerp(loser.p,.5*(1-swing)))
+  if(age>=Math.max(bout&&!bout.last?3.4:4.4,(finish.landed??0)+slamCut+1.2))showResult()
   return true
+}
+// Right down where the body hits the ground, with the winner standing over it
+// in the distance.
+function slamShot(lying,dt,flown,line,gap){
+  const away=line.clone().multiplyScalar(1/gap),across=new V(away.z,0,-away.x),{site}=finish
+  if(!finish.slam){
+    if(across.dot(cam.position.clone().sub(site))<0)across.negate()
+    const wide=clamp(1.2/cam.aspect,1,1.7)
+    const eye=[1,-1].flatMap(way=>[[1.3,1],[.5,1.7]].map(([back,out])=>{
+      const spot=site.clone().addScaledVector(away,back*wide).addScaledVector(across,way*out*wide)
+      spot.y=Math.max(height(spot.x,spot.z),site.y)+.6
+      return spot
+    })).find(spot=>height(spot.x,spot.z)-site.y<.6&&free(spot,.2))
+    finish.slam=eye?{eye,look:site.clone().setY(site.y+.5)}:{}
+  }
+  const {eye,look}=finish.slam
+  if(!eye)return null
+  // Keep up with a body that slides on.
+  look.lerp(new V(flown.x,Math.max(flown.y,site.y+.4),flown.z),1-Math.exp(-dt*5))
+  return {eye:eye.clone().lerp(look,.12*lying).setY(eye.y),look}
 }
 // Freeze on the blow that ended it: a hard cut in to the face and the fist,
 // then a hard cut back out as the body leaves the ground.
