@@ -63,7 +63,6 @@ export function fightHud(low){
   const chain=make('div','chain',hud),shout=make('div','shout',hud)
   const tally=make('b','',chain),cost=make('span','',chain)
   const knockout=make('div','knockout',document.body)
-  const school=make('small','school',$('choose'))
   const pads=Array.from(document.querySelectorAll('#touch [data-key]'))
   for(const b of pads){
     const word=make('span','',b)
@@ -91,7 +90,6 @@ export function fightHud(low){
     shoutTimer=pop(shout,tone,time)
   }
   return {
-    style(s){school.textContent=s.school+' • '+s.special.name},
     call(name,own){cry(name,own?'mine':'theirs',950)},
     hit({mine:own,damage,guard,parry,counter,special:move,streak}){
       if(parry)cry(own?'Parried':'Parry','parry',760)

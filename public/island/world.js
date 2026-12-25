@@ -192,9 +192,7 @@ export function build(scene,low){
   Object.assign(key.shadow.camera,{left:-18,right:18,top:18,bottom:-18,near:1,far:160})
   key.shadow.mapSize.setScalar(low?1024:2048);key.shadow.normalBias=.009;key.shadow.bias=-.00016
   scene.add(key,key.target)
-  const portrait=new T.SpotLight(0xffe8cf,0,5,.68,.9)
-  portrait.position.set(-77.2,land(-78,130)+2.44,131.5)
-  portrait.target.position.set(-78,land(-78,130)+1.55,130)
+  const portrait=new T.SpotLight(0xffe8cf,0,9,.62,.8)
   scene.add(portrait,portrait.target)
   const rim=new T.DirectionalLight(0xffe2be,1.25)
   rim.position.set(4,2,-3);scene.add(rim)
@@ -1465,7 +1463,7 @@ export function build(scene,low){
   })
   const lightRight=new V().crossVectors(new V(0,1,0),sun).normalize()
   const lightUp=new V().crossVectors(sun,lightRight).normalize()
-  return {trail:(x,z)=>paths.distance(x/scale,z/scale),blocks,tunnel,sea,ready,branchMask,weather,onBeach,resortPalms,rockRoom:coastCamera.room,coastRocks:coastCamera,animate(t,dt,eye,menu,player,radius=initialWall,fighters=[],tour=null,strideTime=dt,bagSound=null,strokeSound=null){
+  return {portrait,trail:(x,z)=>paths.distance(x/scale,z/scale),blocks,tunnel,sea,ready,branchMask,weather,onBeach,resortPalms,rockRoom:coastCamera.room,coastRocks:coastCamera,animate(t,dt,eye,menu,player,radius=initialWall,fighters=[],tour=null,strideTime=dt,bagSound=null,strokeSound=null){
     weather.update(t);islands.update(t);mountain(t,eye);outer.update(t,eye,tour)
     mooring(t,eye,tour,sea.swellHeight)
     // Inside Furnace Crown the lake replaces the daylight bouncing off
@@ -1490,7 +1488,7 @@ export function build(scene,low){
     updateBluffs(t,eye,tour)
     updateWatch(t,eye,tour)
     drift(t,strideTime,eye,fighters)
-    portrait.intensity=menu?7:0
+    portrait.intensity=menu?46:0
     // Keep the trusses ahead of a chase camera in the shadow map.
     // Retain the tighter texel spacing for fighters on the same road.
     const driving=!tour&&!menu&&player?.root.visible===false
