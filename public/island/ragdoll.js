@@ -28,6 +28,9 @@ export function ragdoll(rest,scale){
   const arms=[[2,6,8],[3,7,9]].map(([a,b,c])=>[a,b,c,length(a,b)+length(b,c)])
   const delta=new Vector3(),axis=new Vector3(),front=new Vector3(),side=new Vector3(),spine=new Vector3(),near=new Vector3()
   const centre=new Vector3(),spot=new Vector3(),facing=[1,1]
+  // The hips and shoulders while someone else has hold of them.
+  const grips=[0,1,2,3].map(()=>({from:new Vector3(),to:new Vector3(),now:new Vector3()}))
+  let held=0,slammed=false,landed=Infinity
   let age=0,rested=0
   function pull(a,b,want,k){
     delta.subVectors(p[b],p[a])
@@ -60,12 +63,13 @@ export function ragdoll(rest,scale){
         // Out through the front or back it came from, or past the ribs.
         const ahead=facing[i]*deep*Math.sqrt(Math.max(0,1-(x/wide)**2))-z
         const out=own*wide*Math.sqrt(Math.max(0,1-(z/deep)**2))-x
-        if(Math.abs(out)<Math.abs(ahead))delta.copy(side).multiplyScalar(out)
+        // An arm caught between the back and the ground slides out sideways.
+        const buried=centre.y+spot.y+front.y*ahead<floor[8+i]+.5*thick*scale
+        if(buried||Math.abs(out)<Math.abs(ahead))delta.copy(side).multiplyScalar(out)
         else delta.copy(front).multiplyScalar(ahead)
         const near=Math.max(0,1-along),far=Math.min(1,along),share=.7/(near*near+far*far)
         elbow.addScaledVector(delta,near*share)
         hand.addScaledVector(delta,far*share)
-        for(let j=0;j<4;j++)p[j].addScaledVector(delta,-.03)
       }
     }
   }
@@ -89,6 +93,7 @@ export function ragdoll(rest,scale){
       if(p[a].distanceToSquared(p[b])<w*w)pull(a,b,w,.6)
     }
     clearTrunk()
+    if(held)grips.forEach((g,i)=>p[i].lerp(g.now,held))
     // Knees fold one way only.
     side.subVectors(p[0],p[1])
     spine.addVectors(p[2],p[3]).sub(p[0]).sub(p[1])
@@ -115,21 +120,42 @@ export function ragdoll(rest,scale){
     get age(){return age},
     // Speeds are in metres a second, one per point.
     start(points,speeds){
-      age=rested=0
+      age=rested=held=0;slammed=false;landed=Infinity
       facing.fill(1)
       points.forEach((v,i)=>{p[i].copy(v);before[i].copy(v).addScaledVector(speeds[i],-1/120)})
       firm.length=0
       for(const [a,b] of [[0,12],[1,13],[2,8],[3,9],[4,12],[4,13]])firm.push([a,b,p[a].distanceTo(p[b])])
     },
+    // Take the trunk to these four points by the end of the next step.
+    carry(points,strength){
+      grips.forEach((g,i)=>{g.from.copy(held?g.to:p[i]);g.to.copy(points[i])})
+      held=strength;rested=0
+    },
+    // Let go: the trunk keeps its speed and the legs come along with it
+    // instead of whipping over the head.
+    release(){
+      if(!held)return
+      held=0;slammed=true
+      delta.set(0,0,0)
+      for(let i=0;i<4;i++)delta.add(p[i]).sub(before[i])
+      delta.multiplyScalar(.25)
+      for(let i=10;i<16;i++){
+        spot.subVectors(p[i],before[i]).lerp(delta,.85)
+        before[i].subVectors(p[i],spot)
+      }
+    },
     step(time,ground){
       if(rested>.6)return
       for(let i=0;i<p.length;i++)floor[i]=ground(p[i].x,p[i].z,p[i].y)
       let quick=0
-      for(let left=Math.min(time,.05);left>1e-5;left-=1/120){
+      const whole=Math.min(time,.05)
+      for(let left=whole;left>1e-5;left-=1/120){
         const dt=1/120
         age+=dt
+        if(held)for(const g of grips)g.now.lerpVectors(g.from,g.to,Math.min(1,(whole-left+dt)/whole))
         for(let i=0;i<p.length;i++){
-          delta.subVectors(p[i],before[i]).multiplyScalar(.9965)
+          // The ground takes the speed out of a body slammed flat on it.
+          delta.subVectors(p[i],before[i]).multiplyScalar(age-landed<.1?.94:age>landed?.985:.9965)
           const l=delta.length()
           if(l>.12)delta.multiplyScalar(.12/l)
           before[i].copy(p[i])
@@ -142,6 +168,7 @@ export function ragdoll(rest,scale){
             const low=floor[i]+radius[i]*scale
             if(p[i].y>=low)continue
             p[i].y=low
+            if(slammed&&i<4)landed=Math.min(landed,age)
             // Skin drags on the ground, and nothing bounces twice.
             before[i].y=low+(before[i].y-low)*.25
             const grip=n?.06:.3

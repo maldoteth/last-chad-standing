@@ -361,7 +361,7 @@ export function onlineMatch(game){
     if(!b||!slotOf(d.t)||b===f||!game.alive.includes(b)||!game.alive.includes(f)||!f.remote)return
     if(d.y==='w')game.wind(f,b)
     else if(d.y==='a'&&['j','k','f'].includes(d.k)&&Array.isArray(d.m))game.attack(f,b,d.k,number(d.d,.2,1.6),d.m)
-    else if(d.y==='g'){if(f.attack)b.heldBy=f;b.attack=null;b.wind=null;b.block=false}
+    else if(d.y==='g'){if(f.attack)game.seize(f,b)}
     else if(d.y==='h'){
       // The defender has the last word on a hit from out of range.
       if(!b.remote&&(b.p.distanceTo(f.p)>4||b.evade>0||b.fall>0))return

@@ -200,6 +200,8 @@ export function bindMotion(model,bones,get,cc){
   const landing={},wander={}
   const standing=new V()
   function survey(){
+    take('Rise',0)
+    riseFrom.copy(hips).setY(0)
     take('Guard',0)
     standing.copy(hips)
     for(const [name,[leg,i]] of Object.entries(strikes)){
@@ -674,6 +676,7 @@ export function bindMotion(model,bones,get,cc){
   const fist=new V(),level=new Q()
   const toWorld=(f,v)=>v.applyQuaternion(f.root.quaternion).add(f.p)
   const toLocal=(f,v)=>v.sub(f.p).applyQuaternion(q1.copy(f.root.quaternion).invert())
+  let woke=.73
   let last=-1,source='',blendAge=1,blendTime=.1,run=0,runPhase=0,guard=0,stance=0,firm=1,ease=0,windup=0,going=0,settled=false
   const fresh=()=>{
     for(const foot of feet){foot.planted=false;foot.swing=null;foot.offset.set(0,0,0);foot.turn=0;foot.weight=1}
@@ -711,7 +714,7 @@ export function bindMotion(model,bones,get,cc){
     if(f.down!=null)return ['Out',Math.min(1,f.down/1.5)*(clips.Out.count-1),'air',.12]
     if(f.fall>0){
       const age=1.88-f.fall
-      return age<.73?['Fall',age/.73*(clips.Fall.count-1),'air',.07]:['Rise',(age-.73)/1.15*(clips.Rise.count-1),'air',.1]
+      return age<woke?['Fall',age/.73*(clips.Fall.count-1),'air',.07]:['Rise',(age-woke)/(1.88-woke)*(clips.Rise.count-1),'air',.1]
     }
     if(f.cheer!=null&&!a)return f.id%7?['Guard',f.cheer*30%(clips.Guard.count-1),'act',.35]:
       ['Victory',Math.min(clips.Victory.count-1,f.cheer*30),'act',.22]
@@ -755,6 +758,41 @@ export function bindMotion(model,bones,get,cc){
   const speeds=pointKeys.map(()=>new V()),seen=pointKeys.map(()=>new V()),here=pointKeys.map(()=>new V())
   const trunk=new Q(),ribs=new Q(),skull=new Q(),chain=new Q(),bends=sides.flatMap(()=>[new V(),new V()])
   let limp=false,watched=0
+  // Lifted, turned on the back and slammed. Each row is a share of the
+  // attack: how far in front of the thrower the hips are, how high above
+  // standing height, and how far the body has tipped over.
+  const path=[[.34,.6,0,0],[.44,.44,-.05,.1],[.51,.38,.12,.42],[.57,.36,.42,1.02],[.62,.46,.48,1.36],[.67,.58,.1,1.44]]
+  const seized=.34,released=.67
+  function liftAt(u){
+    let i=0
+    while(i<path.length-2&&u>path[i+1][0])i++
+    const a=path[i],b=path[i+1],span=b[0]-a[0],t=clamp((u-a[0])/span,0,1)
+    const slope=(j,k)=>j===0||j===path.length-1?0:(path[j+1][k]-path[j-1][k])/(path[j+1][0]-path[j-1][0])*span
+    const steep=i===path.length-2
+    return [1,2,3].map(k=>{
+      const m0=slope(i,k),m1=steep?1.5*(b[k]-a[k]):slope(i+1,k),s=t*t,c=s*t
+      return (2*c-3*s+1)*a[k]+(c-2*s+t)*m0+(3*s-2*c)*b[k]+(c-s)*m1
+    })
+  }
+  const held=pointKeys.slice(0,4).map(()=>new V()),from=held.map(()=>new V())
+  const breadth=[home[id.thigh_l].x,home[id.upperarm_l].x].map(Math.abs)
+  const waist=home[id.thigh_l].y,ribcage=home[id.upperarm_l].y-waist
+  function hoist(f){
+    const {root,p,attack}=f.heldBy,u=attack.age/attack.duration
+    const [forward,rise,tip]=liftAt(u),y=root.rotation.y
+    const take=smoothstep(u,seized,.47)
+    dir.set(Math.sin(y),0,Math.cos(y));side.set(-dir.z,0,dir.x)
+    v1.copy(up).multiplyScalar(Math.cos(tip)).addScaledVector(dir,Math.sin(tip))
+    held.forEach((v,i)=>{
+      v.copy(p).addScaledVector(dir,forward*scale).addScaledVector(side,(i%2?-1:1)*breadth[i>>1])
+      v.y+=waist+rise*(attack.special?1.18:1)*scale
+      if(i>1)v.addScaledVector(v1,ribcage)
+      v.lerpVectors(from[i],v,take)
+    })
+    heap.carry(held,.5)
+  }
+  // Where the feet belong once this body gets up again.
+  const riseFrom=new V()
   function mark(f,dt){
     // Remember how fast each joint is travelling through the world.
     for(let i=0;i<pointKeys.length;i++){
@@ -784,6 +822,9 @@ export function bindMotion(model,bones,get,cc){
     })
     heap.start(seen,speeds)
     f.v.set(0,0,0)
+    hinges()
+  }
+  function hinges(){
     // Start each elbow and knee on the side it already bends to.
     for(let i=0;i<2;i++){
       bends[i].set(0,i?1:-1,0).applyQuaternion(world[id['upperarm'+sides[i]]])
@@ -866,6 +907,12 @@ export function bindMotion(model,bones,get,cc){
       }
     }
     write()
+    // Getting up blends out of this pose.
+    for(let k=0;k<keys.length;k++){
+      if(parents[k]<0)shown[k].copy(world[k])
+      else shown[k].copy(world[parents[k]]).invert().multiply(world[k])
+    }
+    shownHips.copy(hips)
   }
   survey()
   return {
@@ -875,18 +922,31 @@ export function bindMotion(model,bones,get,cc){
       const raw=t-last,dt=raw>0&&raw<.16?raw:0
       const jumped=raw<0||raw>=.16||last<0||lastBase.distanceToSquared(f.p)>4
       last=t
-      if(f.down!=null&&!(f.swim>.2)){
+      const hold=f.heldBy?.attack,carried=hold?.kind==='f'&&hold.age>seized*hold.duration&&hold.age<released*hold.duration
+      if((f.down!=null||carried||f.slammed&&(f.fall>.98||hold))&&!(f.swim>.2)){
         if(!limp){
           limp=true
           if(!watched){take('Guard',0);compose();mark(f,0)}
-          collapse(f)
+          if(carried){
+            f.slammed=true
+            heap.start(seen,speeds)
+            hinges()
+            from.forEach((v,i)=>v.copy(seen[i]))
+          }else collapse(f)
         }
+        if(carried)hoist(f)
+        else heap.release()
         lastBase.copy(f.p)
         model.rotation.set(0,0,0)
         lie(f,raw>0&&raw<.16?raw:0)
+        if(f.slammed&&f.down==null)f.landing=(f.landing??new V()).copy(riseFrom).negate().applyQuaternion(f.root.quaternion).add(f.sprawl)
         return
       }
-      if(limp){limp=false;watched=0;f.sprawl=null}
+      const waking=limp&&f.slammed&&!jumped
+      if(limp){
+        limp=false;watched=0;f.sprawl=f.landing=null;f.slammed=false
+        woke=waking&&f.fall>0?1.88-f.fall:.73
+      }else if(f.fall<=0)woke=.73
       if(jumped){fresh();watched=0;velocity.set(0,0,0);settled=false}
       else if(dt)velocity.lerp(v1.copy(f.p).sub(lastBase).divideScalar(dt),1-Math.exp(-dt*18))
       const travelled=jumped?0:Math.hypot(f.p.x-lastBase.x,f.p.z-lastBase.z)
@@ -926,6 +986,7 @@ export function bindMotion(model,bones,get,cc){
       if(f.swim>.2)mode='air'
       const key=name+(f.attack&&name!=='Guard'?'!':'')
       if(jumped||!settled){blendAge=1;blendTime=.1;settled=true}
+      else if(waking)blendFrom(.36)
       else if(key!==source&&!(f.attack&&source===name))blendFrom(time)
       source=key
       if(blendAge<blendTime){
@@ -940,6 +1001,11 @@ export function bindMotion(model,bones,get,cc){
 
       if(mode==='air'){
         compose()
+        if(woke!==.73&&blendAge<blendTime){
+          // Turning from the heap into the get-up must not dip into the floor.
+          const low=Math.min(...pointKeys.filter((k,i)=>i<6||i>9).map(k=>at[k].y))
+          if(low<.05){hips.y+=.05-low;compose()}
+        }
         mark(f,dt)
         for(const foot of feet){foot.planted=false;foot.swing=null;foot.weight=0;foot.offset.set(0,0,0);foot.turn=0}
         write()
@@ -1079,13 +1145,14 @@ export function bindMotion(model,bones,get,cc){
     const holding=f.attack?.kind==='f'?f.attack:null
     if(holding){
       const u=holding.age/holding.duration,caught=holding.target.heldBy===f||holding.landed
-      const enter=smoothstep(u,.02,.28)*(1-smoothstep(u,caught?.72:.34,caught?.98:.7))
-      const load=caught?smoothstep(u,.28,.48)*(1-smoothstep(u,.5,.64)):0
-      const heave=caught?smoothstep(u,.5,.68)*(1-smoothstep(u,.74,.99)):0
-      curl(.3*enter+.16*load-.12*heave,.55*load-.75*heave,0,-.7)
-      bend('pelvis',up,.25*load-.42*heave)
-      hips.y-=scale*(.09*enter+.12*load)
-      hips.z+=.1*enter+.05*heave
+      const enter=smoothstep(u,.02,.28)*(1-smoothstep(u,caught?.42:.34,caught?.56:.7))
+      // Drop under the hips, stand up with the weight, then drive it down.
+      const load=caught?smoothstep(u,.29,.41)*(1-smoothstep(u,.46,.57)):0
+      const heave=caught?smoothstep(u,.48,.59)*(1-smoothstep(u,.61,.67)):0
+      const drive=caught?smoothstep(u,.61,.69)*(1-smoothstep(u,.77,.99)):0
+      curl(.3*enter+.26*load-.3*heave+.72*drive,0,0,-.6)
+      hips.y-=scale*(.09*enter+.17*load-.02*heave+.17*drive)
+      hips.z+=.1*enter-.05*heave+.08*drive
     }else if(f.heldBy?.attack){
       const u=f.heldBy.attack.age/f.heldBy.attack.duration
       const pull=smoothstep(u,.28,.48),lifted=smoothstep(u,.5,.67)
@@ -1093,12 +1160,18 @@ export function bindMotion(model,bones,get,cc){
       hips.y+=scale*(-.08*pull+.2*lifted)
     }
   }
-  function holdOn(f,other,amount,defending){
+  function holdOn(f,other,amount,defending,under=0){
     for(let i=0;i<2;i++){
       const joint=other.targets.arms[1-i][defending?1:0]
       const goal=toLocal(f,joint.getWorldPosition(new V()))
       goal.z-=defending?.04:.06
       goal.y+=defending?.03:.02
+      if(under){
+        // From the shoulders down to an arm around each hip.
+        const hip=toLocal(f,other.targets.legs[1-i][0].getWorldPosition(new V()))
+        hip.x+=i?-.05:.05;hip.y-=.07;hip.z+=.07
+        goal.lerp(hip,under)
+      }
       reach('arm',i,goal,amount,0,v3.set(i?-.8:.8,-1,-.2).clone())
     }
     write()
@@ -1107,7 +1180,7 @@ export function bindMotion(model,bones,get,cc){
   // Meet the target. The clip already swings the limb there, so this
   // only closes the last hand's width at the moment of contact.
   function align(f){
-    if(f.down!=null||f.fall>0||f.swim>.2)return
+    if(f.down!=null||f.fall>0||f.swim>.2||limp)return
     if(f.heldBy?.attack){
       const a=f.heldBy.attack
       holdOn(f,f.heldBy,.8*smoothstep(a.age/a.duration,.28,.44)*(1-smoothstep(a.age/a.duration,.58,.67)),true)
@@ -1118,8 +1191,8 @@ export function bindMotion(model,bones,get,cc){
     const u=a.age/a.duration,b=a.target
     if(a.kind==='f'){
       const caught=b.heldBy===f||a.landed
-      const amount=smoothstep(u,.08,.28)*(1-(caught?smoothstep(u,.62,.76):smoothstep(u,.3,.46)))
-      if(amount>.01&&b.hp>0&&b.p.distanceTo(f.p)<a.reach+.6)holdOn(f,b,amount,false)
+      const amount=smoothstep(u,.08,.28)*(1-(caught?smoothstep(u,.665,.76):smoothstep(u,.3,.46)))
+      if(amount>.01&&(caught||b.hp>0)&&b.p.distanceTo(f.p)<a.reach+.6)holdOn(f,b,amount,false,caught?smoothstep(u,.29,.42):0)
       return
     }
     const kicking=a.kind==='k',c=strikeAt(a)
