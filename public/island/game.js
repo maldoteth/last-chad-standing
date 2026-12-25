@@ -811,7 +811,7 @@ function place(f,x,z){
   f.reading=null
   f.mind=null;f.held=false
   f.guardImpact=null
-  f.atEase=0;f.cheer=f.joy=f.sprawl=f.landing=null;f.slammed=f.flung=false;f.hurled=null
+  f.atEase=0;f.cheer=f.joy=f.sprawl=f.landing=null;f.slammed=f.flung=f.glare=false;f.hurled=null
   f.holdCrossing=false
   f.lastMove=null
   f.resetUntil=0
@@ -1868,7 +1868,7 @@ function windUp(f){
     panel.call(styles[f.id].special.name,f===me,styles[f.id].ink)
     if(f===me)notice=0
     // Cut to their face for a blink, then back to the fight.
-    if(single()&&!reducedCamera.matches){closeup={f,at:time};fury.show(f,null,null,{flash:0,hold:.3,hue:styles[f.id].hue})}
+    if(single()&&!reducedCamera.matches){closeup={f,at:time};f.glare=true;fury.show(f,null,null,{flash:0,hold:.3,hue:styles[f.id].hue})}
     if(mix&&!muted)mix.charge(soundPan(f.p))
   }
   // One beat to see it coming, for both fighters.
@@ -2910,16 +2910,17 @@ function rattle(frame,aim){
 // stand in the way, so they sit out these few frames.
 function faceShot(){
   const {f,at}=closeup,age=time-at,rival=f.wind?.target
-  if(age>.34||age<0||!rival){closeup=null;return}
+  if(age>.34||age<0||!rival){closeup=null;f.glare=false;return}
   const chest=f.targets.chest.getWorldPosition(new V()),head=f.targets.head.getWorldPosition(new V())
   const ahead=rival.p.clone().sub(f.p).setY(0).normalize(),across=new V(ahead.z,0,-ahead.x)
   if(across.dot(profile.p.clone().sub(chest))<0)across.negate()
   closeup.rival=rival
-  const near=1.06-.6*age,look=chest.clone().lerp(head,.7).addScaledVector(ahead,.08)
+  // In on the eyes, from just below, closer all the time.
+  const near=.92-.62*age,look=chest.clone().lerp(head,.8).addScaledVector(ahead,.08)
   cam.position.copy(look).addScaledVector(ahead,.86*near).addScaledVector(across,.62*near)
-  cam.position.y=Math.max(look.y-.16,height(cam.position.x,cam.position.z)+.3)
+  cam.position.y=Math.max(look.y-.22,height(cam.position.x,cam.position.z)+.3)
   cam.lookAt(look)
-  cam.rotateZ(.09*Math.sign(ahead.x*cam.matrixWorld.elements[0]+ahead.z*cam.matrixWorld.elements[2]||1))
+  cam.rotateZ((.1+.12*age)*Math.sign(ahead.x*cam.matrixWorld.elements[0]+ahead.z*cam.matrixWorld.elements[2]||1))
 }
 
 // Film a one on one from the side. The chase camera keeps its own place
