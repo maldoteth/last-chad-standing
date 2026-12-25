@@ -37,6 +37,8 @@ import {gamepad} from './gamepad.js'
 import {levels,think} from './rival.js'
 import {newBout,stages} from './bout.js'
 import {newLadder} from './ladder.js'
+import {sideView} from './sideView.js'
+import {clearing} from './clearing.js'
 import {ringside} from './crowd.js'
 import {meadow} from './meadow.js'
 import {onlineMatch} from './online.js'
@@ -361,6 +363,14 @@ const outerPins=regions.slice(2).map(([,x,z])=>({x,z}))
 let finish=null,faced=null,bout=null
 // What the big button does after a ladder fight, and the time since a win.
 let onward=null,crown=null
+// The controls show at the start of the first few bouts.
+let coached=Number(localStorage.getItem('lcs-bouts'))||0
+// A one on one is filmed from the side. `ringView` is on once a bout starts.
+const profile=sideView({height:(x,z)=>height(x,z),open:p=>free(p,.2,false,true)})
+let ringView=null
+const thicket=clearing(scene)
+function openRing(x,z){stands.gather(x,z);thicket.open(x,z,6.4)}
+function closeRing(){stands.leave();thicket.close()}
 const panel=fightHud(low),lawn=meadow(scene,low,world)
 // The solo cage takes twenty minutes to cross the island. Online
 // matches start inside a smaller ring and close on a shared clock.
@@ -472,6 +482,12 @@ function hearFeet(dt){
   }
 }
 const facing=()=>new V(sin(yaw),0,-cos(yaw))
+// The keys or the stick: right, then away from the camera.
+const steering=()=>{
+  const on=(...keys)=>Number(keys.some(k=>input.has(k)))
+  return [on('d','arrowright')-on('a','arrowleft')+stick.x,on('w','arrowup')-on('s','arrowdown')-stick.z]
+}
+const steer=(x,z)=>facing().multiplyScalar(z).addScaledVector(new V(cos(yaw),0,sin(yaw)),x).clampLength(0,1)
 function note(freq){
   mix?.cue?.(freq)
 }
@@ -817,7 +833,7 @@ function reset(){
   arrival=null
   takeControl()
   shotZoom(1)
-  finish=null
+  finish=ringView=null
   elapsed=0;zone=soloZone;self=null;watching=false;vehicleControls();radius=zone.wall;ko=0;yaw=.36;pitch=.24;cool=ttl=impactTime=0;impactAt=-1
   poseCarry=0
   footfalls.clear()
@@ -984,9 +1000,10 @@ $('go').onclick=()=>{
   if(restart){
     reset();note(740)
     bout=drop?.pair&&!online.active?newBout():null
+    if(bout)localStorage.setItem('lcs-bouts',++coached)
     const other=bout&&alive.find(f=>f!==me)
-    if(other)stands.gather((me.p.x+other.p.x)/2,(me.p.z+other.p.z)/2)
-    else stands.leave()
+    if(other)openRing((me.p.x+other.p.x)/2,(me.p.z+other.p.z)/2)
+    else closeRing()
     panel.wins(bout?.wins)
     $('hud').classList.toggle('duel',!!bout)
   }
@@ -1046,6 +1063,13 @@ function straightEntry(f,target,cross){
   const reach=Math.sqrt(Math.max(0,(span*.94)**2-sideways))
   return T.MathUtils.clamp(gap+reach-along,1,1.18)
 }
+// Slip the way the stick points, or straight back.
+function dodgeWay(){
+  const way=steer(...steering())
+  if(ringView&&way.lengthSq()>.05)return way.normalize()
+  const from=ringView&&nearest(me)
+  return from?me.p.clone().sub(from.p).setY(0).normalize():facing().negate()
+}
 function act(f,k,special=null){
   if(online.frozen||bout?.held)return
   if(f.swim>0)return
@@ -1066,7 +1090,7 @@ function act(f,k,special=null){
   }
   if(k==='v'&&f.en>=22){
     f.block=false;f.evade=.24;f.cd=.52;f.en-=22
-    f.v.copy(f===me?facing().negate():new V(cos(f.root.rotation.y),0,-sin(f.root.rotation.y))).multiplyScalar(12)
+    f.v.copy(f===me?dodgeWay():new V(cos(f.root.rotation.y),0,-sin(f.root.rotation.y))).multiplyScalar(12)
     online.emit('v',{f:f.id})
   }else if(moves[k]&&f.en>=moves[k][1]||special&&moves[k]){
     const [duration,cost,base,range]=moves[k],target=special?.target??nearest(f)
@@ -1196,6 +1220,7 @@ const controller=gamepad({
   look(x,y){
     if(state!=='fight'||ride.active)return
     manualUntil=elapsed+1.2
+    if(ringView)profile.turn(x*2.9)
     yaw+=x*2.9;pitch=clamp(pitch+y*1.7,.08,.85)
   }
 })
@@ -1227,6 +1252,7 @@ $('world').onpointermove=e=>{
   drag.total+=Math.abs(dx)+Math.abs(dy);drag.x=e.clientX;drag.y=e.clientY
   if(ride.active){ride.look?.(dx,dy);return}
   if(drag.total>6)manualUntil=elapsed+2.5
+  if(ringView)profile.turn(dx*.006)
   yaw+=dx*.006;pitch=clamp(pitch+dy*.004,.08,.85)
 }
 $('world').onpointerup=e=>{if(watching){if(drag&&drag.total<8)watch(1)}else if(drag&&drag.total<8&&state==='fight')requestMove(e.button===2?'k':'j');drag=null}
@@ -1614,8 +1640,8 @@ function update(dt){
     f.shortStep=false
     let squareUp=false
     if(f===me&&!watching){
-      const x=Number(input.has('d'))-Number(input.has('a'))+stick.x
-      const z=Number(input.has('w'))-Number(input.has('s'))-stick.z
+      if(ringView)yaw=profile.heading
+      const [x,z]=steering()
       // Follow bends on the marked trail only while the player is
       // pressing straight ahead or backing down the route. A manual
       // turn, sidestep or nearby opponent always takes priority.
@@ -1626,19 +1652,20 @@ function update(dt){
           if(Math.abs(turn)<1.08)yaw+=turn*(1-Math.exp(-dt*12))
         }
       }
-      walk.copy(facing()).multiplyScalar(z).addScaledVector(new V(cos(yaw),0,sin(yaw)),x).clampLength(0,1)
+      walk.copy(steer(x,z))
       f.block=!watching&&!f.swim&&input.has('c')&&!f.attack&&!f.wind&&f.en>0
       if(f.block&&!f.held)f.blockAt=elapsed
       f.held=f.block
       followThrough(f)
       if(!watching)for(const k of ['j','k','f'])if(input.has(k))act(f,k)
       if(input.has('shift')&&f.en>2&&walk.lengthSq()>.1){walk.multiplyScalar(1.52);f.en-=dt*14}
-      else if(dist<2.6&&!f.swim&&!f.block&&target.down==null&&!target.fall){
+      else if((dist<2.6||ringView)&&!f.swim&&!f.block&&target.down==null&&!target.fall){
         // In range, circle and back off facing the rival. Sprinting
         // breaks away. Stepping in is a little quicker than giving ground.
+        // In the ring the eyes never leave the rival, however far.
         squareUp=true
         const line=target.p.clone().sub(f.p).setY(0).normalize()
-        walk.multiplyScalar(.53+.06*walk.dot(line))
+        walk.multiplyScalar(.53+.06*walk.dot(line)+.2*T.MathUtils.smoothstep(dist,2.2,3.4))
       }
     }else{
       // Release once. Backing away during the encounter must never
@@ -2019,6 +2046,12 @@ function timeUp(){
   endFight(me.hp>other.hp?me:other,me.hp>other.hp?other:me,'Time')
 }
 function endFight(winner,loser,call){
+  // The knockout shot picks up from the picture on screen.
+  if(ringView){
+    cam.position.copy(profile.p);cam.quaternion.copy(profile.q)
+    chase=null
+    shotZoom(1)
+  }
   finish={age:0,clock:0,loser,winner,zoom:cam.zoom,rotation:cam.quaternion.clone(),cast:[winner,loser],timeout:call==='Time'}
   if(bout)bout.last=bout.wins[winner===me?0:1]===1
   state='finish';portal.gate.visible=false
@@ -2097,7 +2130,7 @@ function champion({falls,time}){
   const seconds=String(Math.floor(time%60)).padStart(2,'0')
   drop=bout=null
   reset();select(0);menu.open(false)
-  stands.gather(podium[0],podium[1])
+  openRing(podium[0],podium[1])
   state='over';crown=0;me.cheer=0
   $('hud').hidden=true
   cover('Last Chad<br><b>Standing</b>',portraits[me.id]+' beat all '+climb.total+'  /  '+
@@ -2177,28 +2210,48 @@ function landingFrame(centre,side,cam){
   return {target,altitude:base+height}
 }
 
-// Open a round from the side with both fighters in frame, then move in
-// behind the player. The chase camera keeps its own place underneath.
+// Film a one on one from the side. The chase camera keeps its own place
+// underneath, so everything that reads it carries on as before.
 let chase=null
+function ringShot(dt,sinceHit){
+  const [one,two]=ringView??alive
+  if(!two)return
+  if(!ringView){
+    ringView=one===me?[one,two]:[two,one]
+    profile.reset()
+  }
+  if(state==='fight')chase={p:cam.position.clone(),q:cam.quaternion.clone()}
+  const [mine,theirs]=ringView,still=reducedCamera.matches
+  // Move in for a signature move and nudge the frame with every blow.
+  const drama=still?0:mine.wind||theirs.wind?1:mine.attack?.special||theirs.attack?.special?.55:0
+  const aim=profile.update(mine,theirs,cam,dt,{drama,free:!!drag||elapsed<manualUntil,cut:bout.held&&bout.intro<.4})
+  if(sinceHit<.28&&!still){
+    const kickback=sinceHit<.11?sin(PI*sinceHit/.11):-.23*sin(PI*(sinceHit-.11)/.17)
+    aim.addScaledVector(impactAxis,1.5*kickback*profile.focus)
+  }
+  cam.lookAt(aim)
+  profile.q.copy(cam.quaternion)
+}
+// Open a round from the side with both fighters in frame, a little lower
+// and closer than the fight itself.
 const introAim=new T.Matrix4()
 function introShot(){
   const other=bout?.held&&alive.find(f=>f!==me)
   if(!other||reducedCamera.matches||ride.active)return
   const u=bout.intro,line=other.p.clone().sub(me.p).setY(0).normalize()
   const middle=me.p.clone().lerp(other.p,.5),wide=clamp(1.3/cam.aspect,1,1.85)
-  const place=side=>{
-    const angle=side*(1.35-.5*u),dir=new V(-line.x*cos(angle)-line.z*sin(angle),0,-line.z*cos(angle)+line.x*sin(angle))
-    const to=middle.clone().addScaledVector(dir,(4.1-.7*u)*wide)
+  const place=()=>{
+    const angle=profile.side*(1.95-.5*u),dir=new V(-line.x*cos(angle)-line.z*sin(angle),0,-line.z*cos(angle)+line.x*sin(angle))
+    const to=middle.clone().addScaledVector(dir,(3.9-.3*u)*wide)
     to.y=Math.max(height(to.x,to.z)+.5,middle.y+.95+.25*u)
     return to
   }
-  bout.side??=[1,-1].find(side=>free(place(side),.25))??0
-  if(!bout.side)return
-  chase={p:cam.position.clone(),q:cam.quaternion.clone()}
-  const to=place(bout.side),hand=T.MathUtils.smootherstep(u,.5,1)
+  const to=place()
+  if(!free(to,.25))return
+  const hand=T.MathUtils.smootherstep(u,.5,1),{p,q}=profile
   const look=new T.Quaternion().setFromRotationMatrix(introAim.lookAt(to,middle.clone().setY(middle.y+1.02),cam.up))
-  cam.position.copy(to).lerp(chase.p,hand)
-  cam.quaternion.copy(look).slerp(chase.q,hand)
+  cam.position.copy(to).lerp(p,hand)
+  cam.quaternion.copy(look).slerp(q,hand)
 }
 // Stay low beside the fall, then swing behind the fallen body and look
 // up at the winner. Give way to the roof shot where there is no room.
@@ -2306,6 +2359,7 @@ function finishShot(dt){
 }
 
 function hud(){
+  $('hud').classList.toggle('coach',!!bout&&coached<=3&&bout.round===1&&elapsed<9)
   const exploring=drop?.route==='roam'
   const pickup=exploring&&!ride.active&&!me.swim?ride.closestParking(me.p,260):null
   const exitHint=exploring?(low?'Tap Exit car to explore':'E to exit and explore'):(low?'Tap Exit car to fight':'E to exit and fight')
@@ -2381,7 +2435,7 @@ function hud(){
 // same fighters, but only moves the ones that it owns.
 function startOnline(){
   const match=online.match
-  bout=null;stands.leave();panel.wins(null);$('hud').classList.remove('duel')
+  bout=null;closeRing();panel.wins(null);$('hud').classList.remove('duel')
   zone=match.zone
   radius=zone.wall
   me=self=roster[match.mine]
@@ -3179,6 +3233,7 @@ function render(now){
       aim.addScaledVector(impactAxis,kickback*cam.position.distanceTo(aim))
     }
     cam.lookAt(aim)
+    if(bout)ringShot(poseDt,sinceHit)
     if(sinceHit>.075)$('hurt').style.boxShadow=''
     prepareBodyCover(alive)
     poseBatch.length=0
@@ -3195,7 +3250,7 @@ function render(now){
     // A recoil can come toward the lens on a slope. Reserve space over
     // the higher skull in camera coordinates, then ease back to the
     // standard composition so a jab chain doesn't bob the horizon.
-    if(rival&&duel>.45&&elapsed>manualUntil&&!reducedCamera.matches){
+    if(!ringView&&rival&&duel>.45&&elapsed>manualUntil&&!reducedCamera.matches){
       const inverse=cam.quaternion.clone().invert()
       // Frame the animated heads, including the near fighter's larger
       // apparent radius. Follow slow shifts and catch fast recoil at the edge.
@@ -3437,7 +3492,7 @@ function render(now){
       // Releasing target lock mid-kick can leave the lens wide for
       // a moment. Restore the normal field of view at the same rate
       // as the landing instead of snapping back at the lock threshold.
-      const restore=(1-cam.zoom)*Math.exp(-dt*4.8)
+      const restore=ringView?0:(1-cam.zoom)*Math.exp(-dt*4.8)
       shotZoom(reducedCamera.matches||Math.abs(restore)<.0005?1:1-restore)
     }
     if(ride.active){
@@ -3479,7 +3534,7 @@ function render(now){
       cam.quaternion.slerp(orientation,retain)
     }
     showOff(dt)
-    stands.leave()
+    closeRing()
     if(pair)stands.load()
     me.bar.visible=poser.bar.visible=false
     me.pose(time,0,cam)
@@ -3541,7 +3596,7 @@ function render(now){
     const [one,two]=crown==null?finish?.cast??alive:[me,me]
     if(two)stands.update(dt,time,ringCentre.copy(one.p).lerp(two.p,state==='finish'?0:.5),cam.position)
   }
-  const focus=state==='map'?250:state==='menu'?1.65:cam.position.distanceTo(me.p)+8*(1-duel)
+  const focus=state==='map'?250:state==='menu'?1.65:ringView&&state==='fight'?profile.focus:cam.position.distanceTo(me.p)+8*(1-duel)
   const ending=state==='finish'
   lawn.update(cam.position,time,state==='map'?[]:roster,state==='map')
   faced=state==='fight'&&!ride.active?nearest(me):null

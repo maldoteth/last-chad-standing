@@ -201,3 +201,7 @@
 #cover.result #title{font-size:clamp(56px,19vw,104px)}#cover.result #summary{max-width:none;margin-top:12px}
 #cover.result #actions{display:grid;gap:8px;margin-top:auto}#cover.result #actions button{margin:0;transform:none}#cover.result #go{padding:21px 12px}
 }
+/* Which keys do what, for the first few bouts on a keyboard. */
+#keys{display:none;position:absolute;left:50%;bottom:26px;transform:translateX(-50%);padding:9px 16px;white-space:nowrap;background:#030d12b3;font:600 15px Arial,sans-serif}
+#keys b{margin:0 3px 0 14px;color:#dcff49}#keys b:first-child{margin-left:0}
+@media(pointer:fine) and (min-width:721px){.coach #keys{display:block}}

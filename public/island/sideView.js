@@ -1,0 +1,101 @@
+import * as T from 'three'
+
+// The camera for a one on one: a steady view from the side that keeps both
+// fighters head to toe in frame, opens up as they part and turns with them
+// as they circle. It looks for a clear spot rather than backing into a wall.
+const {lerp,clamp,smoothstep}=T.MathUtils
+const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a))
+const tries=[0,.22,-.22,.44,-.44,.68,-.68,.95,-.95]
+
+export function sideView({height,open}){
+  const mid=new T.Vector3(),aim=new T.Vector3(),spot=new T.Vector3(),eye=new T.Vector3()
+  let angle=0,reach=4,swing=0,wanted=0,look=0,steer=0,orbit=0,push=0,wait=0,room=Infinity,fresh=true,side=1,span=0,drift=0
+  // The pair from end to end as the camera sees them, a body on the
+  // ground included.
+  const joint=new T.Vector3()
+  function extent(pair,a){
+    let low=Infinity,high=-Infinity
+    for(const f of pair)for(const bone of [f.targets.head,f.targets.chest,f.targets.legs[0][2],f.targets.legs[1][2]]){
+      bone.getWorldPosition(joint)
+      const near=(joint.x-mid.x)*Math.sin(a)+(joint.z-mid.z)*Math.cos(a)
+      const x=((joint.x-mid.x)*Math.cos(a)-(joint.z-mid.z)*Math.sin(a))*reach/Math.max(.8,reach-near)
+      low=Math.min(low,x);high=Math.max(high,x)
+    }
+    return [low,high]
+  }
+  // How far a line from the fighters towards the camera stays clear.
+  function clearance(a,far){
+    for(let s=1;s<=far;s+=.45){
+      spot.set(mid.x+Math.sin(a)*s,mid.y+1.05,mid.z+Math.cos(a)*s)
+      if(height(spot.x,spot.z)>mid.y+.75||!open(spot))return s-.45
+    }
+    return far
+  }
+  return {
+    p:new T.Vector3(),q:new T.Quaternion(),
+    // Which way "up" on the stick points: across the line between the two,
+    // or away from the camera where it stands behind the shoulder.
+    get heading(){return -steer},
+    get side(){return side},
+    get focus(){return this.p.distanceTo(aim)},
+    reset(){fresh=true;orbit=swing=wanted=push=wait=0;room=Infinity},
+    turn(dx){orbit=clamp(orbit+dx,-1.3,1.3)},
+    // dt is fight time, so the shot holds still with a landed blow.
+    update(me,other,cam,dt,{drama=0,free=false,cut=false}){
+      fresh||=cut
+      const dx=other.p.x-me.p.x,dz=other.p.z-me.p.z,gap=Math.hypot(dx,dz)
+      const tall=smoothstep(-cam.aspect,-1.3,-.6)
+      const ease=rate=>fresh?1:1-Math.exp(-dt*rate)
+      spot.set((me.p.x+other.p.x)/2,(me.p.y+other.p.y)/2,(me.p.z+other.p.z)/2)
+      if(fresh)mid.copy(spot)
+      else mid.set(lerp(mid.x,spot.x,ease(9)),lerp(mid.y,spot.y,ease(5)),lerp(mid.z,spot.z,ease(9)))
+      // Stand on whichever side of the pair the camera already is.
+      if(gap>.35){
+        const line=Math.atan2(dx,dz)
+        // Open with the player on the left, like their health bar.
+        if(fresh)side=clearance(line-Math.PI/2,5)+1.5<clearance(line+Math.PI/2,5)?-1:1
+        let across=line-side*Math.PI/2
+        if(!fresh&&Math.cos(across-look)<0)across+=Math.PI
+        look=wrap(across)
+      }
+      // Upright screens look past the player's shoulder to fit the pair.
+      const left=Math.cos(look)*dx-Math.sin(look)*dz>0?1:-1
+      const lean=-left*lerp(.13,.92,tall)
+      steer=look+lean*tall
+      if(!free)orbit*=Math.exp(-dt*2.6)
+      push=lerp(push,drama,1-Math.exp(-dt*(drama>push?7:3)))
+      const tangent=Math.tan(cam.fov*Math.PI/360)
+      const [low,high]=extent([me,other],fresh?look+lean:angle)
+      const width=high-low+lerp(1.05,.8,tall)
+      span=fresh?width:lerp(span,width,ease(width>span?10:1.6))
+      drift=fresh?0:lerp(drift,(low+high)/2,ease(lerp(3,9,tall)))
+      const far=clamp(Math.max(2.8,span/cam.aspect)/2/tangent,1.9,8.5)
+      // Look again a few times a second and prefer to stay put.
+      if((wait-=dt)<=0||fresh){
+        wait=.12
+        let best=-Infinity
+        for(const t of tries){
+          const a=look+lean+t,run=clearance(a,far+.3)
+          const score=run/far*3-Math.abs(t)*.8-Math.abs(t-wanted)*.35
+          if(score>best){best=score;wanted=t;room=run}
+        }
+      }
+      swing=lerp(swing,wanted,ease(3.2))
+      const goal=look+lean+swing+orbit
+      // Come round briskly, never in a whip.
+      const turn=wrap(goal-angle)*ease(5.5),most=2.8*dt
+      angle=fresh?goal:angle+clamp(turn,-most,most)
+      const distance=Math.max(1.7,Math.min(far,room-.25))*(1-.15*push)
+      reach=fresh?distance:lerp(reach,distance,ease(distance<reach?5:7))
+      eye.set(mid.x+Math.sin(angle)*reach,0,mid.z+Math.cos(angle)*reach)
+      eye.y=Math.max(mid.y+1.12+.02*reach,height(eye.x,eye.z)+.42)
+      const slide=[Math.cos(angle)*drift,-Math.sin(angle)*drift]
+      eye.x+=slide[0];eye.z+=slide[1]
+      aim.set(mid.x+slide[0],mid.y+lerp(1.01,.6,tall),mid.z+slide[1])
+      this.p.copy(eye)
+      cam.position.copy(eye)
+      fresh=false
+      return aim
+    }
+  }
+}
