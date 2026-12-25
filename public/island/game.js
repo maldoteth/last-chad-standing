@@ -30,7 +30,7 @@ import {kickPlant,kickSettle} from './motion.js'
 import {build,V,cos,sin,PI,tau,clamp,gallery,bank} from './world.js'
 import {fighter,loadRoster,warmRoster} from './fighters.js'
 import {makePortal} from './portal.js'
-import {styles,punch,parryWindow} from './styles.js'
+import {styles,punch,leadKick,formOf,parryWindow} from './styles.js'
 import {fightHud} from './fightHud.js'
 import {fighterSelect} from './fighterSelect.js'
 import {gamepad} from './gamepad.js'
@@ -730,7 +730,7 @@ function place(f,x,z){
   f.lastMove=null
   f.resetUntil=0
   f.shortStep=false
-  Object.assign(f,{hp:100,en:100,cd:0,evade:0,stun:0,fall:0,flinch:0,down:null,heldBy:null,round:false,kicks:0,nextRear:true,alertness:0,lookYaw:0,lookLift:0,combo:0,attack:null,block:false,
+  Object.assign(f,{hp:100,en:100,cd:0,evade:0,stun:0,fall:0,flinch:0,taunt:0,down:null,heldBy:null,round:false,kicks:0,nextRear:true,alertness:0,lookYaw:0,lookLift:0,combo:0,attack:null,block:false,
     hype:0,wind:null,open:0,blockAt:-9,streak:0,streakEnd:0,remote:false,net:null})
   f.root.visible=true;f.v.setScalar(0)
 }
@@ -1060,15 +1060,16 @@ function act(f,k,special=null){
     const combo=k==='j'&&elapsed<f.chainEnd?f.combo%style.hands.length:0
     f.combo=k==='j'?(combo+1)%style.hands.length:0
     f.nextRear=punch(style.hands[f.combo]).cross
-    const hand=k==='j'?punch(special?special.move.hand:style.hands[combo]):{}
+    let token=special?special.move.hand:style.hands[combo]
+    const hand=k==='j'?punch(token):{}
     const {hook=false,cross=false,upper=false,high=false}=hand
     if(hook)f.cd=.62
     else if(upper)f.cd=.56
     f.chainEnd=elapsed+f.cd+.42
     let rib=false
     if(k==='k'){
-      const token=special?special.move.kick:style.kicks[f.kicks++%style.kicks.length]
-      f.round=token!=='front'
+      token=special?special.move.kick:style.kicks[f.kicks++%style.kicks.length]
+      f.round=!leadKick(token)
       if(f.round){
         // Commit at launch. A change of guard after the chamber must
         // never redirect the foot or bypass a block.
@@ -1077,7 +1078,8 @@ function act(f,k,special=null){
       }
     }
     if(!special)f.cd/=style.tempo
-    f.attack={kind:k,round:k==='k'&&f.round,rib,cross,hook,upper,high,special:!!special,age:0,duration:f.cd,damage,reach,target,done:false}
+    const form=k==='f'||rib?0:formOf(token)
+    f.attack={kind:k,round:k==='k'&&f.round,rib,cross,hook,upper,high,form,special:!!special,age:0,duration:f.cd,damage,reach,target,done:false}
     f.lastMove=k
     sendAttack(f)
     if(k==='j')prepareHands(f,target)
@@ -1502,7 +1504,7 @@ function puppet(f,dt){
 function sendAttack(f){
   const a=f.attack
   online.emit('a',{f:f.id,t:a.target.id,k:a.kind,d:a.duration,
-    m:[a.round,a.rib,a.cross,a.hook,a.upper,a.high,a.special].map(Number)})
+    m:[a.round,a.rib,a.cross,a.hook,a.upper,a.high,a.special,a.form].map(Number)})
 }
 function watch(step){
   const list=alive.filter(f=>f.hp>0)
@@ -1657,6 +1659,7 @@ function update(dt){
       f.v.copy(gap).normalize().multiplyScalar((gap.length()-separation)*22)
     }
     if(f.fall>0)f.block=false
+    f.taunt=bout?.held&&bout.round===1?bout.intro:0
     if(bout?.held){walk.setScalar(0);f.block=false}
     if(f.wind)windStep(f,walk,dt)
     if(f.stun>0||f.fall>0||f.evade>0||f.heldBy)walk.setScalar(0)
@@ -2375,10 +2378,11 @@ const online=onlineMatch({
     if(by===self?.id&&f!==self){ko++;message('Knockout  +1')}
     eliminations()
   },
-  attack(f,b,kind,duration,[round,rib,cross,hook,upper,high,special]){
+  attack(f,b,kind,duration,[round,rib,cross,hook,upper,high,special,form]){
     f.wind=null;f.block=false
     f.cd=duration
     f.attack={kind,round:!!round,rib:!!rib,cross:!!cross,hook:!!hook,upper:!!upper,high:!!high,special:!!special,
+      form:Number.isInteger(form)?form:0,
       age:0,duration,damage:0,reach:moves[kind][3],target:b,done:false}
     if(kind==='k')f.round=!!round
     if(kind==='j')prepareHands(f,b)

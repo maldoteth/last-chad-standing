@@ -1,10 +1,11 @@
+@font-face{font-family:Anton;src:url(/island/anton.woff2) format('woff2');font-display:swap}
 #school{display:block;margin-left:10px;letter-spacing:.06em;text-transform:none;font:600 12px Arial,sans-serif;color:#cfe0de}
 /* Fight screen */
 .plate{--tone:#dcff49;--face:clamp(54px,6vw,84px);position:absolute;top:18px;width:clamp(212px,30vw,440px);padding-left:calc(var(--face) + 12px);display:grid;grid-template-columns:auto 1fr;column-gap:9px;align-items:baseline;text-shadow:0 1px 3px #000c}
 #mine{left:20px}#rival{--tone:#ff5a4d;right:70px;padding:0 calc(var(--face) + 12px) 0 0;grid-template-columns:1fr auto}
 .plate img{position:absolute;left:0;top:0;width:var(--face);height:var(--face);object-fit:cover;background:linear-gradient(160deg,#21454e,#081920);border:2px solid var(--tone);transform:skewX(-6deg)}
 #rival img{left:auto;right:0;transform:skewX(6deg) scaleX(-1)}
-.plate b{font:italic 400 clamp(17px,1.9vw,27px)/1.05 Impact,'Arial Narrow',sans-serif;letter-spacing:.02em;text-transform:uppercase;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.plate b{padding-right:.16em;font:italic 400 clamp(17px,1.9vw,27px)/1.05 Anton,Impact,'Arial Narrow',sans-serif;letter-spacing:.02em;text-transform:uppercase;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .plate em{font:700 12px Arial,sans-serif;color:#d3e2e0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #rival b{grid-column:2;grid-row:1}#rival em{grid-column:1;grid-row:1;text-align:right}
 .life{grid-column:1/-1;position:relative;height:clamp(15px,1.7vw,23px);margin-top:4px;background:#030d12d0;border:2px solid #030d12;overflow:hidden;transform:skewX(-14deg)}
@@ -26,7 +27,7 @@
 @keyframes ready{to{filter:brightness(1.3)}}
 #power{grid-column:1/-1;justify-self:end;margin-top:6px;font:700 12px Arial,sans-serif;color:#dfecea}
 #clock{position:absolute;top:16px;left:50%;transform:translateX(-50%);display:grid;justify-items:center;gap:3px;text-align:center;white-space:nowrap}
-#stats{font:italic 400 clamp(25px,3vw,42px)/1 Impact,'Arial Narrow',sans-serif;text-transform:uppercase}
+#stats{font:italic 400 clamp(25px,3vw,42px)/1 Anton,Impact,'Arial Narrow',sans-serif;text-transform:uppercase}
 #status{font:700 12px Arial,sans-serif;color:#e4efed}
 #top{right:16px;top:18px;display:flex;flex-direction:column;align-items:flex-end;gap:6px}
 #top button{background:#081920c4;border-color:#ffffff40}#top button:not([aria-label]){order:3}
@@ -34,7 +35,7 @@
 #top svg,#touch svg{display:block;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 #audio .off{display:none}#audio[aria-pressed=true] .off{display:block}
 #map{right:20px;bottom:20px;width:148px;border-radius:50%;border:2px solid #ffffff88}
-#chain,#shout,#knockout{position:absolute;opacity:0;font:italic 400 34px/1 Impact,'Arial Narrow',sans-serif;text-transform:uppercase;pointer-events:none;white-space:nowrap}
+#chain,#shout,#knockout{position:absolute;opacity:0;font:italic 400 34px/1 Anton,Impact,'Arial Narrow',sans-serif;text-transform:uppercase;pointer-events:none;white-space:nowrap}
 #chain{right:7vw;top:36%;display:grid;justify-items:end}
 #chain b{color:#fff;font:inherit;font-size:clamp(28px,3.6vw,52px)}#chain span{color:#ffd166}
 #chain[data-tone=special] span{color:#ff9a3d;font-size:1.5em}
@@ -67,7 +68,7 @@
 [hidden]{display:none!important}
 #lobby{position:fixed;inset:0 auto 0 0;z-index:5;width:min(560px,100vw);padding:clamp(16px,3.4vh,34px) clamp(16px,3vw,38px);overflow:auto;display:flex;flex-direction:column;gap:12px;background:#04141af0;font:500 14px/1.4 Arial,sans-serif}
 #lobby,#lobby *{touch-action:pan-y}
-#lobby h2{margin:0;font:italic 400 38px/1 Impact,'Arial Narrow',sans-serif;text-transform:uppercase}
+#lobby h2{margin:0;font:italic 400 38px/1 Anton,Impact,'Arial Narrow',sans-serif;text-transform:uppercase}
 #lobby h3{margin:8px 0 0;font:800 15px Arial,sans-serif}
 #lobby p{margin:0;max-width:none;font:inherit;text-shadow:none}
 #lobby button{font:800 14px Arial,sans-serif;letter-spacing:0;padding:11px 14px;min-height:42px;background:#10272e}
@@ -103,7 +104,7 @@
 #talk{position:fixed;z-index:4;left:50%;bottom:86px;transform:translateX(-50%);width:min(460px,86vw);display:flex}
 #talk input{background:#020c10e8}
 #banner{position:absolute;left:50%;top:32%;transform:translateX(-50%);display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:10px;width:max-content;max-width:92vw;padding:12px 18px;background:#04141ae0;font:700 15px Arial,sans-serif}
-#banner.count{background:none;font:italic 400 clamp(80px,18vh,170px)/1 Impact,'Arial Narrow',sans-serif;text-transform:uppercase;color:#dcff49}
+#banner.count{background:none;font:italic 400 clamp(80px,18vh,170px)/1 Anton,Impact,'Arial Narrow',sans-serif;text-transform:uppercase;color:#dcff49}
 #banner.out{top:auto;bottom:22px}
 #banner .primary{background:#dcff49;color:#081920}
 #tags{position:fixed;inset:0;pointer-events:none;overflow:hidden}
@@ -127,7 +128,7 @@
 #choose{--tone:#dcff49;position:relative}
 #ask{display:block;letter-spacing:.02em;text-transform:none;font:800 16px Arial,sans-serif;color:var(--tone)}
 #choose .name{display:flex;align-items:center;gap:10px}
-#choose h2{margin:0;max-width:min(34vw,470px);font:italic 400 clamp(44px,6.4vw,92px)/.95 Impact,'Arial Narrow',sans-serif;text-transform:uppercase;text-shadow:0 2px 12px #0009}
+#choose h2{margin:4px 0 2px;padding-right:.08em;max-width:min(34vw,470px);font:italic 400 clamp(44px,7.6vw,116px)/1.02 Anton,Impact,'Arial Narrow',sans-serif;text-transform:uppercase;text-shadow:0 2px 12px #0009}
 #choose .name button{display:none;width:44px;height:44px;padding:0;font-size:24px}
 #choose p{margin:0;max-width:none}
 #choose .school{margin-top:4px;font:700 18px Arial,sans-serif}
@@ -142,7 +143,7 @@
 #cover.select #choose{grid-area:1/1}
 #cover.select #actions{grid-area:1/2;display:grid;gap:10px}
 #cover.select #actions button{margin:0;padding:15px 18px;font:800 16px Arial,sans-serif;letter-spacing:0;background:#081920d9;color:#fff;transform:none;text-align:left}
-#cover.select #actions #versus{padding:19px 18px;background:#dcff49;color:#081920;border-color:#dcff49;font:italic 400 30px/1 Impact,'Arial Narrow',sans-serif}
+#cover.select #actions #versus{padding:19px 18px;background:#dcff49;color:#081920;border-color:#dcff49;font:italic 400 30px/1 Anton,Impact,'Arial Narrow',sans-serif}
 #cover.select #explore{display:block;font:700 14px Arial,sans-serif}
 #explore summary{padding:10px 2px;cursor:pointer;text-shadow:0 1px 3px #000}
 #cover.select #explore button{width:100%;margin-top:6px;padding:11px 14px;font-size:14px}
