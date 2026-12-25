@@ -2880,7 +2880,10 @@ function ringShot(dt,sinceHit,frame){
   // Move in for a signature move and nudge the frame with every blow.
   // An upright phone has no width to spare for two outstretched arms.
   const drama=still?0:clash.live?cam.aspect<.8?.15:.7:mine.wind||theirs.wind||mine.attack?.rush||theirs.attack?.rush?1:mine.attack?.special||theirs.attack?.special?.55:.62*heat
-  const aim=profile.update(mine,theirs,cam,dt,{drama,free:!!drag||elapsed<manualUntil,cut:bout.held&&bout.intro<.4})
+  // Get down in front of a signature move, and cut back wide as it lands.
+  const signing=f=>f.wind&&!f.wind.move.dash?1:f.rush?1-.6*f.rush.step/f.rush.from.move.rush.length:f.attack?.special&&!f.attack.landed&&!f.attack.done?.4:0
+  const swoop=still||clash.live?0:signing(mine)||-signing(theirs)
+  const aim=profile.update(mine,theirs,cam,dt,{drama,swoop,free:!!drag||elapsed<manualUntil,cut:bout.held&&bout.intro<.4})
   // Let the scenery fall away from the pair until it lands or misses.
   const charged=drama&&[mine,theirs].some(f=>f.wind||f.attack?.rush&&!f.attack.shadow||f.attack?.special&&!f.attack.done)
   const glow=spotlight.value

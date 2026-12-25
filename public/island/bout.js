@@ -15,14 +15,14 @@ export function newBout(waiting){
   return {
     round:1,wins:[0,0],
     get entrance(){return this.round===1?2*portrait:0},
-    get opening(){return this.entrance+1.75},
+    get opening(){return this.entrance+1.5},
     // Whose close shot is on, and how far through it is.
     get shot(){return intro<this.entrance?Math.floor(intro/portrait):null},
     get shotAt(){return intro/portrait%1},
     // Seconds into a warm up. Each fighter starts just before their shot.
     warmUp(who){return this.entrance?intro+.1-who*portrait:-1},
     // Whoever took the last round calls the other one on.
-    taunt(who){return this.round>1&&results[this.round-1]===!who?intro/1.7:0},
+    taunt(who){return this.round>1&&results[this.round-1]===!who?intro/1.45:0},
     // Fighters hold their ground until the call.
     get held(){return intro<this.opening},
     get intro(){return Math.min(1,Math.max(0,(intro-this.entrance)/(this.opening-this.entrance)))},
@@ -38,7 +38,7 @@ export function newBout(waiting){
         intro+=dt
         // Online, the call waits until both fighters are in place.
         if(intro>=this.opening&&waiting?.())intro=this.opening-.001
-        if(called<1&&intro>this.entrance+.1){
+        if(called<1&&intro>this.entrance+.03){
           called=1
           const last=this.wins[0]===1&&this.wins[1]===1
           panel.say(last?'Final round':'Round '+this.round,'plain',1100)
