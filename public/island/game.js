@@ -435,6 +435,11 @@ function soundLandings(){
     const gap=fallSite.y-(Math.abs(floor-f.p.y)<.42?floor:f.p.y)
     if(age<.14||gap>.32&&age<(f.down==null?.71:1.44))continue
     pendingFalls.delete(f)
+    if(event.thrown&&f.slammed&&event.personal){
+      spray.slam?.(fallSite)
+      if(state==='fight'){impactTime=.1;impactAt=time}
+      controller.rumble(1,220)
+    }
     if(floor-(f.water??-9)>.05)dust.puff(fallSite.setY(floor),event.thrown||f.down!=null?1:.75)
     if(muted||!mix)continue
     const gain=event.personal?1:.48*(1-T.MathUtils.smoothstep(fallSite.distanceTo(me.p),1.8,11))
@@ -764,7 +769,7 @@ function place(f,x,z){
   f.reading=null
   f.mind=null;f.held=false
   f.guardImpact=null
-  f.atEase=0;f.cheer=f.sprawl=null
+  f.atEase=0;f.cheer=f.sprawl=f.landing=null;f.slammed=false
   f.holdCrossing=false
   f.lastMove=null
   f.resetUntil=0
@@ -1306,6 +1311,17 @@ $('world').onpointermove=e=>{
 $('world').onpointerup=e=>{if(watching){if(drag&&drag.total<8)watch(1)}else if(drag&&drag.total<8&&state==='fight')requestMove(e.button===2?'k':'j');drag=null}
 $('world').onpointercancel=()=>drag=null
 window.oncontextmenu=e=>e.preventDefault()
+// Both arms round the hips. From here to the ground takes a little longer
+// than the reach did, so the weight can be seen.
+function seize(f,b){
+  const a=f.attack
+  b.heldBy=f;b.attack=null;b.wind=null;b.block=false;b.v.setScalar(0)
+  f.root.rotation.y=Math.atan2(b.p.x-f.p.x,b.p.z-f.p.z)
+  b.root.rotation.y=f.root.rotation.y+PI
+  if(!a||a.duration>=1.4)return
+  a.age*=1.4/a.duration;a.duration=1.4
+  f.cd=Math.max(f.cd,a.duration-a.age)
+}
 function resolve(f,a,tip,contact,told=null){
   const b=a.target
   // The machine that owns the attacker decides. Everyone else plays
@@ -1439,10 +1455,11 @@ function resolve(f,a,tip,contact,told=null){
     if(drop){
       b.footing=null
       b.fall=1.88;b.stun=0
-      b.root.rotation.y=Math.atan2(-direction.x,-direction.z)
+      b.root.rotation.y=b.slammed?f.root.rotation.y+PI:Math.atan2(-direction.x,-direction.z)
     }
     if(drop)b.v.setScalar(0)
-    b.v.addScaledVector(direction,a.kind==='f'?10:a.special?9:a.kind==='k'?twice(a)&&!a.second?1.6:5.4:a.hook||a.upper||a.cross?3.6:2.8)
+    // A slammed body carries the speed of the throw by itself.
+    if(!b.slammed)b.v.addScaledVector(direction,a.kind==='f'?10:a.special?9:a.kind==='k'?twice(a)&&!a.second?1.6:5.4:a.hook||a.upper||a.cross?3.6:2.8)
     excite(b.hp<=0?1:drop?.85:counter?.7:kick||a.hook||a.upper?.4:.2)
   }
   const personal=f===me||b===me
@@ -1456,8 +1473,8 @@ function resolve(f,a,tip,contact,told=null){
   }
   if(personal){
     if(a.kind!=='f'&&tip&&(!guard||contact))spray.hit(b,direction,a,tip,guard?contact:null,parry,counter)
-    if(a.kind==='f')spray.slam?.(b.p)
-    impactTime=guard?.031:a.kind==='j'&&!a.hook?.05:.083
+    if(a.kind==='f'&&!b.slammed)spray.slam?.(b.p)
+    impactTime=b.slammed&&a.kind==='f'?0:guard?.031:a.kind==='j'&&!a.hook?.05:.083
     // Follow the same incoming arc as the defender. Aim in radians
     // so the response stays small even with the camera against a wall.
     impactAt=time
@@ -1465,7 +1482,7 @@ function resolve(f,a,tip,contact,told=null){
     impactAxis.y=a.kind==='f'?-.65:(body?-.23:.32)+.28*lift
     impactAxis.normalize().multiplyScalar(response*(guard?.005:kick?.016:a.hook||a.cross?.012:.009))
     if(b===me)$('hurt').style.boxShadow='inset 0 0 48px #fa312566'
-    if(a.special&&!guard)impactTime=.15
+    if(a.special&&!guard&&!b.slammed)impactTime=.15
     if(parry)impactTime=.1
     if(b.hp<=0&&!b.remote)impactTime=.2
     // Bigger blows shake harder, and taking one shakes more than landing it.
@@ -1772,10 +1789,10 @@ function update(dt){
       const grip=f.heldBy
       f.block=false
       const gap=grip.p.clone().sub(f.p);gap.y=0
-      const u=grip.attack.age/grip.attack.duration
-      f.root.rotation.y=grip.root.rotation.y+PI-.32*T.MathUtils.smoothstep(u,.49,.67)
-      const separation=.78-.145*sin(PI*clamp((u-.28)/.39))
-      f.v.copy(gap).normalize().multiplyScalar((gap.length()-separation)*22)
+      f.root.rotation.y=grip.root.rotation.y+PI
+      // Off the ground, the body itself says where its owner is.
+      if(f.landing)f.v.setScalar(0)
+      else f.v.copy(gap).normalize().multiplyScalar((gap.length()-.72)*22)
     }
     if(f.fall>0)f.block=false
     if(bout?.held){walk.setScalar(0);f.block=false}
@@ -1810,18 +1827,19 @@ function update(dt){
         const b=a.target
         if(b.hp>0&&!b.fall&&!b.heldBy&&b.evade<=0&&b.p.distanceTo(f.p)<=a.reach&&
            !freightRoutes.separates(f.p,b.p)){
-          b.heldBy=f;b.attack=null;b.wind=null;b.block=false;b.v.setScalar(0)
+          seize(f,b)
           online.emit('g',{f:f.id,t:b.id})
-          f.root.rotation.y=Math.atan2(b.p.x-f.p.x,b.p.z-f.p.z)
         }
       }
       if(!a.done&&a.kind==='f'&&u>=.67){
         a.done=true;resolve(f,a)
         if(a.target.heldBy===f)a.target.heldBy=null
       }
-      if(a.kind==='f'&&a.target.heldBy===f&&u>.5&&u<.67){
+      if(a.kind==='f'&&a.target.heldBy===f&&u<.47){
+        // Step in under the weight.
         const reach=a.target.p.clone().sub(f.p);reach.y=0
-        f.p.addScaledVector(reach.normalize(),dt*.85)
+        const gap=reach.length()
+        if(gap>.5)f.p.addScaledVector(reach.normalize(),Math.min(gap-.5,dt*2.6))
       }
       if(a.age>=a.duration){
         if(f!==me&&a.kind==='k'&&a.guarded)f.resetUntil=elapsed+.32
@@ -1863,6 +1881,10 @@ function update(dt){
       if(f.water>0&&f.water!==poolLevel)driftRiver(f.p,bank(oldX/6.5,oldZ/6.5),dt*f.swim,time)
     }else f.p.addScaledVector(walk,dt*pace)
     f.p.addScaledVector(f.v,dt)
+    if(f.landing&&(f.heldBy||f.fall>0)){
+      const follow=1-Math.exp(-dt*22)
+      f.p.x+=(f.landing.x-f.p.x)*follow;f.p.z+=(f.landing.z-f.p.z)*follow
+    }
     // Carry momentum until the back touches down, then brake on the ground.
     const drag=f.fall>1.59?6.4:f.fall>0?21:f.evade>0?3:f.stun>0?8:12
     f.v.multiplyScalar(Math.exp(-dt*drag))
@@ -2681,6 +2703,7 @@ const online=onlineMatch({
     if(kind==='k')f.round=!!round
     if(kind==='j')prepareHands(f,b)
   },
+  seize,
   wind(f,b){f.wind={age:0,time:styles[f.id].special.time,move:styles[f.id].special,target:b};windUp(f)},
   hit(f,b,told){
     const live=f.attack?.target===b&&f.attack.kind===told.k?f.attack:null
