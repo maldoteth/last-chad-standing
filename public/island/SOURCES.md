@@ -61,3 +61,7 @@ The meadow uses grass, daisy and clover shapes generated with [WeedsJS](https://
 Online lobbies use [realtime-js](https://github.com/supabase/supabase-js) 2.121.0 by Supabase, under the MIT License in `net/LICENSE`.
 
 Titles use [Anton](https://github.com/googlefonts/AntonFont) by The Anton Project Authors, unmodified, under the SIL Open Font License 1.1 in `anton.LICENSE`.
+
+The ringside crowd uses ten figures from the [Microsoft Rocketbox avatar library](https://github.com/microsoft/Microsoft-Rocketbox), copyright (c) 2020 Microsoft, under the MIT License in `crowd/LICENSE`. They are posed, reduced and packed into one file with a shared texture.
+
+Crowd recordings, all [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) from Freesound, trimmed and levelled: [murmur and cheer](https://freesound.org/people/joedeshon/sounds/264291/) by joedeshon, [cheer](https://freesound.org/s/486214/) by craigsmith, [oooh](https://freesound.org/people/deleted_user_2104797/sounds/324890/) by deleted_user_2104797, gasps by [HowardV](https://freesound.org/people/HowardV/sounds/264376/) and [RadioCounseling](https://freesound.org/people/RadioCounseling/sounds/635110/), and roars by [FoolBoyMedia](https://freesound.org/s/397434/) and [jonsept](https://freesound.org/people/jonsept/sounds/449915/).

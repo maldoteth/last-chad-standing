@@ -166,6 +166,29 @@ export function soundscape(ctx){
     src.start(ctx.currentTime+delay)
     return true
   }
+  // The people round the ring: a murmur under the fight, and a gasp, a
+  // cheer or a roar for what they see. Loaded with the first bout.
+  let ringside=null,nextCall=0
+  function openStands(){
+    if(ringside)return
+    ringside={gain:ctx.createGain(),level:0}
+    ringside.gain.gain.value=0
+    ringside.gain.connect(bus)
+    const read=name=>fetch('/island/crowd/'+name+'.mp3').then(r=>{
+      if(!r.ok)throw new Error('Missing crowd')
+      return r.arrayBuffer()
+    }).then(data=>ctx.decodeAudioData(data))
+    read('murmur').then(buffer=>{
+      const src=ctx.createBufferSource()
+      src.buffer=buffer;src.loop=true
+      src.connect(ringside.gain);src.start(0,random()*buffer.duration)
+    }).catch(()=>{})
+    for(const [name,count] of [['ooh',3],['cheer',2],['roar',2]]){
+      const bank=[]
+      clips.set(name,bank)
+      for(let i=0;i<count;i++)read(name+'_'+i).then(buffer=>bank.push({buffer,offset:0})).catch(()=>{})
+    }
+  }
   // Rolling cutoff, level and tread texture for each contact surface.
   const rubber={asphalt:[410,.043,.48],deck:[690,.052,.84],stone:[840,.061,.63],
     ash:[1170,.048,.52],sand:[335,.083,.46],earth:[930,.059,.61]}
@@ -655,6 +678,26 @@ export function soundscape(ctx){
       body((guard?124:kick?94:113)*pitch,guard?85:55,(guard?.09:.19)*weight,tail*.84,.006,pan)
     },
     say(name,delay){return !quiet&&announce(name,delay)},
+    // Raise or drop the murmur as people arrive and settle.
+    stands(level){
+      if(level)openStands()
+      if(!ringside||Math.abs(ringside.level-level)<.01)return
+      ringside.level=level
+      ringside.gain.gain.setTargetAtTime(level,ctx.currentTime,.45)
+    },
+    crowd(strength){
+      if(quiet||!ringside)return
+      const t=ctx.currentTime,roar=strength>=1
+      if(t<nextCall&&!roar||strength<.35)return
+      if(strength<.6&&random()<.55)return
+      nextCall=t+(roar?3.2:1.5)
+      const pan=random()*.7-.35
+      if(roar)sample('roar',.95,0,1,.05)
+      else if(strength>=.7){
+        sample('ooh',.72*strength,pan,1,.07)
+        sample('cheer',.3,-pan,1,.42)
+      }else sample(random()<.5?'ooh':'cheer',.34,pan,1,.09)
+    },
     // The last blow: a heavy crack over a falling low note.
     knockout(pan=0){
       if(quiet)return
