@@ -21,7 +21,7 @@
 #stamina{height:6px;margin-top:3px;width:78%;justify-self:end}
 #stamina i{position:absolute;inset:0;background:#5ddaf6;transform-origin:100% 50%}#stamina.spent i{background:#ff9d4a}
 #special{height:19px;margin-top:4px;width:78%;justify-self:end}
-#specialFill{position:absolute;inset:0;background:#e8772a;transform:scaleX(0);transform-origin:100% 50%;transition:transform .16s linear}
+#specialFill{position:absolute;inset:0;background:var(--ink,#e8772a);transform:scaleX(0);transform-origin:100% 50%;transition:transform .16s linear}
 #specialName{position:relative;display:block;overflow:hidden;text-overflow:ellipsis;padding:0 8px;text-align:right;font:800 12px/19px Arial,sans-serif;white-space:nowrap;transform:skewX(14deg)}
 #special.full #specialFill{background:#dcff49;animation:ready .55s infinite alternate}#special.full #specialName{color:#081920;text-shadow:none}
 @keyframes ready{to{filter:brightness(1.3)}}
@@ -44,19 +44,27 @@
 #chain[data-tone=special] span{color:#ff9a3d;font-size:1.5em}
 #shout{left:50%;top:15.5%;translate:-50% 0;font-size:clamp(30px,5.2vw,74px)}
 #shout[data-tone=mine]{color:#dcff49}#shout[data-tone=theirs]{color:#ff7d5e}#shout[data-tone=parry]{color:#8fdfff}
+/* A stroke of the fighter's own paint, brushed on from left to right. */
+#shout,#knockout,#card span{isolation:isolate}
+#shout[data-tone=signed]::before,#knockout.signed::before,#card span::before,#choose h2::before,#cover.signed #title b::before{content:'';position:absolute;z-index:-1;inset:-.3em -.8em -.3em -.6em;background:var(--ink,#e8772a);-webkit-mask:url(/island/brush.svg) center/100% 100% no-repeat;mask:url(/island/brush.svg) center/100% 100% no-repeat;transform:rotate(-1.5deg)}
+#shout[data-tone=signed]{color:#fff;text-shadow:0 .04em 0 #081920,0 .04em .16em #0009}
+#shout.pop::before,#knockout.pop::before,#card.pop span::before{animation:brushed .24s .05s cubic-bezier(.2,.8,.3,1) backwards}
+@keyframes brushed{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0)}}
 #knockout{position:fixed;z-index:2;left:50%;top:23%;translate:-50% -50%;font-size:min(27vw,36vh);letter-spacing:.02em;text-shadow:0 .03em 0 #081920,0 .06em .2em #000a}
 /* On a wide screen the letters stay clear of the faces. */
 @media(min-aspect-ratio:1/1){#knockout{top:80%;font-size:min(24vw,32vh)}}
 /* The close shots before round one: just the fighter and their name. */
 #hud.entrance>*:not(#card):not(#top){opacity:0!important;animation:none!important}
 #card{position:absolute;bottom:15%;opacity:0;pointer-events:none;text-transform:uppercase;text-shadow:0 .03em 0 #081920,0 .05em .25em #000a;font:italic 400 clamp(56px,10.5vw,190px)/.95 Anton,Impact,'Arial Narrow',sans-serif}
-#card b{display:block;font:inherit;color:#fff}#card span{display:block;font-size:.3em;line-height:1.5;letter-spacing:.03em}
-#card{max-width:39vw}#card[data-tone=mine]{right:6vw;text-align:right;--from:9vw}#card[data-tone=mine] span{color:#dcff49}
-#card[data-tone=theirs]{left:6vw;--from:-9vw}#card[data-tone=theirs] span{color:#ff7d5e}
+#card b{display:block;font:inherit;color:#fff}#card span{position:relative;display:block;width:fit-content;margin:.4em .5em 0;font-size:.3em;line-height:1.3;letter-spacing:.03em;color:#fff}
+#card span::before{inset:-.12em -.7em -.12em -.6em}
+#card{max-width:39vw}#card[data-tone=mine]{right:6vw;text-align:right;--from:9vw}#card[data-tone=mine] span{margin-left:auto}
+#card[data-tone=theirs]{left:6vw;--from:-9vw}
 #card.pop{opacity:1;animation:enter .42s cubic-bezier(.1,.9,.2,1)}
-@media(max-aspect-ratio:1/1){#card[data-tone]{max-width:none;left:0;right:0;bottom:17%;text-align:center;font-size:17vw}}
+@media(max-aspect-ratio:1/1){#card[data-tone]{max-width:none;left:0;right:0;bottom:17%;text-align:center;font-size:17vw}#card[data-tone] span{margin-inline:auto}}
 @keyframes enter{from{opacity:0;transform:translateX(var(--from))}}
-#knockout[data-tone=mine]{color:#dcff49}#knockout[data-tone=theirs]{color:#ff5a4d}
+#knockout[data-tone=mine]{color:#dcff49}#knockout[data-tone=theirs]{color:#ff5a4d}#knockout.signed{color:#fff}
+#knockout.signed::before{inset:.02em -.28em -.04em -.24em}
 #chain.pop,#shout.pop{opacity:1;animation:strike .16s cubic-bezier(.2,.9,.3,1)}
 #knockout.pop{animation:stamp 1.5s cubic-bezier(.2,.9,.3,1) both}
 @keyframes strike{from{transform:scale(1.5);opacity:0}}
@@ -71,14 +79,14 @@
 #touch [data-key=c]{--x:176px;--y:0px;--size:62px}
 #touch [data-key=f]{--x:88px;--y:78px;--size:60px}
 #touch [data-key=v]{--x:158px;--y:70px;--size:56px}
-#touch [data-key=x]{--x:8px;--y:96px;--size:70px;background:conic-gradient(#e8772ad9 var(--charge,0%),#081920a8 0)}
+#touch [data-key=x]{--x:8px;--y:96px;--size:70px;background:conic-gradient(var(--ink,#e8772a) var(--charge,0%),#081920a8 0)}
 #touch [data-key=x].ready{background:#dcff49;border-color:#fff;color:#081920;animation:ready .55s infinite alternate}
 #touch [data-key=q]{--x:92px;--y:146px;--size:50px;font-size:9px}
 #touch.driving button svg{display:none}#touch.driving button{font-size:12px;background:#081920c4;border-color:#ffffff70}
 @media(pointer:coarse),(max-width:720px){#map{width:80px;top:112px;bottom:auto;left:20px;right:auto}}
 @media(max-height:500px){.plate{--face:50px;top:9px;width:clamp(180px,27vw,260px)}#mine{left:12px}#rival{right:58px}.plate b{font-size:16px}.plate em,#status,#power{font-size:11px}.life{height:14px}#special{height:16px}#specialName{font-size:11px;line-height:16px}#top{top:9px;right:10px}#clock{top:8px}#stats{font-size:24px}#top [data-switch],#pause{width:38px;height:38px}#map{left:12px;top:92px}#chain{font-size:24px;top:30%}}
 @media(max-width:720px) and (min-height:501px){.plate{--face:46px;top:12px;width:calc(50vw - 34px)}#mine{left:10px}#rival{right:54px}.plate em{display:none}.plate b{font-size:14px}#clock{top:100px}#map{width:72px;top:104px;left:10px}#specialName{padding:0 5px;font-size:10px}#shout{top:20.5%}#power{font-size:11px}}
-@media(prefers-reduced-motion:reduce){#chain.pop,#shout.pop,.plate *,#special.full #specialFill,#touch [data-key=x].ready{animation:none!important}#knockout.pop{animation:none;opacity:1}}
+@media(prefers-reduced-motion:reduce){#chain.pop,#shout.pop,.plate *,#special.full #specialFill,#touch [data-key=x].ready{animation:none!important}#knockout.pop{animation:none;opacity:1}#shout::before,#knockout::before,#card span::before,#choose h2::before,#title b::before{animation:none!important}}
 [hidden]{display:none!important}
 #lobby{position:fixed;inset:0 auto 0 0;z-index:5;width:min(560px,100vw);padding:clamp(16px,3.4vh,34px) clamp(16px,3vw,38px);overflow:auto;display:flex;flex-direction:column;gap:12px;background:#04141af0;font:500 14px/1.4 Arial,sans-serif}
 #lobby,#lobby *{touch-action:pan-y}
@@ -145,6 +153,9 @@
 #choose h2{margin:4px 0 2px;padding-right:.08em;max-width:min(34vw,470px);font:italic 400 clamp(44px,7.6vw,116px)/1.02 Anton,Impact,'Arial Narrow',sans-serif;text-transform:uppercase;text-shadow:0 2px 12px #0009}
 #choose .name button{display:none;width:44px;height:44px;padding:0;font-size:24px}
 #choose p{margin:0;max-width:none}
+#choose h2{position:relative;isolation:isolate}
+#choose h2::before{inset:-.02em -.3em -.02em -.24em}
+#choose.fresh h2::before{animation:brushed .3s cubic-bezier(.2,.8,.3,1) backwards}
 #choose .school{margin-top:4px;font:700 18px Arial,sans-serif}
 #choose .move{margin-top:12px;font:700 15px Arial,sans-serif}#choose .move:before{content:'Special: ';color:#c6d6d4;font-weight:500}
 .bars{display:grid;grid-template-columns:72px 1fr;gap:7px 10px;align-items:center;width:min(300px,100%);margin:16px 0 0;font:600 14px Arial,sans-serif;text-shadow:0 1px 3px #000}
@@ -212,6 +223,8 @@
 #cover.result{background:linear-gradient(90deg,#021019c4,transparent 52%),linear-gradient(0deg,#02101980,transparent 34%)}
 #cover.result>:is(#label,#tips,p:has(#backSite)){display:none}
 #cover.result #title{font-size:clamp(44px,min(11vw,19vh),168px);margin:0}
+#cover.signed #title b{position:relative;display:inline-block;isolation:isolate;color:#fff}
+#cover.signed #title b::before{inset:.04em -.4em 0 -.3em;animation:brushed .34s .12s cubic-bezier(.2,.8,.3,1) backwards}
 #cover.result #summary{display:block;margin:18px 0 14px;font:700 clamp(15px,1.5vw,21px)/1.35 Arial,sans-serif;text-shadow:0 1px 4px #000}
 #cover.result #go{margin:0;font:italic 400 clamp(22px,2vw,30px)/1 Anton,Impact,'Arial Narrow',sans-serif}
 @media(max-width:720px) and (min-height:501px){

@@ -44,7 +44,13 @@ export function fighterSelect(styles,game){
     screen.classList.toggle('climb',climb.on)
     ask.textContent=climb.on?'Fight '+stop+' of '+climb.total+' • '+game.stages[climb.stage][0]:
       theirs==null?'Choose your fighter':'Choose your rival'
-    $('fighter').textContent=shown.name
+    if($('fighter').textContent!==shown.name||!card.style.getPropertyValue('--ink')){
+      $('fighter').textContent=shown.name
+      card.style.setProperty('--ink',shown.ink)
+      card.classList.remove('fresh')
+      void card.offsetWidth
+      card.classList.add('fresh')
+    }
     school.textContent=shown.school
     special.textContent=shown.special.name
     for(const m of meters)m.fill.style.transform='scaleX('+m.of(shown)+')'

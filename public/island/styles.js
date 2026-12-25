@@ -31,6 +31,8 @@ export const styles=[
     hand:.9,kick:1.1,grab:1.02,pace:1.1,tempo:1.08,regen:1.14,hue:new Color(0,.85,.62),
     special:{name:'Capoeira kick',rush:['jab','backfist','axe','cross','round'],wind:'spin',time:.36,key:'k',kick:'compass',damage:25}}
 ]
+// The same colour for the page, a touch deeper so white letters stand out on it.
+for(const s of styles)s.ink=new Color(...s.hue.toArray().map(v=>v**1.5)).getStyle()
 // A block raised this close to the impact turns the strike away.
 export const parryWindow=.17
 // Mashing guard doesn't count. It has to be one press, on time.

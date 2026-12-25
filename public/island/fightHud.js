@@ -44,6 +44,7 @@ function plate(id,hud){
         face.src='/island/faces/'+f.id+'.webp'
         name.textContent=f.label||style.name
         school.textContent=style.school
+        root.style.setProperty('--ink',style.ink)
       }
       if(f.hp<hp){
         hold=.42
@@ -102,7 +103,11 @@ export function fightHud(low){
     shoutTimer=pop(shout,tone,time)
   }
   return {
-    call(name,own){cry(name,own?'mine':'theirs',950)},
+    // Signature moves are called out on a stroke of the fighter's own paint.
+    call(name,own,ink,time=950){
+      shout.style.setProperty('--ink',ink)
+      cry(name,'signed',time,own?'mine':'theirs')
+    },
     say:cry,
     // The name beside a fighter in their close shot.
     introduce(f,styles,own){
@@ -113,6 +118,7 @@ export function fightHud(low){
       title.textContent=f.label||styles[f.id].name
       craft.textContent=styles[f.id].school
       card.dataset.tone=own?'mine':'theirs'
+      card.style.setProperty('--ink',styles[f.id].ink)
       void card.offsetWidth
       card.classList.add('pop')
     },
@@ -131,8 +137,10 @@ export function fightHud(low){
       }
     },
     // Full-screen stamp when the last fighter drops.
-    finish(own,text='K.O.'){
+    finish(own,text='K.O.',ink=null){
       knockout.textContent=text
+      knockout.classList.toggle('signed',!!ink)
+      knockout.style.setProperty('--ink',ink)
       pop(knockout,own?'mine':'theirs',1500)
     },
     update(me,target,elapsed,styles,called=false){
@@ -150,6 +158,7 @@ export function fightHud(low){
       const ready=me.hype>=100
       fill.style.transform='scaleX('+me.hype/100+')'
       charge?.style.setProperty('--charge',me.hype+'%')
+      charge?.style.setProperty('--ink',styles[me.id].ink)
       if(ready!==full){
         full=ready
         special.classList.toggle('full',ready)
