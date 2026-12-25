@@ -2,32 +2,41 @@
 // Each round opens on both fighters, counts down, then hands over control.
 // Where they fight: a start, a point to face and the music.
 export const stages=[
-  ['Resort lawn',67,61.6,67,73,'lawn'],['Palm beach',-95.6,265,-110,265,'beach'],['Palmy Row',-158.6,161.4,-170,161.4,'row'],
+  ['Resort lawn',86,76,86,88,'lawn'],['Palm beach',-95.6,265,-110,265,'beach'],['Palmy Row',-158.6,161.4,-170,161.4,'row'],
   ['Iron bridge',-60,250,-60,265,'bridge'],['Ripped Road gym',136,-10.6,136,-30,'gym'],['Volcano hill',-223.4,39,-210,39,'volcano'],
   ['The Quay',105.4,236.6,90,236.6,'quay'],['Lakeside',-280.4,0,-269,0,'lake']
 ]
 const roundTime=60
+// A match begins with a close shot of each fighter.
+const portrait=1.5
 export function newBout(waiting){
   let intro=0,called=0,left=roundTime
   const results=[]
   return {
     round:1,wins:[0,0],
-    // The first round opens slowly, with time for a taunt.
-    get opening(){return this.round===1?2.7:1.75},
+    get entrance(){return this.round===1?2*portrait:0},
+    get opening(){return this.entrance+1.75},
+    // Whose close shot is on, and how far through it is.
+    get shot(){return intro<this.entrance?Math.floor(intro/portrait):null},
+    get shotAt(){return intro/portrait%1},
+    // Seconds into a taunt. Each fighter starts just before their shot.
+    taunt(who){return this.entrance?(intro+.35-who*portrait)/2.2:0},
     // Fighters hold their ground until the call.
     get held(){return intro<this.opening},
-    get intro(){return Math.min(1,intro/this.opening)},
+    get intro(){return Math.min(1,Math.max(0,(intro-this.entrance)/(this.opening-this.entrance)))},
     get left(){return Math.max(0,left)},
     get over(){return Math.max(...this.wins)>=2},
     open(){intro=called=0;left=roundTime},
     skip(){intro=this.opening;called=2},
+    // Any button moves on to the call, unless a rival online is watching.
+    hurry(){if(intro<this.entrance&&!waiting)intro=this.entrance},
     // Runs on match time. Returns true once the clock has run out.
     tick(dt,panel,speak){
       if(intro<this.opening){
         intro+=dt
         // Online, the call waits until both fighters are in place.
         if(intro>=this.opening&&waiting?.())intro=this.opening-.001
-        if(called<1&&intro>.15){
+        if(called<1&&intro>this.entrance+.1){
           called=1
           const last=this.wins[0]===1&&this.wins[1]===1
           panel.say(last?'Final round':'Round '+this.round,'plain',1100)

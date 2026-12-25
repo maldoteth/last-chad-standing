@@ -1238,6 +1238,7 @@ function press(k){
   if(watching){if(k==='j'||k===' '||k==='d')watch(1);else if(k==='a')watch(-1);return}
   if(online.active&&(k==='e'||k==='r'||k==='g')){message('Cars are parked for online matches');return}
   if(bout&&/^[ergq]$/.test(k))return
+  bout?.hurry()
   takeControl()
   if(k==='e'||k==='r'||k==='g'){drive(k==='g'?'buggy':k==='r');return}
   if(ride.active&&k==='q'){
@@ -1288,6 +1289,7 @@ let drag
 $('world').onpointerdown=e=>{
   if(state==='finish'){showResult();return}
   if(state!=='fight')return
+  bout?.hurry()
   takeControl()
   e.currentTarget.setPointerCapture(e.pointerId)
   drag={x:e.clientX,y:e.clientY,total:0}
@@ -1686,7 +1688,8 @@ function update(dt){
     const follow=1-Math.exp(-dt*13)
     f.lookYaw=T.MathUtils.lerp(f.lookYaw,close*T.MathUtils.clamp(Math.atan2(across,ahead),-.44,.44),follow)
     f.lookLift=T.MathUtils.lerp(f.lookLift,close*T.MathUtils.clamp(Math.atan2(rise,Math.max(.5,ahead)),-.25,.25),follow)
-    f.taunt=bout?.held&&bout.round===1?bout.intro:0
+    const taunt=bout?.held?bout.taunt(f===me?0:1):0
+    f.taunt=taunt<1?Math.max(0,taunt):0
     if(f.remote){puppet(f,dt);continue}
     f.block=false
     f.shortStep=false
@@ -2319,9 +2322,42 @@ function sees(from,to){
   for(let s=.5;s<1.7;s+=.3)if(!free(introSpot.lerpVectors(to,from,s/far),.14,false,true))return false
   return true
 }
+// Meet each fighter from just off their nose, a little below the eyes,
+// with room for the name beside them. The first stands on the left.
+let closeUp=0,portraitSide=null
+function portraitShot(f,foe){
+  const u=bout.shotAt,first=f===me,tall=cam.aspect<1
+  const line=foe.p.clone().sub(f.p).setY(0).normalize()
+  const spot=way=>{
+    const angle=.82-.2*u,far=(tall?2.1:1.66)-.2*u
+    const to=f.p.clone().addScaledVector(line,cos(angle)*far)
+    to.x+=way*line.z*sin(angle)*far;to.z-=way*line.x*sin(angle)*far
+    to.y=Math.max(f.p.y+1.3+.1*u,height(to.x,to.z)+.4)
+    return to
+  }
+  const chest=f.targets.chest.getWorldPosition(new V())
+  if(portraitSide?.f!==f){
+    const natural=(first?-1:1)*profile.side
+    portraitSide={f,way:[natural,-natural].find(way=>sees(spot(way),f.p))??natural,at:chest.clone()}
+  }
+  // Drift with the chest as they show off.
+  portraitSide.at.lerp(chest,.08)
+  cam.position.copy(spot(portraitSide.way))
+  const aim=portraitSide.at.clone().setY(f.p.y+(tall?1.18:1.42))
+  const right=aim.clone().sub(cam.position).setY(0).normalize()
+  right.set(-right.z,0,right.x)
+  if(!tall)aim.addScaledVector(right,first?.38:-.38)
+  cam.lookAt(aim)
+  closeUp=cam.position.distanceTo(f.p)
+}
 function introShot(){
   const other=bout?.held&&alive.find(f=>f!==me)
+  closeUp=0
   if(!other||reducedCamera.matches||ride.active)return
+  if(bout.shot!=null){portraitShot(bout.shot?other:me,bout.shot?me:other);return}
+  portraitSide=null
+  // Upright, the fight camera already holds both.
+  if(cam.aspect<1)return
   const line=other.p.clone().sub(me.p).setY(0).normalize()
   const middle=me.p.clone().lerp(other.p,.5),wide=clamp(1.3/cam.aspect,1,1.85)
   const place=(way,u)=>{
@@ -2450,7 +2486,10 @@ function finishShot(dt){
 }
 
 function hud(){
-  $('hud').classList.toggle('coach',!!bout&&coached<=3&&bout.round===1&&elapsed<9)
+  const shot=bout?.held?bout.shot:null
+  $('hud').classList.toggle('entrance',shot!=null)
+  panel.introduce(shot==null?null:shot?alive.find(f=>f!==me):me,styles,!shot)
+  $('hud').classList.toggle('coach',!!bout&&coached<=3&&bout.round===1&&elapsed<12)
   const exploring=drop?.route==='roam'
   const pickup=exploring&&!ride.active&&!me.swim?ride.closestParking(me.p,260):null
   const exitHint=exploring?(low?'Tap Exit car to explore':'E to exit and explore'):(low?'Tap Exit car to fight':'E to exit and fight')
@@ -3731,7 +3770,7 @@ function render(now){
     const [one,two]=crown==null?finish?.cast??alive:[me,me]
     if(two)stands.update(dt,time,ringCentre.copy(one.p).lerp(two.p,state==='finish'?0:.5),cam.position)
   }
-  const focus=state==='map'?250:state==='menu'?1.65:ringView&&state==='fight'?profile.focus:cam.position.distanceTo(me.p)+8*(1-duel)
+  const focus=state==='map'?250:state==='menu'?1.65:closeUp||(ringView&&state==='fight'?profile.focus:cam.position.distanceTo(me.p)+8*(1-duel))
   const ending=state==='finish'
   if(unfaced&&(ringView||crown!=null)){mat.face(cam.position);unfaced=false}
   lawn.update(cam.position,time,state==='map'?[]:roster,state==='map')
