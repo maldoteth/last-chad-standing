@@ -53,7 +53,8 @@ export function fighterSelect(styles,game){
       b.disabled=own&&theirs!=null
     })
     versus.textContent=theirs==null?'FIGHT 1 VS 1':'FIGHT'
-    back.hidden=skill.hidden=theirs==null
+    back.hidden=skill.hidden=ground.hidden=theirs==null
+    where.textContent=game.stages[stage]?.[0]??'Random stage'
     for(const {b,level} of grades)b.setAttribute('aria-pressed',String(level===game.level))
   }
   function rival(id){
@@ -76,7 +77,7 @@ export function fighterSelect(styles,game){
       let id=Math.floor(Math.random()*(styles.length-1))
       if(id>=mine)id++
       rival(id)
-    }else fight(theirs)
+    }else fight(theirs,game.stages[stage]?stage:null)
   }
   const skill=make('div','',$('actions'))
   skill.id='skill'
@@ -87,7 +88,18 @@ export function fighterSelect(styles,game){
     b.onclick=()=>{game.level=level;paint()}
     return {b,level}
   })
-  versus.before(skill)
+  // Step through the stages, with a surprise as the default.
+  const ground=make('div','',$('actions'))
+  ground.id='ground'
+  ground.setAttribute('role','group')
+  ground.setAttribute('aria-label','Stage')
+  let stage=-1
+  const move=by=>()=>{const n=game.stages.length+1;stage=(stage+1+by+n)%n-1;paint()}
+  const earlier=make('button','',ground,'‹'),where=make('span','',ground),later=make('button','',ground,'›')
+  earlier.setAttribute('aria-label','Previous stage');later.setAttribute('aria-label','Next stage')
+  where.setAttribute('aria-live','polite')
+  earlier.onclick=move(-1);later.onclick=move(1)
+  versus.before(ground,skill)
   back.id='back'
   back.textContent='BACK'
   back.onclick=()=>{theirs=null;paint();oppose(null)}
@@ -109,7 +121,7 @@ export function fighterSelect(styles,game){
       card.hidden=row.hidden=versus.hidden=!on
       screen.classList.toggle('select',on)
       if(on)paint()
-      else{theirs=null;back.hidden=skill.hidden=true;screen.classList.remove('versus')}
+      else{theirs=null;back.hidden=skill.hidden=ground.hidden=true;screen.classList.remove('versus')}
     }
   }
 }

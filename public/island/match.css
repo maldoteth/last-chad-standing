@@ -164,7 +164,7 @@
 #cover.select{grid-template:auto 1fr auto auto/1fr;gap:12px;padding:max(16px,env(safe-area-inset-top)) 14px max(16px,env(safe-area-inset-bottom));background:linear-gradient(180deg,#021019b0,transparent 26%),linear-gradient(0deg,#021019e0 26%,transparent 56%)}
 #cover.select #choose{grid-area:1/1;text-align:center}#choose .name{justify-content:center}#choose .name button{display:block}#choose .bars,#choose .move{display:none}#choose h2{max-width:none;min-width:min(62vw,260px);font-size:clamp(34px,10.4vw,48px)}
 #faces{grid-area:3/1;display:grid;grid-template-columns:repeat(8,1fr);gap:5px}#faces span{display:none}#faces .own,#faces .foe{translate:0 -4px}
-#cover.select #actions{grid-area:4/1;grid-template-columns:1fr 1fr;gap:8px}#cover.select #actions :is(#versus,#skill){grid-column:1/3;text-align:center}#cover.select #actions button{text-align:center;padding:14px 6px;font-size:15px}
+#cover.select #actions{grid-area:4/1;grid-template-columns:1fr 1fr;gap:8px}#cover.select #actions :is(#versus,#skill,#ground){grid-column:1/3;text-align:center}#cover.select #actions button{text-align:center;padding:14px 6px;font-size:15px}
 #cover.select #explore{text-align:center}}
 @media(prefers-reduced-motion:reduce){.bars i,#faces button{transition:none}}
 #cover.select #skill{display:flex;gap:6px}#cover.select #skill button{flex:1;padding:12px 4px;text-align:center;font-size:15px}
@@ -172,3 +172,14 @@
 #cover.select>p:has(#backSite){display:block;position:absolute;left:clamp(14px,3.4vw,48px);top:16px;margin:0;font-size:13px}
 #cover.select #backSite{font:700 13px Arial,sans-serif;letter-spacing:0}
 @media(max-width:720px) and (min-height:501px){#cover.select>p:has(#backSite){top:auto;bottom:calc(max(16px,env(safe-area-inset-bottom)) - 12px);left:0;right:0;text-align:center}#cover.select #backSite{font-size:12px}#cover.select{padding-bottom:max(26px,env(safe-area-inset-bottom))}}
+/* Rounds */
+.pips{grid-column:1/-1;justify-self:end;display:flex;gap:5px;margin-top:4px}#rival .pips{justify-self:start}
+.pips i{width:24px;height:9px;background:#030d12b8;border:1px solid #ffffff8c;transform:skewX(-14deg)}.pips .won{background:var(--tone);border-color:#fff}
+#shout[data-tone=plain]{color:#fff}
+#cut{position:fixed;inset:0;background:#030d12;opacity:0;pointer-events:none;z-index:1}#cut.on{animation:cut .5s ease-out}
+@keyframes cut{0%,18%{opacity:1}100%{opacity:0}}
+/* A one on one needs no map, cars or portals. */
+#hud.duel :is(#map,#power,#top button:not([aria-label]),#touch [data-key=q]){display:none}
+#hud.duel #stats{font-size:clamp(38px,4.6vw,64px)}
+#cover.select #ground{display:flex;align-items:center;gap:6px;font:700 15px Arial,sans-serif}#ground span{flex:1;text-align:center;text-shadow:0 1px 3px #000}
+#cover.select #ground button{flex:0 0 46px;padding:11px 0;text-align:center;font-size:18px}
