@@ -379,6 +379,7 @@ export function bindMotion(model,bones,get,cc){
   const poses=[null,[flex,flex],[wide,wide],[high,flex],[flex,flex],[flex,high],[wide,wide],null]
   const grip=new V(),outward=new V(),collar=new V(),crest=new V()
   const elbow=new V(),bow=new V()
+  let wrist=.06
   function reach(limb,i,goal,weight,twist=0,pole=null,track=0){
     if(weight<=0)return 0
     const arm=limb==='arm',s=i?-1:1,suffix=sides[i]
@@ -1195,6 +1196,9 @@ export function bindMotion(model,bones,get,cc){
       if(proud)salute(f,proud)
       cover(f,shell)
       shrug()
+      const handsOn=!!f.heldBy||f.attack?.kind==='f'||f.wind?.move.kind==='f'
+      wrist=dt?lerp(wrist,handsOn?.5:.06,1-Math.exp(-dt*12)):handsOn?.5:.06
+      clench(wrist)
       write()
       mark(f,dt)
       if(f.swim>0)swimPose(f)
@@ -1273,6 +1277,20 @@ export function bindMotion(model,bones,get,cc){
       at[a].copy(step[a]).applyQuaternion(full[k]).add(at[k])
       v1.subVectors(at[a],v1)
       at[b].add(v1);at[c].add(v1)
+    }
+  }
+  // Fists sit in line with the forearm. The recorded hands and the guard on top
+  // of them each turn the forearm on their own, and the wrist would take up all
+  // of the difference.
+  function clench(most){
+    for(let i=0;i<2;i++){
+      const b=id['lowerarm'+sides[i]],c=id['hand'+sides[i]]
+      line.subVectors(at[c],at[b]).normalize()
+      dir.set(i?-1:1,0,0).applyQuaternion(world[c])
+      const off=Math.acos(clamp(dir.dot(line),-1,1))
+      if(off<=most)continue
+      world[c].premultiply(q1.copy(identity).slerp(q2.setFromUnitVectors(dir,line),1-most/off))
+      full[c].multiplyQuaternions(world[c],fix[c])
     }
   }
   function cover(f,shell){
@@ -1357,6 +1375,7 @@ export function bindMotion(model,bones,get,cc){
       const off=goal.sub(root)
       off.setLength(Math.max(off.length(),length*.7)).add(root)
       reach(kicking?'leg':'arm',i,off,weight)
+      if(!kicking)clench(.06)
       write()
       return
     }
@@ -1394,6 +1413,7 @@ export function bindMotion(model,bones,get,cc){
     off.add(tip).sub(root)
     off.setLength(clamp(off.length(),length*(a.hook||a.upper?.9:.96),length*1.08)).add(root)
     reach(kicking?'leg':'arm',i,off,weight)
+    if(!kicking)clench(.06)
     write()
   }
 
