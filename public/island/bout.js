@@ -4,7 +4,7 @@
 export const stages=[
   ['Resort lawn',86,76,86,88,'lawn'],['Palm beach',-95.6,265,-110,265,'beach'],['Palmy Row',-158.6,161.4,-170,161.4,'row'],
   ['Iron bridge',1.4,302,-4,302,'bridge'],['Ripped Road gym',136,-10.6,136,-30,'gym'],['The Volcano',-4,-2028,4,-2028,'volcano'],
-  ['The Quay',105.4,236.6,90,236.6,'quay'],['Mirror lake',1971.7,1776.7,1964,1784.4,'lake'],['Rust bridge',-184,90.6,-184,97,'bridge']
+  ['The Quay',107.6,238.2,90,238.2,'quay'],['Mirror lake',1971.7,1776.7,1964,1784.4,'lake'],['Rust bridge',-184,90.6,-184,97,'bridge']
 ]
 const roundTime=60
 // A match begins with a close shot of each fighter.

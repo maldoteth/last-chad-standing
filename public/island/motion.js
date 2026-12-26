@@ -459,7 +459,7 @@ export function bindMotion(model,bones,get,cc){
     }
   }
   const kick=(key,amount)=>{shock[key][1]+=amount*stiffness[key]}
-  let lastFooting=null,lastGuard=null,lastSwept=null,rocked=null,flung=0,winded=0
+  let lastFooting=null,lastGuard=null,lastSwept=null,lastWall=null,rocked=null,flung=0,winded=0,splayed=0
   function absorb(f){
     const local=v=>v.clone().applyQuaternion(q1.copy(f.root.quaternion).invert())
     if(f.footing&&f.footing!==lastFooting&&f.stun>0){
@@ -480,6 +480,9 @@ export function bindMotion(model,bones,get,cc){
     lastFooting=f.footing
     if(f.swept&&f.swept!==lastSwept&&f.stun>0)rocked={turned:true,age:0,across:f.swept.across}
     lastSwept=f.swept
+    const wall=f.splat?.hit?f.splat:null
+    if(wall&&wall!==lastWall){rocked={wall,age:0};kick('y',-.12)}
+    lastWall=wall
     if(f.guardImpact&&f.guardImpact!==lastGuard){
       const hit=f.guardImpact,blow=local(hit.impulse),force=(hit.response??1)*(hit.kick?1:.62)
       kick('pitch',(hit.low?.36:-.26)*force);kick('yaw',.42*(hit.turn||0)*force);kick('roll',-.42*blow.x*force)
@@ -491,7 +494,7 @@ export function bindMotion(model,bones,get,cc){
   // A clean hit takes over the upper body: the struck part gives first, the
   // rest is dragged after it, the hands fly off the guard and come back.
   function rock(f,dt){
-    flung=winded=0
+    flung=winded=splayed=0
     if(!rocked)return
     if(f.attack&&!f.attack.swept||f.fall>0||f.down!=null||f.heldBy||f.evade>0){rocked=null;return}
     const {body,across,rise,force,long,heavy}=rocked,t=rocked.age+=dt
@@ -506,6 +509,19 @@ export function bindMotion(model,bones,get,cc){
       if(t>.72)rocked=null
       return
     }
+    if(rocked.wall){
+      // Flat against the wall: the head cracks back, then drops onto the
+      // chest, the arms splay out and the knees give.
+      const flat=(.6+.4*smoothstep(t,0,.04))*(1-smoothstep(t,.38,.68)),snap=1-smoothstep(t,.06,.2),slump=wave(.07,.14,.2,.34)
+      curl(-.12*flat+.24*slump,.12*slump,.08*slump,0)
+      bend('neck',axisX,-.25*snap+.26*slump);bend('Head',axisX,-.3*snap+.3*slump);bend('Head',axisZ,.14*slump)
+      hips.y-=(.03*flat+.085*slump)*scale;hips.z-=.03*flat*scale
+      splayed=flat
+      if(t>.8)rocked=null
+      return
+    }
+    // With a wall right behind there is no room to bend back.
+    const room=f.splat?.3:1
     const first=wave(0,.05,.03+.12*long,.2+.35*long),then=wave(.03,.085,.05+.2*long,.24+.5*long)
     if(t>.4+long*1.2){rocked=null;return}
     if(body){
@@ -517,24 +533,25 @@ export function bindMotion(model,bones,get,cc){
       hips.z-=(heavy?.065:.05)*then*force*scale;hips.y-=.022*then*scale;hips.x+=.07*across*then*scale
       winded=then*(heavy?.85:.5)
     }else{
-      const back=(heavy?.54:.4)*(1-.45*Math.abs(across))+.4*rise
+      const back=((heavy?.54:.4)*(1-.45*Math.abs(across))+.4*rise)*(.4+.6*room)
       for(const [joint,share] of [['neck',.42],['Head',.58]]){
         bend(joint,axisX,-back*first*force*share)
         bend(joint,up,.95*across*first*force*share)
         bend(joint,axisZ,-.32*across*first*share)
       }
-      curl(-(heavy?.36:.2)*then*force*(1-.35*Math.abs(across))-.16*rise*then,.52*across*then*force,-.16*across*then,0)
-      hips.z-=(heavy?.1:.05)*then*force*scale;hips.x+=.08*across*then*scale;hips.y-=(heavy?.02:.01)*then*scale
+      curl((-(heavy?.36:.2)*then*force*(1-.35*Math.abs(across))-.16*rise*then)*room,.52*across*then*force,-.16*across*then,0)
+      hips.z-=(heavy?.1:.05)*then*force*scale*room;hips.x+=.08*across*then*scale;hips.y-=(heavy?.02:.01)*then*scale
       flung=then*(heavy?.8:.4)
     }
   }
   // Where the hands go while the guard is broken.
   function loosen(){
-    const most=Math.max(flung,winded)
+    const most=Math.max(flung,winded,splayed)
     if(most<.02)return
     for(let i=0;i<2;i++){
       const s=i?-1:1
-      if(flung)fist.set(s*(i?.2:.27),i?-.34:-.22,i?.1:.2).multiplyScalar(scale).add(at[id['upperarm'+sides[i]]])
+      if(splayed)fist.set(s*.43,i?-.3:-.2,.05).multiplyScalar(scale).add(at[id['upperarm'+sides[i]]])
+      else if(flung)fist.set(s*(i?.2:.27),i?-.34:-.22,i?.1:.2).multiplyScalar(scale).add(at[id['upperarm'+sides[i]]])
       else fist.set(s*.1,-.02+.05*i,.24).multiplyScalar(scale).applyQuaternion(world[id.spine_02]).add(at[id.spine_02])
       reach('arm',i,fist.clone(),most,0,v3.set(s*.8,-1,-.35).clone())
     }
@@ -714,7 +731,7 @@ export function bindMotion(model,bones,get,cc){
   const fresh=()=>{
     for(const foot of feet){foot.planted=false;foot.swing=null;foot.offset.set(0,0,0);foot.turn=0;foot.weight=1}
     for(const key in shock)shock[key].fill(0)
-    rocked=null;flung=winded=0
+    rocked=null;flung=winded=splayed=0
     sink=0;floorShift=0;run=going=0;gait=null
     for(const g of gaits)g.share=0
   }
