@@ -774,6 +774,14 @@ export function soundscape(ctx){
         sample('cheer',.26,-pan,1,.55,0,0,seats)
       }else sample(random()<.5?'ooh':'cheer',.3,pan,1,.16,0,0,seats)
     },
+    // Bones break slowly, one after the other, with nothing else to be heard.
+    fracture(body,gain=1){
+      if(quiet)return
+      duck(.1,1.1)
+      for(const [when,level,rate] of [[.02,.8,.7],[.07,.6,.82],[.15,.5,.74],[.24,.36,.95],[.36,.26,.88],[.52,.16,1.1]])
+        sample('crack',level*gain*(body?.9:1),(random()-.5)*.3,rate*(body?.86:1),when+random()*.02)
+      sample('body',.5*gain,0,.62,.012,900)
+    },
     // The last blow: skull, jaw and blood, then only the drops.
     knockout(pan=0){
       if(quiet)return

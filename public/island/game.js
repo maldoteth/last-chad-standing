@@ -34,6 +34,7 @@ import {build,V,cos,sin,PI,tau,clamp,gallery,bank} from './world.js'
 import {fighter,loadRoster,warmRoster,studioLight} from './fighters.js'
 import {makePortal} from './portal.js'
 import {tape} from './replay.js'
+import {xray} from './xray.js'
 import {styles,punch,leadKick,formOf,aimsLow,limb,strikeAt,twice,flying,leaps,kneeing,parryWindow,raise} from './styles.js'
 import {fightHud} from './fightHud.js'
 import {moveList} from './moveList.js'
@@ -1009,7 +1010,7 @@ function reset(){
   arrival=null
   takeControl()
   shotZoom(1)
-  film.clear();$('replay').hidden=true
+  film.clear();$('replay').hidden=true;inside.hide()
   finish=ringView=roll=null;paired=called=false
   elapsed=0;zone=soloZone;self=null;watching=false;vehicleControls();radius=zone.wall;ko=0;yaw=.36;pitch=.15;cool=ttl=impactTime=0;impactAt=-1
   poseCarry=0
@@ -1860,14 +1861,15 @@ function resolve(f,a,tip,contact,told=null){
     // Light up the body that was struck. The biggest blows tear the whole
     // picture open, but only for the two people in the fight.
     const ended=b.hp<=0&&!b.remote
-    if(ended&&tip&&a.kind!=='f'){
-      lastBlow={f,b,point:tip.clone(),time}
-      const by=f.targets[kick?'legs':'arms'][limb(a)],hue=styles[f.id].hue,spot=tip.clone(),way=direction.clone()
+    if((ended||b.remote&&!guard)&&tip&&a.kind!=='f'){
+      lastBlow={f,b,point:tip.clone(),time,body,on:body?b.targets.chest:b.targets.head,way:direction.clone(),spot:tip.clone(),force:clamp(.85+.1*damage/8,.9,1.25)}
+      const by=f.targets[kick?'legs':'arms'][limb(a)],hue=styles[f.id].hue,{spot}=lastBlow,way=direction.clone()
       film.mark(()=>{
-        drawn.hit(spot,way,{weight:2.2,body,cut,on:body?b.targets.chest:b.targets.head,floor:b.p})
+        drawn.hit(spot,way,{weight:1.5,body,cut,on:body?b.targets.chest:b.targets.head,floor:b.p})
         fury.show(b,f,spot,{white:true,by,dim:.55,wave:true,hold:.3,hue})
         if(mix&&!muted)mix.hit(a,false,0,.8,speed,{from:f.id,to:b.id,weight:bleeds?2.2:0,special:true,last:true})
-      })
+        if(mix&&!muted&&inside.on)mix.fracture(finish.wound.body,.8)
+      },ended)
     }
     // With others still fighting there is no time to hang around.
     if(!single())impactTime*=.55
@@ -2779,7 +2781,7 @@ function timeUp(){
   endFight(me.hp>other.hp?me:other,me.hp>other.hp?other:me,'Time')
 }
 let lastBlow=null
-const film=tape()
+const film=tape(),inside=xray()
 function endFight(winner,loser,call){
   // The knockout shot picks up from the picture on screen.
   if(ringView){
@@ -2789,7 +2791,11 @@ function endFight(winner,loser,call){
   }
   finish={age:0,clock:0,snap:0,loser,winner,zoom:cam.zoom,rotation:cam.quaternion.clone(),cast:[winner,loser],timeout:call==='Time'}
   if(bout)bout.last=bout.wins[winner===me?0:1]===1
-  if(call==='K.O.'&&!reducedCamera.matches&&lastBlow?.b===loser&&time-lastBlow.time<.1)finish.blow=lastBlow.point
+  if(call==='K.O.'&&!reducedCamera.matches&&lastBlow?.b===loser&&lastBlow.f===winner&&time-lastBlow.time<(loser.remote?1:.1)){
+    if(!loser.remote)finish.blow=lastBlow.point
+    finish.wound={...lastBlow}
+    film.confirm()
+  }
   if(bout&&online.judge)online.rule(bout.round,winner,call==='Time')
   state='finish';portal.gate.visible=false
   $('hud').hidden=true;$('hurt').style.boxShadow=''
@@ -3399,7 +3405,7 @@ function heroShot(dt){
 // the loser's shoulder, with the fist or the boot coming at the camera.
 function rewind(){
   finish.replayed=false
-  const {winner,loser,blow}=finish
+  const {winner,loser,wound}=finish,blow=wound?.point
   if(!blow||!film.ready(winner,loser))return
   const ahead=loser.p.clone().sub(winner.p).setY(0).normalize(),across=new V(ahead.z,0,-ahead.x)
   if(across.dot(finish.eye.clone().sub(blow))>0)across.negate()
@@ -3411,7 +3417,24 @@ function rewind(){
   }).find(spot=>height(spot.x,spot.z)-floor<.7&&free(spot,.2)&&sees(spot,winner.p)&&sees(spot,blow.clone().setY(floor)))
   if(!eye)return
   finish.replay={eye,look:blow.clone().addScaledVector(ahead,.1).setY(Math.max(floor+.95,blow.y-.42))}
-  drawn.still();film.start();flash()
+  // Where it lands on the bone, and how far the fist or boot is still short of it.
+  film.glance(()=>{
+    const line=wound?.way.clone().normalize(),hit=wound&&inside.first(loser,wound.point,line)
+    if(!hit)return
+    // To the skin, a finger in front of the bone: some stop short of it and
+    // some are well past it by the time they count.
+    const short=hit.at.clone().sub(wound.point)
+    Object.assign(wound,{struck:hit.bone,body:!hit.head,on:hit.head?loser.targets.head:loser.targets.chest,
+      nudge:line.multiplyScalar(clamp(short.dot(line)-.03,-.45,.2)).setY(clamp(short.y*.6,-.06,.06))})
+    wound.spot.add(wound.nudge)
+  })
+  // Watch from the side the wound turns to.
+  if(wound?.struck)film.glance(()=>{
+    const core=wound.on.getWorldPosition(new V())
+    if(!wound.body)core.addScaledVector(new V(0,1,0).transformDirection(loser.root.matrixWorld),.08)
+    wound.open=inside.where(loser,wound.struck).sub(core).setY(0)
+  },.14)
+  drawn.still();film.start(winner);flash()
   $('replay').hidden=false
 }
 function replayShot(dt){
@@ -3419,6 +3442,7 @@ function replayShot(dt){
   if(step==null){
     finish.replay=null
     $('replay').hidden=true
+    inside.hide()
     drawn.still();flash()
     return 0
   }
@@ -3432,7 +3456,38 @@ function replayShot(dt){
   cam.rotateZ(.05)
   shotZoom(1.12)
   finish.focus=cam.position.distanceTo(look)
+  innerShot(finish.wound,film.since)
   return step
+}
+// As it lands the camera dives in, right through the skin: the bones take it.
+function innerShot(wound,since){
+  if(!wound?.struck)return
+  const {smoothstep}=T.MathUtils,{winner}=finish
+  // Seen this slowly it has to touch.
+  winner.root.position.addScaledVector(wound.nudge,smoothstep(since,-.2,-.01)*(1-smoothstep(since,.1,.4)))
+  winner.root.updateMatrixWorld(true)
+  const dive=smoothstep(since,-.17,-.03)*(1-smoothstep(since,.3,.44))
+  if(dive<=0)return inside.hide()
+  // The spot moves along with the bone once it has been struck.
+  if(since>=0)wound.local??=wound.on.worldToLocal(wound.point.clone())
+  const at=wound.local?wound.on.localToWorld(wound.local.clone()):wound.point.clone()
+  const core=wound.on.getWorldPosition(new V())
+  core.y+=wound.body?.02:.05
+  core.lerp(at,wound.body?.35:.3)
+  const wide=clamp(1.1/cam.aspect,1,1.55)*((wound.body?.96:.66)-.08*smoothstep(since,0,.3)),turn=cam.quaternion.clone()
+  // Square on to the blow, a little to the side it comes from.
+  if(!wound.side){
+    const {x,z}=wound.way,along=new V(x,0,z).normalize(),across=new V(z,0,-x).normalize()
+    const seen=across.dot(wound.open),near=across.dot(cam.position)-across.dot(core)
+    if((Math.abs(seen)>.02?seen:near)<0)across.negate()
+    const sides=[1,-1].map(way=>across.clone().multiplyScalar(way).addScaledVector(along,-.32).normalize())
+    wound.side=sides.find(side=>free(core.clone().addScaledVector(side,wide),.12,true,true))??cam.position.clone().sub(core).normalize()
+  }
+  const eye=core.clone().addScaledVector(wound.side,wide)
+  cam.position.lerp(eye,dive)
+  cam.lookAt(core);cam.quaternion.copy(turn.slerp(cam.quaternion.clone(),dive))
+  finish.focus=cam.position.distanceTo(core)
+  inside.show(finish.loser,{point:at,way:wound.way,struck:since<0?null:wound.struck,body:wound.body,since,force:wound.force,amount:smoothstep(since,-.15,-.06)*(1-smoothstep(since,.27,.4))},cam)
 }
 // Right down where the body hits the ground, with the winner standing over it
 // in the distance.
@@ -4931,6 +4986,7 @@ function render(now){
   }
   const focus=state==='map'?250:state==='menu'?1.65:closeUp||(ringView&&state==='fight'?profile.focus:crown!=null?cam.position.distanceTo(hero.p):cam.position.distanceTo(me.p)+8*(1-duel))
   const ending=state==='finish'
+  if(state==='fight')inside.prepare(me,cam)
   pen.update(state==='fight'||ending?strideTime:dt,cam.position,ending?finish.focus??focus:focus,time)
   if(unfaced&&(ringView||crown!=null)){mat.face(cam.position);unfaced=false}
   lawn.update(cam.position,time,state==='map'?[]:roster,state==='map')
