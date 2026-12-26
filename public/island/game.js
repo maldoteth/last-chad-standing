@@ -43,6 +43,7 @@ import {newLadder} from './ladder.js'
 import {sideView} from './sideView.js'
 import {clearing} from './clearing.js'
 import {cutaway} from './cutaway.js'
+import {breakables} from './breakables.js'
 import {strikeTrails,torn} from './strikes.js'
 import {flipbook} from './flipbook.js'
 import {ringside} from './crowd.js'
@@ -454,8 +455,9 @@ function brace(f){
 // Someone flew into a wall: it stops them dead, dust jumps off it, and they
 // slide down.
 function hitWall(f){
-  const {at,x,z,speed}=f.slam,force=clamp((speed-1.6)/5,.25,1)
+  const {at,x,z,speed,through}=f.slam,force=clamp((speed-1.6)/5,.25,1)
   f.slam=null
+  if(through)return crash(f,through,at,new V(x,0,z),speed)
   if(!f.root.visible||state!=='fight'&&state!=='finish')return
   const near=f===me||faced===f||finish?.loser===f,gain=near?1:.5*(1-T.MathUtils.smoothstep(at.distanceTo(me.p),2,12))
   drawn.wall(at,new V(x,0,z),.7+.6*force)
@@ -467,6 +469,22 @@ function hitWall(f){
     }
   }
   if(!muted&&mix&&gain>.025)mix.wall(soundPan(at),gain*(.6+.4*force),!!f.walls?.some(b=>b.freightWall&&Math.abs(at.x-b.x)<b.w+.4&&Math.abs(at.z-b.z)<b.d+.4))
+}
+// Someone flew into a table or a stack of crates and went straight through.
+function crash(f,block,at,way,speed){
+  if(way.lengthSq()<1e-6)way.set(block.x-at.x,0,block.z-at.z)
+  way.normalize()
+  if(!props.smash(block,at,way,speed)||!f.root.visible)return
+  const near=f===me||faced===f||finish?.loser===f,gain=near?1:.6*(1-T.MathUtils.smoothstep(at.distanceTo(me.p),2,14))
+  const force=clamp(speed/6,.55,1),floor=height(at.x,at.z)
+  drawn.boards(at,way,.75+.45*force)
+  for(const [ahead,up] of [[0,0],[.45,.25]])turf.burst(new V(at.x+way.x*ahead,floor,at.z+way.z*ahead),force,'wood',way.clone().multiplyScalar(1.4),Math.max(.05,at.y-floor+up-.1))
+  if(near){
+    jolt=Math.max(jolt,.75+.4*force)
+    controller.rumble(1,240)
+    if(state==='fight'){impactTime=Math.max(impactTime,.09);impactAt=time}
+  }
+  if(!muted&&mix&&gain>.025)mix.smash(soundPan(at),gain)
 }
 function soundLandings(){
   if(state!=='fight'&&state!=='finish'){
@@ -776,13 +794,15 @@ function riverPile(b,p,pad,actor=null){
   }
   return false
 }
-function free(p,pad=.65,overRail=false,camera=false,contact=null,swimView=false){
+function free(p,pad=.65,overRail=false,camera=false,contact=null,swimView=false,through=false){
   if(tunnelContact(p,pad,contact))return false
   if(!camera&&inRampFlow(p.x,p.z,pad))return false
   if(ride.obstruction?.(p,pad,false,0,contact))return false
   if(!camera&&world.coastRocks.blocked(p.x,p.z,pad,terrainLevel))return false
   return !pineContact(p,pad)&&!world.blocks.some(b=>{
     if(swimView&&b.piles)return riverPile(b,p,pad)
+    // Boards fade out for the lens, and someone sent flying breaks them.
+    if(b.brittle&&(camera||through))return false
     if(b.palm&&b.stem)return !camera&&palmContact(b,p,pad,contact)
     return !(camera&&b.palm)&&!(overRail&&b.rail)&&(!b.deck||p.y<4.59)&&
       boxContact(p.x-b.x,p.z-b.z,b.w,b.d,pad,contact)&&!(camera&&b.span&&p.y+pad<spanUnderside(p.x,p.z,pad))
@@ -926,7 +946,7 @@ const ranks=[7,13,17,23,28,34,40]
 // light falls on their faces and on the side of the fight the camera is on.
 const sunward=Math.atan2(world.sun.x,world.sun.z)
 const shaded=(x,z)=>world.blocks.some(b=>{
-  if(b.w>.5||b.d>.5)return false
+  if(b.w>.5||b.d>.5||b.brittle)return false
   const dx=b.x-x,dz=b.z-z,along=dx*sin(sunward)+dz*cos(sunward)
   return along>-1.5&&along<9&&Math.abs(dx*cos(sunward)-dz*sin(sunward))<3.4
 })
@@ -975,7 +995,7 @@ function reset(){
   poseCarry=0
   clash.clear()
   footfalls.clear()
-  pendingFalls.clear();turf.clear();drawn.clear();thrown.length=0
+  pendingFalls.clear();turf.clear();drawn.clear();props.reset();thrown.length=0
   let launch=null
   if(drop?.route==='steel'){
     const [x,z]=drop.spawn
@@ -1530,7 +1550,7 @@ function roomBehind(p,way,far=3.4){
   for(let d=.8;d<far;d+=.8){
     const spot=p.clone().addScaledVector(way,d)
     spot.y=height(spot.x,spot.z)
-    if(stands.near(spot)||Math.abs(spot.y-p.y)>.45||!free(spot,.4)||inLake(spot.x,spot.z)||molten(spot.x,spot.z))return false
+    if(stands.near(spot)||Math.abs(spot.y-p.y)>.45||!free(spot,.4,false,false,null,false,true)||inLake(spot.x,spot.z)||molten(spot.x,spot.z))return false
   }
   return true
 }
@@ -1711,7 +1731,8 @@ function resolve(f,a,tip,contact,told=null){
       }
       else if(b.flung&&f===me&&hints-->0)message('Hit again before they land',.9)
       f.chaseAt=b.flung&&f!==me&&!f.remote&&!a.air&&Math.random()<(online.active?levels.normal:skill()).chase?elapsed+.16:null
-      b.root.rotation.y=b.slammed?f.root.rotation.y+PI:Math.atan2(-direction.x,-direction.z)
+      const away=b.hurled&&props.toward(b.p,direction,3)||direction
+      b.root.rotation.y=b.slammed?f.root.rotation.y+PI:Math.atan2(-away.x,-away.z)
     }
     if(drop)b.v.setScalar(0)
     // A slammed body carries the speed of the throw by itself.
@@ -1722,6 +1743,9 @@ function resolve(f,a,tip,contact,told=null){
     if(b.hp<=0&&!b.slammed){
       b.v.addScaledVector(direction,a.special?roomBehind(b.p,direction,5.2)?4:2:heavy?4.6:a.cross?3.9:3.2)
       if(!roomBehind(b.p,direction,4.4))b.v.clampLength(0,7.2)
+      // Into the furniture, if there is any just off the line.
+      const away=props.toward(b.p,direction,a.special?4.6:3.6)
+      if(away)b.v.copy(away.multiplyScalar(Math.max(9.4,Math.hypot(b.v.x,b.v.z)))).setY(0)
     }
     excite(b.hp<=0?1:drop?.85:counter?.7:kick||a.hook||a.upper?.4:.2)
   }
@@ -3469,7 +3493,7 @@ function hud(){
   ctx.stroke()
   const dot=(p,color,r)=>{ctx.fillStyle=color;ctx.beginPath();ctx.arc(150+p.x*mapScale,150+p.z*mapScale,r,0,tau);ctx.fill()}
   if(radius<680){
-    for(const b of world.blocks)if(b.w>.6)dot(b,'#b1a68c',4)
+    for(const b of world.blocks)if(b.w>.6&&!b.brittle)dot(b,'#b1a68c',4)
   }else for(const pin of outerPins)dot(pin,'#b1a68c',3)
   for(const f of alive)dot(f.p,'#ff7061',5)
   if(portal.gate.visible)dot(portal.destination,'#53edff',9)
@@ -3627,6 +3651,14 @@ const atlas=islandMap(scene,cam,()=>{
 },world.resortPalms)
 $('atlas').hidden=false
 $('online').hidden=false
+// The ring of a one on one lies between the two corners.
+const props=breakables(scene,{height:(x,z)=>height(x,z),blocks:world.blocks,free,low,rings:[
+  ...stages.map(([,x,z,tx,tz,look])=>{
+    const [ax,az]=safePoint(x,z),p=approach([2.85,2.35,1.82,1.4],new V(ax,height(ax,az),az),Math.atan2(tx-ax,az-tz))
+    return p?[(ax+p.x)/2,(az+p.z)/2,look]:[ax,az,look]
+  }),
+  ...fields.filter(([x,z])=>stages.every(s=>Math.hypot(s[1]-x,s[2]-z)>12)).map(([x,z],i)=>[x,z,['lawn','gym','row'][i%3]])
+]})
 reset()
 // Upload all roster meshes into the same lighting and shadow pipeline as
 // the match before starting its clock. Keep the warm-up off screen.
@@ -3638,7 +3670,7 @@ const warming=[]
 for(const f of roster)f.root.traverse(o=>{
   if(o.isSkinnedMesh&&o.frustumCulled){o.frustumCulled=false;warming.push(o)}
 })
-for(const effect of [drawn,streaks,turf])effect.warm()
+for(const effect of [drawn,streaks,turf,props])effect.warm()
 try{
   warmRoster(renderer,models,()=>draw(scene,3,0,false,[],0,true))
 }finally{
@@ -4714,6 +4746,11 @@ function render(now){
   if(state==='finish'&&finish?.lean)cam.rotateZ(finish.lean*(finish.tip??=Math.random()<.5?-1:1))
   for(const f of roster)if(f.slam)hitWall(f)
   if(pendingFalls.size)soundLandings()
+  {
+    const cast=state==='finish'?[finish?.loser]:ringView&&state==='fight'?ringView:[me],middle=new V()
+    for(const f of cast)middle.add(f?.sprawl??f?.p??me.p)
+    props.update(state==='fight'||state==='finish'?strideTime:dt,cam.position,middle.divideScalar(cast.length))
+  }
   // Both run on fight time, so they hang with a landed blow.
   if(state==='fight'||state==='finish'){
     streaks.update(strideTime,finish?.cast??[me,faced],dt)

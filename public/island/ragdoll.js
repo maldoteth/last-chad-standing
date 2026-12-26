@@ -35,11 +35,28 @@ export function ragdoll(rest,scale){
   let held=0,slammed=false,landed=Infinity
   let age=0,rested=0,tense=1,weight=1,hang=0
   // The hardest the trunk ran into something upright since the last look.
-  const face={x:0,z:0,depth:0},slam={at:new Vector3(),x:0,z:0,speed:0}
+  const face={x:0,z:0,depth:0},slam={at:new Vector3(),x:0,z:0,speed:0,through:null}
   let braked=0
+  // Boards give way to anyone who comes in with some speed, from the side or
+  // from above, and take a part of it. True once they have.
+  function crash(b){
+    for(let i=0;i<p.length;i++){
+      if(p[i].y-radius[i]*scale>b.top||!boxContact(p[i].x-b.x,p[i].z-b.z,b.w,b.d,radius[i]*scale,face))continue
+      const speed=p[i].distanceTo(before[i])*120
+      if(speed<1.7||i>7&&i<10)continue
+      b.broken=true
+      slam.at.copy(p[i]);slam.through=b;slam.speed=speed
+      slam.x=p[i].x-before[i].x;slam.z=p[i].z-before[i].z
+      for(let k=0;k<p.length;k++)before[k].lerp(p[k],.3)
+      return true
+    }
+    return false
+  }
   function meet(b,first){
+    if(b.brittle&&(b.broken||crash(b)))return
     let speed=0,x=0,z=0,at=0
     for(let i=0;i<p.length;i++){
+      if(b.brittle&&p[i].y>b.top)continue
       if(!boxContact(p[i].x-b.x,p[i].z-b.z,b.w,b.d,(radius[i]+(i<4?.04:0))*scale,face))continue
       const vx=(p[i].x-before[i].x)*120,vz=(p[i].z-before[i].z)*120,into=-(vx*face.x+vz*face.z)
       p[i].x+=face.x*face.depth;p[i].z+=face.z*face.depth
@@ -51,8 +68,8 @@ export function ragdoll(rest,scale){
       before[i].z=p[i].z-(back*face.z+slide*drag*face.x)/120
       before[i].y=p[i].y-(p[i].y-before[i].y)*(first?.8:.985)
     }
-    if(speed<2.2||braked>age-.5)return
-    braked=age
+    if(speed<2.2||braked>age-.5||b.brittle)return
+    braked=age;slam.through=null
     slam.at.copy(p[at]);slam.x=x;slam.z=z;slam.speed=speed
     // Flattened against it for a moment, then the body slides down.
     weight=.3;hang=.1+.02*Math.min(speed,6)
