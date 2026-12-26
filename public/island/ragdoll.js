@@ -147,6 +147,8 @@ export function ragdoll(rest,scale){
         before[i].subVectors(p[i],delta)
       }
     },
+    // Running into someone takes most of the speed.
+    slow(share){for(let i=0;i<p.length;i++)before[i].lerp(p[i],1-share)},
     // Hit once more: the trunk takes the new speed, the limbs trail behind.
     // Turn brings the feet up and the head down.
     strike(way,turn){

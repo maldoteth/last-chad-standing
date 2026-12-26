@@ -368,8 +368,8 @@ export function onlineMatch(game){
     else if(d.y==='h'){
       // The defender has the last word on a hit from out of range, or on
       // one that met their own strike halfway.
-      if(!b.remote&&(game.clashing||b.p.distanceTo(f.p)>4||b.evade>0||b.fall>0&&!(d.u&&b.smashed)))return
-      game.hit(f,b,{guard:!!d.guard,parry:!!d.parry,counter:!!d.counter,drop:!!d.drop,air:!!d.u,k:['j','k','f'].includes(d.k)?d.k:'j',
+      if(!b.remote&&(game.clashing||b.p.distanceTo(f.p)>(d.b?7:4)||b.evade>0||b.fall>0&&!(d.u&&b.smashed)))return
+      game.hit(f,b,{guard:!!d.guard,parry:!!d.parry,counter:!!d.counter,drop:!!d.drop,air:!!d.u,bowled:number(d.b,0,4),k:['j','k','f'].includes(d.k)?d.k:'j',
         damage:number(d.damage,0,60)})
     }
   }

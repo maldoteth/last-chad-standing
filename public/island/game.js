@@ -949,7 +949,7 @@ function reset(){
   poseCarry=0
   clash.clear()
   footfalls.clear()
-  pendingFalls.clear();turf.clear();paint.clear()
+  pendingFalls.clear();turf.clear();paint.clear();thrown.length=0
   let launch=null
   if(drop?.route==='steel'){
     const [x,z]=drop.spawn
@@ -1661,6 +1661,8 @@ function resolve(f,a,tip,contact,told=null){
     if(drop)b.v.setScalar(0)
     // A slammed body carries the speed of the throw by itself.
     if(!b.slammed)b.v.addScaledVector(direction,a.rush&&b.hp>0?1.1:a.kind==='f'?10:a.special?9:a.kind==='k'?twice(a)&&!a.second?1.8:6.6:a.hook||a.upper?4.8:a.cross?3.6:2.2)
+    if((drop&&b.flung||b.hp<=0)&&!b.slammed&&!a.air&&alive.length>2)thrown.push({b,by:f,at:elapsed,count:a.bowled??1})
+    if(a.bowled&&(f===me||b===me))panel.call(['Two down','Three down','Four down'][Math.min(2,a.bowled-2)],f===me,styles[f.id].ink,900)
     // The one that ends it takes them off their feet.
     if(b.hp<=0&&!b.slammed){
       b.v.addScaledVector(direction,a.special?roomBehind(b.p,direction,5.2)?4:2:heavy?4.6:a.cross?3.9:3.2)
@@ -1843,7 +1845,7 @@ function leap(f,k,b){
 // A blow with a run-up behind it sends them flying: metres a second back
 // and up. The foot throws them furthest, the knee lifts them.
 function hurl(a,b,direction){
-  const [back,up,spin]=a.special?[4.6,2.7,2.2]:kneeing(a)?[3,3.2,1]:flying(a)?a.kind==='k'?[4.6,2.5,2.4]:[4.1,2.2,2.2]:[3.4,2.1,1.8]
+  const [back,up,spin]=a.special?[4.6,2.7,2.2]:kneeing(a)?[3,3.2,1]:flying(a)?a.kind==='k'?[4.6,2.5,2.4]:[4.1,2.2,2.2]:a.bowled?[2.7,1.8,1.7]:[3.4,2.1,1.8]
   const far=roomBehind(b.p,direction.clone().setY(0).normalize(),4.2)?1:.6
   return {back:back*far,up,spin}
 }
@@ -2592,6 +2594,7 @@ function impactFrame(){
     a.done=!!a.landed||u>=contactEnd(a)-1e-6||b.evade>0
     a.checkFinish=!a.done&&b.p.distanceTo(f.p)<=a.reach+.06
   }
+  if(thrown.length)bowl()
   if(alive.some(f=>f.hp<=0))eliminations()
 }
 
@@ -2639,6 +2642,36 @@ function scored(b){
   panel.say(streakCalls[Math.min(me.spree,streakCalls.length-1)],'go',1200)
   message('+35 health')
   savour(b)
+}
+// In a crowd a body in flight takes down whoever it runs into. Whoever threw
+// it owns the hit, and those they knock over can take others with them.
+const thrown=[],bulk=new V()
+function bowl(){
+  for(let i=thrown.length-1;i>=0;i--){
+    const t=thrown[i],age=elapsed-t.at
+    if(age>.95||t.by.hp<=0){thrown.splice(i,1);continue}
+    if(age<.12||t.by.remote)continue
+    t.b.targets.chest.getWorldPosition(bulk)
+    const c=alive.find(c=>c!==t.b&&c!==t.by&&c.fall<=0&&c.evade<=0&&!c.heldBy&&c.swim<=0&&
+      Math.hypot(c.p.x-bulk.x,c.p.z-bulk.z)<.85&&bulk.y-c.p.y<1.7&&bulk.y>c.p.y-.2&&c.p.distanceTo(t.by.p)<6)
+    if(!c)continue
+    thrown.splice(i,1)
+    t.b.targets.air.slow(.4)
+    const told={guard:false,parry:false,counter:false,drop:true,air:false,bowled:t.count+1,k:'j',damage:7}
+    online.emit('h',{f:t.by.id,t:c.id,guard:false,parry:false,counter:false,damage:7,k:'j',drop:true,u:0,b:told.bowled})
+    strike(t.by,c,told)
+  }
+}
+// A hit decided elsewhere: by the other player, or by a body in the way.
+function strike(f,b,told){
+  const live=!told.bowled&&f.attack?.target===b&&f.attack.kind===told.k?f.attack:null
+  const a=live??{kind:told.k,age:0,duration:.4,target:b,reach:9,bowled:told.bowled}
+  const joint=a.kind==='k'?f.targets.legs[limb(a)][kneeing(a)?1:2]:f.targets.arms[a.cross?1:0][2]
+  const tip=joint.getWorldPosition(new V())
+  if(a.bowled)b.targets.chest.getWorldPosition(tip)
+  a.done=true
+  resolve(f,a,tip,told.guard?tip.clone():null,told)
+  if(b.hp<=0)eliminations()
 }
 function eliminations(){
   const beaten=alive.filter(f=>f.hp<=0)
@@ -3490,15 +3523,7 @@ const online=onlineMatch({
     if(dash){f.wind={age:0,time:.1,move:dashOf(f,dash),target:b};sprintOff(f,b);return}
     f.wind={age:0,time:styles[f.id].special.time,move:styles[f.id].special,target:b};windUp(f)
   },
-  hit(f,b,told){
-    const live=f.attack?.target===b&&f.attack.kind===told.k?f.attack:null
-    const a=live??{kind:told.k,age:0,duration:.4,target:b,reach:9}
-    const joint=a.kind==='k'?f.targets.legs[limb(a)][kneeing(a)?1:2]:f.targets.arms[a.cross?1:0][2]
-    const tip=joint.getWorldPosition(new V())
-    a.done=true
-    resolve(f,a,tip,told.guard?tip.clone():null,told)
-    if(b.hp<=0)eliminations()
-  }
+  hit:strike
 })
 $('online').onclick=()=>online.open()
 const initialTitle=$('title').innerHTML,initialSummary=$('summary').textContent
