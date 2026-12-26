@@ -520,6 +520,7 @@ function soundLandings(){
     }
     if(floor-(f.water??-9)>.05){
       const soil=soilAt(fallSite),hard=event.thrown||event.way||f.down!=null
+      if(me.launched===f&&$('notice').textContent===catchThem)notice=0
       fallSite.setY(floor)
       if(hard)drawn.ring(fallSite,soil,event.thrown||f.down!=null?1.15:.95)
       else drawn.puffs(fallSite,5,soil,.85)
@@ -1677,7 +1678,11 @@ function resolve(f,a,tip,contact,told=null){
   }
   else{
     b.guardImpact=null
-    if(tip)b.wear.bruise(tip,a.special?.95:kick?.5:a.hook||a.upper?.42:a.cross?.34:.22,body)
+    if(tip&&b.wear.bruise(tip,a.special?.95:kick?.5:a.hook||a.upper?.42:a.cross?.34:.22,body)){
+      // It gets everywhere.
+      if(!kick)f.wear.stain(a.cross?1:0,a.special?.4:.24)
+      f.wear.spatter(a.special?.12:.05);b.wear.spatter(a.special?.18:.08)
+    }
     b.wear.sweat(.02)
     // Sample the defender before cancelling an interrupted stride.
     const raisedLeg=b.attack?.kind==='k'?limb(b.attack):-1
@@ -1731,7 +1736,7 @@ function resolve(f,a,tip,contact,told=null){
         if(f===me)notice=0
         if(f===me||b===me)panel.call('Air smash',f===me,styles[f.id].ink,800)
       }
-      else if(b.flung&&f===me&&hints-->0)message('Hit again before they land',.9)
+      else if(b.flung&&f===me&&hints-->0)message(catchThem,.9)
       f.chaseAt=b.flung&&f!==me&&!f.remote&&!a.air&&Math.random()<(online.active?levels.normal:skill()).chase?elapsed+.16:null
       const away=b.hurled&&props.toward(b.p,direction,3)||direction
       b.root.rotation.y=b.slammed?f.root.rotation.y+PI:Math.atan2(-away.x,-away.z)
@@ -1905,6 +1910,7 @@ function dashIn(f,k,b){
 }
 // Someone knocked off their feet can be caught once more before they land.
 // They hang in the air while the attacker sprints in.
+const catchThem='Hit again before they land'
 let hints=3,tips=3,heartbeat=0
 function pursue(f,k,b){
   if(!strikeKey(k)||!b?.flung||b.smashed||b.hp<=0||b.fall<1.2||
@@ -1951,14 +1957,16 @@ function sprintOff(f,b){
   if(f!==me&&b!==me)return
   jolt=Math.min(1,jolt*.5+.2)
 }
+const swinging=f=>!!f?.attack&&!f.attack.landed&&!f.attack.done
 // Specials open with a readable wind-up: a sprint into range or a
 // full turn on the spot. A clean hit during it cancels the move.
 function windUp(f){
   if(f===me||f.p.distanceTo(me.p)<9){
     panel.call(styles[f.id].special.name,f===me,styles[f.id].ink)
     if(f===me)notice=0
-    // Cut to their face for a blink, then back to the fight.
-    if(single()&&!reducedCamera.matches){closeup={f,at:time};f.glare=true;fury.show(f,null,null,{flash:0,dim:.8,hold:.3,hue:styles[f.id].hue})}
+    // Cut to their face for a blink, then back to the fight. Not while a
+    // blow is on its way to that face.
+    if(single()&&!reducedCamera.matches&&!swinging(f.wind?.target)){closeup={f,at:time};f.glare=true;fury.show(f,null,null,{flash:0,dim:.8,hold:.3,hue:styles[f.id].hue})}
     drawn.ring(f.p,soilAt(f.p),.9)
     if(mix&&!muted)mix.charge(soundPan(f.p))
   }
@@ -2202,7 +2210,7 @@ function update(dt){
     if(f.hp<=0)continue
     const lay=f.fall
     f.flinch=Math.max(0,f.flinch-dt);f.fall=Math.max(0,lay-dt*fallPace(f))
-    f.wear.sweat(dt*(f.attack?.035:.005))
+    f.wear.sweat(dt*(f.attack?.035:.005));f.wear.bleed(dt)
     if(lay>.98&&f.fall<=.98)f.wear.soil(.34)
     if(f.sprung&&lay>.98&&f.fall<=.98&&mix&&!muted)mix.dash(soundPan(f.p),f===me?.8:.45)
     if(!f.fall)f.sprung=false
@@ -3037,7 +3045,7 @@ function rattle(frame,aim){
 // stand in the way, so they sit out these few frames.
 function faceShot(){
   const {f,at}=closeup,age=time-at,rival=f.wind?.target
-  if(age>.34||age<0||!rival){closeup=null;f.glare=false;return}
+  if(age>.34||age<0||!rival||swinging(rival)){closeup=null;f.glare=false;return}
   const chest=f.targets.chest.getWorldPosition(new V()),head=f.targets.head.getWorldPosition(new V())
   const ahead=rival.p.clone().sub(f.p).setY(0).normalize(),across=new V(ahead.z,0,-ahead.x)
   if(across.dot(profile.p.clone().sub(chest))<0)across.negate()

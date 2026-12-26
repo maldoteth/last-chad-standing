@@ -147,11 +147,13 @@ export function soundscape(ctx){
   // Several takes of every blow, so a combination never repeats itself.
   for(const [name,count] of Object.entries({jab:5,cross:5,hook:5,body:5,kick:5,crack:5,gore:5,ko:3,block:4,parry:2,
     fall:3,grab:2,swing:4,heave:4,charge:2,dash:3,heart:1,breath:3,wind:3,wood:3}))record(name,'fight/',count,true)
-  // Three men's voices, shared out so that nobody sounds like his rival.
-  for(const who of ['deep','mid','high'])
+  // Three men's voices and a woman's, shared out so that nobody sounds like
+  // their rival.
+  for(const who of ['deep','mid','high','woman'])
     for(const [kind,count] of [['strike',3],['hurt',3],['down',2]])
       record('voice_'+who+'_'+kind,'fight/',count,true)
-  const voices=[['deep',1],['high',.96],['mid',.98],['high',1.04],['mid',1.05],['deep',.95],['mid',.92],['high',1],['deep',1.05]]
+  const voices=[['deep',1],['high',.96],['mid',.98],['high',1.04],['mid',1.05],['deep',.95],['mid',.92],['high',1],['deep',1.05],
+    ['deep',.88],['woman',1]]
   const speech=new Map()
   function hush(id,fadeOut=.03){
     const now=speech.get(id)
