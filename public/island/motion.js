@@ -1218,6 +1218,8 @@ export function bindMotion(model,bones,get,cc){
       }
       grapple(f)
       rock(f,dt)
+      // Both feet stay on this side of the wall.
+      if(f.splat)for(const toe of toes)toe.z=Math.max(toe.z,-.13*scale)
       const s=shock
       hips.x+=s.x[0]*scale;hips.z+=s.z[0]*scale;hips.y+=Math.min(.02,s.y[0])*scale
       curl(clamp(s.pitch[0],-.7,.7),clamp(s.yaw[0],-.7,.7),clamp(s.roll[0],-.5,.5),0)

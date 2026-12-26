@@ -260,11 +260,13 @@ export function flipbook(scene,low){
     // Dust thrown out in a circle by a body that slams down.
     ring(point,tone,force=1){puffs(point,low?5:8,tone,1.15*force)},
     // A body slams into a wall: dust shoots out sideways along it.
-    wall(point,out,force=1){
+    wall(point,out,force=1,wire=false){
       const along=new T.Vector3(-out.z,0,out.x),count=low?4:7
       // It starts at the wall, behind the body.
       burst.copy(point).addScaledVector(out,-.12)
       splash.flash(burst,out,.4*force,{life:.08})
+      // Nothing to shake loose from a cage.
+      if(wire)return
       for(let i=0;i<count;i++){
         const a=(i+.6*Math.random())/count*2*Math.PI
         // Mostly down and to the sides, never a plume over the head.

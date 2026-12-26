@@ -42,6 +42,7 @@ import {gamepad} from './gamepad.js'
 import {levels,think} from './rival.js'
 import {newBout,rollCall,stages} from './bout.js'
 import {arenaFloor} from './arenaFloor.js'
+import {cage} from './cage.js'
 import {newLadder} from './ladder.js'
 import {sideView} from './sideView.js'
 import {clearing} from './clearing.js'
@@ -388,7 +389,7 @@ let paired=false,called=false
 const single=()=>!!bout||paired
 const cut=cutaway({height:(x,z)=>height(x,z)})
 const thicket=clearing(scene)
-const panel=fightHud(low),moveset=moveList($('moves'),low),lawn=meadow(scene,low,world),mat=arenaFloor(scene,(x,z)=>height(x,z),low)
+const panel=fightHud(low),moveset=moveList($('moves'),low),lawn=meadow(scene,low,world),mat=arenaFloor(scene,(x,z)=>height(x,z),low),pen=cage(scene,low)
 let unfaced=false
 const stageAt=(x,z)=>stages.reduce((best,s,i)=>Math.hypot(s[1]-x,s[2]-z)<Math.hypot(stages[best][1]-x,stages[best][2]-z)?i:best,0)
 let paraded=false
@@ -404,10 +405,11 @@ function openRing(x,z){
   stands.gather(x,z);thicket.open(x,z,13)
   const stage=stageAt(x,z),laid=mat.has(stage)
   mat.lay(stage,x,z)
+  if(stages[stage][5]==='gym')pen.raise(x,height(x,z),z)
   lawn.tend(x,z,laid?5.7:8.5,laid?0:1);unfaced=true
   iris.value=low?1.25:1.75
 }
-function closeRing(){paraded=false;fury.clear();closeup=null;spotlight.value.z=0;stands.leave();thicket.close();mat.lift();lawn.tend(0,0,0);iris.value=1}
+function closeRing(){paraded=false;fury.clear();closeup=null;spotlight.value.z=0;stands.leave();thicket.close();mat.lift();pen.lift();lawn.tend(0,0,0);iris.value=1}
 // The solo cage takes twenty minutes to cross the island. Online
 // matches start inside a smaller ring and close on a shared clock.
 const soloZone={wall:initialWall,warn:warning,close:closing}
@@ -457,10 +459,11 @@ function dig(p,force,travel){
 }
 // Whatever stands around a falling body is solid. Low things like rails and
 // crates are not: they go down with it.
+const upright=b=>!b.rail&&!b.deck&&!b.span&&!b.palm&&!b.piles&&!b.loose
 function brace(f){
   if(f.down==null&&f.fall<=0)f.walls=null
-  else f.walls??=world.blocks.filter(b=>!b.rail&&!b.deck&&!b.span&&!b.palm&&!b.piles&&!b.loose&&
-    Math.abs(f.p.x-b.x)<b.w+9&&Math.abs(f.p.z-b.z)<b.d+9)
+  else f.walls??=[...pen.on?pen.walls:[],...world.blocks.filter(b=>upright(b)&&
+    Math.abs(f.p.x-b.x)<b.w+9&&Math.abs(f.p.z-b.z)<b.d+9)]
 }
 // Someone flew into a wall: it stops them dead, dust jumps off it, and they
 // slide down.
@@ -470,7 +473,9 @@ function hitWall(f){
   if(through)return crash(f,through,at,new V(x,0,z),speed)
   if(!f.root.visible||state!=='fight'&&state!=='finish')return
   const near=f===me||faced===f||finish?.loser===f,gain=near?1:.5*(1-T.MathUtils.smoothstep(at.distanceTo(me.p),2,12))
-  drawn.wall(at,new V(x,0,z),.7+.6*force)
+  const wired=pen.on&&pen.past(at,.5)>0
+  if(wired)pen.hit(at,.45+.55*force)
+  drawn.wall(at,new V(x,0,z),.7+.6*force,wired)
   if(near){
     jolt=Math.max(jolt,.6+.5*force)
     controller.rumble(.5+.5*force,190)
@@ -478,7 +483,8 @@ function hitWall(f){
       impactTime=Math.max(impactTime,.05+.07*force);impactAt=time
     }
   }
-  if(!muted&&mix&&gain>.025)mix.wall(soundPan(at),gain*(.6+.4*force),world.blocks.some(b=>(b.freightWall||b.rail)&&Math.abs(at.x-b.x)<b.w+.5&&Math.abs(at.z-b.z)<b.d+.5))
+  if(wired&&!muted&&mix&&gain>.025)mix.cage(soundPan(at),gain*(.6+.4*force))
+  else if(!muted&&mix&&gain>.025)mix.wall(soundPan(at),gain*(.6+.4*force),world.blocks.some(b=>(b.freightWall||b.rail)&&Math.abs(at.x-b.x)<b.w+.5&&Math.abs(at.z-b.z)<b.d+.5))
 }
 // Someone flew into a table or a stack of crates and went straight through.
 function crash(f,block,at,way,speed){
@@ -807,6 +813,7 @@ function riverPile(b,p,pad,actor=null){
 }
 function free(p,pad=.65,overRail=false,camera=false,contact=null,swimView=false,through=false){
   if(tunnelContact(p,pad,contact))return false
+  if(pen.on&&!camera&&pen.past(p,pad)>0)return false
   if(!camera&&inRampFlow(p.x,p.z,pad))return false
   if(ride.obstruction?.(p,pad,false,0,contact))return false
   if(!camera&&world.coastRocks.blocked(p.x,p.z,pad,terrainLevel))return false
@@ -1553,12 +1560,13 @@ function seize(f,b){
   a.age*=1.4/a.duration;a.duration=1.4
   f.cd=Math.max(f.cd,a.duration-a.age)
 }
-// A body only takes off with open ground behind it. With a wall, water or a
-// drop there it goes down on the spot.
-function roomBehind(p,way,far=3.4){
+// A body only takes off with open ground behind it. With water, a drop or a
+// rock there it goes down on the spot. A wall is fine if it may stop them.
+function roomBehind(p,way,far=3.4,stopped=false){
   for(let d=.8;d<far;d+=.8){
     const spot=p.clone().addScaledVector(way,d)
     spot.y=height(spot.x,spot.z)
+    if(stopped&&(pen.on&&pen.past(spot,.4)>0||world.blocks.some(b=>upright(b)&&!b.brittle&&boxContact(spot.x-b.x,spot.z-b.z,b.w,b.d,.4))))return true
     if(stands.near(spot)||Math.abs(spot.y-p.y)>.45||!free(spot,.4,false,false,null,false,true)||inLake(spot.x,spot.z)||molten(spot.x,spot.z))return false
   }
   return true
@@ -1622,7 +1630,7 @@ function resolve(f,a,tip,contact,told=null){
   const counter=told?told.counter:!guard&&a.kind!=='f'&&!!(b.attack&&!b.attack.done&&b.attack.kind!=='f'&&heavy&&b.attack.age>b.attack.duration*.25||b.open>elapsed)
   const share=twice(a)?a.second?.65:.5:1
   // A heavy blow uses whatever stands behind them.
-  const solid=heavy&&!guard&&!parry&&!a.rush&&!a.air&&!(twice(a)&&!a.second)?backedUp(b.p,direction.clone().setY(0).normalize(),a.kind==='k'||a.special?1:.7):null
+  const solid=(heavy||a.special)&&!guard&&!parry&&!a.rush&&!a.air&&!(twice(a)&&!a.second)?backedUp(b.p,direction.clone().setY(0).normalize(),a.kind==='k'||a.special?1:.7):null
   const damage=told?told.damage:Math.round(parry?0:guard?(a.special?a.damage*.4:1.5):a.damage*share*(counter?1.3:1)+(solid?3:0))
   // The blow that ends it goes straight through the guard.
   if(guard&&!b.remote&&damage>=b.hp)guard=false
@@ -1769,7 +1777,7 @@ function resolve(f,a,tip,contact,told=null){
       b.fall=1.88;b.stun=0
       b.sprung=b===me||b.remote?a.air&&b.sprung:Math.random()<(online.active?levels.normal:skill()).spring
       if(b===me&&b.hp>0&&tips-->0)message((low?'Tap Dodge':'Press V')+' to spring up')
-      b.flung=a.kind!=='f'&&b.hp>0&&(a.air||solid?.boards||roomBehind(b.p,direction))
+      b.flung=a.kind!=='f'&&b.hp>0&&(a.air||solid?.boards||roomBehind(b.p,direction,3.4,true))
       b.smashed=!!a.air
       if(!a.bowled)f.launched=b.flung?b:null
       b.hurled=b.flung&&!a.air?hurl(a,b,direction):null
@@ -1780,7 +1788,7 @@ function resolve(f,a,tip,contact,told=null){
       }
       else if(b.flung&&!solid?.boards&&f===me&&hints-->0)message(catchThem,.9)
       f.chaseAt=b.flung&&f!==me&&!f.remote&&!a.air&&Math.random()<(online.active?levels.normal:skill()).chase?elapsed+.16:null
-      const away=b.hurled&&props.toward(b.p,direction,3)||direction
+      const away=b.hurled&&!pen.on&&props.toward(b.p,direction,3)||direction
       b.root.rotation.y=b.slammed?f.root.rotation.y+PI:Math.atan2(-away.x,-away.z)
     }
     if(drop)b.v.setScalar(0)
@@ -1801,7 +1809,7 @@ function resolve(f,a,tip,contact,told=null){
       b.v.addScaledVector(direction,a.special?roomBehind(b.p,direction,5.2)?4:2:heavy?4.6:a.cross?3.9:3.2)
       if(!roomBehind(b.p,direction,4.4))b.v.clampLength(0,7.2)
       // Into the furniture, if there is any just off the line.
-      const away=props.toward(b.p,direction,a.special?4.6:3.6)
+      const away=!pen.on&&props.toward(b.p,direction,a.special?4.6:3.6)
       if(away)b.v.copy(away.multiplyScalar(Math.max(9.4,Math.hypot(b.v.x,b.v.z)))).setY(0)
     }
     excite(b.hp<=0?1:drop?.85:counter?.7:kick||a.hook||a.upper?.4:.2)
@@ -2536,6 +2544,7 @@ function update(dt){
         f.p.z+=nz*depth+nx*detour
       }
     }
+    if(pen.on)pen.keep(f.p,berth-.06)
     ride.obstruction?.(f.p,.4,true,f===me?0:dt*2)
     pineContact(f.p,berth,true)
     world.coastRocks.slide(f.p,oldX,oldZ,terrainLevel)
@@ -3783,7 +3792,7 @@ const warming=[]
 for(const f of roster)f.root.traverse(o=>{
   if(o.isSkinnedMesh&&o.frustumCulled){o.frustumCulled=false;warming.push(o)}
 })
-for(const effect of [drawn,turf,props])effect.warm()
+for(const effect of [drawn,turf,props,pen])effect.warm()
 try{
   warmRoster(renderer,models,()=>draw(scene,3,0,false,[],0,true))
 }finally{
@@ -4922,6 +4931,7 @@ function render(now){
   }
   const focus=state==='map'?250:state==='menu'?1.65:closeUp||(ringView&&state==='fight'?profile.focus:crown!=null?cam.position.distanceTo(hero.p):cam.position.distanceTo(me.p)+8*(1-duel))
   const ending=state==='finish'
+  pen.update(state==='fight'||ending?strideTime:dt,cam.position,ending?finish.focus??focus:focus,time)
   if(unfaced&&(ringView||crown!=null)){mat.face(cam.position);unfaced=false}
   lawn.update(cam.position,time,state==='map'?[]:roster,state==='map')
   faced=state==='fight'&&!ride.active?subject(me):null

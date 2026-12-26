@@ -638,6 +638,17 @@ export function soundscape(ctx){
       }
       duck(.7,.2)
     },
+    // A body in the wire of the cage: a dull thud, then the links rattle out.
+    cage(pan,gain){
+      if(quiet)return
+      sample('fall',.62*gain,pan,1.05)
+      sample('body',.6*gain,pan,.8,0,2600)
+      for(let i=0;i<11;i++){
+        const late=.012+.042*i*(.7+.6*random())
+        sample('impactMetal_medium',.3*gain*Math.exp(-4.4*late),pan+.3*(random()-.5),1.5+1.3*random(),late)
+      }
+      duck(.75,.2)
+    },
     // Someone goes through a table: boards crack, then come down.
     smash(pan,gain){
       if(quiet)return
