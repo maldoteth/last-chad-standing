@@ -444,6 +444,30 @@ function soilAt(p){
     beachHeight(p.x,p.z,earth,height,world.onBeach)!=null?'sand':'grit'
 }
 function dig(p,force,travel){turf.burst(p,force,soilAt(p),travel)}
+// Whatever stands around a falling body is solid. Low things like rails and
+// crates are not: they go down with it.
+function brace(f){
+  if(f.down==null&&f.fall<=0)f.walls=null
+  else f.walls??=world.blocks.filter(b=>!b.rail&&!b.deck&&!b.span&&!b.palm&&!b.piles&&!b.loose&&
+    Math.abs(f.p.x-b.x)<b.w+9&&Math.abs(f.p.z-b.z)<b.d+9)
+}
+// Someone flew into a wall: it stops them dead, dust jumps off it, and they
+// slide down.
+function hitWall(f){
+  const {at,x,z,speed}=f.slam,force=clamp((speed-1.6)/5,.25,1)
+  f.slam=null
+  if(!f.root.visible||state!=='fight'&&state!=='finish')return
+  const near=f===me||faced===f||finish?.loser===f,gain=near?1:.5*(1-T.MathUtils.smoothstep(at.distanceTo(me.p),2,12))
+  drawn.wall(at,new V(x,0,z),.7+.6*force)
+  if(near){
+    jolt=Math.max(jolt,.6+.5*force)
+    controller.rumble(.5+.5*force,190)
+    if(state==='fight'){
+      impactTime=Math.max(impactTime,.05+.07*force);impactAt=time
+    }
+  }
+  if(!muted&&mix&&gain>.025)mix.wall(soundPan(at),gain*(.6+.4*force),!!f.walls?.some(b=>b.freightWall&&Math.abs(at.x-b.x)<b.w+.4&&Math.abs(at.z-b.z)<b.d+.4))
+}
 function soundLandings(){
   if(state!=='fight'&&state!=='finish'){
     pendingFalls.clear()
@@ -4359,6 +4383,7 @@ function render(now){
       f.bar.visible=state==='fight'&&f!==me&&f!==faced&&f.p.distanceTo(me.p)<8&&duel<.72
       if(!needsPose(f))continue
       poseBatch.push(f)
+      brace(f)
       f.pose(elapsed,f.moving||0,cam,true)
     }
     for(const f of poseBatch)retractPunch(f)
@@ -4681,11 +4706,13 @@ function render(now){
       if(free(next,.31)&&!molten(next.x,next.z)&&!inLake(next.x,next.z))f.p.set(next.x,height(next.x,next.z),next.z)
     }
     f.down+=step
+    brace(f)
     if(f.down>6)f.root.visible=false
     else f.pose(elapsed+f.down+(finalFall?finish.snap:0),0,cam)
   }
   if(state==='finish'&&finish.age>0)finishShot(dt)
   if(state==='finish'&&finish?.lean)cam.rotateZ(finish.lean*(finish.tip??=Math.random()<.5?-1:1))
+  for(const f of roster)if(f.slam)hitWall(f)
   if(pendingFalls.size)soundLandings()
   // Both run on fight time, so they hang with a landed blow.
   if(state==='fight'||state==='finish'){

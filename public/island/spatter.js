@@ -37,7 +37,7 @@ export function spatter(scene,low,light){
       flat varying float kind;
       void main(){
         vec3 m=normalize(n),view=normalize(seen),bounce=reflect(-view,m);
-        float glint=pow(max(0.,dot(bounce,normalize(sun))),40.)*4.,rim=pow(1.-max(0.,dot(m,view)),4.);
+        float glint=pow(max(0.,dot(bounce,normalize(sun))),40.)*4.,rim=pow(1.-clamp(dot(m,view),0.,1.),4.);
         vec3 c;
         if(kind>1.5)c=mix(vec3(7.,2.6,.55),vec3(9.,7.,4.4),fract(kind)*1.9);
         else if(kind>.5)c=skylight*(.35+.5*max(0.,bounce.y))+sunlight*glint*1.3+skylight*rim;

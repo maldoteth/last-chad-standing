@@ -625,6 +625,17 @@ export function soundscape(ctx){
       if(!sample('impactMetal_medium',.078*level,pan,1.43,.052))
         burst(3460,.047*level,.081,.052,pan)
     },
+    // A body against a wall. A steel container rings.
+    wall(pan,gain,steel){
+      if(quiet)return
+      if(!sample('fall',.95*gain,pan,1.12))burst(150,1.2*gain,.3,.003,pan,.007,90)
+      sample('body',.8*gain,pan,.7,0,2200)
+      if(steel){
+        sample('impactMetal_medium',.6*gain,pan,.42)
+        burst(118,.5*gain,.5,.004,pan,.004,84)
+      }
+      duck(.7,.2)
+    },
     landing(p,pan,gain,thrown,wet,wash){
       if(quiet)return
       const level=gain*(thrown?1:.8)

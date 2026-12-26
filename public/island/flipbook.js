@@ -24,7 +24,7 @@ const clips={
 const names=Object.keys(clips)
 const SMOKE=0,FIRE=1,FLASH=2
 const tones={
-  smoke:[.6,.56,.5],steel:[.72,.74,.78],turf:[.4,.32,.22],sand:[.68,.54,.37],ash:[.2,.185,.18],grit:[.33,.305,.275],
+  smoke:[.6,.56,.5],steel:[.72,.74,.78],turf:[.4,.32,.22],sand:[.68,.54,.37],ash:[.2,.185,.18],grit:[.33,.305,.275],rust:[.25,.205,.17],
   blood:[1,1,1]
 }
 const fires={}
@@ -219,10 +219,10 @@ export function flipbook(scene,low){
   }),1,haze.scene)
   const drops=spatter(scene,low,uniforms),splash=splashes(scene,low,uniforms)
   const live=[],marks=[],burning=new Map(),right=new T.Vector3(),up=new T.Vector3(),off=new T.Vector3(),still=new T.Vector3()
-  function play(kind,tone,point,size,{way=still,shift=0,delay=0,rate=1,opacity=1,glow=0,flip=false,life=0,on=null,hue=null}={}){
+  function play(kind,tone,point,size,{way=still,shift=0,delay=0,rate=1,opacity=1,glow=0,flip=false,life=0,on=null,hue=null,flat=false}={}){
     if(live.length>=most)live.shift()
     live.push({clip:clips[kind],tone:tones[tone]??tone,at:point.clone(),size,way:way.clone(),shift,
-      age:-delay,rate,opacity,glow,flip,life,on,hue,was:null,seed:Math.random()*40})
+      age:-delay,rate,opacity,glow,flip,life,on,hue,flat,was:null,seed:Math.random()*40})
   }
   // The jet is simulated once and seen from three sides. Take the closest.
   const jet=new T.Vector3()
@@ -243,11 +243,13 @@ export function flipbook(scene,low){
       const a=turn+(i+.5*Math.random())/count*2*Math.PI
       spread.set(Math.sin(a),0,Math.cos(a))
       if(travel)spread.multiplyScalar(.45).addScaledVector(travel,1).normalize()
-      spread.y=.3+.25*Math.random()
-      powder(at.copy(point).addScaledVector(spread,.12),spread,tone,size*(.75+.5*Math.random()),{delay:.03*Math.random(),rate:1.05+.3*Math.random(),opacity:.6})
+      spread.y=.12+.16*Math.random()
+      // Always from the side: head on a low jet looks like a ball.
+      play(pick(['side','other']),tone,at.copy(point).addScaledVector(spread,.12),size*(.8+.6*Math.random()),
+        {way:spread,flat:true,delay:.03*Math.random(),rate:1+.35*Math.random(),opacity:.42})
     }
   }
-  const back=new T.Vector3()
+  const back=new T.Vector3(),burst=new T.Vector3()
   return {
     ready,puffs,
     // Fire on a fist or a boot, called every frame. It streams off behind the
@@ -283,6 +285,20 @@ export function flipbook(scene,low){
     warm(){pools.warm();vapour.warm();splash.warm();drops.warm()},
     // Dust thrown out in a circle by a body that slams down.
     ring(point,tone,force=1){puffs(point,low?5:8,tone,1.15*force)},
+    // A body slams into a wall: dust shoots out sideways along it.
+    wall(point,out,force=1){
+      const along=new T.Vector3(-out.z,0,out.x),count=low?4:7
+      // It starts at the wall, behind the body.
+      burst.copy(point).addScaledVector(out,-.12)
+      splash.throw('star',burst,out,.5*force,{open:1.35,swirl:.15,wide:.09,count:9,bend:.1,life:.08})
+      for(let i=0;i<count;i++){
+        const a=(i+.6*Math.random())/count*2*Math.PI
+        // Mostly down and to the sides, never a plume over the head.
+        spread.copy(along).multiplyScalar(Math.cos(a)).addScaledVector(out,.35+.5*Math.random())
+        spread.y+=Math.min(.3,Math.sin(a))
+        powder(at.copy(burst).addScaledVector(spread,.1),spread,'rust',force*(.6+.6*Math.random()),{shift:.34,delay:.05*Math.random(),rate:.8+.3*Math.random(),opacity:.45})
+      }
+    },
     // Powder in a fighter's colour bursts out one way.
     blast(point,way,tone,size,shift=.3){powder(point,way,tone,size,{shift,opacity:.8,glow:4})},
     // Weight runs from .5 for a jab to 2.2 for the blow that ends a fight.
@@ -298,10 +314,12 @@ export function flipbook(scene,low){
       const spray=way.clone();spray.y+=.16
       splash.throw('star',point,way,.3+.3*weight,{on,open:.62,swirl:.15,wide:.1,count:9,bend:.12,life:.06+.02*weight})
       // A crown round the fist, and on a hard blow a second one that shoots
-      // out on the far side.
-      const wet=!body||weight>1.6,kind=wet?'blood':'sweat',swirl=(Math.random()<.5?-1:1)*(.9+.5*Math.random())
-      splash.throw(kind,point,spray,.31+.09*weight,{on,open:.95,swirl,count:11,wide:.15,life:.3+.07*weight})
-      if(weight>=.7)splash.throw(kind,point,spray,.34+.25*weight,{on,open:.42,swirl:swirl*.8,count:13,wide:.14,bend:.3,life:.32+.08*weight})
+      // out on the far side. A shot to the body only bursts out of the back:
+      // round a waist it would read as cloth.
+      const from=burst.copy(point),wet=!body||weight>1.6,kind=wet?'blood':'sweat',swirl=(Math.random()<.5?-1:1)*(.9+.5*Math.random())
+      if(body&&wet)from.copy(point).addScaledVector(way,.3)
+      else splash.throw(kind,point,spray,.31+.09*weight,{on,open:.95,swirl,count:11,wide:.15,life:.3+.07*weight})
+      if(weight>=.7)splash.throw(kind,from,spray,.34+.25*weight,{on,open:.42,swirl:swirl*.8,count:13,wide:.14,bend:.3,life:.32+.08*weight})
       drops.throw(kind,point,spray,(low?5:14)*(.5+weight),2+1.6*weight,ground)
       // Smoke shoots out of the punch, through to the other side, and a little of
       // it back round the fist.
@@ -366,7 +384,7 @@ export function flipbook(scene,low){
         const a=clip.reach[k],b=clip.reach[k+1],now=a+(b-a)*u
         const frame=Math.min(frames-1.001,k+u)
         const old=T.MathUtils.smoothstep(s.age*s.rate,.085,.33)
-        vapour.put(s.at,s.size,Math.cos(tilt)*side,Math.sin(tilt),clip,frame,s.shift,1,s.tone,s.opacity*(1-old*old*old),a/now,b/now,s.glow*Math.exp(-s.age*17),.49*old,s.seed,s.hue??ember)
+        vapour.put(s.at,s.size,Math.cos(tilt)*side,Math.sin(tilt),clip,frame,s.shift,s.flat?.4+.6*Math.min(1,Math.abs(ahead)):1,s.tone,s.opacity*(1-old*old*old),a/now,b/now,s.glow*Math.exp(-s.age*17),.49*old,s.seed,s.hue??ember)
       }
       if(!lit)fireAt()
       // The nearest fires throw light, never quite steady.

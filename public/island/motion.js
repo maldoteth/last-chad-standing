@@ -944,7 +944,8 @@ export function bindMotion(model,bones,get,cc){
     heap.step(dt,(x,z,y)=>{
       const h=ground(x,z)
       return h-y>.6?f.p.y:h
-    })
+    },f.walls)
+    if(heap.slam.speed){f.slam={...heap.slam,at:heap.slam.at.clone()};heap.slam.speed=0}
     f.sprawl=(f.sprawl??new V()).addVectors(heap.p[0],heap.p[1]).multiplyScalar(.5)
     q1.copy(f.root.quaternion).invert()
     heap.p.forEach((v,i)=>here[i].copy(v).sub(f.p).applyQuaternion(q1))

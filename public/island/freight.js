@@ -74,7 +74,8 @@ function paint(color,code,port,low){
   }
   const map=new T.CanvasTexture(canvas)
   map.colorSpace=T.SRGBColorSpace;map.anisotropy=4
-  return new T.MeshStandardMaterial({map,roughness:.69,metalness:.24})
+  // Some stand open, so the inside shows as well.
+  return new T.MeshStandardMaterial({map,roughness:.69,metalness:.24,side:T.DoubleSide,shadowSide:T.BackSide})
 }
 
 export function freight(part,low){

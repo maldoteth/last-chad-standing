@@ -63,7 +63,7 @@ const cut=(wet,light=false)=>`
   // How far inside the splash a point lies, where across its tongue, how close
   // to the tip and how wide the tongue is there.
   vec4 tongues(){
-    float v=at.y,loose=smoothstep(.12,.45,age);
+    float v=max(0.,at.y),loose=smoothstep(.12,.45,age);
     sum=lean=tip=wide=0.;
     // Edges are never quite straight, and the waves run outward.
     float sway=.018*sin(v*17.-age*9.+at.x*3.+vForm.x)+.009*sin(v*39.-age*16.-at.x*5.);
@@ -76,13 +76,13 @@ const cut=(wet,light=false)=>`
       float middle=(i+.62*a)/vLook.y*TAU+vForm.z*(.45+.9*c)*pow(v,1.35);
       float off=mod(at.x-middle+TAU*.5,TAU)-TAU*.5;
       off=off*arc+sway*v*(1.+thread);
-      float s=(v-tail)/max(.02,head-tail);
+      float s=(v-tail)/max(.02,head-tail),knob=(s-.9)*(s<.9?5.:12.);
       float full=vForm.w*(.55+.75*a)*(1.-.6*age*age)*(.86+.3*sin(v*15.+a*20.-age*7.));
       ${wet?`if(s>0.&&s<1.){
         // Broad where it leaves the fist, then a sickle with two points.
         float w=full*mix(1.,1.75*pow(s,.75),loose)*pow(1.-s,.85);
         // A thread carries a drop at its end.
-        w=mix(w,full*(.15*pow(1.-s,.3)*mix(1.,s,loose)+.2*exp(-pow((s-.9)*(s<.9?5.:12.),2.))),thread);
+        w=mix(w,full*(.15*pow(1.-s,.3)*mix(1.,s,loose)+.2*exp(-knob*knob)),thread);
         // At the end it pinches off.
         w*=1.-smoothstep(.38,.9,age)*(.72+.7*sin(s*(8.+7.*b)+a*20.+sin(s*5.+c*9.)));
         add(w-abs(off),off/max(.004,w),s,w);
@@ -149,7 +149,7 @@ export function splashes(scene,low,uniforms){
         if(dot(front,view)<0.)front=-front;
         vec3 n=normalize(normalize(across)*(bend*1.25+streak*.2)+front*(1.05-.85*abs(bend))+normalize(along)*(smoothstep(.75,1.,t.z)*.7+.2*ripple));
         vec3 toSun=normalize(mat3(viewMatrix)*sun),upward=mat3(viewMatrix)*vec3(0.,1.,0.),bounce=reflect(-view,n);
-        float facing=max(.1,dot(n,view)),fresnel=.045+.955*pow(1.-facing,5.);
+        float facing=clamp(dot(n,view),.1,1.),fresnel=.045+.955*pow(1.-facing,5.);
         float spark=max(0.,dot(bounce,toSun)),glint=pow(spark,140.)*10.+pow(spark,26.)*.5;
         float sky=smoothstep(-.25,.7,dot(bounce,upward));`
   const liquid=(options,wet,colour,head='')=>new T.ShaderMaterial({...options,uniforms,vertexShader:shape,
