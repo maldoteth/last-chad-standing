@@ -41,20 +41,31 @@ function moveFor(f,a){
 const windShare=.44
 // Frames between the two blows of a double kick.
 const doubleGap=7
-// Each fighter keeps their own guard over the shared footwork: where the
-// lead and rear fists sit from the head, how low the hips are, how far
-// the chest leans, and how lively the rhythm is.
+// Each fighter stands in their own way over the shared footwork: where the
+// lead and rear fists sit from the head, how low the hips are, how far the
+// chest leans, how much the body turns side on, how wide and how long the feet
+// are set, how much they bounce and sway, and how lively the rhythm is.
 const guards=[
-  {lead:[.21,-.11,.33],rear:[-.19,-.12,.21],hold:.6,low:.022,lean:.04,pace:.92},
-  {lead:[.17,-.06,.3],rear:[-.13,-.06,.15],hold:.6,low:.008,lean:.03,pace:1},
-  {lead:[.19,-.16,.35],rear:[-.17,-.14,.22],hold:.6,low:.035,lean:.07,pace:.86},
-  {lead:[.15,-.06,.27],rear:[-.12,-.05,.13],hold:.65,low:.015,lean:.04,pace:1.12},
-  {lead:[.17,-.13,.33],rear:[-.12,-.06,.15],hold:.55,low:0,lean:.01,pace:1.06},
-  {lead:[.18,-.01,.29],rear:[-.16,-.02,.18],hold:.6,low:-.012,lean:0,pace:.9},
-  {lead:[.17,-.1,.31],rear:[-.12,-.06,.14],hold:.55,low:.01,lean:.02,pace:1.02},
-  {lead:[.2,-.08,.35],rear:[-.19,-.11,.2],hold:.6,low:.012,lean:.02,pace:1.1},
-  {lead:[.24,-.24,.38],rear:[-.22,-.2,.3],hold:.6,low:.025,lean:.07,pace:.84},
-  {lead:[.23,-.17,.4],rear:[-.2,-.15,.27],hold:.62,low:.016,lean:.05,pace:.82}
+  // Luchador: arms open, ready to grab.
+  {lead:[.32,-.12,.36],rear:[-.31,-.1,.3],hold:.85,low:.05,lean:.08,turn:0,wide:1.3,long:.92,bob:0,sway:.02,pace:.92},
+  // BMF Fighter: a brawler with his chest out and his hands low.
+  {lead:[.24,-.27,.33],rear:[-.21,-.17,.2],hold:.8,low:.012,lean:-.03,turn:.06,wide:1.15,long:1,bob:.006,sway:.012,pace:1},
+  // Dave: a wrestler, low and long with both hands out in front.
+  {lead:[.16,-.3,.46],rear:[-.14,-.32,.36],hold:.85,low:.095,lean:.19,turn:0,wide:1.3,long:1.02,bob:0,sway:.014,pace:.86},
+  // John: a boxer behind a tight, high guard, always on his toes.
+  {lead:[.09,-.07,.22],rear:[-.09,-.06,.17],hold:.9,low:.022,lean:.09,turn:.05,wide:1,long:.95,bob:.016,sway:.022,pace:1.12},
+  // BMF Blue: a kickboxer side on, the lead hand hanging low.
+  {lead:[.2,-.38,.31],rear:[-.09,-.08,.15],hold:.85,low:0,lean:-.04,turn:-.24,wide:.85,long:1.12,bob:.014,sway:0,pace:1.06},
+  // Malik: Muay Thai, tall and square with the long guard.
+  {lead:[.12,.03,.46],rear:[-.12,.02,.15],hold:.85,low:-.02,lean:-.02,turn:.1,wide:1.1,long:.8,bob:.008,sway:0,pace:.9},
+  // Mike: a heavyweight in the shoulder roll, one arm across the body.
+  {lead:[.05,-.4,.2],rear:[-.09,-.05,.14],hold:.85,low:.014,lean:-.03,turn:-.2,wide:1.1,long:1.05,bob:0,sway:.018,pace:.92},
+  // Luchador Azul: a high flyer who never stops swaying.
+  {lead:[.29,.02,.33],rear:[-.27,-.25,.24],hold:.85,low:.05,lean:.05,turn:0,wide:1.3,long:.9,bob:.01,sway:.05,pace:1.1},
+  // Based Chad: hands wide and low, walking forward.
+  {lead:[.27,-.26,.4],rear:[-.25,-.22,.32],hold:.75,low:.045,lean:.1,turn:0,wide:1.25,long:1,bob:0,sway:.01,pace:.84},
+  // Kayne Famooser: short, square and solid, elbows in.
+  {lead:[.15,-.13,.37],rear:[-.14,-.12,.27],hold:.75,low:.02,lean:.05,turn:.06,wide:1.1,long:.95,bob:0,sway:0,pace:.82}
 ]
 // Room past the wrist or ankle at contact: the rest of the fist or foot,
 // then how far the face or the ribs stand out in front of the rival.
@@ -1178,7 +1189,16 @@ export function bindMotion(model,bones,get,cc){
       // The performer sat low between moves. Stand up out of the knees.
       hips.y+=.048*scale*Math.max(stance*(1-.65*going),smoothstep(proud,.1,.8))
       hips.y-=style.low*stance*scale*(1-.65*going)
-      if(stance>.01)curl(style.lean*stance,0,0,-.8)
+      if(stance>.01){
+        const still=stance*(1-going),beat=t*5.6*style.pace+f.id
+        hips.y-=style.bob*scale*still*(.5+.5*Math.cos(beat*2))
+        hips.x+=style.sway*scale*still*Math.sin(beat*.5)
+        curl(style.lean*stance,style.turn*stance,-1.4*style.sway*still*Math.sin(beat*.5),-.8)
+        for(const toe of toes){
+          toe.x*=1+(style.wide-1)*still
+          toe.z*=1+(style.long-1)*still
+        }
+      }
       grapple(f)
       rock(f,dt)
       const s=shock
