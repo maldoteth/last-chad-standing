@@ -24,7 +24,7 @@ const clips={
 const names=Object.keys(clips)
 const SMOKE=0,FIRE=1,FLASH=2
 const tones={
-  smoke:[.6,.56,.5],steel:[.72,.74,.78],turf:[.4,.32,.22],sand:[.68,.54,.37],ash:[.2,.185,.18],grit:[.33,.305,.275],rust:[.25,.205,.17],
+  smoke:[.6,.56,.5],steel:[.72,.74,.78],turf:[.25,.195,.13],sand:[.68,.54,.37],ash:[.2,.185,.18],grit:[.33,.305,.275],rust:[.25,.205,.17],wood:[.33,.265,.19],
   blood:[1,1,1]
 }
 const fires={}
@@ -297,6 +297,16 @@ export function flipbook(scene,low){
         spread.copy(along).multiplyScalar(Math.cos(a)).addScaledVector(out,.35+.5*Math.random())
         spread.y+=Math.min(.3,Math.sin(a))
         powder(at.copy(burst).addScaledVector(spread,.1),spread,'rust',force*(.6+.6*Math.random()),{shift:.34,delay:.05*Math.random(),rate:.8+.3*Math.random(),opacity:.45})
+      }
+    },
+    // A body goes through boards: a flash where they give, and wood dust that
+    // shoots on with it.
+    boards(point,way,force=1){
+      splash.throw('star',point,way,.55*force,{open:1.25,swirl:.15,wide:.09,count:11,bend:.1,life:.08})
+      for(let i=0,count=low?2:3;i<count;i++){
+        spread.copy(way).multiplyScalar(.5+.7*Math.random())
+        spread.x+=(Math.random()-.5)*1.5;spread.z+=(Math.random()-.5)*1.5;spread.y+=.05+.22*Math.random()
+        powder(at.copy(point).addScaledVector(spread,.12),spread.normalize(),'wood',force*(.55+.45*Math.random()),{shift:.2,delay:.03+.07*Math.random(),rate:.85+.3*Math.random(),opacity:.38})
       }
     },
     // Powder in a fighter's colour bursts out one way.

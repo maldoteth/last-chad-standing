@@ -146,7 +146,7 @@ export function soundscape(ctx){
   record('impactMetal_medium','',1,false,()=>'impactMetal_medium_000')
   // Several takes of every blow, so a combination never repeats itself.
   for(const [name,count] of Object.entries({jab:5,cross:5,hook:5,body:5,kick:5,block:4,parry:2,ko:2,
-    fall:3,grab:2,swing:4,heave:4,charge:2,breath:3}))record(name,'fight/',count,true)
+    fall:3,grab:2,swing:4,heave:4,charge:2,breath:3,wood:3}))record(name,'fight/',count,true)
   // Three men's voices, each pitched for more than one fighter.
   for(const [who,hurt] of [['deep',2],['mid',3],['high',3]])
     for(const [kind,count] of [['strike',3],['hurt',hurt],['down',2]])
@@ -635,6 +635,16 @@ export function soundscape(ctx){
         burst(118,.5*gain,.5,.004,pan,.004,84)
       }
       duck(.7,.2)
+    },
+    // Someone goes through a table: boards crack, then come down.
+    smash(pan,gain){
+      if(quiet)return
+      if(!sample('wood',1.05*gain,pan,.94)){
+        burst(1500,.7*gain,.05,0,pan,.002,700)
+        burst(420,.8*gain,.16,.01,pan,.004,170)
+      }
+      sample('body',.7*gain,pan,.8,.01,2600)
+      duck(.7,.25)
     },
     landing(p,pan,gain,thrown,wet,wash){
       if(quiet)return
