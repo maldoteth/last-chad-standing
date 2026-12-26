@@ -45,7 +45,7 @@ import {sideView} from './sideView.js'
 import {clearing} from './clearing.js'
 import {cutaway} from './cutaway.js'
 import {breakables} from './breakables.js'
-import {strikeTrails,torn} from './strikes.js'
+import {torn} from './strikes.js'
 import {flipbook} from './flipbook.js'
 import {ringside} from './crowd.js'
 import {meadow} from './meadow.js'
@@ -69,7 +69,7 @@ function resize(){
 window.onresize=resize;resize()
 let resized=false
 window.addEventListener('resize',()=>{resized=true})
-const streaks=strikeTrails(scene,low),drawn=flipbook(scene,low),turf=torn(scene,low)
+const drawn=flipbook(scene,low),turf=torn(scene,low)
 const stands=ringside(scene,{height,clear:p=>free(p,.36),low}),ringCentre=new V()
 const scree=rockfall(scene,low)
 // Start the roster transfers before generating the terrain. Neither
@@ -3721,12 +3721,12 @@ const warming=[]
 for(const f of roster)f.root.traverse(o=>{
   if(o.isSkinnedMesh&&o.frustumCulled){o.frustumCulled=false;warming.push(o)}
 })
-for(const effect of [drawn,streaks,turf,props])effect.warm()
+for(const effect of [drawn,turf,props])effect.warm()
 try{
   warmRoster(renderer,models,()=>draw(scene,3,0,false,[],0,true))
 }finally{
   for(const o of warming)o.frustumCulled=true
-  for(const effect of [drawn,streaks,turf])effect.clear()
+  for(const effect of [drawn,turf])effect.clear()
   renderer.setRenderTarget(null)
 }
 select(0)
@@ -4810,14 +4810,9 @@ function render(now){
   else if(state==='finish'&&!finish.replay&&finish.replayed==null)film.record(...finish.cast,strideTime)
   // Both run on fight time, so they hang with a landed blow.
   if(state==='fight'||state==='finish'){
-    streaks.update(strideTime,finish?.cast??[me,faced],dt)
     turf.update(strideTime);drawn.update(strideTime,dt,cam)
-  }else if(state==='menu'&&!showing||crown!=null){
-    // The same drawings while picking a fighter and round the winner.
-    const f=crown==null?poser:hero
-    streaks.update(dt,[f,null],dt)
-    drawn.update(dt,dt,cam)
-  }else{streaks.clear();drawn.clear()}
+  }else if(state==='menu'&&!showing||crown!=null)drawn.update(dt,dt,cam)
+  else drawn.clear()
   ride.shadeTyres?.(cam.position,state==='fight'||state==='finish')
   world.animate(time,dt,cam.position,state==='menu',me,state==='fight'?radius:initialWall,state==='fight'?alive:[],state==='map'?atlas.shadow:null,strideTime,bagSound,strokeSound)
   if(state==='fight'||state==='finish'){
