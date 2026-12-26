@@ -4816,6 +4816,7 @@ function render(now){
   }else if(state==='menu'&&!showing||crown!=null)drawn.update(dt,dt,cam)
   else drawn.clear()
   ride.shadeTyres?.(cam.position,state==='fight'||state==='finish')
+  world.sunset(!!bout&&state!=='menu'&&state!=='map'&&stages[stageAt(me.p.x,me.p.z)][5]==='beach')
   world.animate(time,dt,cam.position,state==='menu',me,state==='fight'?radius:initialWall,state==='fight'?alive:[],state==='map'?atlas.shadow:null,strideTime,bagSound,strokeSound)
   if(state==='fight'||state==='finish'){
     trackPalmPose(me,0)

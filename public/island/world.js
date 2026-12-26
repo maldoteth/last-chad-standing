@@ -167,6 +167,9 @@ export function build(scene,low){
   let seed=47
   const random=()=> (seed=seed*16807%2147483647)/2147483647
   const sun=new V(-.52,.87,-.44).normalize()
+  // Sunset stands over the sea off Palm beach. The light comes in steeper than
+  // the disc sits, so shadows stay near the feet and faces stay bright.
+  const noon=sun.clone(),setting=new V(.11,.29,.95).normalize(),beam=sun.clone()
   const weather=horizon(scene,sun)
   const skyFill=new T.HemisphereLight(0xc8d9ed,0xd5b492,1.14)
   const groundTint=skyFill.groundColor.clone(),daylight=skyFill.color.clone()
@@ -1473,9 +1476,25 @@ export function build(scene,low){
     }
     return Promise.all(pending)
   })
-  const lightRight=new V().crossVectors(new V(0,1,0),sun).normalize()
-  const lightUp=new V().crossVectors(sun,lightRight).normalize()
-  return {portrait,sun,trail:(x,z)=>paths.distance(x/scale,z/scale),blocks,tunnel,sea,ready,branchMask,weather,onBeach,resortPalms,rockRoom:coastCamera.room,coastRocks:coastCamera,animate(t,dt,eye,menu,player,radius=initialWall,fighters=[],tour=null,strideTime=dt,bagSound=null,strokeSound=null){
+  const lightRight=new V(),lightUp=new V()
+  const aim=()=>{
+    lightRight.crossVectors(new V(0,1,0),beam).normalize()
+    lightUp.crossVectors(beam,lightRight).normalize()
+  }
+  aim()
+  let dusk=0
+  const sunset=on=>{
+    if(+on===dusk)return
+    dusk=+on
+    sun.copy(on?setting:noon)
+    beam.copy(on?new V(.62,.62,.5).normalize():noon);aim()
+    key.color.set(on?0xffb070:0xffedcd)
+    rim.color.set(on?0xffd0a0:0xffe2be)
+    daylight.set(on?0xd9c3d2:0xc8d9ed)
+    airTint.set(on?0xc48f6c:0x889790)
+    weather.uniforms.dusk.value=sea.dusk.value=dusk
+  }
+  return {portrait,sun,sunset,trail:(x,z)=>paths.distance(x/scale,z/scale),blocks,tunnel,sea,ready,branchMask,weather,onBeach,resortPalms,rockRoom:coastCamera.room,coastRocks:coastCamera,animate(t,dt,eye,menu,player,radius=initialWall,fighters=[],tour=null,strideTime=dt,bagSound=null,strokeSound=null){
     weather.update(t);islands.update(t);mountain(t,eye);outer.update(t,eye,tour)
     mooring(t,eye,tour,sea.swellHeight)
     // Inside Furnace Crown the lake replaces the daylight bouncing off
@@ -1533,8 +1552,8 @@ export function build(scene,low){
     center.set(0,0,0)
     center.addScaledVector(lightRight,snap(anchor.dot(lightRight)))
     center.addScaledVector(lightUp,snap(anchor.dot(lightUp)))
-    center.addScaledVector(sun,anchor.dot(sun))
-    key.position.copy(center).addScaledVector(sun,depth)
+    center.addScaledVector(beam,anchor.dot(beam))
+    key.position.copy(center).addScaledVector(beam,depth)
     wind.value=t
     duneEye.value.copy(eye)
     updateGrove?.(eye,!!tour)
@@ -1647,6 +1666,7 @@ function rockWaterline(batches,shapes,low,cape,islands){
   return {map:beach.map,cape:offshore.map,jets}
 }
 function ocean(scene,low,reefs,outer,mooring,washMap,film){
+  const dusk={value:0}
   const fluid=createFluid({bounds:{min:{x:-29,y:31},max:{x:-1,y:53}},bed:(x,z)=>earth(x*scale,z*scale),level:0,cell:low?.65:.45})
   // Sample the actual bed, including inlets and headlands. Store the
   // shoreline band in one channel and a seamless wind field in the other.
@@ -1738,7 +1758,7 @@ function ocean(scene,low,reefs,outer,mooring,washMap,film){
   const field=new T.DataTexture(data,n,n,T.RedFormat)
   field.magFilter=field.minFilter=T.LinearFilter
   const mat=new T.ShaderMaterial({
-    uniforms:{...film,t:{value:0},field:{value:field},shoals:{value:shoals},reefs:{value:reefs},seabed:{value:outer.seabed},
+    uniforms:{...film,dusk,t:{value:0},field:{value:field},shoals:{value:shoals},reefs:{value:reefs},seabed:{value:outer.seabed},
       rockLine:{value:washMap.map},capeLine:{value:washMap.cape},
       swimmer:{value:new T.Vector4(0,0,0,0)},swimPower:{value:0},
       tugFromWorld:{value:mooring.inverse},tugPosition:{value:mooring.position}},
@@ -1754,7 +1774,7 @@ function ocean(scene,low,reefs,outer,mooring,washMap,film){
         swellSlope=waveSample.yz;
         gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);
       }`,
-    fragmentShader:waterOptics+surfaceFilm+runup+`varying vec3 wp;varying vec2 swellSlope;uniform float t;uniform sampler2D field,shoals,reefs;
+    fragmentShader:waterOptics+surfaceFilm+runup+`varying vec3 wp;varying vec2 swellSlope;uniform float t,dusk;uniform sampler2D field,shoals,reefs;
     uniform highp sampler2D seabed;
     uniform sampler2D rockLine,capeLine;
     uniform vec4 swimmer;
@@ -1940,7 +1960,7 @@ function ocean(scene,low,reefs,outer,mooring,washMap,film){
       float steepness=(.11+.095*lip)*beach*mix(.56,1.,laceMask);
       N.xz-=onshore*steepness*liftSea;
       N=normalize(N);
-      vec3 sky=vec3(.55,.74,.86);
+      vec3 sky=mix(vec3(.55,.74,.86),vec3(.92,.47,.24),dusk);
       vec3 col=mix(vec3(.034,.265,.209),vec3(.006,.046,.087),smoothstep(.08,1.82,depth+.24*roll));
       float shallows=smoothstep(.05,.4,depth)*(1.-smoothstep(.56,2.1,depth));
       float caustic=1.-smoothstep(.01,.115,abs(.63*roll+.37*chop-.51));
@@ -1963,14 +1983,14 @@ function ocean(scene,low,reefs,outer,mooring,washMap,film){
       // Broaden unresolved highlights and conserve their energy as the
       // camera rises from the beach to the district overview.
       float power=mix(134.,26.,smoothstep(.04,.44,footprint));
-      vec3 sun=normalize(vec3(-.52,.87,-.44));
+      vec3 sun=normalize(mix(vec3(-.52,.87,-.44),vec3(.11,.29,.95),dusk));
       float spec=pow(clamp(dot(reflect(-eye,N),sun),0.,1.),power)*power/134.;
       spec*=.46+.54*smoothstep(.16,.75,chop);
       float foam=smoothstep(.093,.172,h)*smoothstep(.5,.86,chop);
       col=mix(col,vec3(.76,.95,.94),.82*bowFoam);
       foam=max(foam,bowFoam);
       col+=vec3(.22,.32,.34)*foam*(1.-smoothstep(.08,.32,footprint));
-      col+=vec3(2.63,2.31,1.89)*spec;
+      col+=mix(vec3(2.63,2.31,1.89),vec3(6.,3.,1.2),dusk)*spec;
       float churn=clamp(.42*wash+breaker*(.35+.63*froth),0.,.89);
       vec3 foamLight=mix(vec3(.83,.96,.97),vec3(.51,.73,.75),
         resolvedSea*(1.-smoothstep(.18,.75,froth))*(1.-.7*lip));
@@ -2101,7 +2121,7 @@ function ocean(scene,low,reefs,outer,mooring,washMap,film){
       float seaMask=mix(.35+ripple,1.,smoothstep(.16,.88,max(whitewater,haze)));
       // The stairwell remains dry as the lattice translates over it.
       if(abs(wp.x-195.)<2.13&&abs(wp.z-120.25)<4.7)discard;
-      gl_FragColor=vec4(mix(col,vec3(.34,.472,.516),haze),seaMask);
+      gl_FragColor=vec4(mix(col,mix(vec3(.34,.472,.516),vec3(.78,.43,.27),dusk),haze),seaMask);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }`
@@ -2182,7 +2202,7 @@ function ocean(scene,low,reefs,outer,mooring,washMap,film){
       void main(){vec2 d=gl_PointCoord-.5;gl_FragColor=vec4(.93,1.,1.,.62*foam*exp(-10.*dot(d,d)));}`
   })))
   let next=0
-  return {fluid,swellHeight,waveVertex,shoals,update(t,dt,player){
+  return {fluid,swellHeight,waveVertex,shoals,dusk,update(t,dt,player){
     mat.uniforms.t.value=t
     mat.uniforms.swimPower.value=player?.swim?player.wakePower:0
     if(player?.wakePower>0){
