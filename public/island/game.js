@@ -1752,9 +1752,9 @@ function resolve(f,a,tip,contact,told=null){
   const personal=f===me||b===me
   const at=contact??tip
   // Everyone near the lens gets their hits drawn, not only the player.
+  const ends=b.hp<=0&&!b.remote
+  const weight=ends?2.2:a.special?1.8:a.rush?.9:felled||a.dash||a.bowled?1.45:counter?1.25:kick?1.05:a.hook||a.upper?.92:a.cross?.74:.5
   if(a.kind!=='f'&&at&&(!guard||contact)&&(personal||at.distanceTo(cam.position)<15)){
-    const ends=b.hp<=0&&!b.remote
-    const weight=ends?2.2:a.special?1.8:a.rush?.9:felled||a.dash||a.bowled?1.45:counter?1.25:kick?1.05:a.hook||a.upper?.92:a.cross?.74:.5
     drawn.hit(at,direction,{weight,guard,parry,body,on:body?b.targets.chest:b.targets.head,floor:b.p,soil:weight>1?soilAt(b.p):null,
       signed:a.special||a.rush||a.air||ends?'hue'+f.id:null})
     if(!guard&&!body&&weight>.7){
@@ -1768,7 +1768,7 @@ function resolve(f,a,tip,contact,told=null){
     const source=contact??tip??b.p
     const gain=personal?1:.48*(1-T.MathUtils.smoothstep(source.distanceTo(me.p),1.8,11))
     if(gain>.025){
-      mix.hit(a,guard,soundPan(source),gain,speed,{from:f.id,to:b.id,parry,special:!!a.special||!!a.air,last:b.hp<=0})
+      mix.hit(a,guard,soundPan(source),gain,speed,{from:f.id,to:b.id,parry,weight,special:!!a.special||!!a.air,last:b.hp<=0})
     }
   }
   if(personal){
@@ -4749,7 +4749,7 @@ function render(now){
   {
     const cast=state==='finish'?[finish?.loser]:ringView&&state==='fight'?ringView:[me],middle=new V()
     for(const f of cast)middle.add(f?.sprawl??f?.p??me.p)
-    props.update(state==='fight'||state==='finish'?strideTime:dt,cam.position,middle.divideScalar(cast.length))
+    props.update(state==='fight'||state==='finish'?strideTime:dt,cam.position,middle.divideScalar(cast.length),me.preview)
   }
   // Both run on fight time, so they hang with a landed blow.
   if(state==='fight'||state==='finish'){
