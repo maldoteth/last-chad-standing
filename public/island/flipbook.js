@@ -298,6 +298,8 @@ export function flipbook(scene,low){
       }else drops.throw('sweat',far,way,low?6:22,3.4,ground)
       if(heavy)powder(far,way,'smoke',.55+.7*weight,{on,shift:-.12,opacity:low?.4:.58,rate:1.15-.15*weight})
     },
+    // Whatever is in the air goes, the stains on the floor stay.
+    still(){live.length=0;splash.clear();drops.clear()},
     clear(){live.length=marks.length=0;for(const d of [pools,vapour])d.mesh.visible=false;splash.clear();drops.clear()},
     // The first moments play on through a frozen hit, then hang with it.
     update(dt,real,cam){

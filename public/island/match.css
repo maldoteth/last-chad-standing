@@ -213,6 +213,13 @@
 @media(max-aspect-ratio:1/1){#shout:not([data-tone=plain],[data-tone=go]){top:66%}}
 #cut{position:fixed;inset:0;background:#030d12;opacity:0;pointer-events:none;z-index:1}#cut.on{animation:cut .5s ease-out}
 @keyframes cut{0%,18%{opacity:1}100%{opacity:0}}
+/* The last blow once more, between two black bars. */
+#replay{--bar:clamp(26px,9vh,92px);position:fixed;inset:0;pointer-events:none;z-index:1;box-sizing:border-box;border:solid #030d12;border-width:var(--bar) 0;color:#fff;text-transform:uppercase;transform-origin:50% 50%}
+#replay[hidden]{display:none}
+#replay{font:italic 400 clamp(15px,2.1vw,34px)/1 Anton,Impact,sans-serif;letter-spacing:.06em;padding:max(14px,2.2vh) max(4.5vw,env(safe-area-inset-left));text-shadow:0 2px 10px #0009;animation:letterbox .35s cubic-bezier(.2,.8,.2,1)}
+#replay::before{content:'';display:inline-block;width:.52em;height:.52em;margin-right:.45em;border-radius:50%;background:#ff3b2f;vertical-align:.06em;animation:onair 1s steps(2,jump-none) infinite}
+@keyframes letterbox{from{border-width:0}}
+@keyframes onair{to{opacity:.25}}
 /* A one on one needs no map, cars or portals. */
 #hud.duel :is(#map,#power,#top button:not([aria-label]),#touch [data-key=q]){display:none}
 #power,#top button:not([aria-label]){transition:opacity .25s,visibility .25s}

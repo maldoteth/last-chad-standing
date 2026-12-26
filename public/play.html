@@ -96,7 +96,7 @@ button:active,#go:hover{filter:brightness(.8)}
 @media(pointer:coarse){#pins button:before{content:'';position:absolute;inset:-7px}#districts button{min-height:35px}}
 @media(max-height:540px){#route small{font-size:10px}#route{gap:4px}#districts button{font-size:12px}}
 </style>
-<canvas id="world"></canvas><div id="hurt"></div><div id="cut" aria-hidden="true"></div>
+<canvas id="world"></canvas><div id="hurt"></div><div id="cut" aria-hidden="true"></div><div id="replay" hidden>Replay</div>
 <div id="hud" hidden>
 <div id="clock"><strong id="stats"></strong><span id="status"></span></div><div id="notice"></div>
 <div id="top"><button data-switch="sound" aria-label="Mute sound" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4zM15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"/><path class="off" d="M4 4l16 16"/></svg></button><button data-switch="music" aria-label="Turn music off" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17.5V5.6l10-2v11.7"/><circle cx="6.6" cy="17.5" r="2.4"/><circle cx="16.6" cy="15.3" r="2.4"/><path class="off" d="M4 4l16 16"/></svg></button><button id="pause" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 5v14M15.5 5v14"/></svg></button></div>
