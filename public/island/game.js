@@ -3341,7 +3341,7 @@ function rewind(){
     return spot
   }).find(spot=>height(spot.x,spot.z)-floor<.7&&free(spot,.2)&&sees(spot,winner.p)&&sees(spot,blow.clone().setY(floor)))
   if(!eye)return
-  finish.replay={eye,look:blow.clone().addScaledVector(ahead,.1).setY(blow.y-.24)}
+  finish.replay={eye,look:blow.clone().addScaledVector(ahead,.1).setY(Math.max(floor+.95,blow.y-.42))}
   drawn.still();film.start();flash()
   $('replay').hidden=false
 }
@@ -3353,9 +3353,11 @@ function replayShot(dt){
     drawn.still();flash()
     return 0
   }
-  // Creep in, and let the view be carried along a little as the body goes.
-  const head=finish.loser.targets.head.getWorldPosition(new V())
-  look.lerp(head.lerp(look,.35),1-Math.exp(-dt*3.4))
+  // Creep in, and go along with the body as it falls.
+  if(film.shown){
+    const {chest,head}=finish.loser.targets,body=chest.getWorldPosition(new V()).lerp(head.getWorldPosition(new V()),.25)
+    look.lerp(body,1-Math.exp(-dt*3.6*clamp(1.5/cam.aspect,1,3)))
+  }
   cam.position.copy(eye).lerp(look,Math.min(.16,.07*film.age))
   cam.lookAt(look)
   cam.rotateZ(.05)
