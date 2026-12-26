@@ -22,7 +22,7 @@ Terrain uses WebP-encoded 1K colour and OpenGL normal textures from Poly Haven u
 
 The woodland uses [Forest Leaves 03](https://polyhaven.com/a/forest_leaves_03), [Bark Brown 02](https://polyhaven.com/a/bark_brown_02), [Fern 02](https://polyhaven.com/a/fern_02) and the leaf atlas from [Island Tree 01](https://polyhaven.com/a/island_tree_01) under the same CC0 license. Foliage uses WebP cutouts with combined opacity maps.
 
-The original seven character exports are from the Last Chad Standing production scene. Based Chad is built from the same scene: his face, hair, build and kit are new, on the shared body. The terrain license does not apply to the fighters.
+The original seven character exports are from the Last Chad Standing production scene. Based Chad is built from the same scene: his face, hair, build and kit are new, on the shared body. Kayne Famooser is an original model made for the game from our own character art, on the same skeleton. The terrain license does not apply to the fighters.
 
 The [Open Motion Project by ACCAD, The Ohio State University](https://accad.osu.edu/research/motion-lab/mocap-system-and-data) supplies the [Male 2 motion captures](https://accad.osu.edu/sites/accad.osu.edu/files/Male2_bvh.zip) under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). The fighters use A1 Stand, C3 Run, D9 Victory 1, E1 Jab Left, E4 Cross Right, E6 Hook Right, E7 Uppercut Left, E8 Bounce, E10 Body Hook Right, E14 Body Cross Right, E16 Body Jab Left, G2 Front Kick, G4 Spinning Back Kick, G5 Back Kick, G9 Roundhouse Right T2, G15 Roundhouse Body Right, G18 Push Kick Right, G19 Reverse Spin Crescent Left, G20 Reverse Spin Crescent Right and Extended 3.
 

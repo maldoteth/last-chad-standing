@@ -61,6 +61,8 @@ export function fighterSelect(styles,game){
       const beaten=place>0&&place<stop,crowned=climb.crowned(id)
       b.className=(own?'own':foe?'foe':beaten?'beaten':'')+(crowned?' crowned':'')
       b.style.order=String(place)
+      // A climb only shows the rivals drawn for it.
+      b.hidden=climb.on&&!own&&!place
       b.setAttribute('aria-pressed',String(theirs==null?own:foe))
       b.setAttribute('aria-label',styles[id].name+(own&&theirs!=null?', your fighter':beaten?', beaten':'')+(crowned?', ladder champion':''))
       b.disabled=climb.on||own&&theirs!=null
@@ -70,7 +72,7 @@ export function fighterSelect(styles,game){
     skill.hidden=ground.hidden=theirs==null||climb.on
     ladder.hidden=theirs!=null
     const reached=climb.reached(mine)
-    ladder.textContent=reached?'LADDER: FIGHT '+(reached+1)+' OF '+climb.total:'LADDER: BEAT ALL '+climb.total
+    ladder.textContent=reached?'LADDER: FIGHT '+(reached+1)+' OF '+climb.total:'LADDER: BEAT '+climb.total
     where.textContent=game.stages[stage]?.[0]??'Random stage'
     for(const {b,level} of grades)b.setAttribute('aria-pressed',String(level===game.level))
   }

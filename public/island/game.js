@@ -2896,7 +2896,7 @@ function champion({falls,time}){
   state='over'
   crownOn(me,true)
   $('hud').hidden=true
-  cover('Last Chad<br><b>Standing</b>',portraits[me.id]+' beat all '+climb.total+'  /  '+
+  cover('Last Chad<br><b>Standing</b>',portraits[me.id]+' beat '+climb.total+' rivals  /  '+
     (falls?falls+(falls>1?' losses':' loss'):'Unbeaten')+'  /  '+Math.floor(time/60)+':'+seconds,'CLIMB AGAIN',styles[me.id].ink)
   $('leave').textContent='MAIN MENU'
   onward=()=>{climb.start(me.id);nextRival()}

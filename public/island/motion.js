@@ -53,7 +53,8 @@ const guards=[
   {lead:[.18,-.01,.29],rear:[-.16,-.02,.18],hold:.6,low:-.012,lean:0,pace:.9},
   {lead:[.17,-.1,.31],rear:[-.12,-.06,.14],hold:.55,low:.01,lean:.02,pace:1.02},
   {lead:[.2,-.08,.35],rear:[-.19,-.11,.2],hold:.6,low:.012,lean:.02,pace:1.1},
-  {lead:[.24,-.24,.38],rear:[-.22,-.2,.3],hold:.6,low:.025,lean:.07,pace:.84}
+  {lead:[.24,-.24,.38],rear:[-.22,-.2,.3],hold:.6,low:.025,lean:.07,pace:.84},
+  {lead:[.23,-.17,.4],rear:[-.2,-.15,.27],hold:.62,low:.016,lean:.05,pace:.82}
 ]
 // Room past the wrist or ankle at contact: the rest of the fist or foot,
 // then how far the face or the ribs stand out in front of the rival.
@@ -377,7 +378,7 @@ export function bindMotion(model,bones,get,cc){
   // How each winner holds their arms, left and right: the upper arm, then
   // the forearm, each as out, up and forward.
   const flex=[[.93,.2,.2],[-.3,.93,.16]],wide=[[.72,.66,.12],[.4,.9,.1]],high=[[.42,.88,.2],[.12,.98,.1]]
-  const poses=[null,[flex,flex],[wide,wide],[high,flex],[flex,flex],[flex,high],[wide,wide],null,[flex,flex]]
+  const poses=[null,[flex,flex],[wide,wide],[high,flex],[flex,flex],[flex,high],[wide,wide],null,[flex,flex],[high,high]]
   const grip=new V(),outward=new V(),collar=new V(),crest=new V()
   const elbow=new V(),bow=new V()
   let wrist=.06
