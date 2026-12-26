@@ -11,7 +11,7 @@ import {driverRig} from './driverRig.js'
 import {V,sin,cos,PI,clamp} from './world.js'
 import {land as height} from './field.js'
 
-const names=['Luchador','BMF_Fighter','Dave','John','BMF_Fighter_Blue','Malik','Mike','Based_Chad']
+const names=['Luchador','BMF_Fighter','Dave','John','BMF_Fighter_Blue','Malik','Mike','Based_Chad','Kayne_Famooser']
 const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
 const Q=T.Quaternion
 const xAxis=new V(1,0,0),yAxis=new V(0,1,0),zAxis=new V(0,0,1)

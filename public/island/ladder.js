@@ -1,5 +1,5 @@
 import {levels} from './rival.js'
-// The ladder: beat every other fighter one after another. Every rival
+// The ladder: beat eight other fighters one after another. Every rival
 // is sharper than the one before and waits on a different stage. A climb is
 // saved after each fight, and a finished one earns the fighter a crown.
 const climbKey='lcs-ladder',crownKey='lcs-crowns'
@@ -31,7 +31,8 @@ function blend(a,b,t){
 }
 
 export function newLadder(fighters,grounds){
-  const total=fighters-1
+  // One stage for each fight, so a big roster sends eight of its rivals.
+  const total=Math.min(fighters-1,grounds)
   let run=null,level=null
   const climbs=read(climbKey),crowns=read(crownKey)
   // This fighter's last climb, if it still makes sense.
@@ -58,7 +59,7 @@ export function newLadder(fighters,grounds){
     crowned:who=>who in crowns,
     start(who){
       run=saved(who)??{who,step:0,falls:0,time:0,stages:shuffled(grounds).slice(0,total),
-        rivals:shuffled(fighters).filter(id=>id!==who)}
+        rivals:shuffled(fighters).filter(id=>id!==who).slice(0,total)}
       sharpen()
     },
     spend(seconds){if(run)run.time+=seconds},

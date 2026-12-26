@@ -32,7 +32,10 @@ export const styles=[
     special:{name:'Capoeira kick',rush:['jab','backfist','axe','cross','round'],wind:'spin',time:.36,key:'k',kick:'compass',damage:25}},
   {name:'Based Chad',dash:{j:'overhand',k:'knee'},school:'Freestyle wrestler',hands:['overhand','bodycross','high','hook'],kicks:['knee','front','rib'],
     hand:1.1,kick:.9,grab:1.42,warm:['bodyjab','overhand','high'],pace:.96,tempo:.92,regen:1.06,hue:new Color(.02,.16,1),
-    special:{name:'Based slam',rush:['bodyjab','high','bodycross','overhand'],wind:'rush',time:.4,key:'f',damage:32}}
+    special:{name:'Based slam',rush:['bodyjab','high','bodycross','overhand'],wind:'rush',time:.4,key:'f',damage:32}},
+  {name:'Kayne Famooser',dash:{j:'superman',k:'side'},school:'Commando',hands:['bodycross','upper','overhand'],kicks:['side','knee','rib'],
+    hand:1.18,kick:1.06,grab:1.2,warm:['cross','upper','side'],pace:.92,tempo:.86,regen:1.2,hue:new Color(.62,.72,.02),
+    special:{name:'Off the leash',rush:['bodycross','side','overhand','bodyjab','upper'],wind:'spin',time:.4,key:'k',kick:'back',damage:31}}
 ]
 // The same colour for the page, a touch deeper so white letters stand out on it.
 for(const s of styles)s.ink=new Color(...s.hue.toArray().map(v=>v**1.5)).getStyle()
