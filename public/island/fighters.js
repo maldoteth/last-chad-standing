@@ -11,7 +11,7 @@ import {driverRig} from './driverRig.js'
 import {V,sin,cos,PI,clamp} from './world.js'
 import {land as height} from './field.js'
 
-const names=['Luchador','BMF_Fighter','Dave','John','BMF_Fighter_Blue','Malik','Mike']
+const names=['Luchador','BMF_Fighter','Dave','John','BMF_Fighter_Blue','Malik','Mike','Based_Chad']
 const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
 const Q=T.Quaternion
 const xAxis=new V(1,0,0),yAxis=new V(0,1,0),zAxis=new V(0,0,1)
@@ -439,7 +439,9 @@ export async function loadRoster(progress,low){
     progress(++count,names.length)
     return scene
   }))
-  return [...models,clone(models[0])]
+  // The blue Luchador shares the first model and keeps his place on the list.
+  models.splice(7,0,clone(models[0]))
+  return models
 }
 
 // Only inspect compiler output on a failed link. The normal path uses

@@ -1,5 +1,5 @@
 import {levels} from './rival.js'
-// The ladder: beat the other seven fighters one after another. Every rival
+// The ladder: beat every other fighter one after another. Every rival
 // is sharper than the one before and waits on a different stage. A climb is
 // saved after each fight, and a finished one earns the fighter a crown.
 const climbKey='lcs-ladder',crownKey='lcs-crowns'

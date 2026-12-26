@@ -33,7 +33,7 @@ function stored(key,value){
 }
 
 export function onlineMatch(game){
-  const {low,roster,styles,portraits}=game
+  const {low,roster,styles,portraits}=game,cast=styles.length
   const self=crypto.randomUUID(),$=id=>document.getElementById(id)
   const panel=make('section');panel.id='lobby';panel.hidden=true;panel.setAttribute('aria-label','Online lobby')
   const layer=make('div');layer.id='tags'
@@ -107,13 +107,13 @@ export function onlineMatch(game){
   }
   function freeFighter(want,others){
     const taken=new Set(others.map(p=>p.fighter))
-    for(let i=0;i<seats;i++){const f=(want+i)%seats;if(!taken.has(f))return f}
+    for(let i=0;i<cast;i++){const f=(want+i)%cast;if(!taken.has(f))return f}
     return want
   }
   function onMembers(list){
     const before=new Set(people.map(p=>p.id)),wasHost=hosting()
     people=list.filter(p=>Number.isFinite(p.joined)).map(p=>({...p,name:clean(p.name,16)||'Player',
-      fighter:Number.isInteger(p.fighter)&&p.fighter>=0&&p.fighter<seats?p.fighter:0}))
+      fighter:Number.isInteger(p.fighter)&&p.fighter>=0&&p.fighter<cast?p.fighter:0}))
     for(const p of people){
       names.set(p.id,p.name)
       if(p.id!==self&&!before.has(p.id)&&before.size)tell('',p.name+' joined')
@@ -212,13 +212,13 @@ export function onlineMatch(game){
     const taken=new Set(),slots=[]
     for(const p of arena.duel?order.slice(0,2):order){
       let f=p.fighter
-      while(taken.has(f))f=(f+1)%seats
+      while(taken.has(f))f=(f+1)%cast
       taken.add(f)
       slots.push({f,peer:p.id,name:p.name})
     }
     if(arena.duel){
       if(slots.length<2){
-        const f=(slots[0].f+1+Math.floor(Math.random()*(seats-1)))%seats
+        const f=(slots[0].f+1+Math.floor(Math.random()*(cast-1)))%cast
         slots.push({f,peer:null,name:portraits[f]})
       }
       const stage=stages[settings.stage]?settings.stage:Math.floor(Math.random()*stages.length)
@@ -227,7 +227,10 @@ export function onlineMatch(game){
       publish()
       return
     }
-    if(settings.bots||slots.length<2)for(let f=0;f<seats;f++)if(!taken.has(f))slots.push({f,peer:null,name:portraits[f]})
+    if(settings.bots||slots.length<2){
+      const spare=portraits.map((name,f)=>({f,peer:null,name})).filter(s=>!taken.has(s.f)).sort(()=>Math.random()-.5)
+      slots.push(...spare.slice(0,seats-slots.length))
+    }
     const turn=Math.random()*Math.PI*2,mix=islandSpawns.slice().sort(()=>Math.random()-.5)
     slots.forEach((s,i)=>{
       const a=turn+i*Math.PI*2/slots.length
@@ -241,7 +244,7 @@ export function onlineMatch(game){
     return m&&typeof m.id==='string'&&arenas[m.arena]&&Array.isArray(m.slots)&&m.slots.length>1&&m.slots.length<=seats&&
       (!arenas[m.arena].duel||m.slots.length===2&&!!stages[m.stage])&&
       Array.isArray(m.order)&&m.order.length<=seats&&new Set(m.slots.map(s=>s?.f)).size===m.slots.length&&
-      m.slots.every(s=>Number.isInteger(s.f)&&s.f>=0&&s.f<seats&&Math.abs(s.x)<400&&Math.abs(s.z)<400)
+      m.slots.every(s=>Number.isInteger(s.f)&&s.f>=0&&s.f<cast&&Math.abs(s.x)<400&&Math.abs(s.z)<400)
   }
   function begin(m,from){
     if(match||m?.id===played||!valid(m)||from!==self&&host()?.id!==from)return
@@ -540,7 +543,7 @@ export function onlineMatch(game){
     const step=n=>{
       const others=people.filter(p=>p.id!==self).map(p=>p.fighter)
       let f=me.fighter
-      do f=(f+n+seats)%seats
+      do f=(f+n+cast)%cast
       while(others.includes(f)&&f!==me.fighter)
       me.fighter=f
       game.pick(f);publish();draw()

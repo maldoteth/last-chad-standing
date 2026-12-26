@@ -941,6 +941,7 @@ function shotZoom(value){
 // Each spot has at least 15 m of sunlit ground round it: the resort lawn, the
 // lawn by the pool, the lake shore, the west meadow and the beach.
 const fields=[[108,76],[62,-22],[-280.4,0],[24,62],[-60,258]]
+// A battle royale has eight fighters: the player and one rival per rank.
 const ranks=[7,13,17,23,28,34,40]
 // Which way the sun stands. The first rivals come from the other side, so the
 // light falls on their faces and on the side of the fight the camera is on.
@@ -1033,11 +1034,12 @@ function reset(){
   bridgeShoulder=0;bridgeAim.setScalar(0);flank=felled=0
   scree.clear()
   if(online.active){startOnline();return}
-  const others=roster.filter(f=>f!==me)
   const pair=drop?.pair
   const rival=roster[drop?.rival??(selection+1)%portraits.length]
+  const others=roster.filter(f=>f!==me).sort(()=>Math.random()-.5)
+    .sort((a,b)=>(b===rival)-(a===rival)).slice(0,ranks.length)
   const exploring=drop?.route==='roam'
-  const lineup=exploring?[me]:pair?[me,rival]:roster
+  const lineup=exploring?[me]:pair?[me,rival]:[me,...others]
   if(pair){
     const p=approach([2.85,2.35,1.82,1.4])
     const [x,z]=p?[p.x,p.z]:safePoint(me.p.x+2.45,me.p.z)

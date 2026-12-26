@@ -29,7 +29,10 @@ export const styles=[
     special:{name:'Lights out',rush:['jab','overhand','bodycross','hook','cross'],wind:'rush',time:.38,key:'j',hand:'high',damage:30}},
   {name:'Luchador Azul',dash:{j:'cross',k:'cartwheel'},school:'High flyer',hands:['jab','backfist','cross'],kicks:['axe','back','crescent','rib'],
     hand:.9,kick:1.1,grab:1.02,warm:['jab','backfist','axe'],pace:1.1,tempo:1.08,regen:1.14,hue:new Color(0,.85,.62),
-    special:{name:'Capoeira kick',rush:['jab','backfist','axe','cross','round'],wind:'spin',time:.36,key:'k',kick:'compass',damage:25}}
+    special:{name:'Capoeira kick',rush:['jab','backfist','axe','cross','round'],wind:'spin',time:.36,key:'k',kick:'compass',damage:25}},
+  {name:'Based Chad',dash:{j:'overhand',k:'knee'},school:'Freestyle wrestler',hands:['overhand','bodycross','high','hook'],kicks:['knee','front','rib'],
+    hand:1.1,kick:.9,grab:1.42,warm:['bodyjab','overhand','high'],pace:.96,tempo:.92,regen:1.06,hue:new Color(.02,.16,1),
+    special:{name:'Based slam',rush:['bodyjab','high','bodycross','overhand'],wind:'rush',time:.4,key:'f',damage:32}}
 ]
 // The same colour for the page, a touch deeper so white letters stand out on it.
 for(const s of styles)s.ink=new Color(...s.hue.toArray().map(v=>v**1.5)).getStyle()
