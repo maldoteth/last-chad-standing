@@ -46,6 +46,7 @@ export function fighterSelect(styles,game){
       theirs==null?'Choose your fighter':'Choose your rival'
     if($('fighter').textContent!==shown.name||!card.style.getPropertyValue('--ink')){
       $('fighter').textContent=shown.name
+      $('fighter').classList.toggle('long',shown.name.length>11)
       card.style.setProperty('--ink',shown.ink)
       card.classList.remove('fresh')
       void card.offsetWidth

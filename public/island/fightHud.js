@@ -43,6 +43,7 @@ function plate(id,hud){
         shown=f;hp=behind=f.hp;hold=0
         face.src='/island/faces/'+f.id+'.webp'
         name.textContent=f.label||style.name
+        name.classList.toggle('long',name.textContent.length>11)
         school.textContent=style.school
         root.style.setProperty('--ink',style.ink)
       }
