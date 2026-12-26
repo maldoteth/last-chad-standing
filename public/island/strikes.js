@@ -1,22 +1,17 @@
 import * as T from 'three'
 import {limb,styles} from './styles.js'
 
-// Bristles for the brush strokes.
-const grain=`float speck(vec2 p){return fract(sin(dot(p,vec2(41.3,289.1)))*45758.5453);}
-float grain(vec2 p){
-  vec2 i=floor(p),f=p-i;f*=f*(3.-2.*f);
-  return mix(mix(speck(i),speck(i+vec2(1.,0.)),f.x),mix(speck(i+vec2(0.,1.)),speck(i+1.),f.x),f.y);
-}`
-
-// What a fight leaves in the air: a drawn stroke behind a fast glove or boot,
+// What a fight leaves in the air: the rush of air behind a fast glove or boot,
 // and the turf that a falling body tears out of the ground.
 const samples=12,steps=4,rungs=(samples-1)*steps+1,life=.3
-const plain=new T.Color(1.5,1.02,.42)
+const plain=new T.Color(1,.93,.82)
 
-// The bristles follow the length of the stroke, so they stay put while it
-// dries up. Gold for a plain strike, the fighter's own colour for a signature.
-const brush=low=>new T.ShaderMaterial({
-  uniforms:{hue:{value:new T.Color()}},side:T.DoubleSide,vertexColors:true,
+// Thin and soft like the blur of a long exposure: brightest along the leading
+// edge and gone at the other. A signature move glows in the fighter's colour.
+const air=()=>new T.ShaderMaterial({
+  uniforms:{hue:{value:new T.Color()},heat:{value:0}},side:T.DoubleSide,vertexColors:true,
+  transparent:true,depthWrite:false,blending:T.CustomBlending,blendSrc:T.OneFactor,blendDst:T.OneMinusSrcAlphaFactor,
+  blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor,
   vertexShader:`varying vec4 mark;
     void main(){
       mark=color;
@@ -26,17 +21,16 @@ const brush=low=>new T.ShaderMaterial({
       gl_Position=projectionMatrix*eye;
     }`,
   fragmentShader:`uniform vec3 hue;
+    uniform float heat;
     varying vec4 mark;
-    ${grain}
     void main(){
       float across=1.-abs(2.*mark.g-1.);
-      float bristle=.55*grain(vec2(mark.g*19.,mark.r*1.7))+.45*grain(vec2(mark.g*43.,mark.r*3.4));
-      float wet=mark.a*(.1+1.25*across)-bristle*.8-.08;
-      if(wet<0.)discard;
-      // Flat steps like the rest of the drawn effects: outline, body, light.
-      vec3 tone=hue*mix(.42,1.,step(.36,bristle));
-      tone=mix(tone,vec3(1.9,1.75,1.45),step(.62,mark.a)*step(.5,across)*step(.3,bristle));
-      gl_FragColor=vec4(mix(hue*.07,tone,step(.035,wet)),${low?.9:'2.'});
+      float body=across*across*(3.-2.*across);
+      // Threads of air along the way of the glove.
+      float thread=.72+.28*sin(mark.g*31.+sin(mark.r*2.1)*1.3)*sin(mark.g*13.+1.7);
+      float a=mark.a*body*thread;
+      vec3 c=hue*a*mix(.34,.55,heat)+vec3(1.,.8,.55)*heat*.5*a*a*body;
+      gl_FragColor=vec4(c,a*mix(.16,.2,heat));
     }`
 })
 function ribbon(scene,low){
@@ -47,7 +41,7 @@ function ribbon(scene,low){
   geometry.setAttribute('color',color)
   for(let i=0;i<rungs-1;i++)for(const q of [3*i,3*i+1])index.push(q,q+1,q+3,q+1,q+4,q+3)
   geometry.setIndex(index)
-  const mesh=new T.Mesh(geometry,brush(low))
+  const mesh=new T.Mesh(geometry,air())
   mesh.frustumCulled=false;mesh.visible=false;mesh.renderOrder=5
   scene.add(mesh)
   // Newest first: the tip, a point just up the limb, and an age.
@@ -56,18 +50,19 @@ function ribbon(scene,low){
   return {
     warm(){mesh.visible=true},
     clear(){trail.length=0;mesh.visible=false},
-    update(dt,limb,hue,width,real){
-      // Slow motion must not leave a finished stroke hanging in the air.
+    update(dt,limb,hue,width,real,heat){
+      // Slow motion must not leave a finished swing hanging in the air.
       for(const t of trail)t.age+=limb||!dt?dt:Math.max(dt,Math.min(real,.04))
       while(trail.length&&trail[trail.length-1].age>life)trail.pop()
       if(limb&&dt>0){
         limb[2].getWorldPosition(tip)
         limb[1].getWorldPosition(root).lerp(tip,1-.3*width)
         const last=trail[0]
-        // A new swing starts its own streak.
+        // A new swing starts its own trail.
         if(last&&last.tip.distanceTo(tip)>1.3)trail.length=0
         const speed=trail[0]?trail[0].tip.distanceTo(tip)/dt:0
         mesh.material.uniforms.hue.value.copy(hue)
+        mesh.material.uniforms.heat.value=heat
         trail.unshift({tip:tip.clone(),root:root.clone(),age:0,run:(trail[0]?.run??0)+speed*dt,power:T.MathUtils.smoothstep(speed,3.2,8.5)})
         if(trail.length>samples)trail.pop()
       }
@@ -84,7 +79,7 @@ function ribbon(scene,low){
           position.array[9*i+3+j]=edge-.25*(edge-inner)
           position.array[9*i+6+j]=inner-.45*(edge-inner)
         }
-        // Leave the glove itself clean: the stroke starts just behind it.
+        // Leave the glove itself clean: the blur starts just behind it.
         const age=b.age+(c.age-b.age)*u,wet=(b.power+(c.power-b.power)*u)*T.MathUtils.smoothstep(age,0,.03)*T.MathUtils.smoothstep(s,0,1.8)*(1-(age/life)**1.6)*(1-.8*(s/(n-1))**1.4)
         for(let j=0;j<3;j++)color.setXYZW(3*i+j,b.run+(c.run-b.run)*u,j/2,0,Math.max(0,wet))
       }
@@ -106,7 +101,7 @@ export function strikeTrails(scene,low){
         const swinging=a&&a.kind!=='f'&&u>.16&&u<(kick?.58:.55)
         const moving=swinging?kick?f.targets.legs[limb(a)]:f.targets.arms[a.cross?1:0]:null
         const signed=a?.special||a?.rush||a?.air
-        r.update(dt,moving,signed?styles[f.id].hue:plain,signed?1:kick||a?.hook||a?.upper?.8:.55,real)
+        r.update(dt,moving,signed?styles[f.id].hue:plain,signed?1:kick||a?.hook||a?.upper?.8:.55,real,signed?1:0)
       }
     }
   }

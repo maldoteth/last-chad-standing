@@ -1,46 +1,45 @@
 import {Vector3} from 'three'
 import {blaze,bodies,burst,flare} from './lens.js'
 
-// Impact frames for the biggest moments of a fight. The scenery drops away,
-// lines rush out of the point of contact for a blink, and the body that was
-// struck turns into a drawing of itself. Everything runs on the real clock, so
-// it plays through a frozen hit.
+// The biggest moments of a fight. A light goes off where the blow lands, the air
+// is pushed outward in a ring and the scenery drops away in a rush. Everything
+// runs on the real clock, so it plays through a frozen hit.
 const smooth=(x,a,b)=>{const u=Math.min(1,Math.max(0,(x-a)/(b-a)));return u*u*(3-2*u)}
 export function impactFrames(cam){
   const reduced=matchMedia('(prefers-reduced-motion: reduce)')
   const at=new Vector3(),spot=new Vector3()
-  let age=9,life=0,power=0,glow=0,shine=0,rays=false,struck=null,other=null,seed=0
+  let age=9,life=0,power=0,glow=0,shine=0,push=0,struck=null,other=null
   return {
-    // dim is how far the scenery drops away and hold for how long. Below full
-    // strength the flash stays around the point of contact.
-    show(f,rival,point,{dim=0,lines=false,hold=.2,flash=1,hue=null}={}){
+    // Dim is how far the scenery drops away and hold for how long. Below full
+    // strength the light stays close to the point of contact.
+    show(f,rival,point,{dim=0,wave=false,hold=.2,flash=1,hue=null}={}){
       if(reduced.matches)return
       struck=f;other=rival
-      if(flash>=1||!point)flare.value.w=0
-      else if(flash&&(glow<.3||flare.value.w))flare.value.set(point.x,point.y,point.z,.16+.3*flash)
-      glow=Math.max(glow*.5,flash&&Math.min(1,flash+.45));shine=flash>=1?.085:.02
-      if(!dim)return
       if(point)at.copy(point)
       else f.targets.chest.getWorldPosition(at)
-      age=0;life=hold;power=dim;rays=lines;seed=(seed+7)%53
+      if(flash&&(glow<.3||flash>=1)){
+        flare.value.set(at.x,at.y,at.z,.3+.75*flash)
+        glow=Math.min(1,flash+.35);shine=flash>=1?.075:.02
+      }
       if(hue)burst.hue.value.set(hue.r,hue.g,hue.b,1)
       else burst.hue.value.w=0
+      if(!dim)return
+      age=0;life=hold;power=dim;push=wave?.045*dim:0
     },
-    clear(){power=glow=0;burst.value.z=blaze.value=0},
+    clear(){power=glow=0;burst.value.z=burst.wave.value=blaze.value=0},
     update(dt){
       if(!power&&!glow)return
       age+=dt
-      // Held for two pictures, then gone at once.
-      if((shine-=dt)<0)glow*=Math.exp(-dt*24)
+      // Held for a few pictures, then gone at once.
+      if((shine-=dt)<0)glow*=Math.exp(-dt*19)
       if(glow<.02)glow=0
       blaze.value=glow
       const left=power*(1-smooth(age,life,life+.3))
       if(age>life+.3)power=0
       spot.copy(at).project(cam)
-      burst.value.set(spot.x*.5+.5,spot.y*.5+.5,spot.z<1?left:0,seed)
+      burst.value.set(spot.x*.5+.5,spot.y*.5+.5,spot.z<1?left:0,0)
       burst.rush.value=age
-      // A few pictures of lines, never a wall of them.
-      burst.rays.value=rays?1-smooth(age,.07,.15):0
+      burst.wave.value=power&&spot.z<1?push*Math.exp(-age*6.5):0
       ;[struck,other].forEach((f,i)=>{
         if(!f){bodies.value[i].set(0,-99,0,0);return}
         f.targets.chest.getWorldPosition(spot)
