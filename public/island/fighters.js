@@ -1108,6 +1108,20 @@ function secondColours(model){
     o.material=swapped.get(source)
   })
 }
+// How far hair, ears or a hat reach above the joint of the head.
+function crownOf(model,head){
+  const joint=head.getWorldPosition(new V()),p=new V()
+  let top=0
+  model.traverse(o=>{
+    if(!o.isSkinnedMesh)return
+    o.skeleton.update()
+    for(let i=0,n=o.geometry.attributes.position.count;i<n;i+=7){
+      o.getVertexPosition(i,p).applyMatrix4(o.matrixWorld)
+      if(p.distanceToSquared(joint)<.25)top=Math.max(top,p.y-joint.y)
+    }
+  })
+  return top
+}
 export function fighter(scene,id,model){
   const pose=rig(model),root=new T.Group()
   scene.add(root);root.add(model)
@@ -1118,6 +1132,7 @@ export function fighter(scene,id,model){
   const f={id,root,bar,hp:100,en:100,cd:0,stun:0,evade:0,block:false,clock:0,attack:null,v:new V(),p:root.position}
   const groundFeet=soleShadows(model,root)
   f.targets=model.userData.contactRig.targets
+  f.targets.crown=crownOf(model,f.targets.head)
   f.driver=model.userData.contactRig.driver
   f.wear=wear(f.targets)
   const lightGuard=guardLighting(model,f.targets,f.wear)

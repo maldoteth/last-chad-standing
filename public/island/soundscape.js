@@ -136,7 +136,7 @@ export function soundscape(ctx){
     const bank=[]
     clips.set(name,bank)
     for(let i=0;i<count;i++)
-      fetch('/island/kit/'+folder+file(i)+'.mp3'+(folder?'?v=2':'')).then(r=>{
+      fetch('/island/kit/'+folder+file(i)+'.mp3'+(folder?'?v=3':'')).then(r=>{
         if(!r.ok)throw new Error('Missing sound')
         return r.arrayBuffer()
       }).then(data=>ctx.decodeAudioData(data))
@@ -147,13 +147,13 @@ export function soundscape(ctx){
   // Several takes of every blow, so a combination never repeats itself.
   for(const [name,count] of Object.entries({jab:5,cross:5,hook:5,body:5,kick:5,crack:5,gore:5,ko:3,block:4,parry:2,
     fall:3,grab:2,swing:4,heave:4,charge:2,dash:3,heart:1,breath:3,wind:3,wood:3}))record(name,'fight/',count,true)
-  // Three men's voices and a woman's, shared out so that nobody sounds like
-  // their rival.
-  for(const who of ['deep','mid','high','woman'])
+  // One row per fighter: whose voice, and how fast it is played. The sets are
+  // deep, mid, high and woman, and only those in use are loaded.
+  const voices=[['deep',1],['high',.96],['mid',.98],['high',1.04],['mid',1.05],['deep',.95],['mid',.92],['high',1],['deep',1.05],
+    ['deep',.88]]
+  for(const who of new Set(voices.map(v=>v[0])))
     for(const [kind,count] of [['strike',3],['hurt',3],['down',2]])
       record('voice_'+who+'_'+kind,'fight/',count,true)
-  const voices=[['deep',1],['high',.96],['mid',.98],['high',1.04],['mid',1.05],['deep',.95],['mid',.92],['high',1],['deep',1.05],
-    ['deep',.88],['woman',1]]
   const speech=new Map()
   function hush(id,fadeOut=.03){
     const now=speech.get(id)
@@ -706,9 +706,9 @@ export function soundscape(ctx){
       // Bone gives under the heavy ones, more often to the head.
       if(last||random()<(special?.9:heavy?low?.22:.55:action.cross&&!low?.22:.04))
         sample('crack',(last||special?.62:.44)*force,pan,low?.84:1,.004)
-      // Heard whenever blood is seen, and only then.
-      if((!low||weight>1.6)&&random()<weight*1.15)
-        sample('gore',Math.min(.85,.16+.36*weight)*force,pan,1,.012+.014*random())
+      // Skin splits under the ones that draw blood. Dry: no drips, no splash.
+      if((!low||weight>1.6)&&heavy&&random()<weight*.8)
+        sample('gore',Math.min(.62,.14+.24*weight)*force,pan,1,.004+.006*random())
       // The crowd and the band get out of the way of every single one.
       const big=family!=='jab'||special
       duck(special||kick?.2:big?.3:.5,big?.24:.12)
