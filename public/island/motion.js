@@ -52,7 +52,8 @@ const guards=[
   {lead:[.17,-.13,.33],rear:[-.12,-.06,.15],hold:.55,low:0,lean:.01,pace:1.06},
   {lead:[.18,-.01,.29],rear:[-.16,-.02,.18],hold:.6,low:-.012,lean:0,pace:.9},
   {lead:[.17,-.1,.31],rear:[-.12,-.06,.14],hold:.55,low:.01,lean:.02,pace:1.02},
-  {lead:[.2,-.08,.35],rear:[-.19,-.11,.2],hold:.6,low:.012,lean:.02,pace:1.1}
+  {lead:[.2,-.08,.35],rear:[-.19,-.11,.2],hold:.6,low:.012,lean:.02,pace:1.1},
+  {lead:[.24,-.24,.38],rear:[-.22,-.2,.3],hold:.6,low:.025,lean:.07,pace:.84}
 ]
 // Room past the wrist or ankle at contact: the rest of the fist or foot,
 // then how far the face or the ribs stand out in front of the rival.
@@ -376,7 +377,7 @@ export function bindMotion(model,bones,get,cc){
   // How each winner holds their arms, left and right: the upper arm, then
   // the forearm, each as out, up and forward.
   const flex=[[.93,.2,.2],[-.3,.93,.16]],wide=[[.72,.66,.12],[.4,.9,.1]],high=[[.42,.88,.2],[.12,.98,.1]]
-  const poses=[null,[flex,flex],[wide,wide],[high,flex],[flex,flex],[flex,high],[wide,wide],null]
+  const poses=[null,[flex,flex],[wide,wide],[high,flex],[flex,flex],[flex,high],[wide,wide],null,[flex,flex]]
   const grip=new V(),outward=new V(),collar=new V(),crest=new V()
   const elbow=new V(),bow=new V()
   let wrist=.06
@@ -794,7 +795,7 @@ export function bindMotion(model,bones,get,cc){
       const name=f.id%2?'Dare':'Beckon'
       return [name,Math.min(1,f.taunt)*(clips[name].count-1),'stance',.2]
     }
-    return ['Guard',(t*30*guards[f.id%8].pace+f.id*23)%96,'stance',f.stun>0?.12:.17]
+    return ['Guard',(t*30*guards[f.id%guards.length].pace+f.id*23)%96,'stance',f.stun>0?.12:.17]
   }
 
   // The knocked out body, from the last pose to a heap on the ground.
@@ -1156,7 +1157,7 @@ export function bindMotion(model,bones,get,cc){
       const shell=smoothstep(guard,0,1),low=shell*Math.max(f.ribCover||0,f.frontCover||0,f.hookCover||0)
       hips.y-=scale*(.035*shell+.05*low)
       hips.z-=.02*shell
-      const proud=poses[f.id%8]?flaunt(f):0
+      const proud=poses[f.id%poses.length]?flaunt(f):0
       if(proud)curl(-.2*smoothstep(proud,.1,.7),0,0,.5)
       if(shell)curl(.1*shell+.13*low,-.12*shell*((f.crossCover||0)-(f.jabCover||0)),0,-.4)
       if(f.evade>0){
@@ -1172,7 +1173,7 @@ export function bindMotion(model,bones,get,cc){
       // Settle into this fighter's own stance whenever they are free.
       const own=(f.cheer!=null?0:name==='Guard'?1:weave?.85:0)*(1-ease)*(1-run)*(1-shell)
       stance=dt?lerp(stance,own,1-Math.exp(-dt*(own>stance?9:16))):own
-      const style=guards[f.id%8]
+      const style=guards[f.id%guards.length]
       // The performer sat low between moves. Stand up out of the knees.
       hips.y+=.048*scale*Math.max(stance*(1-.65*going),smoothstep(proud,.1,.8))
       hips.y-=style.low*stance*scale*(1-.65*going)
@@ -1191,7 +1192,7 @@ export function bindMotion(model,bones,get,cc){
       watch(f,run)
       stand(f,plant(f,dt||1/60,mode),dt||1/60,mode==='run'?.04:rocked?.03:mode==='hop'||mode==='step'?.08:.13)
       firm=dt?lerp(firm,f.stun>0?.3:1,1-Math.exp(-dt*14)):1
-      if(stance>.01)hands(guards[f.id%8],stance*firm,f.preview)
+      if(stance>.01)hands(guards[f.id%guards.length],stance*firm,f.preview)
       loosen()
       if(proud)salute(f,proud)
       cover(f,shell)
@@ -1243,7 +1244,7 @@ export function bindMotion(model,bones,get,cc){
     return f.cheer==null?0:Math.max(0,f.cheer-(f.joy?(clips[f.joy].count-7)/30:0))
   }
   function salute(f,age){
-    const pose=poses[f.id%8]
+    const pose=poses[f.id%poses.length]
     const rise=smoothstep(age,.1,.8),pump=Math.sin(age*5.2)*smoothstep(age,.8,1.4)
     const chest=world[id.spine_03]
     for(let i=0;i<2;i++){
