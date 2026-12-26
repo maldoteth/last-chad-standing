@@ -67,7 +67,7 @@ function resize(){
 window.onresize=resize;resize()
 let resized=false
 window.addEventListener('resize',()=>{resized=true})
-const streaks=strikeTrails(scene),drawn=flipbook(scene,low),turf=torn(scene,low)
+const streaks=strikeTrails(scene,low),drawn=flipbook(scene,low),turf=torn(scene,low)
 const stands=ringside(scene,{height,clear:p=>free(p,.36),low}),ringCentre=new V()
 const scree=rockfall(scene,low)
 // Start the roster transfers before generating the terrain. Neither
@@ -1255,6 +1255,16 @@ function dodgeWay(){
   const from=ringView&&nearest(me)
   return from?me.p.clone().sub(from.p).setY(0).normalize():facing().negate()
 }
+// Fists and boots burn through a signature move, fists on a comeback.
+const ember=new V()
+function blaze(f,dt){
+  const a=f.attack,signed=f.wind||a?.special||a?.rush,{arms,legs}=f.targets
+  const near=f.hp>0&&f.root.visible&&f.p.distanceTo(cam.position)<15
+  for(const [i,bone] of [arms[0][2],arms[1][2],legs[0][2],legs[1][2]].entries()){
+    const size=!near?0:signed?i<2?f.glare?.5:.95:a?.kind==='k'&&limb(a)===i-2?1.2:0:f.fired===0&&i<2&&!f.fall?.5:0
+    drawn.flame(f.id*4+i,size?bone.getWorldPosition(ember):null,'hue'+f.id,size,dt)
+  }
+}
 function rouse(f){
   f.fired=0
   panel.call('Fired up',f===me,styles[f.id].ink,1000)
@@ -1512,7 +1522,7 @@ function resolve(f,a,tip,contact,told=null){
   b.heldBy=null
   // A strike that connects flows straight into the next one.
   if(a.kind!=='f'&&!a.special&&!a.rush&&!f.remote&&!twice(a))f.cd=Math.min(f.cd,a.kind==='k'?.28:a.hook||a.upper?.15:.1)
-  const guard=told?told.guard:b.block&&!a.sure&&a.kind!=='f'&&b.en>7
+  let guard=told?told.guard:b.block&&!a.sure&&a.kind!=='f'&&b.en>7
   // A block raised on the beat turns the strike away and leaves the
   // attacker open. Both hands are always moving, so a counter has to be a
   // heavy blow that beats a strike already on its way.
@@ -1521,6 +1531,8 @@ function resolve(f,a,tip,contact,told=null){
   const counter=told?told.counter:!guard&&a.kind!=='f'&&!!(b.attack&&!b.attack.done&&b.attack.kind!=='f'&&heavy&&b.attack.age>b.attack.duration*.25||b.open>elapsed)
   const share=twice(a)?a.second?.65:.5:1
   const damage=told?told.damage:Math.round(parry?0:guard?(a.special?a.damage*.4:1.5):a.damage*share*(counter?1.3:1))
+  // The blow that ends it goes straight through the guard.
+  if(guard&&!b.remote&&damage>=b.hp)guard=false
   const felled=!guard&&!a.rush&&(a.kind==='f'||!!a.special||a.air||flying(a)||counter&&a.kind==='k'&&a.round&&!a.rib||
     heavy&&!twice(a)&&f.streak>=5&&elapsed<f.streakEnd)
   if(told)a.air=told.air
@@ -1689,8 +1701,13 @@ function resolve(f,a,tip,contact,told=null){
   if(a.kind!=='f'&&at&&(!guard||contact)&&(personal||at.distanceTo(cam.position)<15)){
     const ends=b.hp<=0&&!b.remote
     const weight=ends?2.2:a.special?1.8:a.rush?.9:felled||a.dash||a.bowled?1.45:counter?1.25:kick?1.05:a.hook||a.upper?.92:a.cross?.74:.5
-    drawn.hit(at,direction,{weight,guard:guard&&!ends,parry,body,floor:b.p,soil:weight>1?soilAt(b.p):null,
+    drawn.hit(at,direction,{weight,guard,parry,body,floor:b.p,soil:weight>1?soilAt(b.p):null,
       signed:a.special||a.rush||a.air||ends?'hue'+f.id:null})
+    if(!guard&&!body&&weight>.7){
+      const spot=b.p.clone().addScaledVector(direction,.35+.9*Math.random()).setY(0)
+      spot.y=height(spot.x,spot.z)
+      if(Math.abs(spot.y-b.p.y)<.12&&/grit|sand/.test(soilAt(spot)))drawn.stain(spot,direction,.7+.45*weight)
+    }
   }
   if(mix&&!muted){
     if(b.fall>0||a.special||b.hp<=0)pendingFalls.set(b,{personal,thrown:a.kind==='f',way:b.hurled||a.air&&b.flung?direction.clone().setY(0).setLength(1.6):null})
@@ -4669,7 +4686,8 @@ function render(now){
   if(pendingFalls.size)soundLandings()
   // Both run on fight time, so they hang with a landed blow.
   if(state==='fight'||state==='finish'){
-    streaks.update(strideTime,finish?.cast??[me,faced])
+    streaks.update(strideTime,finish?.cast??[me,faced],dt)
+    for(const f of alive)blaze(f,f.glare?dt:strideTime)
     turf.update(strideTime);drawn.update(strideTime,dt,cam)
   }else{streaks.clear();drawn.clear()}
   ride.shadeTyres?.(cam.position,state==='fight'||state==='finish')

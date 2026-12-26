@@ -15,7 +15,7 @@ const plain=new T.Color(1.5,1.02,.42)
 
 // The bristles follow the length of the stroke, so they stay put while it
 // dries up. Gold for a plain strike, the fighter's own colour for a signature.
-const brush=()=>new T.ShaderMaterial({
+const brush=low=>new T.ShaderMaterial({
   uniforms:{hue:{value:new T.Color()}},side:T.DoubleSide,vertexColors:true,
   vertexShader:`varying vec4 mark;
     void main(){
@@ -36,10 +36,10 @@ const brush=()=>new T.ShaderMaterial({
       // Flat steps like the rest of the drawn effects: outline, body, light.
       vec3 tone=hue*mix(.42,1.,step(.36,bristle));
       tone=mix(tone,vec3(1.9,1.75,1.45),step(.62,mark.a)*step(.5,across)*step(.3,bristle));
-      gl_FragColor=vec4(mix(hue*.07,tone,step(.035,wet)),.9);
+      gl_FragColor=vec4(mix(hue*.07,tone,step(.035,wet)),${low?.9:'2.'});
     }`
 })
-function ribbon(scene){
+function ribbon(scene,low){
   const geometry=new T.BufferGeometry(),index=[]
   const position=new T.BufferAttribute(new Float32Array(rungs*9),3).setUsage(T.DynamicDrawUsage)
   const color=new T.BufferAttribute(new Float32Array(rungs*12),4).setUsage(T.DynamicDrawUsage)
@@ -47,7 +47,7 @@ function ribbon(scene){
   geometry.setAttribute('color',color)
   for(let i=0;i<rungs-1;i++)for(const q of [3*i,3*i+1])index.push(q,q+1,q+3,q+1,q+4,q+3)
   geometry.setIndex(index)
-  const mesh=new T.Mesh(geometry,brush())
+  const mesh=new T.Mesh(geometry,brush(low))
   mesh.frustumCulled=false;mesh.visible=false;mesh.renderOrder=5
   scene.add(mesh)
   // Newest first: the tip, a point just up the limb, and an age.
@@ -56,8 +56,9 @@ function ribbon(scene){
   return {
     warm(){mesh.visible=true},
     clear(){trail.length=0;mesh.visible=false},
-    update(dt,limb,hue,width){
-      for(const t of trail)t.age+=dt
+    update(dt,limb,hue,width,real){
+      // Slow motion must not leave a finished stroke hanging in the air.
+      for(const t of trail)t.age+=limb||!dt?dt:Math.max(dt,Math.min(real,.04))
       while(trail.length&&trail[trail.length-1].age>life)trail.pop()
       if(limb&&dt>0){
         limb[2].getWorldPosition(tip)
@@ -84,7 +85,7 @@ function ribbon(scene){
           position.array[9*i+6+j]=inner-.45*(edge-inner)
         }
         // Leave the glove itself clean: the stroke starts just behind it.
-        const age=b.age+(c.age-b.age)*u,wet=(b.power+(c.power-b.power)*u)*T.MathUtils.smoothstep(age,0,.03)*(1-(age/life)**1.6)*(1-.8*(s/(n-1))**1.4)
+        const age=b.age+(c.age-b.age)*u,wet=(b.power+(c.power-b.power)*u)*T.MathUtils.smoothstep(age,0,.03)*T.MathUtils.smoothstep(s,0,1.8)*(1-(age/life)**1.6)*(1-.8*(s/(n-1))**1.4)
         for(let j=0;j<3;j++)color.setXYZW(3*i+j,b.run+(c.run-b.run)*u,j/2,0,Math.max(0,wet))
       }
       position.needsUpdate=color.needsUpdate=true
@@ -92,12 +93,12 @@ function ribbon(scene){
   }
 }
 
-export function strikeTrails(scene){
-  const ribbons=[ribbon(scene),ribbon(scene)]
+export function strikeTrails(scene,low){
+  const ribbons=[ribbon(scene,low),ribbon(scene,low)]
   return {
     warm(){for(const r of ribbons)r.warm()},
     clear(){for(const r of ribbons)r.clear()},
-    update(dt,pair){
+    update(dt,pair,real){
       for(const [i,r] of ribbons.entries()){
         const f=pair[i],a=f?.attack
         if(!f){r.clear();continue}
@@ -105,7 +106,7 @@ export function strikeTrails(scene){
         const swinging=a&&a.kind!=='f'&&u>.16&&u<(kick?.58:.55)
         const moving=swinging?kick?f.targets.legs[limb(a)]:f.targets.arms[a.cross?1:0]:null
         const signed=a?.special||a?.rush||a?.air
-        r.update(dt,moving,signed?styles[f.id].hue:plain,signed?1:kick||a?.hook||a?.upper?.8:.55)
+        r.update(dt,moving,signed?styles[f.id].hue:plain,signed?1:kick||a?.hook||a?.upper?.8:.55,real)
       }
     }
   }
