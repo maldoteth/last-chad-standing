@@ -120,15 +120,17 @@ const floors=[null,
   // Ripped Road gym: a competition mat.
   {maps:['damaged_plaster'],draw(c,[grain],marks,random){
     c.fillStyle='#c6cacb';c.fillRect(-6,-6,12,12)
-    outline(c,octagon,5.15,.9,'#c8202b')
-    outline(c,octagon,4.68,.07,'#14181c')
-    outline(c,ring,1.9,.12,'#c8202b')
+    // The cage stands on the red band.
+    outline(c,octagon,3.72,.62,'#c8202b')
+    outline(c,octagon,3.38,.07,'#14181c')
+    outline(c,ring,1.55,.1,'#c8202b')
+    outline(c,octagon,5.3,.5,'#14181c')
     c.fillStyle='#14181c18'
     for(let i=-3;i<=3;i++){c.fillRect(i*1.55-.008,-6,.016,12);c.fillRect(-6,i*1.55-.008,12,.016)}
     c.save()
     c.fillStyle='#fff';c.textAlign='center';c.textBaseline='middle'
-    c.font="italic .52px Anton,Impact,'Arial Narrow',sans-serif"
-    for(let i=0;i<8;i++){c.fillText(i%2?'LAST CHAD STANDING':'RIPPED ROAD',0,4.79);c.rotate(PI/4)}
+    c.font="italic .3px Anton,Impact,'Arial Narrow',sans-serif"
+    for(let i=0;i<8;i++){c.fillText(i%2?'LAST CHAD STANDING':'RIPPED ROAD',0,3.6);c.rotate(PI/4)}
     c.restore()
     brand(c,marks,.14)
     fill(c,grain,2.6,'multiply',.28)

@@ -52,12 +52,20 @@ export function ragdoll(rest,scale){
     }
     return false
   }
+  // A solid block, or one side of a cage, which gives a little.
+  function touches(b,q,r){
+    if(!b.mesh)return boxContact(q.x-b.x,q.z-b.z,b.w,b.d,r,face)
+    const deep=b.nx*q.x+b.nz*q.z+r-.09-b.off
+    if(deep<=0)return false
+    face.x=-b.nx;face.z=-b.nz;face.depth=deep
+    return true
+  }
   function meet(b,first){
     if(b.brittle&&(b.broken||crash(b)))return
     let speed=0,x=0,z=0,at=0
     for(let i=0;i<p.length;i++){
       if(b.brittle&&p[i].y>b.top)continue
-      if(!boxContact(p[i].x-b.x,p[i].z-b.z,b.w,b.d,(radius[i]+(i<4?.04:0))*scale,face))continue
+      if(!touches(b,p[i],(radius[i]+(i<4?.04:0))*scale))continue
       const vx=(p[i].x-before[i].x)*120,vz=(p[i].z-before[i].z)*120,into=-(vx*face.x+vz*face.z)
       p[i].x+=face.x*face.depth;p[i].z+=face.z*face.depth
       if(i<6&&into>speed){speed=into;x=face.x;z=face.z;at=i}
