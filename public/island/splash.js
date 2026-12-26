@@ -47,7 +47,7 @@ const shape=`
     eyeAt=eye.xyz;
     gl_Position=projectionMatrix*eye;
   }`
-const cut=wet=>`
+const cut=(wet,light=false)=>`
   const float TAU=6.2831853;
   varying vec2 at;
   varying vec3 across,along,face,eyeAt;
@@ -89,7 +89,7 @@ const cut=wet=>`
       }`:''}
       // Drops that already tore off the tip.
       float gap=${wet?'.05+.3*age*(.6+b)':'-.42+.4*age*(.6+b)'},r=full*(${wet?'.17+.16*c':'.13+.12*c'})*smoothstep(.03,.12,age)*(1.-.7*age);
-      for(float j=0.;j<${wet?'2.':'5.'};j++){
+      for(float j=0.;j<${light?'0.':wet?'2.':'5.'};j++){
         vec2 to=vec2(off+${wet?'.02*(j-.5)*(b-.5)':'.07*(chance(i*7.+j)-.5)'},(v-head-gap*(1.+j*1.3)${wet?'':'-j*.13'})*.55);
         // Round in front, drawn out behind.
         float back=max(0.,-to.y/max(.003,r)),l=length(vec2(to.x*(1.+.75*back),to.y*(to.y<0.?.36:1.)));
@@ -178,7 +178,7 @@ export function splashes(scene,low,uniforms){
         gl_FragColor=vec4(skylight*a*.9+old*(sunlight*min(1.2,glint*.6)+skylight*sky*fresnel*1.2),max(a,min(1.,glint*.35)*old))*clearance(.05);`,soften),haze.scene,2)
   // The light of the blow: a star of hard points, gone after a few pictures.
   const star=deck(new T.ShaderMaterial({...over,uniforms,vertexShader:shape,
-    fragmentShader:`${cut(true)}
+    fragmentShader:`${cut(true,true)}
       ${soften}
       void main(){
         vec4 t=tongues();
