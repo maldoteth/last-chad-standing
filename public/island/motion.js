@@ -3,7 +3,7 @@ import {footprints} from './soles.js'
 import {land as ground,earth,riverUnderpass,groundBelowSpan} from './field.js'
 import {keys,clips,sample,frameSet} from './moves.js'
 import {mass as heft,ragdoll} from './ragdoll.js'
-import {formOf,forms,leadKick,aimsLow,limb,strikeAt,twice,kneeing} from './styles.js'
+import {formOf,forms,leadKick,aimsLow,limb,strikeAt,twice,kneeing,tumbling} from './styles.js'
 
 const Q=T.Quaternion,V=T.Vector3
 const {clamp,lerp,smoothstep}=T.MathUtils
@@ -24,7 +24,7 @@ const armKeys=keys.map(key=>/clavicle|arm|hand/.test(key))
 const ankleRest=.1073,toeRest=.0375
 // When the kicking foot is back on the floor, shared with the landing
 // camera and sound.
-const plants={Side:.92,Axe:.74,Crescent:.85,Back:.87,Switch:.83,Double:.97,Compass:.82,Flying:.68,Knee:.77}
+const plants={Side:.92,Axe:.74,Crescent:.85,Back:.87,Switch:.83,Double:.97,Compass:.82,Flying:.68,Knee:.77,Cartwheel:.68}
 export const kickPlant=a=>plants[forms[a.form]]??(a.rib?.8:a.round?.94:.72)
 export const kickSettle=.196
 
@@ -59,7 +59,7 @@ const guards=[
 const past=(leg,name)=>leg?name==='Flying'?.42:/Front|Teep|Side|^Back$/.test(name)?.21:name==='Knee'?.2:.12:/^Body/.test(name)?.24:.23
 const strikes={Jab:[0,0],Cross:[0,1],Hook:[0,0],BodyHook:[0,0],Upper:[0,1],Front:[1,0],Teep:[1,0],Round:[1,1],Rib:[1,1],
   Side:[1,0],Axe:[1,0],Crescent:[1,1],Backfist:[0,0],BodyJab:[0,0],BodyCross:[0,1],Back:[1,0],Tornado:[1,1],SpinBack:[1,1],
-  Switch:[1,0],Double:[1,0],Overhand:[0,1],Compass:[1,1],Flying:[1,0],Knee:[1,0],Superman:[0,1]}
+  Switch:[1,0],Double:[1,0],Overhand:[0,1],Compass:[1,1],Flying:[1,0],Knee:[1,0],Superman:[0,1],Cartwheel:[1,1]}
 
 export function bindMotion(model,bones,get,cc){
   const middle=['_l','_r'].map((s,i)=>get('middle_01'+s,'LR'[i]+'_Mid1'))
@@ -767,7 +767,7 @@ export function bindMotion(model,bones,get,cc){
     }
     if(a&&a.kind!=='f'){
       const name=moveFor(f,a),clip=clips[name],u=a.age/a.duration,c=strikeAt(a)
-      const from=a.special&&!a.ender?clip.contact*(clip===clips[spins[f.id]]?windShare:.3):0
+      const from=a.special&&!a.ender||tumbling(a)?clip.contact*(clip===clips[spins[f.id]]?windShare:.3):0
       // Come back at a natural speed. The next move takes over from
       // wherever the limb has got to.
       if(twice(a)){
@@ -1203,7 +1203,7 @@ export function bindMotion(model,bones,get,cc){
   // Keep the eyes on the rival through the turn of the shoulders.
   function watch(f,running){
     const near=(f.alertness||0)*(1-.5*running)*(f.stun>0?.25:1)*(f.cheer!=null?0:1)
-    const spinning=f.attack?.special&&spins[f.id]||f.wind?.move.wind==='spin'
+    const spinning=f.attack?.special&&spins[f.id]||f.wind?.move.wind==='spin'||tumbling(f.attack)||f.wind?.move.kick==='cartwheel'
     if(near<.02||spinning)return
     dir.copy(ahead).applyQuaternion(world[id.Head])
     const yaw=f.lookYaw||0,pitch=(f.lookLift||0)-.05

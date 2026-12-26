@@ -21,7 +21,7 @@ import {spanHeight,spanUnderside} from './viaduct.js'
 import {beachHeight,swashHeight} from './sandTracks.js'
 import {soundscape} from './soundscape.js'
 import {garage} from './drive.js'
-import {impacts,rockfall} from './impact.js'
+import {rockfall} from './impact.js'
 import {islandMap} from './islandMap.js'
 import {palmOrbit,palmContact} from './palmOrbit.js'
 import {iris,lens,spotlight} from './lens.js'
@@ -43,8 +43,8 @@ import {newLadder} from './ladder.js'
 import {sideView} from './sideView.js'
 import {clearing} from './clearing.js'
 import {cutaway} from './cutaway.js'
-import {strikeTrails,groundDust,torn} from './strikes.js'
-import {splashes} from './paint.js'
+import {strikeTrails,torn} from './strikes.js'
+import {flipbook} from './flipbook.js'
 import {ringside} from './crowd.js'
 import {meadow} from './meadow.js'
 import {onlineMatch} from './online.js'
@@ -67,7 +67,7 @@ function resize(){
 window.onresize=resize;resize()
 let resized=false
 window.addEventListener('resize',()=>{resized=true})
-const spray=impacts(scene,low),streaks=strikeTrails(scene),dust=groundDust(scene,low),turf=torn(scene,low),paint=splashes(scene)
+const streaks=strikeTrails(scene),drawn=flipbook(scene,low),turf=torn(scene,low)
 const stands=ringside(scene,{height,clear:p=>free(p,.36),low}),ringCentre=new V()
 const scree=rockfall(scene,low)
 // Start the roster transfers before generating the terrain. Neither
@@ -81,7 +81,7 @@ const world=build(scene,low),portal=makePortal(scene,renderer,low)
 const draw=lens(renderer,cam,low,world.weather)
 const fury=impactFrames(cam)
 performance.mark('island-geometry')
-const [models]=await Promise.all([fightersReady,world.ready])
+const [models]=await Promise.all([fightersReady,world.ready,drawn.ready])
 const freightRoutes=freightWalk(world.blocks)
 performance.mark('island-assets')
 // Keep foreground shadows intact while revealing the fighters through foliage.
@@ -437,12 +437,12 @@ function surfaceSound(pad,y){
   return {wet,wash}
 }
 // Tear up whatever they are standing on.
-function dig(p,force,travel){
+function soilAt(p){
   const natural=Math.abs(height(p.x,p.z)-earth(p.x,p.z))<.08,here=stages[stageAt(p.x,p.z)]
-  const kind=lawn.thickness(p.x,p.z)>.15?'turf':!natural?'grit':here[5]==='volcano'&&Math.hypot(here[1]-p.x,here[2]-p.z)<30?'ash':
+  return lawn.thickness(p.x,p.z)>.15?'turf':!natural?'grit':here[5]==='volcano'&&Math.hypot(here[1]-p.x,here[2]-p.z)<30?'ash':
     beachHeight(p.x,p.z,earth,height,world.onBeach)!=null?'sand':'grit'
-  turf.burst(p,force,kind,travel)
 }
+function dig(p,force,travel){turf.burst(p,force,soilAt(p),travel)}
 function soundLandings(){
   if(state!=='fight'&&state!=='finish'){
     pendingFalls.clear()
@@ -462,12 +462,10 @@ function soundLandings(){
     const gap=fallSite.y-(Math.abs(floor-f.p.y)<.42?floor:f.p.y)
     if(age<.14||gap>.32&&age<latest)continue
     pendingFalls.delete(f)
-    if(finish?.loser===f&&!reducedCamera.matches)fury.show(f,null,fallSite,{flash:0,lines:.7,hold:.12})
     if(event.thrown&&f.slammed&&event.personal){
-      spray.slam?.(fallSite)
       if(state==='fight'){
         impactTime=.1;impactAt=time
-        fury.show(f,nearest(f)??null,fallSite,{flash:.5,lines:.9,hold:single()?.14:.08})
+        fury.show(f,nearest(f)??null,fallSite,{flash:.5})
       }
       controller.rumble(1,220)
     }
@@ -475,11 +473,14 @@ function soundLandings(){
     if(event.way&&event.personal&&state==='fight'){
       impactTime=Math.max(impactTime,.07);impactAt=time
       jolt=Math.max(jolt,.7)
-      fury.show(f,nearest(f)??null,fallSite,{flash:0,lines:.55,hold:single()?.1:.06})
       controller.rumble(.8,150)
     }
     if(floor-(f.water??-9)>.05){
-      dust.puff(fallSite.setY(floor),event.thrown||event.way||f.down!=null?1:.75)
+      const soil=soilAt(fallSite),hard=event.thrown||event.way||f.down!=null
+      fallSite.setY(floor)
+      if(hard)drawn.ring(fallSite,soil,event.thrown||f.down!=null?1.15:.95)
+      else drawn.puffs(fallSite,5,soil,1.05,1.5)
+      if(event.way)drawn.puffs(fallSite,5,soil,1.2,1,event.way)
       dig(fallSite,event.thrown||f.flung||f.down!=null?1:.6,event.way??f.v)
       if(event.way)dig(fallSite.addScaledVector(event.way,.35).setY(height(fallSite.x,fallSite.z)),.7,event.way)
     }
@@ -949,7 +950,7 @@ function reset(){
   poseCarry=0
   clash.clear()
   footfalls.clear()
-  pendingFalls.clear();turf.clear();paint.clear();thrown.length=0
+  pendingFalls.clear();turf.clear();drawn.clear();thrown.length=0
   let launch=null
   if(drop?.route==='steel'){
     const [x,z]=drop.spawn
@@ -1257,7 +1258,9 @@ function dodgeWay(){
 function rouse(f){
   f.fired=0
   panel.call('Fired up',f===me,styles[f.id].ink,1000)
-  fury.show(f,nearest(f),null,{lines:.8,hold:.24})
+  fury.show(f,nearest(f),null)
+  drawn.ring(f.p,'hue'+f.id,1)
+  drawn.cloud(f.targets.chest.getWorldPosition(new V()),new V(0,1,0),'hue'+f.id,2.6,.6)
   if(mix&&!muted)mix.charge(soundPan(f.p))
   excite(.7)
 }
@@ -1606,7 +1609,7 @@ function resolve(f,a,tip,contact,told=null){
     // The guard holds, but a heavy blow still drives its owner back.
     const shove=parry?0:a.special?8:kick?twice(a)?2:4.6:a.hook||a.cross||a.upper?2.3:.9
     b.v.addScaledVector(direction,shove)
-    if(shove>3&&b.p.distanceTo(me.p)<9){dust.puff(b.p,.1*shove);dig(b.p,.05*shove,b.v)}
+    if(shove>3&&b.p.distanceTo(me.p)<9){drawn.puffs(b.p,4,soilAt(b.p),.8,.9,direction.clone().multiplyScalar(1.8));dig(b.p,.05*shove,b.v)}
   }
   else{
     b.guardImpact=null
@@ -1681,6 +1684,14 @@ function resolve(f,a,tip,contact,told=null){
     excite(b.hp<=0?1:drop?.85:counter?.7:kick||a.hook||a.upper?.4:.2)
   }
   const personal=f===me||b===me
+  const at=contact??tip
+  // Everyone near the lens gets their hits drawn, not only the player.
+  if(a.kind!=='f'&&at&&(!guard||contact)&&(personal||at.distanceTo(cam.position)<15)){
+    const ends=b.hp<=0&&!b.remote
+    const weight=ends?2.2:a.special?1.8:a.rush?.9:felled||a.dash||a.bowled?1.45:counter?1.25:kick?1.05:a.hook||a.upper?.92:a.cross?.74:.5
+    drawn.hit(at,direction,{weight,guard:guard&&!ends,parry,body,floor:b.p,soil:weight>1?soilAt(b.p):null,
+      signed:a.special||a.rush||a.air||ends?'hue'+f.id:null})
+  }
   if(mix&&!muted){
     if(b.fall>0||a.special||b.hp<=0)pendingFalls.set(b,{personal,thrown:a.kind==='f',way:b.hurled||a.air&&b.flung?direction.clone().setY(0).setLength(1.6):null})
     const source=contact??tip??b.p
@@ -1690,8 +1701,6 @@ function resolve(f,a,tip,contact,told=null){
     }
   }
   if(personal){
-    if(a.kind!=='f'&&tip&&(!guard||contact))spray.hit(b,direction,a,tip,guard?contact:null,parry,counter,!guard&&(a.special||b.hp<=0||counter)&&!reducedCamera.matches)
-    if(a.kind==='f'&&!b.slammed)spray.slam?.(b.p)
     impactTime=b.slammed&&a.kind==='f'?0:guard?.03:heavy?.1:a.cross?.07:.045
     if(counter)impactTime=.15
     if(felled&&a.kind!=='f')impactTime=.18
@@ -1716,21 +1725,17 @@ function resolve(f,a,tip,contact,told=null){
     if(ended&&tip&&a.kind!=='f')lastBlow={f,b,point:tip.clone(),time}
     // With others still fighting there is no time to hang around.
     if(!single())impactTime*=.55
-    // A signature move, a smash in the air and the last blow of a fight
-    // go off in the colour of whoever threw it.
-    const signed=!guard&&(a.special||a.rush||a.air||ended),{hue}=styles[f.id]
-    if(signed&&(tip||ended)&&!reducedCamera.matches)paint.burst(tip??b.targets.chest.getWorldPosition(new V()),direction,hue,a.rush&&!ended?.5:ended?1.45:1.2,cam)
-    if(!guard&&a.rush&&!ended)fury.show(b,f,tip??null,{flash:.6,lines:.6,hold:.16,hue})
-    else if(!guard&&!(a.kind==='f'&&b.slammed&&!ended)&&(tip||ended)){
+    // The scenery drops away for a blink behind the biggest blows.
+    if(!guard&&!(a.kind==='f'&&b.slammed&&!ended)&&(tip||ended)){
       const big=ended||a.special||felled
-      fury.show(b,f,tip??null,{flash:big?1:heavy||counter?.6:.4,lines:ended||a.special?1:felled||counter||a.dash?.8:heavy?.45:0,
-        hold:!single()?.08:ended?.42:a.special?.2:felled||counter||a.dash?.12:.05,hue:signed?hue:null})
+      fury.show(b,f,tip??null,{flash:big?1:a.rush||heavy||counter?.6:.4,dim:ended||a.special?1:felled||counter?.7:0,lines:big||counter,
+        hold:!single()?.06:ended?.42:a.special?.2:.07,hue:ended||a.special?styles[f.id].hue:null})
     }
     // Bigger blows shake harder, and taking one shakes more than landing it.
     const weight=guard?.25:a.special||a.kind==='f'||b.hp<=0?1:kick||a.hook||a.cross?.6:.35
     controller.rumble(b===me?weight:weight*.6,60+150*weight)
     panel.hit({mine:f===me,damage,guard,parry,counter,special:a.special?styles[f.id].special.name:a.air?'Air smash':null,streak:f.streak})
-    if(parry)fury.show(f,b,contact??tip??null,{flash:.6,lines:.6,hold:single()?.12:.06})
+    if(parry)fury.show(f,b,contact??tip??null,{flash:.6})
     if(b.hp<=0&&f===me&&!b.remote&&!online.active)scored(b)
   }
 }
@@ -1848,7 +1853,7 @@ function leap(f,k,b){
   f.block=false;f.link=null;f.attack=null
   const move=dashOf(f,k)
   // A kick to the face goes over a body in the air. Bring the heel down on it.
-  if(move.kick==='flying')move.kick='axe'
+  if(/flying|cartwheel/.test(move.kick))move.kick='axe'
   f.wind={age:0,time:.06,move,target:b,air:true}
   sprintOff(f,b)
 }
@@ -1867,10 +1872,10 @@ function smash(b,a,direction){
 }
 function sprintOff(f,b){
   if(f!==me&&f.p.distanceTo(me.p)>9)return
-  dust.puff(f.p,.7);dig(f.p,.35,f.v)
+  const run=b.p.clone().sub(f.p).setY(0).normalize()
+  drawn.puffs(f.p,3,soilAt(f.p),1.35,.5,run.multiplyScalar(-1.7));dig(f.p,.35,f.v)
   if(mix&&!muted)mix.dash(soundPan(f.p),f===me||b===me?1:.5)
   if(f!==me&&b!==me)return
-  fury.show(b,f,null,{flash:0,lines:.5,hold:single()?.16:.1})
   jolt=Math.min(1,jolt*.5+.2)
 }
 // Specials open with a readable wind-up: a sprint into range or a
@@ -1880,7 +1885,9 @@ function windUp(f){
     panel.call(styles[f.id].special.name,f===me,styles[f.id].ink)
     if(f===me)notice=0
     // Cut to their face for a blink, then back to the fight.
-    if(single()&&!reducedCamera.matches){closeup={f,at:time};f.glare=true;fury.show(f,null,null,{flash:0,hold:.3,hue:styles[f.id].hue})}
+    if(single()&&!reducedCamera.matches){closeup={f,at:time};f.glare=true;fury.show(f,null,null,{flash:0,dim:.8,hold:.3,hue:styles[f.id].hue})}
+    if(!reducedCamera.matches)drawn.cloud(f.targets.chest.getWorldPosition(new V()),new V(0,1,0),'hue'+f.id,3,.8)
+    drawn.ring(f.p,'hue'+f.id,.9)
     if(mix&&!muted)mix.charge(soundPan(f.p))
   }
   // One beat to see it coming, for both fighters.
@@ -1888,13 +1895,17 @@ function windUp(f){
     impactTime=Math.max(impactTime,.36)
     if(f===me)controller.rumble(.4,130)
   }
-  if(!closeup)spray.charge?.(f)
 }
 function windStep(f,walk,dt){
   const w=f.wind,b=w.target
   if(f.stun>0||f.fall>0||f.heldBy||f.hp<=0||b.hp<=0){f.wind=null;return}
   w.age+=dt
   f.block=false
+  // The sprint kicks up dust all the way in.
+  if(w.move.dash&&!w.air&&w.age>(w.dusted??0)&&f.p.distanceTo(cam.position)<15){
+    w.dusted=w.age+.09
+    drawn.puffs(f.p,1,soilAt(f.p),.95,.25,f.p.clone().sub(b.p).setY(0).setLength(1.1))
+  }
   const line=b.p.clone().sub(f.p)
   line.y=0
   const gap=line.length(),bearing=Math.atan2(line.x,line.z)
@@ -1931,14 +1942,12 @@ const clash=clashes({
       x.v.addScaledVector(away,side*push)
       x.hype=Math.min(100,x.hype+(first?8:2))
     }
-    spray.clash(b,away,a,at,first||last)
+    drawn.hit(at,away,{weight:first||last?1.2:.5,guard:true,parry:first||last})
     // Both colours meet in the middle and fly back at their owners.
-    if((first||last)&&!reducedCamera.matches)for(const [x,side] of [[f,-1],[b,1]])
-      paint.burst(at,away.clone().multiplyScalar(side),styles[x.id].hue,.85,cam)
+    if(first||last)for(const [x,side] of [[f,-1],[b,1]])drawn.cloud(at,away.clone().multiplyScalar(side),'hue'+x.id,1.5,.3)
     impactTime=(first?.13:last?.1:.035)*(single()?1:.55)
     jolt=Math.min(1,jolt*.5+(first||last?.75:.45))
     heat=Math.min(1,heat+.2)
-    fury.show(b,f,at,{flash:0,lines:first||last?.9:.6,hold:!single()?.08:first?.24:.16})
     controller.rumble(first||last?.8:.4,90)
     excite(first||last?.7:.3)
     if(mix&&!muted)mix.clash(kind,soundPan(at),first||last?1:.72)
@@ -1983,7 +1992,10 @@ function warmUp(f,rival,at,dt){
         f.warmed++
         mix?.snap(a,f.id,soundPan(f.p))
         mix?.crowd(.75)
-        if(!reducedCamera.matches)fury.show(f,null,a.sampleTip,{flash:0,lines:.8,hold:.3,hue:styles[f.id].hue})
+        if(!reducedCamera.matches&&a.sampleTip){
+          fury.show(f,null,a.sampleTip,{flash:0,dim:.75,hold:.3,hue:styles[f.id].hue})
+          drawn.cloud(a.sampleTip,new V(0,1,0),'hue'+f.id,2.4,.5)
+        }
       }
       a.held=(a.held??0)+dt
       a.tempo=a.held<.34?.07:1
@@ -2839,7 +2851,6 @@ function finishPose(dt){
   finish.clock+=step
   // The body starts to give way under the blow while everything else hangs.
   if(finish.blow&&age<koCut)finish.snap+=dt*.5*T.MathUtils.smoothstep(age,.18,.36)
-  spray.update(step,true)
   const punched=finish.timeout||reducedCamera.matches?0:.3*T.MathUtils.smoothstep(age,-.03,.07)*(1-T.MathUtils.smoothstep(age,.34,.72))
   finish.lean=.085*punched/.3
   shotZoom(T.MathUtils.lerp(finish.zoom,1,T.MathUtils.smoothstep(age,0,.42))+punched)
@@ -3029,7 +3040,6 @@ function lastTwo(){
     panel.say('Last two','plain',1300)
     announce('final_round')
     excite(1)
-    if(!reducedCamera.matches)fury.show(me,rival,null,{flash:0,lines:.7,hold:.2})
   }
   return on
 }
@@ -3142,7 +3152,10 @@ function winnerShot(f,age){
     const way=[.42*side,-.42*side,.1].find(way=>{const at=spot(way);return free(at.setY(f.p.y+1.3),.15)&&height(at.x,at.z)-f.p.y<.6})
     if(way==null)return
     finish.face.way=way
-    if(!reducedCamera.matches)fury.show(f,null,null,{flash:0,lines:.8,hold:.34,hue:styles[f.id].hue})
+    if(!reducedCamera.matches){
+      fury.show(f,null,null,{flash:0,dim:.7,hold:.34,hue:styles[f.id].hue})
+      drawn.cloud(f.targets.chest.getWorldPosition(new V()),new V(0,1,0),'hue'+f.id,2.8,.7)
+    }
     stands.react(1)
   }
   const to=spot(finish.face.way)
@@ -3509,7 +3522,7 @@ const online=onlineMatch({
     const f=roster[id]
     if(!alive.includes(f)||state!=='fight')return
     f.hp=0
-    if(by===self?.id&&f!==self){if(!bout)fury.show(f,self,null,{hold:.08});scored(f)}
+    if(by===self?.id&&f!==self){if(!bout)fury.show(f,self,null);scored(f)}
     eliminations()
   },
   attack(f,b,kind,duration,[round,rib,cross,hook,upper,high,special,form,rush,air]){
@@ -3581,10 +3594,12 @@ const warming=[]
 for(const f of roster)f.root.traverse(o=>{
   if(o.isSkinnedMesh&&o.frustumCulled){o.frustumCulled=false;warming.push(o)}
 })
+for(const effect of [drawn,streaks,turf])effect.warm()
 try{
   warmRoster(renderer,models,()=>draw(scene,3,0,false,[],0,true))
 }finally{
   for(const o of warming)o.frustumCulled=true
+  for(const effect of [drawn,streaks,turf])effect.clear()
   renderer.setRenderTarget(null)
 }
 select(0)
@@ -3754,7 +3769,6 @@ function render(now){
   // During a fight, advance particles by the time the poses consume.
   // Finish playback has its own slow clock for impact droplets.
   if(state!=='fight'){
-    if(state!=='finish')spray.update(dt,false)
     scree.update(dt,state==='finish')
   }
   ride.updateDust?.(dt,state==='fight'||state==='finish')
@@ -3825,7 +3839,6 @@ function render(now){
     // Let impact slowdown hold the composition with the two poses.
     // Manual orbit and obstacle clearance still respond immediately.
     const poseDt=elapsed-poseStart
-    spray.update(poseDt,true)
     scree.update(poseDt,true)
     strideTime=poseDt
     const rival=ride.active?null:subject(me)
@@ -4590,7 +4603,6 @@ function render(now){
     if(state==='fight')impactFrame()
     if(state==='fight')hud()
   }else if(state==='fight'&&descent){
-    spray.update(dt,true)
     scree.update(dt,true)
     // The fly-in bypasses the normal duel camera. Keep both fighters
     // visible through the last crowns before returning control.
@@ -4658,8 +4670,8 @@ function render(now){
   // Both run on fight time, so they hang with a landed blow.
   if(state==='fight'||state==='finish'){
     streaks.update(strideTime,finish?.cast??[me,faced])
-    dust.update(strideTime);turf.update(strideTime);paint.update(strideTime,dt)
-  }else{streaks.clear();paint.clear()}
+    turf.update(strideTime);drawn.update(strideTime,dt,cam)
+  }else{streaks.clear();drawn.clear()}
   ride.shadeTyres?.(cam.position,state==='fight'||state==='finish')
   world.animate(time,dt,cam.position,state==='menu',me,state==='fight'?radius:initialWall,state==='fight'?alive:[],state==='map'?atlas.shadow:null,strideTime,bagSound,strokeSound)
   if(state==='fight'||state==='finish'){

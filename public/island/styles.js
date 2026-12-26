@@ -27,7 +27,7 @@ export const styles=[
   {name:'Mike',dash:{j:'superman',k:'side'},school:'Heavyweight',hands:['jab','overhand','bodycross','high','upper'],kicks:['round'],
     hand:1.24,kick:.98,grab:1.1,warm:['jab','cross','upper'],pace:.93,tempo:.88,regen:.9,hue:new Color(1,.5,.02),
     special:{name:'Lights out',rush:['jab','overhand','bodycross','hook','cross'],wind:'rush',time:.38,key:'j',hand:'high',damage:30}},
-  {name:'Luchador Azul',dash:{j:'cross',k:'flying'},school:'High flyer',hands:['jab','backfist','cross'],kicks:['axe','back','crescent','rib'],
+  {name:'Luchador Azul',dash:{j:'cross',k:'cartwheel'},school:'High flyer',hands:['jab','backfist','cross'],kicks:['axe','back','crescent','rib'],
     hand:.9,kick:1.1,grab:1.02,warm:['jab','backfist','axe'],pace:1.1,tempo:1.08,regen:1.14,hue:new Color(0,.85,.62),
     special:{name:'Capoeira kick',rush:['jab','backfist','axe','cross','round'],wind:'spin',time:.36,key:'k',kick:'compass',damage:25}}
 ]
@@ -46,16 +46,17 @@ export const punch=token=>({cross:/cross$|^upper$|^overhand$|^superman$/.test(to
 export const leadKick=token=>/^(front|side|axe|back|flying|knee)$/.test(token)
 // Signature versions of a plain strike. They land with the same limb and
 // follow the same rules, so only the look travels between players.
-export const forms=['','Side','Axe','Crescent','Backfist','BodyJab','BodyCross','Back','Switch','Double','Overhand','Compass','Flying','Knee','Superman']
+export const forms=['','Side','Axe','Crescent','Backfist','BodyJab','BodyCross','Back','Switch','Double','Overhand','Compass','Flying','Knee','Superman','Cartwheel']
 export const formOf=token=>Math.max(0,forms.findIndex(form=>form.toLowerCase()===token))
 // The limb that lands: 0 for the lead side, 1 for the rear.
 export const limb=a=>a.kind==='k'?a.round&&!/^(Switch|Double)$/.test(forms[a.form])?1:0:a.cross?1:0
 // A double kick goes to the ribs, then to the head without touching down.
 // Thrown from a jump at the end of a sprint. The foot goes to the head, the
 // knee to the ribs.
-export const leaps=token=>/^(flying|knee|superman)$/i.test(token)
+export const leaps=token=>/^(flying|knee|superman|cartwheel)$/i.test(token)
 export const flying=a=>leaps(forms[a.form])
 export const kneeing=a=>a.kind==='k'&&forms[a.form]==='Knee'
+export const tumbling=a=>a?.kind==='k'&&forms[a.form]==='Cartwheel'
 export const twice=a=>a.kind==='k'&&forms[a.form]==='Double'
 // Share of the move at which the blow lands.
 export const strikeAt=a=>a.second?.68:a.kind==='k'?.505:.47

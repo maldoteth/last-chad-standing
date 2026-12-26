@@ -10,11 +10,11 @@ import * as T from 'three'
 export const iris={value:1}
 // Where a special starts, and how far the scenery around it dims.
 export const spotlight={value:new T.Vector3()}
-// Impact frames: where the lines start on screen, how strong they are and
-// which set to draw, the two bodies they stay behind and the lit one. A flare
+// Impact frames: where the lines start on screen, how dark it gets behind them
+// and which set to draw, the two bodies they stay behind and the lit one. A flare
 // lights only the part of that body around a point in the world. A signature
 // move draws half of the lines in its own hue, with w as the strength.
-export const burst={value:new T.Vector4(),rush:{value:0},hue:{value:new T.Vector4()}}
+export const burst={value:new T.Vector4(),rush:{value:0},rays:{value:0},hue:{value:new T.Vector4()}}
 export const blaze={value:0}
 export const flare={value:new T.Vector4()}
 export const bodies={value:[new T.Vector4(),new T.Vector4()]}
@@ -113,7 +113,7 @@ export function lens(renderer,camera,low,weather){
     eyePosition:{value:camera.position},canopy:{value:noise},inverseViewProjection:{value:new T.Matrix4()},clock:{value:0},
     color:{value:target.texture},depthMap:{value:target.depthTexture},
     seaProjection:{value:new T.Matrix4()},farClip:{value:camera.far},
-    nearClip:{value:camera.near},focus:{value:2},iris,spotlight,burst,blaze,flare,bodies,rush:burst.rush,hue:burst.hue,pixel:{value:new T.Vector2()}
+    nearClip:{value:camera.near},focus:{value:2},iris,spotlight,burst,blaze,flare,bodies,rush:burst.rush,rays:burst.rays,hue:burst.hue,pixel:{value:new T.Vector2()}
   }
   const material=new T.ShaderMaterial({
     defines:low?{}:{LIGHT_SCATTER:1},uniforms,depthTest:false,depthWrite:false,
@@ -131,7 +131,7 @@ export function lens(renderer,camera,low,weather){
       uniform vec4 hue;
       uniform vec4 bodies[2];
       uniform vec4 flare;
-      uniform float blaze,rush;
+      uniform float blaze,rush,rays;
       uniform vec2 pixel;
       uniform sampler2D canopy;
       uniform vec3 eyePosition;
@@ -640,13 +640,31 @@ export function lens(renderer,camera,low,weather){
           hit*=flare.w>0.?min(1.,1.5*exp(-dot(off,off))):1.;
           // Overexpose rather than fade to white, so a body never turns
           // see-through on the way back.
-          hit*=blaze;
-          c=c*(1.+6.*hit)+vec3(1.25,1.08,.8)*hit*hit;
+          // Drawn effects keep their own colours, in the light and in the dark.
+          float drawn=${low?'smoothstep(.85,.88,scenePixel.a)*(1.-smoothstep(.92,.95,scenePixel.a))':'smoothstep(1.3,1.7,scenePixel.a)'};
+          hit*=blaze*(1.-drawn);
+          float mask=smoothstep(.5,.75,hit)*step(.95,scenePixel.a);
+          vec3 lit=c*(1.+3.4*hit)+vec3(.5,.43,.32)*hit*hit;
+          if(mask>0.){
+            // The struck body as a pen drawing: white paper, black contours
+            // where the light or the distance to the lens jumps.
+            vec2 pen=pixel*.62;
+            float dark=0.,jump=0.,here=dot(textureLod(color,vUv,0.).rgb,vec3(.33));
+            for(int i=0;i<4;i++){
+              vec2 o=vec2(i<2?1.:-1.,i%2==0?1.:-1.)*pen;
+              float there=dot(textureLod(color,vUv+o,0.).rgb,vec3(.33));
+              dark=max(dark,(there-here)/(.06+max(there,here)));
+              jump=max(jump,distanceAt(vUv+o)-z);
+            }
+            float ink=max(smoothstep(.3,.5,dark),smoothstep(.06,.14,jump));
+            lit=mix(lit,mix(vec3(2.4,2.3,2.1),vec3(.015),ink),mask);
+          }
+          c=lit;
           if(burst.z>0.){
-            float behind=1.-max(one,two);
+            float behind=1.-max(max(one,two),drawn);
             c*=1.-.84*burst.z*behind;
             c+=hue.rgb*hue.w*burst.z*behind*.05;
-            vec2 ink=strokes((vUv-burst.xy)*vec2(pixel.y/pixel.x,1.))*behind*smoothstep(.05,.6,burst.z);
+            vec2 ink=strokes((vUv-burst.xy)*vec2(pixel.y/pixel.x,1.))*behind*rays;
             c=mix(c,mix(vec3(1.75,1.56,1.12),hue.rgb*1.1,hue.w),ink.x);
             c=mix(c,vec3(1.75,1.56,1.12),ink.y);
           }
