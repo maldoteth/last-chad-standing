@@ -1303,16 +1303,6 @@ function dodgeWay(){
   const from=ringView&&nearest(me)
   return from?me.p.clone().sub(from.p).setY(0).normalize():facing().negate()
 }
-// Fists and boots burn through a signature move, fists on a comeback.
-const ember=new V()
-function blaze(f,dt){
-  const a=f.attack,signed=f.wind&&!f.wind.move.dash||a?.special||a?.rush,{arms,legs}=f.targets
-  const near=f.hp>0&&f.root.visible&&f.p.distanceTo(cam.position)<15
-  for(const [i,bone] of [arms[0][2],arms[1][2],legs[0][2],legs[1][2]].entries()){
-    const size=!near?0:signed?i<2?f.glare?.5:.95:a?.kind==='k'&&limb(a)===i-2?1.2:0:f.fired===0&&i<2&&!f.fall?.5:0
-    drawn.flame(f.id*4+i,size?bone.getWorldPosition(ember):null,'hue'+f.id,size,dt)
-  }
-}
 // Dust jumps off the ground round a fighter who is picked, and round the winner.
 function flourish(f){
   drawn.clear()
@@ -1762,8 +1752,7 @@ function resolve(f,a,tip,contact,told=null){
   const ends=b.hp<=0&&!b.remote
   const weight=ends?2.2:a.special?1.8:a.rush?.9:felled||a.dash||a.bowled?1.45:counter?1.25:kick?1.05:a.hook||a.upper?.92:a.cross?.74:.5
   if(a.kind!=='f'&&at&&(!guard||contact)&&(personal||at.distanceTo(cam.position)<15)){
-    drawn.hit(at,direction,{weight,guard,parry,body,on:body?b.targets.chest:b.targets.head,floor:b.p,soil:weight>1?soilAt(b.p):null,
-      signed:a.special||a.rush||a.air||ends?'hue'+f.id:null})
+    drawn.hit(at,direction,{weight,guard,parry,body,on:body?b.targets.chest:b.targets.head,floor:b.p,soil:weight>1?soilAt(b.p):null})
     if(!guard&&!body&&weight>.7){
       const spot=b.p.clone().addScaledVector(direction,.35+.9*Math.random()).setY(0)
       spot.y=height(spot.x,spot.z)
@@ -2024,7 +2013,7 @@ const clash=clashes({
     }
     drawn.hit(at,away,{weight:first||last?1.2:.5,guard:true,parry:first||last})
     // Both colours meet in the middle and fly back at their owners.
-    if(first||last)for(const [x,side] of [[f,-1],[b,1]])drawn.blast(at,away.clone().multiplyScalar(side),'hue'+x.id,1.25)
+    if(first||last)for(const [x,side] of [[f,-1],[b,1]])drawn.blast(at,away.clone().multiplyScalar(side),1.25)
     impactTime=(first?.13:last?.1:.035)*(single()?1:.55)
     jolt=Math.min(1,jolt*.5+(first||last?.75:.45))
     heat=Math.min(1,heat+.2)
@@ -2074,7 +2063,7 @@ function warmUp(f,rival,at,dt){
         mix?.crowd(.75)
         if(!reducedCamera.matches&&a.sampleTip){
           fury.show(f,null,a.sampleTip,{flash:0,dim:.75,hold:.3,hue:styles[f.id].hue})
-          drawn.blast(a.sampleTip,new V(sin(f.root.rotation.y),.1,cos(f.root.rotation.y)),'hue'+f.id,1.5)
+          drawn.blast(a.sampleTip,new V(sin(f.root.rotation.y),.1,cos(f.root.rotation.y)),1.5)
         }
       }
       a.held=(a.held??0)+dt
@@ -4764,13 +4753,11 @@ function render(now){
   // Both run on fight time, so they hang with a landed blow.
   if(state==='fight'||state==='finish'){
     streaks.update(strideTime,finish?.cast??[me,faced],dt)
-    for(const f of alive)blaze(f,f.glare?dt:strideTime)
     turf.update(strideTime);drawn.update(strideTime,dt,cam)
   }else if(state==='menu'&&!showing||crown!=null){
     // The same drawings while picking a fighter and round the winner.
     const f=crown==null?poser:hero
     streaks.update(dt,[f,null],dt)
-    blaze(f,dt)
     drawn.update(dt,dt,cam)
   }else{streaks.clear();drawn.clear()}
   ride.shadeTyres?.(cam.position,state==='fight'||state==='finish')

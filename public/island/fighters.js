@@ -299,33 +299,11 @@ export async function loadRoster(progress,low){
         mat.onBeforeCompile=s=>{
           // The shared atlases carry boots and trunks as well as skin.
           s.fragmentShader=`
-            uniform vec3 guardPoints[12];
             uniform vec4 incoming[2];
             // The state of the body: where it has been hit (centre and
             // strength), then how wet and how dirty the skin has become.
-            uniform vec4 marks[6];
             uniform vec2 worn;
-            // Open cuts on the head: the way blood runs and how far it has
-            // got. Then blood on the left fist, the right one, and flecks
-            // from the other man.
-            uniform vec4 runs[3];
-            uniform vec3 skull;
-            uniform vec3 stained;
-            float speck(vec2 p){
-              vec3 q=fract(p.xyx*vec3(.1031,.103,.0973));
-              q+=dot(q,q.yzx+33.33);
-              return fract((q.x+q.y)*q.z);
-            }
-            float clouds(vec2 p){
-              float sum=0.,share=.55;
-              for(int i=0;i<3;i++){
-                vec2 c=floor(p),u=fract(p);
-                u*=u*(3.-2.*u);
-                sum+=share*mix(mix(speck(c),speck(c+vec2(1.,0.)),u.x),mix(speck(c+vec2(0.,1.)),speck(c+1.),u.x),u.y);
-                share*=.5;p=p*2.13+7.7;
-              }
-              return sum/.9625;
-            }
+            ${blood}
             // Estimate the blocked hemisphere from the nearest point
             // on a posed limb. Back-facing centres exclude the limb's
             // own skin and keep the silhouette free of dark outlines.
@@ -364,50 +342,7 @@ export async function loadRoster(progress,low){
                 }
               }
               diffuseColor.rgb*=1.-.07*worn.x*skin;
-              // Blood wells out of a cut and finds its way down in a few
-              // crooked threads. It covers cloth and masks as well as skin.
-              if(vViewPosition.z<11.&&stained.x+stained.y+stained.z+runs[0].w+runs[1].w+runs[2].w>0.){
-                vec3 bodyPoint=(vec4(-vViewPosition,0.)*viewMatrix).xyz+cameraPosition;
-                float rag=clouds(vMapUv*61.),thread=clouds(vMapUv*23.+4.7);
-                // Cuts lie on a ball the size of a head, so they show on every
-                // face however deep the fist went in.
-                vec3 fromSkull=bodyPoint-skull,onBall=skull+normalize(fromSkull)*.115;
-                for(int i=0;i<3;i++){
-                  float ran=runs[i].w;
-                  if(ran<=0.||dot(fromSkull,fromSkull)>.05)continue;
-                  vec3 away=onBall-marks[i].xyz;
-                  float down=dot(away,runs[i].xyz);
-                  vec3 aside=away-runs[i].xyz*down;
-                  // Smeared by the glove that made it: torn at the edge, with
-                  // skin showing through away from the cut itself.
-                  float from=length(away+runs[i].zxy*.03*(thread-.5));
-                  float well=max(.002,.011+.06*min(ran,.15)+.05*(rag-.45));
-                  gore=max(gore,1.-smoothstep(well*.8,well,from));
-                  gore=max(gore,.62*smoothstep(.56,.66,thread+.4*(rag-.5))*(1.-smoothstep(.02,.055,from)));
-                  // Narrower the further it has run, and never straight.
-                  float side=length(aside+runs[i].yzx*.022*(thread-.5)*smoothstep(0.,.05,down));
-                  float lane=abs(side-.017*step(.5,rag)*smoothstep(.01,.05,down));
-                  float wide=mix(.015,.0055,clamp(down/max(.001,ran),0.,1.))*(.65+.8*rag);
-                  gore=max(gore,(1.-smoothstep(wide*.7,wide,lane))*step(0.,down)*(1.-smoothstep(ran*(.72+.28*thread)-.004,ran*(.72+.28*thread),down)));
-                }
-                float cover=0.;
-                for(int i=0;i<2;i++){
-                  vec3 off=bodyPoint-guardPoints[i*2+1];
-                  cover=max(cover,stained[i]*(1.-smoothstep(.05,.115,length(off))));
-                }
-                gore=max(gore,smoothstep(.8-.42*cover,.84-.42*cover,.55*rag+.45*thread+.1*cover)*step(.001,cover));
-                // Flecks come in bursts, drawn out the way they flew.
-                if(stained.z>0.){
-                  vec2 fine=vMapUv*118.,box=floor(fine);
-                  float burst=smoothstep(.76-.26*stained.z,.86-.2*stained.z,clouds(vMapUv*6.7+9.1));
-                  float luck=speck(box),big=speck(box+31.7),lean=9.*clouds(vMapUv*2.1+2.7)+luck;
-                  vec2 at=fract(fine)-.5-.44*(vec2(speck(box+7.1),speck(box+13.9))-.5);
-                  at=mat2(cos(lean),sin(lean),-sin(lean),cos(lean))*at;at.x*=.22+.5*speck(box+3.3);
-                  float drop=.035+.2*pow(big,5.);
-                  gore=max(gore,step(.5,luck)*step(.35,burst)*(1.-smoothstep(drop*.8,drop,length(at))));
-                }
-                diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.19,.006,.005),vec3(.06,.0015,.0015),smoothstep(.35,.7,rag)),gore*.95);
-              }
+              ${bleeding()}
               tint=diffuseColor.rgb;
             #endif
             // Anchor the thin surface film to the character UVs. Fade
@@ -429,14 +364,7 @@ export async function loadRoster(progress,low){
             #endif
           `).replace('#include <normal_fragment_maps>',`
             #include <normal_fragment_maps>
-            // It stands on the skin, so its edge catches the light.
-            if(gore>0.){
-              vec3 alongX=dFdx(-vViewPosition),alongY=dFdy(-vViewPosition);
-              vec3 r1=cross(alongY,normal),r2=cross(normal,alongX);
-              float area=dot(alongX,r1)*faceDirection;
-              vec3 slope=sign(area)*(dFdx(gore)*r1+dFdy(gore)*r2);
-              normal=normalize(abs(area)*normal-.0011*slope);
-            }
+            ${raised}
           `).replace('#include <opaque_fragment>',`
             float facing=clamp(dot(normal,normalize(vViewPosition)),0.,1.);
             // Hold colour in direct sun without muting the moving glint.
@@ -482,6 +410,9 @@ export async function loadRoster(progress,low){
         }
       }
       if(o.material.name.includes('Cornea'))o.material.roughness=.21
+      // Leather keeps it wet, cloth and fur soak it up.
+      const soaks={Gloves:{wet:.18},obj_def:{wet:.5},Suit:{wet:.45,grain:2.7,hand:1.35,hair:true}}[o.material.name.match(/^(Gloves|obj_def|Suit)/)?.[1]]
+      if(soaks)bloodied(o.material,soaks)
       // Leather catches the light, the satin of the shorts a little less.
       if(/^Gloves/.test(o.material.name))o.material.roughness=.46
       if(/^obj_default/.test(o.material.name))o.material.roughness=.6
@@ -887,6 +818,110 @@ function kneeVolume(targets){
   depth.customProgramCacheKey=()=>'knee-volume-depth'
   return {prepare,depth}
 }
+// Blood on whatever a fighter is made of: skin, gloves, cloth or fur.
+const blood=`
+  uniform vec3 guardPoints[12];
+  // Where the body has been hit, centre and strength.
+  uniform vec4 marks[6];
+  // Open cuts on the head: the way blood runs and how far it has
+  // got. Then blood on the left fist, the right one, and flecks
+  // from the other man.
+  uniform vec4 runs[3];
+  uniform vec3 skull;
+  uniform vec3 stained;
+  float speck(vec2 p){
+    vec3 q=fract(p.xyx*vec3(.1031,.103,.0973));
+    q+=dot(q,q.yzx+33.33);
+    return fract((q.x+q.y)*q.z);
+  }
+  float clouds(vec2 p){
+    float sum=0.,share=.55;
+    for(int i=0;i<3;i++){
+      vec2 c=floor(p),u=fract(p);
+      u*=u*(3.-2.*u);
+      sum+=share*mix(mix(speck(c),speck(c+vec2(1.,0.)),u.x),mix(speck(c+vec2(0.,1.)),speck(c+1.),u.x),u.y);
+      share*=.5;p=p*2.13+7.7;
+    }
+    return sum/.9625;
+  }`
+// grain is how fine the texture is laid out, hand how big the fist is, and hair
+// lets it cling in strands.
+const bleeding=({grain=1,hand=1,hair=false}={})=>`
+  // Blood wells out of a cut and finds its way down in a few
+  // crooked threads. It covers cloth and masks as well as skin.
+  if(vViewPosition.z<11.&&stained.x+stained.y+stained.z+runs[0].w+runs[1].w+runs[2].w>0.){
+    vec3 bodyPoint=(vec4(-vViewPosition,0.)*viewMatrix).xyz+cameraPosition;
+    vec2 laid=vMapUv*float(${grain});
+    float rag=clouds(laid*61.),thread=clouds(laid*23.+4.7);${hair?`
+    // Between the hairs it runs dark, on top of them hardly any stays.
+    float strand=dot(diffuseColor.rgb,vec3(.3,.6,.1)),lock=clouds(laid*vec2(210.,64.));
+    rag=mix(rag,lock,.45);`:''}
+    // Cuts lie on a ball the size of a head, so they show on every
+    // face however deep the fist went in.
+    vec3 fromSkull=bodyPoint-skull,onBall=skull+normalize(fromSkull)*.115;
+    for(int i=0;i<3;i++){
+      float ran=runs[i].w;
+      if(ran<=0.||dot(fromSkull,fromSkull)>.05)continue;
+      vec3 away=onBall-marks[i].xyz;
+      float down=dot(away,runs[i].xyz);
+      vec3 aside=away-runs[i].xyz*down;
+      // Smeared by the glove that made it: torn at the edge, with
+      // skin showing through away from the cut itself.
+      float from=length(away+runs[i].zxy*.03*(thread-.5));
+      float well=max(.002,.011+.06*min(ran,.15)+.05*(rag-.45));
+      gore=max(gore,1.-smoothstep(well*.8,well,from));
+      gore=max(gore,.62*smoothstep(.56,.66,thread+.4*(rag-.5))*(1.-smoothstep(.02,.055,from)));
+      // Narrower the further it has run, and never straight.
+      float side=length(aside+runs[i].yzx*.022*(thread-.5)*smoothstep(0.,.05,down));
+      float lane=abs(side-.017*step(.5,rag)*smoothstep(.01,.05,down));
+      float wide=mix(.015,.0055,clamp(down/max(.001,ran),0.,1.))*(.65+.8*rag);
+      gore=max(gore,(1.-smoothstep(wide*.7,wide,lane))*step(0.,down)*(1.-smoothstep(ran*(.72+.28*thread)-.004,ran*(.72+.28*thread),down)));
+    }
+    float cover=0.;
+    for(int i=0;i<2;i++){
+      vec3 off=bodyPoint-guardPoints[i*2+1]-(guardPoints[i*2+1]-guardPoints[i*2])*float(${(hand-1)*.45});
+      cover=max(cover,stained[i]*(1.-smoothstep(.05,.115,length(off)/float(${hand}))));
+    }
+    gore=max(gore,smoothstep(.8-.42*cover,.84-.42*cover,.55*rag+.45*thread+.1*cover)*step(.001,cover));
+    // Flecks come in bursts, drawn out the way they flew.
+    if(stained.z>0.){
+      vec2 fine=laid*118.,box=floor(fine);
+      float burst=smoothstep(.76-.26*stained.z,.86-.2*stained.z,clouds(laid*6.7+9.1));
+      float luck=speck(box),big=speck(box+31.7),lean=9.*clouds(laid*2.1+2.7)+luck;
+      vec2 at=fract(fine)-.5-.44*(vec2(speck(box+7.1),speck(box+13.9))-.5);
+      at=mat2(cos(lean),sin(lean),-sin(lean),cos(lean))*at;at.x*=.22+.5*speck(box+3.3);
+      float drop=.035+.2*pow(big,5.);
+      gore=max(gore,step(.5,luck)*step(.35,burst)*(1.-smoothstep(drop*.8,drop,length(at))));
+    }
+    diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.19,.006,.005),vec3(.06,.0015,.0015),smoothstep(.35,.7,rag))${hair?'*(.45+.9*lock+.35*min(1.,strand*2.))':''},gore*${hair?'(.7+.25*smoothstep(.3,.6,lock))':'.95'});
+  }`
+const raised=`
+  // It stands on the skin, so its edge catches the light.
+  if(gore>0.){
+    vec3 alongX=dFdx(-vViewPosition),alongY=dFdy(-vViewPosition);
+    vec3 r1=cross(alongY,normal),r2=cross(normal,alongX);
+    float area=dot(alongX,r1)*faceDirection;
+    vec3 slope=sign(area)*(dFdx(gore)*r1+dFdy(gore)*r2);
+    normal=normalize(abs(area)*normal-.0011*slope);
+  }`
+function bloodied(material,stuff){
+  const compile=material.onBeforeCompile,key=material.customProgramCacheKey()
+  material.customProgramCacheKey=()=>key+'-blood'+stuff.wet
+  material.onBeforeCompile=function(shader,renderer){
+    compile.call(this,shader,renderer)
+    shader.fragmentShader=blood+'\n'+shader.fragmentShader.replace('#include <roughnessmap_fragment>',`
+      #include <roughnessmap_fragment>
+      float gore=0.;
+      #ifdef USE_MAP
+        ${bleeding(stuff)}
+        roughnessFactor=mix(roughnessFactor,float(${stuff.wet}),gore);
+      #endif
+    `).replace('#include <normal_fragment_maps>',`
+      #include <normal_fragment_maps>
+      ${raised}
+    `)
+  }
+}
 // What a fight does to a body. Marks are carried by the bone they landed on,
 // two or three blows to the same spot make one bad bruise.
 function wear(targets){
@@ -950,15 +985,16 @@ function guardLighting(model,targets,wear){
     if(!o.isMesh)return
     const shorts=o.isSkinnedMesh&&o.geometry.hasAttribute('hemInset')
     const legwear=o.isSkinnedMesh&&/boot|sock|shin|knee|shoe|calf/i.test(o.material.name)
-    if(!shorts&&!legwear&&!/Skin|Body/.test(o.material.name))return
-    if(o.isSkinnedMesh&&!o.customDepthMaterial)o.customDepthMaterial=knees.depth
+    const legs=shorts||legwear||/Skin|Body/.test(o.material.name)
+    if(!legs&&!/^(Gloves|obj_def|Suit)/.test(o.material.name))return
+    if(legs&&o.isSkinnedMesh&&!o.customDepthMaterial)o.customDepthMaterial=knees.depth
     const source=o.material
     if(!materials.has(source)){
       const local=source.clone()
       local.defines={...source.defines}
       local.onBeforeCompile=(shader,renderer)=>{
         source.onBeforeCompile(shader,renderer)
-        knees.prepare(shader)
+        if(legs)knees.prepare(shader)
         shader.uniforms.guardPoints={value:points}
         shader.uniforms.incoming={value:incoming}
         shader.uniforms.marks={value:wear.marks}
@@ -967,7 +1003,7 @@ function guardLighting(model,targets,wear){
         shader.uniforms.skull={value:wear.skull}
         shader.uniforms.stained={value:wear.stained}
       }
-      local.customProgramCacheKey=()=>source.customProgramCacheKey()+'-knee-volume'
+      local.customProgramCacheKey=()=>source.customProgramCacheKey()+(legs?'-knee-volume':'')
       materials.set(source,local)
     }
     o.material=materials.get(source)
@@ -1072,6 +1108,20 @@ function secondColours(model){
     o.material=swapped.get(source)
   })
 }
+// How far hair, ears or a hat reach above the joint of the head.
+function crownOf(model,head){
+  const joint=head.getWorldPosition(new V()),p=new V()
+  let top=0
+  model.traverse(o=>{
+    if(!o.isSkinnedMesh)return
+    o.skeleton.update()
+    for(let i=0,n=o.geometry.attributes.position.count;i<n;i+=7){
+      o.getVertexPosition(i,p).applyMatrix4(o.matrixWorld)
+      if(p.distanceToSquared(joint)<.25)top=Math.max(top,p.y-joint.y)
+    }
+  })
+  return top
+}
 export function fighter(scene,id,model){
   const pose=rig(model),root=new T.Group()
   scene.add(root);root.add(model)
@@ -1082,6 +1132,7 @@ export function fighter(scene,id,model){
   const f={id,root,bar,hp:100,en:100,cd:0,stun:0,evade:0,block:false,clock:0,attack:null,v:new V(),p:root.position}
   const groundFeet=soleShadows(model,root)
   f.targets=model.userData.contactRig.targets
+  f.targets.crown=crownOf(model,f.targets.head)
   f.driver=model.userData.contactRig.driver
   f.wear=wear(f.targets)
   const lightGuard=guardLighting(model,f.targets,f.wear)

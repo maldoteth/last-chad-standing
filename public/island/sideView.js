@@ -22,6 +22,8 @@ export function sideView({height,open}){
       const x=((joint.x-mid.x)*Math.cos(a)-(joint.z-mid.z)*Math.sin(a))*reach/Math.max(.8,reach-near)
       low=Math.min(low,x);high=Math.max(high,x)
       floor=Math.min(floor,joint.y-mid.y);top=Math.max(top,joint.y-mid.y)
+      // Whoever stands nearer looks taller, ears and hat included.
+      if(bone===f.targets.head)top=Math.max(top,1+(joint.y+Math.max(0,f.targets.crown-.21)-mid.y-1)*reach/Math.max(.8,reach-near))
     }
     return [low,high,Math.min(0,floor),Math.max(1.72,top)]
   }

@@ -1,10 +1,9 @@
 import * as T from 'three'
-import {haze,lamps} from './lens.js'
-import {styles} from './styles.js'
+import {haze} from './lens.js'
 import {spatter} from './spatter.js'
 import {carry,soften,splashes} from './splash.js'
 
-// Smoke and fire from fluid simulations, played back on cards and lit by
+// Smoke from fluid simulations, played back on cards and lit by
 // the sun of the scene. One grey picture holds sixteen moments of every
 // clip side by side: how much there is and, in the strip below, how much light
 // gets through from the right, the left, the top and the front.
@@ -22,20 +21,12 @@ const clips={
   flash:{y:0,h:256,anchor:[.5,.5]}
 }
 const names=Object.keys(clips)
-const SMOKE=0,FIRE=1,FLASH=2
+const SMOKE=0,FLASH=2
 const tones={
   smoke:[.6,.56,.5],steel:[.72,.74,.78],turf:[.25,.195,.13],sand:[.68,.54,.37],ash:[.2,.185,.18],grit:[.33,.305,.275],rust:[.25,.205,.17],wood:[.33,.265,.19],
   blood:[1,1,1]
 }
-const fires={}
-// A signature move throws powder and fire in the fighter's own colour.
-for(const [i,{hue}] of styles.entries()){
-  const most=Math.max(hue.r,hue.g,hue.b),pure=hue.clone().multiplyScalar(1/most)
-  tones['hue'+i]=pure.toArray().map(v=>.06+.6*v**1.25)
-  fires['hue'+i]=pure.toArray()
-  tones['lit'+i]=pure.toArray().map((v,k)=>.55*tones.smoke[k]+.2*v)
-}
-const warm=new T.Color(1,.8,.55),ember=[.6,.42,.22]
+const ember=[.6,.42,.22]
 const pick=list=>list[Math.floor(Math.random()*list.length)]
 
 const cards=`attribute vec4 spot,lean,look,tone,glide,cell;
@@ -155,7 +146,7 @@ export function flipbook(scene,low){
         gl_FragColor=vec4(c*a,a);
       }`
   }),7)
-  const vapour=deck(most+16,new T.ShaderMaterial({
+  const vapour=deck(most,new T.ShaderMaterial({
     ...over,uniforms,vertexShader:cards,
     fragmentShader:`${shared}
       ${soften}
@@ -182,15 +173,6 @@ export function flipbook(scene,low){
           return;
         }
         float f=floor(vLook.x),u=fract(vLook.x);
-        if(vCell.w>.5){
-          float next=mod(f+1.,${frames}.);
-          float v=mix(mass(at,f),mass(at,next),u);v*=v*1.5;
-          v*=vTone.a*clearance(.1)*inside();
-          // White hot in the middle, the fighter's colour further out.
-          vec3 c=vTone.rgb*(3.4*v+.5*sqrt(v))+vec3(1.,.82,.6)*2.4*smoothstep(.4,1.3,v)*v;
-          gl_FragColor=vec4(c,min(1.,v*.9));
-          return;
-        }
         vec2 p=grown(vGlide.x),q=grown(vGlide.y);
         float next=min(${frames-1}.,f+1.);
         float a=mix(mass(p,f),mass(q,next),u),gone=vCell.w*2.;
@@ -218,7 +200,7 @@ export function flipbook(scene,low){
       }`
   }),1,haze.scene)
   const drops=spatter(scene,low,uniforms),splash=splashes(scene,low,uniforms)
-  const live=[],marks=[],burning=new Map(),right=new T.Vector3(),up=new T.Vector3(),off=new T.Vector3(),still=new T.Vector3()
+  const live=[],marks=[],right=new T.Vector3(),up=new T.Vector3(),off=new T.Vector3(),still=new T.Vector3()
   function play(kind,tone,point,size,{way=still,shift=0,delay=0,rate=1,opacity=1,glow=0,flip=false,life=0,on=null,hue=null,flat=false}={}){
     if(live.length>=most)live.shift()
     live.push({clip:clips[kind],tone:tones[tone]??tone,at:point.clone(),size,way:way.clone(),shift,
@@ -252,30 +234,6 @@ export function flipbook(scene,low){
   const back=new T.Vector3(),burst=new T.Vector3()
   return {
     ready,puffs,
-    // Fire on a fist or a boot, called every frame. It streams off behind the
-    // limb and climbs while the limb is still. No point lets it die down. It
-    // stands behind the head, so a raised guard never covers the face.
-    flame(slot,point,palette,size,dt){
-      let s=burning.get(slot)
-      if(!point&&!s)return
-      if(!s){
-        s={at:point.clone(),was:point.clone(),way:new T.Vector3(0,1,0),age:slot*.13,heat:0}
-        burning.set(slot,s)
-      }
-      if(point){
-        s.tone=fires[palette];s.full=size
-        if(dt>0){
-          back.copy(s.was).sub(point).divideScalar(dt).clampLength(0,14)
-          s.way.lerp(back.multiplyScalar(.45).add(up.set(0,1,0)),1-Math.exp(-dt*22))
-          s.was.copy(point)
-        }
-        s.at.copy(point)
-      }
-      s.heat=T.MathUtils.clamp(s.heat+(point?dt/.07:-dt/.24),0,1)
-      if(s.heat<=0&&!point){burning.delete(slot);return}
-      s.age+=dt
-      s.size=s.full*(.5+.5*s.heat)*(.85+.075*Math.min(6,s.way.length()))
-    },
     // Blood that reached a hard floor stays there.
     stain(point,way,size){
       if(marks.length>=stains)marks.shift()
@@ -309,10 +267,10 @@ export function flipbook(scene,low){
         powder(at.copy(point).addScaledVector(spread,.12),spread.normalize(),'wood',force*(.55+.45*Math.random()),{shift:.2,delay:.03+.07*Math.random(),rate:.85+.3*Math.random(),opacity:.38})
       }
     },
-    // Powder in a fighter's colour bursts out one way.
-    blast(point,way,tone,size,shift=.3){powder(point,way,tone,size,{shift,opacity:.8,glow:4})},
+    // Smoke bursts out one way.
+    blast(point,way,size,shift=.3){powder(point,way,'smoke',size,{shift,opacity:.8,glow:3})},
     // Weight runs from .5 for a jab to 2.2 for the blow that ends a fight.
-    hit(point,direction,{weight=1,guard=false,parry=false,body=false,signed=null,floor=null,soil='grit',on=null}={}){
+    hit(point,direction,{weight=1,guard=false,parry=false,body=false,floor=null,soil='grit',on=null}={}){
       const way=direction.clone().normalize(),ground=floor?.y??point.y-1.4
       if(guard){
         // Leather on leather: a puff of chalk, and sparks off a perfect block.
@@ -333,12 +291,12 @@ export function flipbook(scene,low){
       drops.throw(kind,point,spray,(low?5:14)*(.5+weight),2+1.6*weight,ground)
       // Smoke shoots out of the punch, through to the other side, and a little of
       // it back round the fist.
-      const powdery=signed?signed.replace('hue','lit'):'smoke',lit={on,glow:signed?7:3,hue:signed&&fires[signed],rate:1.2-.16*weight}
-      powder(point,way,powdery,.6+.68*weight,{...lit,shift:.16,opacity:signed?.95:.6+.2*Math.min(1.5,weight)})
-      powder(point,back.copy(way).negate().setY(.25),powdery,.3+.2*weight,{...lit,shift:-.04,opacity:.55,rate:1.5})
+      const lit={on,glow:3,rate:1.2-.16*weight}
+      powder(point,way,'smoke',.6+.68*weight,{...lit,shift:.16,opacity:.6+.2*Math.min(1.5,weight)})
+      powder(point,back.copy(way).negate().setY(.25),'smoke',.3+.2*weight,{...lit,shift:-.04,opacity:.55,rate:1.5})
       if(weight>=1.2&&floor)puffs(floor,Math.round(1+weight),soil,.45+.2*weight,way.setY(0).normalize())
     },
-    clear(){live.length=marks.length=0;burning.clear();lamps.count.value=0;for(const d of [pools,vapour])d.mesh.visible=false;splash.clear();drops.clear()},
+    clear(){live.length=marks.length=0;for(const d of [pools,vapour])d.mesh.visible=false;splash.clear();drops.clear()},
     // The first moments play on through a frozen hit, then hang with it.
     update(dt,real,cam){
       lens=cam
@@ -369,17 +327,8 @@ export function flipbook(scene,low){
       }
       // See-through things go from the back to the front.
       live.sort((a,b)=>a.far-b.far)
-      const fireAt=()=>{
-        for(const s of burning.values()){
-          const turn=Math.atan2(s.way.dot(up),s.way.dot(right)),flat=Math.cos(turn)
-          vapour.put(s.at,s.size,Math.abs(flat)<.001?.001:flat,Math.sin(turn),clips.fire,s.age*26%frames,.42,1,s.tone,.4+.6*s.heat,1,1,0,FIRE)
-        }
-      }
-      let lit=false
       for(const s of live){
         if(s.age<=0)continue
-        // Fire stands behind its fist, the powder in front of it comes after.
-        if(!lit&&s.shift<.42){fireAt();lit=true}
         if(s.life){
           const left=1-s.age/s.life
           vapour.put(s.at,s.size*(1.15-.3*left),1,0,clips.flash,0,s.shift,1,s.tone,left*left,1,1,0,FLASH)
@@ -396,16 +345,6 @@ export function flipbook(scene,low){
         const old=T.MathUtils.smoothstep(s.age*s.rate,.085,.33)
         vapour.put(s.at,s.size,Math.cos(tilt)*side,Math.sin(tilt),clip,frame,s.shift,s.flat?.4+.6*Math.min(1,Math.abs(ahead)):1,s.tone,s.opacity*(1-old*old*old),a/now,b/now,s.glow*Math.exp(-s.age*17),.49*old,s.seed,s.hue??ember)
       }
-      if(!lit)fireAt()
-      // The nearest fires throw light, never quite steady.
-      let bright=0
-      for(const s of burning.values()){
-        if(bright>3||s.at.distanceToSquared(cam.position)>81)continue
-        const flicker=.8+.13*Math.sin(s.age*41)+.07*Math.sin(s.age*73+2)
-        lamps.at.value[bright].set(s.at.x,s.at.y,s.at.z,.3+.38*s.size)
-        lamps.hue.value[bright++].setRGB(...s.tone).lerp(warm,.3).multiplyScalar(.85*s.heat*flicker)
-      }
-      lamps.count.value=bright
       for(const d of [pools,vapour])d.finish()
       splash.update(dt,real);drops.update(dt,real)
     }

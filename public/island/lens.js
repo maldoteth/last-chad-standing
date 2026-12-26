@@ -16,10 +16,8 @@ export const spotlight={value:new T.Vector3()}
 export const burst={value:new T.Vector4(),rush:{value:0},wave:{value:0},hue:{value:new T.Vector4()}}
 export const blaze={value:0}
 export const flare={value:new T.Vector4()}
-// Burning fists and boots light the skin and the ground around them.
-export const lamps={count:{value:0},at:{value:Array.from({length:4},()=>new T.Vector4())},hue:{value:Array.from({length:4},()=>new T.Color())}}
 export const bodies={value:[new T.Vector4(),new T.Vector4()]}
-// Smoke, fire and spray are drawn on a sheet of their own, against the depth of
+// Smoke and spray are drawn on a sheet of their own, against the depth of
 // the finished scene, and laid over it once the background is out of focus.
 export const haze={scene:new T.Scene(),uniforms:{depths:{value:null},room:{value:new T.Vector2()},nearest:{value:.06}}}
 
@@ -122,7 +120,7 @@ export function lens(renderer,camera,low,weather){
     eyePosition:{value:camera.position},canopy:{value:noise},inverseViewProjection:{value:new T.Matrix4()},clock:{value:0},
     color:{value:target.texture},depthMap:{value:target.depthTexture},
     seaProjection:{value:new T.Matrix4()},farClip:{value:camera.far},
-    nearClip:{value:camera.near},focus:{value:2},iris,spotlight,burst,blaze,flare,bodies,rush:burst.rush,wave:burst.wave,hue:burst.hue,lampCount:lamps.count,lampAt:lamps.at,lampHue:lamps.hue,mist:{value:mist.texture},misty:{value:0},pixel:{value:new T.Vector2()}
+    nearClip:{value:camera.near},focus:{value:2},iris,spotlight,burst,blaze,flare,bodies,rush:burst.rush,wave:burst.wave,hue:burst.hue,mist:{value:mist.texture},misty:{value:0},pixel:{value:new T.Vector2()}
   }
   const material=new T.ShaderMaterial({
     defines:low?{}:{LIGHT_SCATTER:1},uniforms,depthTest:false,depthWrite:false,
@@ -142,9 +140,6 @@ export function lens(renderer,camera,low,weather){
       uniform vec4 bodies[2];
       uniform vec4 flare;
       uniform float blaze,rush,wave;
-      uniform int lampCount;
-      uniform vec4 lampAt[4];
-      uniform vec3 lampHue[4];
       uniform vec2 pixel;
       uniform sampler2D canopy;
       uniform vec3 eyePosition;
@@ -639,11 +634,11 @@ export function lens(renderer,camera,low,weather){
           float around=depth<1.?smoothstep(1.3,5.,length(world.xz-spotlight.xy)):1.;
           c*=1.-spotlight.z*around;
         }
-        if(burst.z>0.||blaze>0.||lampCount>0){
+        if(burst.z>0.||blaze>0.){
           float one=depth<1.?inBody(bodies[0],world):0.,two=depth<1.?inBody(bodies[1],world):0.;
           // Blood keeps its own light, in the flash and in the dark.
           float drawn=${low?'scenePixel.a>.86&&scenePixel.a<.94?1.:0.':'clamp(scenePixel.a-1.,0.,1.)'};
-          if((blaze>0.||lampCount>0)&&depth<1.&&z<16.){
+          if(blaze>0.&&depth<1.&&z<16.){
             // Which way it faces follows from the depth next to it.
             vec2 px=1./vec2(textureSize(depthMap,0));
             float r=distanceAt(site+vec2(px.x,0.))-z,l=z-distanceAt(site-vec2(px.x,0.));
@@ -653,20 +648,11 @@ export function lens(renderer,camera,low,weather){
             vec3 across=beside.xyz/beside.w-world+ray*(abs(r)<abs(l)?r:l);
             vec3 upward=above.xyz/above.w-world+ray*(abs(t)<abs(b)?t:b);
             vec3 n=normalize(cross(across,upward));
-            vec3 glow=vec3(0.);
-            if(blaze>0.){
-              // A light at the point of contact, on whatever faces it.
-              vec3 away=flare.xyz-world;
-              float d=length(away),struck=.4*one*smoothstep(-.12,.16,distance(world.xz,bodies[1].xz)-distance(world.xz,bodies[0].xz));
-              float lit=(.22+.78*max(0.,dot(n,away/max(d,.001))))*exp(-d*d/(flare.w*flare.w))+struck*exp(-d*d/(flare.w*flare.w*2.5));
-              c+=(c*7.+.05)*mix(vec3(1.,.78,.52),hue.rgb*1.3,.55*hue.w)*lit*blaze*(1.-drawn);
-            }
-            for(int i=0;i<lampCount;i++){
-              vec3 away=lampAt[i].xyz-world;
-              float d=length(away);
-              glow+=lampHue[i]*(.12+.88*max(0.,dot(n,away/max(d,.001))))*exp(-d*d/(lampAt[i].w*lampAt[i].w));
-            }
-            c+=c/(.16+max(c.r,max(c.g,c.b)))*glow*(1.-drawn);
+            // A light at the point of contact, on whatever faces it.
+            vec3 away=flare.xyz-world;
+            float d=length(away),struck=.4*one*smoothstep(-.12,.16,distance(world.xz,bodies[1].xz)-distance(world.xz,bodies[0].xz));
+            float lit=(.22+.78*max(0.,dot(n,away/max(d,.001))))*exp(-d*d/(flare.w*flare.w))+struck*exp(-d*d/(flare.w*flare.w*2.5));
+            c+=(c*7.+.05)*mix(vec3(1.,.78,.52),hue.rgb*1.3,.55*hue.w)*lit*blaze*(1.-drawn);
           }
           if(burst.z>0.){
             float behind=1.-max(max(one,two),drawn);

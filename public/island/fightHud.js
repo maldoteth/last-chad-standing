@@ -67,7 +67,9 @@ export function fightHud(low){
   const mine=plate('mine',hud),rival=plate('rival',hud)
   rival.root.hidden=true
   const stamina=make('div','stamina',mine.root),breath=make('i','',stamina)
-  const special=make('div','special',mine.root)
+  // On a keyboard the bottom corner is free, which keeps heads clear of the
+  // bars. Thumbs need that corner on a phone.
+  const special=make('div','special',matchMedia('(pointer:fine) and (min-width:721px)').matches?hud:mine.root)
   const fill=make('i','specialFill',special),label=make('span','specialName',special)
   mine.root.append($('power'))
   const chain=make('div','chain',hud),shout=make('div','shout',hud)
@@ -165,7 +167,10 @@ export function fightHud(low){
         charge?.classList.toggle('ready',ready)
       }
       const text=(ready&&!low?'X  ':'')+styles[me.id].special.name
-      if(label.textContent!==text)label.textContent=text
+      if(label.textContent!==text){
+        label.textContent=text
+        special.style.setProperty('--ink',styles[me.id].ink)
+      }
       const near=target&&target.hp>0&&target.p.distanceToSquared(me.p)<49
       rival.root.hidden=!near
       if(near)rival.show(target,styles[target.id],dt)
