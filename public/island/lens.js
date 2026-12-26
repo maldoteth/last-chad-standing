@@ -10,14 +10,16 @@ import * as T from 'three'
 export const iris={value:1}
 // Where a special starts, and how far the scenery around it dims.
 export const spotlight={value:new T.Vector3()}
-// Impact frames: where the lines start on screen, how dark it gets behind them
-// and which set to draw, the two bodies they stay behind and the lit one. A flare
-// lights only the part of that body around a point in the world. A signature
-// move draws half of the lines in its own hue, with w as the strength.
-export const burst={value:new T.Vector4(),rush:{value:0},rays:{value:0},hue:{value:new T.Vector4()}}
+// The biggest blows: where they land on screen, how far the scenery drops away
+// behind the two bodies, and how old the pressure wave is. The flare is a light
+// at the point of contact, with its reach in w. A signature move tints both.
+export const burst={value:new T.Vector4(),rush:{value:0},wave:{value:0},hue:{value:new T.Vector4()}}
 export const blaze={value:0}
 export const flare={value:new T.Vector4()}
 export const bodies={value:[new T.Vector4(),new T.Vector4()]}
+// Smoke, fire and spray are drawn on a sheet of their own, against the depth of
+// the finished scene, and laid over it once the background is out of focus.
+export const haze={scene:new T.Scene(),uniforms:{depths:{value:null},room:{value:new T.Vector2()},nearest:{value:.06}}}
 
 // One depth sample keeps foreground silhouettes sharp while distant scenery softens.
 export function lens(renderer,camera,low,weather){
@@ -29,6 +31,11 @@ export function lens(renderer,camera,low,weather){
     target.texture.generateMipmaps=true
     target.texture.minFilter=T.LinearMipmapLinearFilter
   }
+  const mist=new T.WebGLRenderTarget(1,1,{
+    depthBuffer:false,generateMipmaps:!low,minFilter:low?T.LinearFilter:T.LinearMipmapLinearFilter,
+    type:renderer.extensions.has('EXT_color_buffer_float')||renderer.extensions.has('EXT_color_buffer_half_float')?T.HalfFloatType:T.UnsignedByteType
+  })
+  haze.uniforms.depths.value=target.depthTexture
   const quad=new T.Scene(),flat=new T.OrthographicCamera(-1,1,1,-1,0,1)
   // Project the canopy pattern along the sunlight in world space, so it
   // stays on the ground as the camera circles a moving pair of fighters.
@@ -113,7 +120,7 @@ export function lens(renderer,camera,low,weather){
     eyePosition:{value:camera.position},canopy:{value:noise},inverseViewProjection:{value:new T.Matrix4()},clock:{value:0},
     color:{value:target.texture},depthMap:{value:target.depthTexture},
     seaProjection:{value:new T.Matrix4()},farClip:{value:camera.far},
-    nearClip:{value:camera.near},focus:{value:2},iris,spotlight,burst,blaze,flare,bodies,rush:burst.rush,rays:burst.rays,hue:burst.hue,pixel:{value:new T.Vector2()}
+    nearClip:{value:camera.near},focus:{value:2},iris,spotlight,burst,blaze,flare,bodies,rush:burst.rush,wave:burst.wave,hue:burst.hue,mist:{value:mist.texture},misty:{value:0},pixel:{value:new T.Vector2()}
   }
   const material=new T.ShaderMaterial({
     defines:low?{}:{LIGHT_SCATTER:1},uniforms,depthTest:false,depthWrite:false,
@@ -124,14 +131,15 @@ export function lens(renderer,camera,low,weather){
       #include <tonemapping_pars_fragment>
       ${reflectionRange}
       ${cloudLayer}
-      uniform sampler2D color,depthMap;
+      uniform sampler2D color,depthMap,mist;
+      uniform float misty;
       uniform float nearClip,focus,iris;
       uniform vec3 spotlight;
       uniform vec4 burst;
       uniform vec4 hue;
       uniform vec4 bodies[2];
       uniform vec4 flare;
-      uniform float blaze,rush,rays;
+      uniform float blaze,rush,wave;
       uniform vec2 pixel;
       uniform sampler2D canopy;
       uniform vec3 eyePosition;
@@ -506,28 +514,21 @@ export function lens(renderer,camera,low,weather){
       float inBody(vec4 body,vec3 world){
         return (1.-smoothstep(1.12,1.3,length(world-body.xyz)))*smoothstep(.03,.14,world.y-body.w);
       }
-      float chance(float n){return fract(sin(n*12.9898)*43758.5453);}
-      // Tapered strokes thrown out from the blow, in two uneven sets.
-      vec2 strokes(vec2 ray){
-        float r=length(ray)/(1.+.55*rush),turn=atan(ray.y,ray.x)*.1591549+.5;
-        vec2 ink=vec2(0.);
-        for(int i=0;i<2;i++){
-          float n=i<1?41.:78.,slot=floor(turn*n),key=slot+burst.w*19.+float(i)*131.;
-          float start=mix(.24,.66,chance(key));
-          float width=mix(.05,.44,chance(key+71.))*smoothstep(start,start+.95,r);
-          float soft=n*.0011/max(.05,r);
-          float line=(1.-smoothstep(width-soft,width+soft,abs(fract(turn*n)-.5)))*step(start,r)*step(.3,chance(key+37.));
-          if(i<1)ink.x=line;else ink.y=line;
-        }
-        return ink;
+      // Air pushed outward by the blow bends the picture in a thin ring.
+      vec2 pressed(vec2 uv){
+        vec2 ray=(uv-burst.xy)*vec2(pixel.y/pixel.x,1.);
+        float r=length(ray),front=.04+.95*(1.-exp(-rush*7.));
+        float off=(r-front)/(.035+.12*front);
+        return -ray/max(r,.001)*wave*off*exp(-off*off)*vec2(pixel.x/pixel.y,1.);
       }
       // Project the same moving gaps in the crowns onto solids and air.
       void main(){
-        float depth=texture2D(depthMap,vUv).r;
+        vec2 site=wave>0.?clamp(vUv+pressed(vUv),vec2(0.),vec2(1.)):vUv;
+        float depth=texture2D(depthMap,site).r;
         float z=nearClip/max(.00001,1.-depth);
-        vec4 point=inverseViewProjection*vec4(vUv*2.-1.,depth*2.-1.,1.);
+        vec4 point=inverseViewProjection*vec4(site*2.-1.,depth*2.-1.,1.);
         vec3 world=point.xyz/point.w;
-        vec2 imageUV=vUv;
+        vec2 imageUV=site;
         vec4 ashPath=vec4(0.,0.,0.,1.);
         if(ashStrength>.001&&depth<1.)ashPath=lakeAsh(world,z,imageUV);
         float blur=smoothstep(focus+1.35,focus+9.,z);
@@ -635,39 +636,52 @@ export function lens(renderer,camera,low,weather){
         }
         if(burst.z>0.||blaze>0.){
           float one=depth<1.?inBody(bodies[0],world):0.,two=depth<1.?inBody(bodies[1],world):0.;
-          float hit=one*smoothstep(-.12,.16,distance(world.xz,bodies[1].xz)-distance(world.xz,bodies[0].xz));
-          vec3 off=(world-flare.xyz)/max(flare.w,.01);
-          hit*=flare.w>0.?min(1.,1.5*exp(-dot(off,off))):1.;
-          // Overexpose rather than fade to white, so a body never turns
-          // see-through on the way back.
-          // Drawn effects keep their own colours, in the light and in the dark.
-          float drawn=${low?'smoothstep(.85,.88,scenePixel.a)*(1.-smoothstep(.92,.95,scenePixel.a))':'smoothstep(1.3,1.7,scenePixel.a)'};
-          hit*=blaze*(1.-drawn);
-          float mask=smoothstep(.5,.75,hit)*step(.95,scenePixel.a);
-          vec3 lit=c*(1.+3.4*hit)+vec3(.5,.43,.32)*hit*hit;
-          if(mask>0.){
-            // The struck body as a pen drawing: white paper, black contours
-            // where the light or the distance to the lens jumps.
-            vec2 pen=pixel*.62;
-            float dark=0.,jump=0.,here=dot(textureLod(color,vUv,0.).rgb,vec3(.33));
-            for(int i=0;i<4;i++){
-              vec2 o=vec2(i<2?1.:-1.,i%2==0?1.:-1.)*pen;
-              float there=dot(textureLod(color,vUv+o,0.).rgb,vec3(.33));
-              dark=max(dark,(there-here)/(.06+max(there,here)));
-              jump=max(jump,distanceAt(vUv+o)-z);
-            }
-            float ink=max(smoothstep(.3,.5,dark),smoothstep(.06,.14,jump));
-            lit=mix(lit,mix(vec3(2.4,2.3,2.1),vec3(.015),ink),mask);
+          // Blood keeps its own light, in the flash and in the dark.
+          float drawn=${low?'scenePixel.a>.86&&scenePixel.a<.94?1.:0.':'clamp(scenePixel.a-1.,0.,1.)'};
+          if(blaze>0.&&depth<1.){
+            // A light at the point of contact, on whatever faces it.
+            // Which way it faces follows from the depth next to it.
+            vec2 px=1./vec2(textureSize(depthMap,0));
+            float r=distanceAt(site+vec2(px.x,0.))-z,l=z-distanceAt(site-vec2(px.x,0.));
+            float t=distanceAt(site+vec2(0.,px.y))-z,b=z-distanceAt(site-vec2(0.,px.y));
+            vec3 ray=(world-eyePosition)/z;
+            vec4 beside=point+inverseViewProjection[0]*2.*px.x,above=point+inverseViewProjection[1]*2.*px.y;
+            vec3 across=beside.xyz/beside.w-world+ray*(abs(r)<abs(l)?r:l);
+            vec3 upward=above.xyz/above.w-world+ray*(abs(t)<abs(b)?t:b);
+            vec3 n=normalize(cross(across,upward));
+            vec3 away=flare.xyz-world;
+            float d=length(away),struck=.4*one*smoothstep(-.12,.16,distance(world.xz,bodies[1].xz)-distance(world.xz,bodies[0].xz));
+            float lit=(.22+.78*max(0.,dot(n,away/max(d,.001))))*exp(-d*d/(flare.w*flare.w))+struck*exp(-d*d/(flare.w*flare.w*2.5));
+            vec3 warm=mix(vec3(1.,.78,.52),hue.rgb*1.3,.55*hue.w);
+            c+=(c*7.+.05)*warm*lit*blaze*(1.-drawn);
           }
-          c=lit;
           if(burst.z>0.){
             float behind=1.-max(max(one,two),drawn);
-            c*=1.-.84*burst.z*behind;
-            c+=hue.rgb*hue.w*burst.z*behind*.05;
-            vec2 ink=strokes((vUv-burst.xy)*vec2(pixel.y/pixel.x,1.))*behind*rays;
-            c=mix(c,mix(vec3(1.75,1.56,1.12),hue.rgb*1.1,hue.w),ink.x);
-            c=mix(c,vec3(1.75,1.56,1.12),ink.y);
+            // The scenery rushes past the lens while it drops into the dark.
+            if(behind>.02){
+              vec2 ray=burst.xy-site;
+              vec3 smear=vec3(0.);
+              float jitter=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453);
+              for(int i=0;i<${low?6:12};i++){
+                smear+=textureLod(color,site+ray*(float(i)+jitter)*${low?'.03':'.015'}*(1.+2.*exp(-rush*6.)),${low?'0.':'2.'}).rgb;
+              }
+              c=mix(c,smear/${low?'6.':'12.'},behind*min(1.,burst.z*1.2)*.85);
+            }
+            c*=1.-.8*burst.z*behind;
+            c+=hue.rgb*hue.w*burst.z*behind*.035;
           }
+        }
+        if(misty>0.){
+          vec4 veil=textureLod(mist,site,0.);
+          c=c*(1.-veil.a)+veil.rgb;
+          #ifdef LIGHT_SCATTER
+          // Fire and flashes glow over what stands next to them.
+          for(int i=0;i<3;i++){
+            vec3 light=textureLod(mist,site,2.6+float(i)*1.5).rgb;
+            float peak=max(light.r,max(light.g,light.b));
+            c+=light*smoothstep(.5,2.2,peak)*.085;
+          }
+          #endif
         }
         float luma=dot(c,vec3(.2126,.7152,.0722));
         c=max(vec3(0.),mix(vec3(luma),c,1.1));
@@ -717,7 +731,7 @@ export function lens(renderer,camera,low,weather){
         gl_FragColor=vec4(clamp(c,0.,1.),1.);
       }`
   })
-  const size=new T.Vector2()
+  const size=new T.Vector2(),clear=new T.Color()
   const reduce=matchMedia('(prefers-reduced-motion: reduce)')
   return (scene,focus,time,menu,fighters=[],dt=0,warm=false)=>{
     camera.updateMatrixWorld()
@@ -743,6 +757,20 @@ export function lens(renderer,camera,low,weather){
     uniforms.focus.value=focus
     renderer.setRenderTarget(target)
     renderer.render(scene,camera)
+    const veiled=haze.scene.children.some(o=>o.visible)
+    uniforms.misty.value=veiled?1:0
+    if(veiled){
+      const share=low?.6:1
+      mist.setSize(Math.ceil(target.width*share),Math.ceil(target.height*share))
+      haze.uniforms.room.value.set(1/mist.width,1/mist.height)
+      haze.uniforms.nearest.value=camera.near
+      renderer.getClearColor(clear)
+      const alpha=renderer.getClearAlpha()
+      renderer.setClearColor(0,0)
+      renderer.setRenderTarget(mist)
+      renderer.render(haze.scene,camera)
+      renderer.setClearColor(clear,alpha)
+    }
     if(!warm){
       graded.setSize(size.x,size.y)
       finish.uniforms.texel.value.set(1/size.x,1/size.y)

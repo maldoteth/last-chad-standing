@@ -315,6 +315,7 @@ function stage(id){
     poser.preview=true;poser.root.rotation.y=turn-.8
   }
   posing=0
+  flourish(poser)
   // A key light over the camera's shoulder keeps faces out of the shade.
   const y=height(x,z)
   world.portrait.position.set(x+sin(turn-.9)*3.2,y+1.9,z+cos(turn-.9)*3.2)
@@ -1258,12 +1259,19 @@ function dodgeWay(){
 // Fists and boots burn through a signature move, fists on a comeback.
 const ember=new V()
 function blaze(f,dt){
-  const a=f.attack,signed=f.wind||a?.special||a?.rush,{arms,legs}=f.targets
+  const a=f.attack,signed=f.wind&&!f.wind.move.dash||a?.special||a?.rush,{arms,legs}=f.targets
   const near=f.hp>0&&f.root.visible&&f.p.distanceTo(cam.position)<15
   for(const [i,bone] of [arms[0][2],arms[1][2],legs[0][2],legs[1][2]].entries()){
     const size=!near?0:signed?i<2?f.glare?.5:.95:a?.kind==='k'&&limb(a)===i-2?1.2:0:f.fired===0&&i<2&&!f.fall?.5:0
     drawn.flame(f.id*4+i,size?bone.getWorldPosition(ember):null,'hue'+f.id,size,dt)
   }
+}
+// Their colour goes up behind a fighter who is picked, and behind the winner.
+function flourish(f){
+  drawn.clear()
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches)return
+  drawn.cloud(f.p.clone().setY(f.p.y+1.15),new V(0,1,0),'hue'+f.id,2.9,.9)
+  drawn.ring(f.p,'hue'+f.id,.8)
 }
 function rouse(f){
   f.fired=0
@@ -1745,7 +1753,7 @@ function resolve(f,a,tip,contact,told=null){
     // The scenery drops away for a blink behind the biggest blows.
     if(!guard&&!(a.kind==='f'&&b.slammed&&!ended)&&(tip||ended)){
       const big=ended||a.special||felled
-      fury.show(b,f,tip??null,{flash:big?1:a.rush||heavy||counter?.6:.4,dim:ended||a.special?1:felled||counter?.7:0,lines:big||counter,
+      fury.show(b,f,tip??null,{flash:big?1:a.rush||heavy||counter?.6:.4,dim:ended||a.special?1:felled||counter?.7:0,wave:big||counter,
         hold:!single()?.06:ended?.42:a.special?.2:.07,hue:ended||a.special?styles[f.id].hue:null})
     }
     // Bigger blows shake harder, and taking one shakes more than landing it.
@@ -2793,6 +2801,7 @@ function rejoice(f){
 function crownOn(f,placed=false){
   if(!f)return
   hero=f;crown=0
+  flourish(f)
   rejoice(f)
   for(const other of alive){
     other.attack=other.wind=null
@@ -4689,6 +4698,12 @@ function render(now){
     streaks.update(strideTime,finish?.cast??[me,faced],dt)
     for(const f of alive)blaze(f,f.glare?dt:strideTime)
     turf.update(strideTime);drawn.update(strideTime,dt,cam)
+  }else if(state==='menu'&&!showing||crown!=null){
+    // The same drawings while picking a fighter and round the winner.
+    const f=crown==null?poser:hero
+    streaks.update(dt,[f,null],dt)
+    blaze(f,dt)
+    drawn.update(dt,dt,cam)
   }else{streaks.clear();drawn.clear()}
   ride.shadeTyres?.(cam.position,state==='fight'||state==='finish')
   world.animate(time,dt,cam.position,state==='menu',me,state==='fight'?radius:initialWall,state==='fight'?alive:[],state==='map'?atlas.shadow:null,strideTime,bagSound,strokeSound)
