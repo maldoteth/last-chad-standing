@@ -480,8 +480,8 @@ function soundLandings(){
       const soil=soilAt(fallSite),hard=event.thrown||event.way||f.down!=null
       fallSite.setY(floor)
       if(hard)drawn.ring(fallSite,soil,event.thrown||f.down!=null?1.15:.95)
-      else drawn.puffs(fallSite,5,soil,1.05,1.5)
-      if(event.way)drawn.puffs(fallSite,5,soil,1.2,1,event.way)
+      else drawn.puffs(fallSite,5,soil,.85)
+      if(event.way)drawn.puffs(fallSite,3,soil,1.2,event.way.clone().normalize())
       dig(fallSite,event.thrown||f.flung||f.down!=null?1:.6,event.way??f.v)
       if(event.way)dig(fallSite.addScaledVector(event.way,.35).setY(height(fallSite.x,fallSite.z)),.7,event.way)
     }
@@ -1266,19 +1266,17 @@ function blaze(f,dt){
     drawn.flame(f.id*4+i,size?bone.getWorldPosition(ember):null,'hue'+f.id,size,dt)
   }
 }
-// Their colour goes up behind a fighter who is picked, and behind the winner.
+// Dust jumps off the ground round a fighter who is picked, and round the winner.
 function flourish(f){
   drawn.clear()
   if(matchMedia('(prefers-reduced-motion: reduce)').matches)return
-  drawn.cloud(f.p.clone().setY(f.p.y+1.15),new V(0,1,0),'hue'+f.id,2.9,.9)
-  drawn.ring(f.p,'hue'+f.id,.8)
+  drawn.ring(f.p,soilAt(f.p),.7)
 }
 function rouse(f){
   f.fired=0
   panel.call('Fired up',f===me,styles[f.id].ink,1000)
   fury.show(f,nearest(f),null)
-  drawn.ring(f.p,'hue'+f.id,1)
-  drawn.cloud(f.targets.chest.getWorldPosition(new V()),new V(0,1,0),'hue'+f.id,2.6,.6)
+  drawn.ring(f.p,soilAt(f.p),1)
   if(mix&&!muted)mix.charge(soundPan(f.p))
   excite(.7)
 }
@@ -1629,7 +1627,7 @@ function resolve(f,a,tip,contact,told=null){
     // The guard holds, but a heavy blow still drives its owner back.
     const shove=parry?0:a.special?8:kick?twice(a)?2:4.6:a.hook||a.cross||a.upper?2.3:.9
     b.v.addScaledVector(direction,shove)
-    if(shove>3&&b.p.distanceTo(me.p)<9){drawn.puffs(b.p,4,soilAt(b.p),.8,.9,direction.clone().multiplyScalar(1.8));dig(b.p,.05*shove,b.v)}
+    if(shove>3&&b.p.distanceTo(me.p)<9){drawn.puffs(b.p,2,soilAt(b.p),.7,direction);dig(b.p,.05*shove,b.v)}
   }
   else{
     b.guardImpact=null
@@ -1709,7 +1707,7 @@ function resolve(f,a,tip,contact,told=null){
   if(a.kind!=='f'&&at&&(!guard||contact)&&(personal||at.distanceTo(cam.position)<15)){
     const ends=b.hp<=0&&!b.remote
     const weight=ends?2.2:a.special?1.8:a.rush?.9:felled||a.dash||a.bowled?1.45:counter?1.25:kick?1.05:a.hook||a.upper?.92:a.cross?.74:.5
-    drawn.hit(at,direction,{weight,guard,parry,body,floor:b.p,soil:weight>1?soilAt(b.p):null,
+    drawn.hit(at,direction,{weight,guard,parry,body,on:body?b.targets.chest:b.targets.head,floor:b.p,soil:weight>1?soilAt(b.p):null,
       signed:a.special||a.rush||a.air||ends?'hue'+f.id:null})
     if(!guard&&!body&&weight>.7){
       const spot=b.p.clone().addScaledVector(direction,.35+.9*Math.random()).setY(0)
@@ -1898,7 +1896,7 @@ function smash(b,a,direction){
 function sprintOff(f,b){
   if(f!==me&&f.p.distanceTo(me.p)>9)return
   const run=b.p.clone().sub(f.p).setY(0).normalize()
-  drawn.puffs(f.p,3,soilAt(f.p),1.35,.5,run.multiplyScalar(-1.7));dig(f.p,.35,f.v)
+  drawn.puffs(f.p,3,soilAt(f.p),1.05,run.negate());dig(f.p,.35,f.v)
   if(mix&&!muted)mix.dash(soundPan(f.p),f===me||b===me?1:.5)
   if(f!==me&&b!==me)return
   jolt=Math.min(1,jolt*.5+.2)
@@ -1911,8 +1909,7 @@ function windUp(f){
     if(f===me)notice=0
     // Cut to their face for a blink, then back to the fight.
     if(single()&&!reducedCamera.matches){closeup={f,at:time};f.glare=true;fury.show(f,null,null,{flash:0,dim:.8,hold:.3,hue:styles[f.id].hue})}
-    if(!reducedCamera.matches)drawn.cloud(f.targets.chest.getWorldPosition(new V()),new V(0,1,0),'hue'+f.id,3,.8)
-    drawn.ring(f.p,'hue'+f.id,.9)
+    drawn.ring(f.p,soilAt(f.p),.9)
     if(mix&&!muted)mix.charge(soundPan(f.p))
   }
   // One beat to see it coming, for both fighters.
@@ -1929,7 +1926,7 @@ function windStep(f,walk,dt){
   // The sprint kicks up dust all the way in.
   if(w.move.dash&&!w.air&&w.age>(w.dusted??0)&&f.p.distanceTo(cam.position)<15){
     w.dusted=w.age+.09
-    drawn.puffs(f.p,1,soilAt(f.p),.95,.25,f.p.clone().sub(b.p).setY(0).setLength(1.1))
+    drawn.puffs(f.p,1,soilAt(f.p),.7,f.p.clone().sub(b.p).setY(0).normalize())
   }
   const line=b.p.clone().sub(f.p)
   line.y=0
@@ -1969,7 +1966,7 @@ const clash=clashes({
     }
     drawn.hit(at,away,{weight:first||last?1.2:.5,guard:true,parry:first||last})
     // Both colours meet in the middle and fly back at their owners.
-    if(first||last)for(const [x,side] of [[f,-1],[b,1]])drawn.cloud(at,away.clone().multiplyScalar(side),'hue'+x.id,1.5,.3)
+    if(first||last)for(const [x,side] of [[f,-1],[b,1]])drawn.blast(at,away.clone().multiplyScalar(side),'hue'+x.id,1.25)
     impactTime=(first?.13:last?.1:.035)*(single()?1:.55)
     jolt=Math.min(1,jolt*.5+(first||last?.75:.45))
     heat=Math.min(1,heat+.2)
@@ -2019,7 +2016,7 @@ function warmUp(f,rival,at,dt){
         mix?.crowd(.75)
         if(!reducedCamera.matches&&a.sampleTip){
           fury.show(f,null,a.sampleTip,{flash:0,dim:.75,hold:.3,hue:styles[f.id].hue})
-          drawn.cloud(a.sampleTip,new V(0,1,0),'hue'+f.id,2.4,.5)
+          drawn.blast(a.sampleTip,new V(sin(f.root.rotation.y),.1,cos(f.root.rotation.y)),'hue'+f.id,1.5)
         }
       }
       a.held=(a.held??0)+dt
@@ -3178,10 +3175,7 @@ function winnerShot(f,age){
     const way=[.42*side,-.42*side,.1].find(way=>{const at=spot(way);return free(at.setY(f.p.y+1.3),.15)&&height(at.x,at.z)-f.p.y<.6})
     if(way==null)return
     finish.face.way=way
-    if(!reducedCamera.matches){
-      fury.show(f,null,null,{flash:0,dim:.7,hold:.34,hue:styles[f.id].hue})
-      drawn.cloud(f.targets.chest.getWorldPosition(new V()),new V(0,1,0),'hue'+f.id,2.8,.7)
-    }
+    if(!reducedCamera.matches)fury.show(f,null,null,{flash:0,dim:.7,hold:.34,hue:styles[f.id].hue})
     stands.react(1)
   }
   const to=spot(finish.face.way)

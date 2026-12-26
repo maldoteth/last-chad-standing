@@ -2,36 +2,30 @@ import * as T from 'three'
 import {haze,lamps} from './lens.js'
 import {styles} from './styles.js'
 import {spatter} from './spatter.js'
+import {carry,soften,splashes} from './splash.js'
 
-// Powder, dust, fire and blood from fluid simulations, played back on cards and
-// lit by the sun of the scene. One grey picture holds sixteen moments of every
+// Smoke and fire from fluid simulations, played back on cards and lit by
+// the sun of the scene. One grey picture holds sixteen moments of every
 // clip side by side: how much there is and, in the strip below, how much light
 // gets through from the right, the left, the top and the front.
-const frames=16,tall=3488,wide=256
+const frames=16,tall=2208,wide=256
 // `time` is when each moment happens in the simulation and `reach` how far it
 // has spread by then, so the card can glide from one to the next.
-const slow=[1,2,3,4.5,6,8,10.5,13.5,17,21,26,31,37,44,52,61]
-const roll=[1.5,3,5,7,9.5,12.5,16,20,25,30,36,43,51,60,70,82]
-const spill=[.16,.32,.5,.7,.92,1.15,1.4,1.68,2,2.35,2.75,3.2,3.7,4.25,4.85,5.5]
+const jets=[.4,.8,1.2,1.7,2.3,3,3.8,4.7,5.7,6.8,8,9.2,10.5,12,13.5,15]
 const clips={
-  side:{y:0,h:224,anchor:[.17,.5],time:slow,pace:62,reach:[.068,.118,.161,.219,.266,.315,.369,.405,.431,.456,.481,.499,.513,.528,.542,.551]},
-  other:{y:448,h:224,anchor:[.17,.5],time:slow,pace:62,reach:[.067,.117,.163,.221,.267,.315,.37,.408,.434,.46,.484,.501,.515,.529,.543,.551]},
-  toward:{y:896,h:224,anchor:[.3,.5],time:slow,pace:62,reach:[.054,.085,.114,.151,.181,.21,.242,.265,.281,.298,.314,.325,.336,.345,.355,.362]},
-  front:{y:1344,h:224,anchor:[.5,.5],time:slow,pace:62,reach:[.042,.058,.073,.09,.104,.117,.132,.142,.15,.156,.161,.164,.165,.166,.167,.168]},
-  dust:{y:1792,h:128,anchor:[.13,.03],time:roll,pace:70,reach:[.08,.133,.193,.242,.298,.336,.366,.396,.422,.44,.459,.479,.496,.511,.524,.533]},
-  drift:{y:2048,h:128,anchor:[.13,.03],time:roll,pace:70,reach:[.083,.135,.194,.242,.303,.347,.381,.414,.442,.461,.482,.501,.518,.533,.543,.551]},
-  fire:{y:2304,h:160,anchor:[.22,.5]},
-  spray:{y:2464,h:256,anchor:[.14,.5],time:spill,pace:10.4,wet:true},
-  splash:{y:2720,h:256,anchor:[.14,.5],time:spill,pace:10.4,wet:true},
-  spit:{y:2976,h:256,anchor:[.3,.5],time:spill,pace:10.4,wet:true},
-  splat:{y:3232,h:256,anchor:[.3,.5],wet:true},
+  side:{y:0,h:224,anchor:[.12,.5],time:jets,reach:[.059,.09,.116,.15,.178,.201,.233,.26,.28,.297,.312,.33,.344,.352,.367,.373]},
+  other:{y:448,h:224,anchor:[.12,.5],time:jets,reach:[.059,.089,.117,.152,.181,.205,.239,.266,.287,.304,.319,.337,.351,.359,.373,.38]},
+  toward:{y:896,h:224,anchor:[.3,.5],time:jets,reach:[.046,.064,.081,.101,.119,.134,.155,.171,.184,.195,.203,.214,.223,.229,.239,.243]},
+  front:{y:1344,h:224,anchor:[.5,.5],time:jets,reach:[.036,.047,.057,.07,.081,.091,.104,.116,.124,.131,.137,.145,.152,.156,.163,.165]},
+  fire:{y:1792,h:160,anchor:[.22,.5]},
+  splat:{y:1952,h:256,anchor:[.3,.5]},
   flash:{y:0,h:256,anchor:[.5,.5]}
 }
 const names=Object.keys(clips)
 const SMOKE=0,FIRE=1,FLASH=2
 const tones={
   smoke:[.6,.56,.5],steel:[.72,.74,.78],turf:[.4,.32,.22],sand:[.68,.54,.37],ash:[.2,.185,.18],grit:[.33,.305,.275],
-  blood:[1,1,1],sweat:[1,1,1]
+  blood:[1,1,1]
 }
 const fires={}
 // A signature move throws powder and fire in the fighter's own colour.
@@ -39,19 +33,21 @@ for(const [i,{hue}] of styles.entries()){
   const most=Math.max(hue.r,hue.g,hue.b),pure=hue.clone().multiplyScalar(1/most)
   tones['hue'+i]=pure.toArray().map(v=>.06+.6*v**1.25)
   fires['hue'+i]=pure.toArray()
+  tones['lit'+i]=pure.toArray().map((v,k)=>.55*tones.smoke[k]+.2*v)
 }
-const warm=new T.Color(1,.8,.55)
+const warm=new T.Color(1,.8,.55),ember=[.6,.42,.22]
 const pick=list=>list[Math.floor(Math.random()*list.length)]
 
 const cards=`attribute vec4 spot,lean,look,tone,glide,cell;
+  attribute vec3 heat;
   uniform vec3 sun;
   varying vec2 at;
   flat varying vec4 vLook,vTone,vGlide,vCell;
-  flat varying vec3 ex,ey,ez,toSun;
+  flat varying vec3 ex,ey,ez,toSun,vHeat;
   flat varying vec2 vPivot;
   varying vec3 eyeAt;
   void main(){
-    vLook=look;vTone=tone;vGlide=glide;vCell=cell;vPivot=lean.zw;
+    vHeat=heat;vLook=look;vTone=tone;vGlide=glide;vCell=cell;vPivot=lean.zw;
     at=position.xy;
     toSun=normalize(mat3(viewMatrix)*sun);
     vec2 p=(position.xy-lean.zw)*vec2(1.,cell.z)*spot.w;
@@ -66,7 +62,7 @@ const cards=`attribute vec4 spot,lean,look,tone,glide,cell;
       float far=max(.4,-eye.z);
       // In front of the bodies or behind them.
       eye.xyz*=1.+look.z/far;
-      // Clouds shrink out of the way of a lens that comes close. Fire stays.
+      // Smoke shrinks out of the way of a lens that comes close. Fire stays.
       p*=vec2(look.w,1.)*max(step(.5,cell.w),smoothstep(.35,1.7,far));
       float side=sign(lean.x),c=abs(lean.x);
       ex=vec3(c*side,lean.y,0.);ey=vec3(-lean.y*side,c,0.);ez=vec3(0.,0.,1.);
@@ -79,7 +75,7 @@ const shared=`uniform sampler2D map;
   uniform vec3 sunlight,skylight;
   varying vec2 at;
   flat varying vec4 vLook,vTone,vGlide,vCell;
-  flat varying vec3 ex,ey,ez,toSun;
+  flat varying vec3 ex,ey,ez,toSun,vHeat;
   flat varying vec2 vPivot;
   varying vec3 eyeAt;
   // Its neighbours on the sheet must not shine through along the edge.
@@ -90,19 +86,10 @@ const shared=`uniform sampler2D map;
     vec2 q=clamp(p,vec2(.004),vec2(.996));
     return texture2D(map,vec2((f+q.x)/${frames}.,vCell.x+(1.-q.y)*vCell.y)).r;
   }`
-// On the sheet of the lens there is no depth test, so nothing ends in a hard
-// line where it meets a body or the ground.
-const soften=`uniform sampler2D depths;
-  uniform vec2 room;
-  uniform float nearest;
-  float clearance(float over){
-    float z=nearest/max(.00001,1.-texture2D(depths,gl_FragCoord.xy*room).r);
-    return smoothstep(0.,over,z+eyeAt.z);
-  }`
 export function flipbook(scene,low){
   const most=low?34:84,stains=low?10:26
   const map={value:null}
-  const ready=new T.ImageLoader().loadAsync(`/island/flipbook${low?'-small':''}.webp?v=3`).then(async picture=>{
+  const ready=new T.ImageLoader().loadAsync(`/island/flipbook${low?'-small':''}.webp?v=5`).then(async picture=>{
     await picture.decode?.().catch(()=>{})
     const sheet=new T.Texture(picture)
     sheet.format=T.RedFormat;sheet.colorSpace=T.NoColorSpace;sheet.flipY=false
@@ -111,7 +98,7 @@ export function flipbook(scene,low){
   },()=>{}) // A fight without effects beats no fight.
   const sun={value:new T.Vector3(-.47,.79,-.4)},sunlight={value:new T.Color(1.6,1.4,1.1)},skylight={value:new T.Color(.42,.5,.6)}
   let key=null,fill=null
-  const layout={spot:4,lean:4,look:4,tone:4,glide:4,cell:4}
+  const layout={spot:4,lean:4,look:4,tone:4,glide:4,cell:4,heat:3}
   function deck(size,material,order,home=scene){
     const g=new T.InstancedBufferGeometry()
     g.setAttribute('position',new T.Float32BufferAttribute([0,0,0,1,0,0,1,1,0,0,1,0],3))
@@ -128,13 +115,14 @@ export function flipbook(scene,low){
     let n=0
     return {
       mesh,start(){n=0},
-      put(at,size,cos,sin,clip,frame,shift,width,tone,opacity,s0,s1,glow,kind){
+      put(at,size,cos,sin,clip,frame,shift,width,tone,opacity,s0,s1,glow,kind,seed=0,hue=ember){
         if(n>=slots.spot.count)return
         slots.spot.setXYZW(n,at.x,at.y,at.z,size)
         slots.lean.setXYZW(n,cos,sin,clip.anchor[0],clip.anchor[1])
         slots.look.setXYZW(n,frame,0,shift,width)
         slots.tone.setXYZW(n,tone[0],tone[1],tone[2],opacity)
-        slots.glide.setXYZW(n,s0,s1,glow,0)
+        slots.glide.setXYZW(n,s0,s1,0,seed)
+        slots.heat.setXYZ(n,hue[0]*glow,hue[1]*glow,hue[2]*glow)
         slots.cell.setXYZW(n++,clip.y/tall,clip.h/tall,clip.h/wide,kind)
       },
       finish(){
@@ -146,53 +134,27 @@ export function flipbook(scene,low){
   }
   const over={transparent:true,depthWrite:false,depthTest:false,side:T.DoubleSide,
     blending:T.CustomBlending,blendSrc:T.OneFactor,blendDst:T.OneMinusSrcAlphaFactor}
-  // Blood is solid and stands in the scene itself. The lens reads the alpha to
-  // keep it at full strength while the scenery drops away. Above one is out of
-  // reach for leaves and water. The small target stops at one, so there it is
-  // pulled down to nine tenths.
-  const solid={...over,depthWrite:true,depthTest:true,
-    ...low?{blendSrcAlpha:T.ConstantAlphaFactor,blendDstAlpha:T.OneMinusSrcAlphaFactor,blendAlpha:.9}:{blendSrcAlpha:T.OneFactor,blendDstAlpha:T.OneFactor}}
   const uniforms={map,sun,sunlight,skylight,...haze.uniforms}
-  const fluid=clear=>new T.ShaderMaterial({
-    ...clear?over:solid,uniforms,vertexShader:cards,
+  // What reached a hard floor. The lens leaves it alone, see splash.js.
+  const pools=deck(stains,new T.ShaderMaterial({
+    ...over,depthTest:true,uniforms,vertexShader:cards,
     fragmentShader:`${shared}
-      ${clear?soften:''}
-      float deep(vec2 o){
-        vec2 a=(at-vPivot+o);
-        return mix(mass(vPivot+a*vGlide.x,floor(vLook.x)),mass(vPivot+a*vGlide.y,min(${frames-1}.,floor(vLook.x)+1.)),fract(vLook.x));
-      }
+      float deep(vec2 o){return mass(at+o,floor(vLook.x));}
       void main(){
-        float v=(deep(vec2(0.))-vGlide.z)*inside();
-        float soft=max(.025,fwidth(v)*.75);
-        float a=smoothstep(.315-soft,.315+soft,v)*vTone.a;
-        if(a<.4)discard;
-        // The thickness bends the surface, so light runs over it.
+        float v=deep(vec2(0.))*inside(),soft=max(.025,fwidth(v)*.75);
+        float a=smoothstep(.315-soft,.315+soft,v);
+        if(a<.02)discard;
         const float e=.0052;
-        vec2 slope=vec2(deep(vec2(e,0.))-vGlide.z-v,deep(vec2(0.,e/vCell.z))-vGlide.z-v);
-        float body=smoothstep(.3,.9,v);
-        vec3 n=normalize(vec3(-slope*${low?'6.':'7.'},.5+.4*body));
+        vec2 slope=vec2(deep(vec2(e,0.))-v,deep(vec2(0.,e/vCell.z))-v);
+        vec3 n=normalize(vec3(-slope*6.,.5+.4*smoothstep(.3,.9,v)));
         n=normalize(ex*n.x+ey*n.y+ez*n.z);
-        vec3 view=normalize(-eyeAt);
-        float wrap=max(0.,.25+.75*dot(n,toSun));
-        vec3 upward=mat3(viewMatrix)*vec3(0.,1.,0.);
-        vec3 bounce=reflect(-view,n);
-        float sky=smoothstep(-.35,.7,dot(bounce,upward));
-        float facing=max(${clear?'0.':'.35'},dot(n,view)),fresnel=.04+.96*pow(1.-facing,5.);
-        float glint=pow(max(0.,dot(bounce,toSun)),90.)*5.+pow(max(0.,dot(bounce,toSun)),14.)*.16;
-        // A flat patch would flare up all at once.
-        glint*=smoothstep(.004,.03,length(slope));
-        ${clear?`// Sweat is clear: only its edges and its shine show.
-        a*=(.12+.5*fresnel+.3*(1.-body))*clearance(.05);
-        glint=min(1.1,glint*.5)*(1.-.85*body)*clearance(.05);
-        vec3 c=skylight*.8;`:`// Thin blood lets the light through. Thick blood goes almost black.
-        vec3 red=mix(vec3(.34,.011,.006),vec3(.075,.0016,.0012),smoothstep(.36,.8,v));
-        if(vLook.w<0.)red*=.45; // It dries on the floor.
-        vec3 c=red*(sunlight*wrap+skylight*(.7+.3*dot(n,upward)))+(1.-body)*vec3(.045,.0008,.0008)*sunlight;`}
-        c=c*a+vTone.a*smoothstep(.3,.36,v)*(sunlight*glint+skylight*sky*fresnel*${clear?'1.3':'.45'}${clear?'*clearance(.05)':''});
-        gl_FragColor=vec4(c,max(a,min(1.,glint*vTone.a*.4)));
+        vec3 view=normalize(-eyeAt),bounce=reflect(-view,n);
+        // It dries where it lies.
+        vec3 c=mix(vec3(.15,.005,.003),vec3(.034,.0007,.0005),smoothstep(.36,.8,v))*(sunlight*max(0.,.25+.75*dot(n,toSun))+skylight*.9);
+        c+=sunlight*pow(max(0.,dot(bounce,toSun)),60.)*1.6*smoothstep(.004,.03,length(slope));
+        gl_FragColor=vec4(c*a,a);
       }`
-  })
-  const liquid=deck(most+stains,fluid(false),7),sweat=deck(low?8:20,fluid(true),2,haze.scene)
+  }),7)
   const vapour=deck(most+16,new T.ShaderMaterial({
     ...over,uniforms,vertexShader:cards,
     fragmentShader:`${shared}
@@ -203,6 +165,11 @@ export function flipbook(scene,low){
         const float across=.5/${frames}.;
         return vec4(texture2D(map,vec2(x,y)).r,texture2D(map,vec2(x+across,y)).r,
           texture2D(map,vec2(x,y+.5*vCell.y)).r,texture2D(map,vec2(x+across,y+.5*vCell.y)).r);
+      }
+      float chance(vec2 p){p=fract(p*vec2(.1031,.1173));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x*7.3);}
+      float blur(vec2 p){
+        vec2 i=floor(p),u=fract(p);u*=u*(3.-2.*u);
+        return mix(mix(chance(i),chance(i+vec2(1.,0.)),u.x),mix(chance(i+vec2(0.,1.)),chance(i+1.),u.x),u.y);
       }
       void main(){
         vec2 centre=(at-vPivot)*vec2(1.,vCell.z);
@@ -226,9 +193,13 @@ export function flipbook(scene,low){
         }
         vec2 p=grown(vGlide.x),q=grown(vGlide.y);
         float next=min(${frames-1}.,f+1.);
-        float a=mix(mass(p,f),mass(q,next),u);
-        // Fine wisps the simulation is too coarse for, and thin parts go first.
-        a=clamp((a-vCell.w)/(1.-vCell.w),0.,1.);
+        float a=mix(mass(p,f),mass(q,next),u),gone=vCell.w*2.;
+        if(gone>0.){
+          // It breaks up from the fist outward, holes first, so the curls at the
+          // far end are the last to go.
+          float eat=gone*(1.5-1.3*smoothstep(.05,.5,length(centre)))+gone*.9*(blur(centre*13.+vGlide.w)+.5*blur(centre*29.-vGlide.w)-.75);
+          a=clamp((a-eat)/max(.05,1.-eat),0.,1.);
+        }
         a=1.-pow(1.-min(.995,a),vTone.a*2.2);
         a*=clearance(.22)*inside();
         if(a<.004)discard;
@@ -242,16 +213,16 @@ export function flipbook(scene,low){
         float open=.62*through.z+.2*through.w+.09*(through.x+through.y);
         vec3 c=vTone.rgb*(sunlight*lit*.95+skylight*open*1.05+sunlight*vec3(.09,.075,.05)*(1.-.5*through.z));
         // Lit from inside by the blow.
-        c+=vTone.rgb*vec3(1.,.72,.42)*vGlide.z*exp(-dot(centre,centre)*26.)*(.35+.65*(1.-a*.6));
+        c+=vHeat*exp(-dot(centre,centre)*26.)*(.35+.65*(1.-a*.6));
         gl_FragColor=vec4(c*a,a);
       }`
   }),1,haze.scene)
-  const drops=spatter(scene,low,uniforms)
+  const drops=spatter(scene,low,uniforms),splash=splashes(scene,low,uniforms)
   const live=[],marks=[],burning=new Map(),right=new T.Vector3(),up=new T.Vector3(),off=new T.Vector3(),still=new T.Vector3()
-  function play(kind,tone,point,size,{way=still,shift=0,run=null,delay=0,rate=1,opacity=1,glow=0,flip=false,clear=false,life=0}={}){
+  function play(kind,tone,point,size,{way=still,shift=0,delay=0,rate=1,opacity=1,glow=0,flip=false,life=0,on=null,hue=null}={}){
     if(live.length>=most)live.shift()
     live.push({clip:clips[kind],tone:tones[tone]??tone,at:point.clone(),size,way:way.clone(),shift,
-      run:run?.clone()??null,age:-delay,rate,opacity,glow,flip,clear,life})
+      age:-delay,rate,opacity,glow,flip,life,on,hue,was:null,seed:Math.random()*40})
   }
   // The jet is simulated once and seen from three sides. Take the closest.
   const jet=new T.Vector3()
@@ -264,15 +235,16 @@ export function flipbook(scene,low){
   let lens=null
   const spread=new T.Vector3(),at=new T.Vector3()
   const powder=(point,way,tone,size,options)=>play(toward(way),tone,point,size,{way,...options})
-  // Low rolls of dust that run off over the ground.
-  function puffs(point,count,tone,size,push,travel=null){
+  // Dust kicked up off the ground: the same jets, low and in all directions, or
+  // all of them one way.
+  function puffs(point,count,tone,size,travel=null){
     const turn=Math.random()*6.3
     for(let i=0;i<count;i++){
-      const a=turn+(i+.6*Math.random())/count*2*Math.PI
-      spread.set(Math.sin(a),0,Math.cos(a)).multiplyScalar(push*(.7+.6*Math.random()))
-      if(travel)spread.addScaledVector(travel,.6+.5*Math.random())
-      play(pick(['dust','drift']),tone,at.copy(point).addScaledVector(spread,.05),1.25*size*(.7+.6*Math.random()),
-        {run:spread,way:spread,delay:.04*Math.random(),rate:1+.4*Math.random(),opacity:.3})
+      const a=turn+(i+.5*Math.random())/count*2*Math.PI
+      spread.set(Math.sin(a),0,Math.cos(a))
+      if(travel)spread.multiplyScalar(.45).addScaledVector(travel,1).normalize()
+      spread.y=.3+.25*Math.random()
+      powder(at.copy(point).addScaledVector(spread,.12),spread,tone,size*(.75+.5*Math.random()),{delay:.03*Math.random(),rate:1.05+.3*Math.random(),opacity:.6})
     }
   }
   const back=new T.Vector3()
@@ -308,38 +280,37 @@ export function flipbook(scene,low){
       marks.push({at:point.clone(),turn:Math.atan2(-way.z,way.x)+(Math.random()-.5)*.7,size,frame:Math.floor(Math.random()*frames),grow:-3.2})
     },
     // Compiled and uploaded with the fighters, so the first hit never stutters.
-    warm(){liquid.warm();sweat.warm();vapour.warm();drops.warm()},
+    warm(){pools.warm();vapour.warm();splash.warm();drops.warm()},
     // Dust thrown out in a circle by a body that slams down.
-    ring(point,tone,force=1){
-      const n=low?6:11,turn=Math.random()
-      for(let i=0;i<n;i++){
-        const a=(i+turn+.4*Math.random())/n*2*Math.PI
-        spread.set(Math.sin(a),0,Math.cos(a)).multiplyScalar(force*(1.6+.9*Math.random()))
-        play(pick(['dust','drift']),tone,at.copy(point).addScaledVector(spread,.08),(1.15+.7*Math.random())*force,
-          {run:spread,way:spread,delay:.03*Math.random(),rate:.85+.3*Math.random(),opacity:.38})
-      }
-    },
-    cloud(point,way,tone,size,shift=.4){powder(point,way,tone,size,{shift,rate:.8,opacity:.5,glow:3})},
+    ring(point,tone,force=1){puffs(point,low?5:8,tone,1.15*force)},
+    // Powder in a fighter's colour bursts out one way.
+    blast(point,way,tone,size,shift=.3){powder(point,way,tone,size,{shift,opacity:.8,glow:4})},
     // Weight runs from .5 for a jab to 2.2 for the blow that ends a fight.
-    hit(point,direction,{weight=1,guard=false,parry=false,body=false,signed=null,floor=null,soil='grit'}={}){
+    hit(point,direction,{weight=1,guard=false,parry=false,body=false,signed=null,floor=null,soil='grit',on=null}={}){
       const way=direction.clone().normalize(),ground=floor?.y??point.y-1.4
       if(guard){
         // Leather on leather: a puff of chalk, and sparks off a perfect block.
-        play('flash',parry?[2.6,3.2,4.2]:[1.5,1.35,1.1],point,parry?1.5:.4+.2*weight,{shift:-.3,life:.09})
-        play('front','smoke',point,(parry?1.5:.65)+.4*weight,{shift:.05,flip:Math.random()<.5,rate:1.5,opacity:parry?.4:.24,glow:parry?4:0})
-        if(parry)drops.throw('spark',point,way.negate(),low?12:30,5.5,ground)
+        splash.throw('star',point,way,parry?.62:.2+.12*weight,{open:parry?1.35:1.1,swirl:.15,wide:.09,count:parry?11:7,bend:.1,life:parry?.11:.07,hot:parry?1.6:.7})
+        powder(point,way.negate(),'smoke',(parry?.95:.45)+.25*weight,{shift:.02,opacity:parry?.6:.4,glow:parry?4:0,rate:1.3})
+        if(parry)drops.throw('spark',point,way,low?12:30,5.5,ground)
         return
       }
-      const spray=way.clone();spray.y+=.22
-      play('flash',[3.4,2.5,1.5],point,.5+.42*weight,{shift:-.3,life:.075})
-      const wet=!body||weight>1.6
-      play(pick(way.dot(off.setFromMatrixColumn(lens?.matrixWorld??scene.matrixWorld,2))>.42?['spit']:['spray','splash']),wet?'blood':'sweat',point,wet?.62+.32*weight:.42+.36*weight,{way:spray,shift:-.2,clear:!wet,rate:wet?1:1.4})
-      drops.throw(wet?'blood':'sweat',point,spray,(low?5:12)*(.6+weight),2.4+1.6*weight,ground)
-      if(wet&&weight>.7)drops.throw('sweat',point,spray,(low?3:9)*weight,3+1.4*weight,ground)
-      if(weight>=.7)powder(point,way,signed??'smoke',.85+.95*weight,{shift:.4,opacity:signed?.55:.12+.13*weight,glow:signed?5:2.2,rate:1.15-.13*weight})
-      if(weight>=1&&floor)puffs(floor,Math.round(2+2*weight),soil,.8+.24*weight,1,way.setY(0).multiplyScalar(1.7))
+      const spray=way.clone();spray.y+=.16
+      splash.throw('star',point,way,.3+.3*weight,{on,open:.62,swirl:.15,wide:.1,count:9,bend:.12,life:.06+.02*weight})
+      // A crown round the fist, and on a hard blow a second one that shoots
+      // out on the far side.
+      const wet=!body||weight>1.6,kind=wet?'blood':'sweat',swirl=(Math.random()<.5?-1:1)*(.9+.5*Math.random())
+      splash.throw(kind,point,spray,.31+.09*weight,{on,open:.95,swirl,count:11,wide:.15,life:.3+.07*weight})
+      if(weight>=.7)splash.throw(kind,point,spray,.34+.25*weight,{on,open:.42,swirl:swirl*.8,count:13,wide:.14,bend:.3,life:.32+.08*weight})
+      drops.throw(kind,point,spray,(low?5:14)*(.5+weight),2+1.6*weight,ground)
+      // Smoke shoots out of the punch, through to the other side, and a little of
+      // it back round the fist.
+      const powdery=signed?signed.replace('hue','lit'):'smoke',lit={on,glow:signed?7:3,hue:signed&&fires[signed],rate:1.2-.16*weight}
+      powder(point,way,powdery,.6+.68*weight,{...lit,shift:.16,opacity:signed?.95:.6+.2*Math.min(1.5,weight)})
+      powder(point,back.copy(way).negate().setY(.25),powdery,.3+.2*weight,{...lit,shift:-.04,opacity:.55,rate:1.5})
+      if(weight>=1.2&&floor)puffs(floor,Math.round(1+weight),soil,.45+.2*weight,way.setY(0).normalize())
     },
-    clear(){live.length=marks.length=0;burning.clear();lamps.count.value=0;for(const d of [liquid,sweat,vapour])d.mesh.visible=false;drops.clear()},
+    clear(){live.length=marks.length=0;burning.clear();lamps.count.value=0;for(const d of [pools,vapour])d.mesh.visible=false;splash.clear();drops.clear()},
     // The first moments play on through a frozen hit, then hang with it.
     update(dt,real,cam){
       lens=cam
@@ -352,22 +323,20 @@ export function flipbook(scene,low){
         sunlight.value.copy(key.color).multiplyScalar(key.intensity/Math.PI)
         skylight.value.copy(fill.color).multiplyScalar(.32+.2*fill.intensity)
       }
-      for(const d of [liquid,sweat,vapour])d.start()
+      for(const d of [pools,vapour])d.start()
       right.setFromMatrixColumn(cam.matrixWorld,0);up.setFromMatrixColumn(cam.matrixWorld,1)
       for(const s of marks){
         // It has to fall first.
         s.grow=Math.min(1,s.grow+dt*9)
-        if(s.grow>0)liquid.put(s.at,s.size*(.3+.7*s.grow),Math.cos(s.turn),Math.sin(s.turn),clips.splat,s.frame,0,-1,tones.blood,1,1,1,0,0)
+        if(s.grow>0)pools.put(s.at,s.size*(.3+.7*s.grow),Math.cos(s.turn),Math.sin(s.turn),clips.splat,s.frame,0,-1,tones.blood,1,1,1,0,0)
       }
       for(let i=live.length-1;i>=0;i--){
         const s=live[i],{clip}=s
-        s.age+=s.age<.15?Math.max(dt,Math.min(real,.04)):dt
-        if(s.run&&s.age>0){
-          s.at.addScaledVector(s.run,dt)
-          s.run.multiplyScalar(Math.exp(-dt*4.6))
-        }
-        if(clip.time&&s.age>0)s.now=s.age*clip.pace*s.rate+clip.time[0]
-        if(s.age>(s.life||1.35*clip.time[frames-1]/clip.pace/s.rate))live.splice(i,1)
+        s.age+=Math.max(dt,s.age<.12?Math.min(real,.034):real*.1)
+        if(s.age>0)carry(s,.3)
+        // A blast is at its full size after three pictures, then it hangs and tears.
+        if(clip.time&&s.age>0)s.now=5.6*(1-Math.exp(-s.age*30))+15*s.age*s.rate
+        if(s.age>(s.life||.33/s.rate))live.splice(i,1)
         else s.far=off.copy(s.at).applyMatrix4(cam.matrixWorldInverse).z-s.shift
       }
       // See-through things go from the back to the front.
@@ -388,25 +357,16 @@ export function flipbook(scene,low){
           vapour.put(s.at,s.size*(1.15-.3*left),1,0,clips.flash,0,s.shift,1,s.tone,left*left,1,1,0,FLASH)
           continue
         }
-        const {clip}=s,last=clip.time[frames-1],ahead=s.way.dot(right),flat=clip.h===128
+        const {clip}=s,last=clip.time[frames-1],ahead=s.way.dot(right)
         let k=0
         while(k<frames-2&&clip.time[k+1]<=s.now)k++
         const u=Math.min(1,Math.max(0,(s.now-clip.time[k])/(clip.time[k+1]-clip.time[k])))
-        const over=Math.max(0,s.now/last-1)/.35
-        const rise=flat||clip===clips.front?0:s.way.dot(up)
+        const rise=clip===clips.front?0:s.way.dot(up)
         const tilt=T.MathUtils.clamp(Math.atan2(rise,Math.max(.05,Math.abs(ahead))),-.8,.8),side=(ahead<0?-1:1)*(s.flip?-1:1)
-        // Dust that runs toward the lens or away from it looks shorter.
-        const width=flat?.6+.4*Math.min(1,Math.abs(ahead)/Math.max(.01,s.way.length())):1
-        const spreadOf=i=>clip.wet?1-Math.exp(-.62*clip.time[i]):clip.reach[i]
-        const a=spreadOf(k),b=spreadOf(k+1),now=a+(b-a)*u
+        const a=clip.reach[k],b=clip.reach[k+1],now=a+(b-a)*u
         const frame=Math.min(frames-1.001,k+u)
-        if(clip.wet){
-          // It runs dry from the thin parts inward.
-          (s.clear?sweat:liquid).put(s.at,s.size,Math.cos(tilt)*side,Math.sin(tilt),clip,frame,s.shift,1,s.tone,s.clear?1-T.MathUtils.smoothstep(s.now/last,.25,.7):1,a/now,b/now,.3*over,0)
-        }else{
-          const old=T.MathUtils.smoothstep(s.now/last,.45,1.35)
-          vapour.put(s.at,s.size*(1+.12*over),Math.cos(tilt)*side,Math.sin(tilt),clip,frame,s.shift,width,s.tone,s.opacity*(1-old),a/now,b/now,s.glow*Math.exp(-s.age*17),.22*old)
-        }
+        const old=T.MathUtils.smoothstep(s.age*s.rate,.085,.33)
+        vapour.put(s.at,s.size,Math.cos(tilt)*side,Math.sin(tilt),clip,frame,s.shift,1,s.tone,s.opacity*(1-old*old*old),a/now,b/now,s.glow*Math.exp(-s.age*17),.49*old,s.seed,s.hue??ember)
       }
       if(!lit)fireAt()
       // The nearest fires throw light, never quite steady.
@@ -418,8 +378,8 @@ export function flipbook(scene,low){
         lamps.hue.value[bright++].setRGB(...s.tone).lerp(warm,.3).multiplyScalar(.85*s.heat*flicker)
       }
       lamps.count.value=bright
-      for(const d of [liquid,sweat,vapour])d.finish()
-      drops.update(dt,real)
+      for(const d of [pools,vapour])d.finish()
+      splash.update(dt,real);drops.update(dt,real)
     }
   }
 }
