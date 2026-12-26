@@ -15,6 +15,10 @@ export const spotlight={value:new T.Vector3()}
 // at the point of contact, with its reach in w. A signature move tints both.
 export const burst={value:new T.Vector4(),rush:{value:0},wave:{value:0},hue:{value:new T.Vector4()}}
 export const blaze={value:0}
+// How white the struck body burns, for a picture or two.
+export const sear={value:0}
+// The joints of the arm or leg that landed the blow.
+export const weapon={value:[new T.Vector3(),new T.Vector3(),new T.Vector3()]}
 export const flare={value:new T.Vector4()}
 export const bodies={value:[new T.Vector4(),new T.Vector4()]}
 // Smoke and spray are drawn on a sheet of their own, against the depth of
@@ -120,7 +124,7 @@ export function lens(renderer,camera,low,weather){
     eyePosition:{value:camera.position},canopy:{value:noise},inverseViewProjection:{value:new T.Matrix4()},clock:{value:0},
     color:{value:target.texture},depthMap:{value:target.depthTexture},
     seaProjection:{value:new T.Matrix4()},farClip:{value:camera.far},
-    nearClip:{value:camera.near},focus:{value:2},iris,spotlight,burst,blaze,flare,bodies,rush:burst.rush,wave:burst.wave,hue:burst.hue,mist:{value:mist.texture},misty:{value:0},pixel:{value:new T.Vector2()}
+    nearClip:{value:camera.near},focus:{value:2},iris,spotlight,burst,blaze,sear,weapon,flare,bodies,rush:burst.rush,wave:burst.wave,hue:burst.hue,mist:{value:mist.texture},misty:{value:0},pixel:{value:new T.Vector2()}
   }
   const material=new T.ShaderMaterial({
     defines:low?{}:{LIGHT_SCATTER:1},uniforms,depthTest:false,depthWrite:false,
@@ -139,7 +143,8 @@ export function lens(renderer,camera,low,weather){
       uniform vec4 hue;
       uniform vec4 bodies[2];
       uniform vec4 flare;
-      uniform float blaze,rush,wave;
+      uniform float blaze,sear,rush,wave;
+      uniform vec3 weapon[3];
       uniform vec2 pixel;
       uniform sampler2D canopy;
       uniform vec3 eyePosition;
@@ -514,6 +519,11 @@ export function lens(renderer,camera,low,weather){
       float inBody(vec4 body,vec3 world){
         return (1.-smoothstep(1.12,1.3,length(world-body.xyz)))*smoothstep(.03,.14,world.y-body.w);
       }
+      // How far a point is from the line between two others.
+      float beside(vec3 world,vec3 from,vec3 to){
+        vec3 way=to-from;
+        return length(world-from-way*clamp(dot(world-from,way)/max(.001,dot(way,way)),0.,1.));
+      }
       // Air pushed outward by the blow bends the picture in a thin ring.
       vec2 pressed(vec2 uv){
         vec2 ray=(uv-burst.xy)*vec2(pixel.y/pixel.x,1.);
@@ -644,15 +654,24 @@ export function lens(renderer,camera,low,weather){
             float r=distanceAt(site+vec2(px.x,0.))-z,l=z-distanceAt(site-vec2(px.x,0.));
             float t=distanceAt(site+vec2(0.,px.y))-z,b=z-distanceAt(site-vec2(0.,px.y));
             vec3 ray=(world-eyePosition)/z;
-            vec4 beside=point+inverseViewProjection[0]*2.*px.x,above=point+inverseViewProjection[1]*2.*px.y;
-            vec3 across=beside.xyz/beside.w-world+ray*(abs(r)<abs(l)?r:l);
+            vec4 next=point+inverseViewProjection[0]*2.*px.x,above=point+inverseViewProjection[1]*2.*px.y;
+            vec3 across=next.xyz/next.w-world+ray*(abs(r)<abs(l)?r:l);
             vec3 upward=above.xyz/above.w-world+ray*(abs(t)<abs(b)?t:b);
             vec3 n=normalize(cross(across,upward));
             // A light at the point of contact, on whatever faces it.
             vec3 away=flare.xyz-world;
-            float d=length(away),struck=.4*one*smoothstep(-.12,.16,distance(world.xz,bodies[1].xz)-distance(world.xz,bodies[0].xz));
+            float d=length(away),theirs=one*smoothstep(-.12,.16,distance(world.xz,bodies[1].xz)-distance(world.xz,bodies[0].xz)),struck=.4*theirs;
             float lit=(.22+.78*max(0.,dot(n,away/max(d,.001))))*exp(-d*d/(flare.w*flare.w))+struck*exp(-d*d/(flare.w*flare.w*2.5));
             c+=(c*7.+.05)*mix(vec3(1.,.78,.52),hue.rgb*1.3,.55*hue.w)*lit*blaze*(1.-drawn);
+            // The struck body lights up along its edges, and burns white all
+            // over when the blow was a big one. The arm or leg that landed it
+            // stays as it is.
+            if(theirs>.01&&drawn<.5){
+              float edge=1.-clamp(dot(n,-ray),0.,1.);
+              theirs*=smoothstep(.16,.22,min(beside(world,weapon[0],weapon[1]),beside(world,weapon[1],weapon[2])));
+              c+=vec3(1.,.93,.82)*edge*edge*edge*theirs*blaze*.6;
+              c=mix(c,vec3(1.,.95,.88)*(.55+1.6*dot(c,vec3(.3,.5,.2))+1.4*edge),theirs*sear);
+            }
           }
           if(burst.z>0.){
             float behind=1.-max(max(one,two),drawn);

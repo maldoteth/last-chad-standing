@@ -231,7 +231,7 @@ export function flipbook(scene,low){
         {way:spread,flat:true,delay:.03*Math.random(),rate:1+.35*Math.random(),opacity:.42})
     }
   }
-  const back=new T.Vector3(),burst=new T.Vector3()
+  const burst=new T.Vector3()
   return {
     ready,puffs,
     // Blood that reached a hard floor stays there.
@@ -248,7 +248,7 @@ export function flipbook(scene,low){
       const along=new T.Vector3(-out.z,0,out.x),count=low?4:7
       // It starts at the wall, behind the body.
       burst.copy(point).addScaledVector(out,-.12)
-      splash.throw('star',burst,out,.5*force,{open:1.35,swirl:.15,wide:.09,count:9,bend:.1,life:.08})
+      splash.flash(burst,out,.4*force,{life:.08})
       for(let i=0;i<count;i++){
         const a=(i+.6*Math.random())/count*2*Math.PI
         // Mostly down and to the sides, never a plume over the head.
@@ -260,7 +260,7 @@ export function flipbook(scene,low){
     // A body goes through boards: a flash where they give, and wood dust that
     // shoots on with it.
     boards(point,way,force=1){
-      splash.throw('star',point,way,.55*force,{open:1.25,swirl:.15,wide:.09,count:11,bend:.1,life:.08})
+      splash.flash(point,way,.42*force,{life:.08})
       for(let i=0,count=low?2:3;i<count;i++){
         spread.copy(way).multiplyScalar(.5+.7*Math.random())
         spread.x+=(Math.random()-.5)*1.5;spread.z+=(Math.random()-.5)*1.5;spread.y+=.05+.22*Math.random()
@@ -269,32 +269,34 @@ export function flipbook(scene,low){
     },
     // Smoke bursts out one way.
     blast(point,way,size,shift=.3){powder(point,way,'smoke',size,{shift,opacity:.8,glow:3})},
-    // Weight runs from .5 for a jab to 2.2 for the blow that ends a fight.
-    hit(point,direction,{weight=1,guard=false,parry=false,body=false,floor=null,soil='grit',on=null}={}){
+    // Weight runs from .5 for a jab to 2.2 for the blow that ends a fight. Cut
+    // says that the skin has split where it landed.
+    hit(point,direction,{weight=1,guard=false,parry=false,body=false,cut=false,floor=null,soil='grit',on=null}={}){
       const way=direction.clone().normalize(),ground=floor?.y??point.y-1.4
       if(guard){
-        // Leather on leather: a puff of chalk, and sparks off a perfect block.
-        splash.throw('star',point,way,parry?.62:.2+.12*weight,{open:parry?1.35:1.1,swirl:.15,wide:.09,count:parry?11:7,bend:.1,life:parry?.11:.07,hot:parry?1.6:.7})
-        powder(point,way.negate(),'smoke',(parry?.95:.45)+.25*weight,{shift:.02,opacity:parry?.6:.4,glow:parry?4:0,rate:1.3})
-        if(parry)drops.throw('spark',point,way,low?12:30,5.5,ground)
+        // Leather on leather: next to nothing. A perfect block sparks.
+        if(!parry)return weight>1&&powder(point,way.negate(),'smoke',.3+.2*weight,{shift:.02,opacity:.4,rate:1.4})
+        splash.flash(point,way,.5,{count:12,life:.09,on})
+        drops.throw('spark',point,way,low?12:30,5.5,ground)
         return
       }
-      const spray=way.clone();spray.y+=.16
-      splash.throw('star',point,way,.3+.3*weight,{on,open:.62,swirl:.15,wide:.1,count:9,bend:.12,life:.06+.02*weight})
-      // A crown round the fist, and on a hard blow a second one that shoots
-      // out on the far side. A shot to the body only bursts out of the back:
-      // round a waist it would read as cloth.
-      const from=burst.copy(point),wet=!body||weight>1.6,kind=wet?'blood':'sweat',swirl=(Math.random()<.5?-1:1)*(.9+.5*Math.random())
-      if(body&&wet)from.copy(point).addScaledVector(way,.3)
-      else splash.throw(kind,point,spray,.31+.09*weight,{on,open:.95,swirl,count:11,wide:.15,life:.3+.07*weight})
-      if(weight>=.7)splash.throw(kind,from,spray,.34+.25*weight,{on,open:.42,swirl:swirl*.8,count:13,wide:.14,bend:.3,life:.32+.08*weight})
-      drops.throw(kind,point,spray,(low?5:14)*(.5+weight),2+1.6*weight,ground)
-      // Smoke shoots out of the punch, through to the other side, and a little of
-      // it back round the fist.
-      const lit={on,glow:3,rate:1.2-.16*weight}
-      powder(point,way,'smoke',.6+.68*weight,{...lit,shift:.16,opacity:.6+.2*Math.min(1.5,weight)})
-      powder(point,back.copy(way).negate().setY(.25),'smoke',.3+.2*weight,{...lit,shift:-.04,opacity:.55,rate:1.5})
-      if(weight>=1.2&&floor)puffs(floor,Math.round(1+weight),soil,.45+.2*weight,way.setY(0).normalize())
+      // One thing at a time, and all of it on the far side. A light punch only
+      // knocks a little sweat loose.
+      if(weight<.6)return drops.throw(cut?'blood':'sweat',point,way,low?3:7,2.4,ground)
+      const heavy=weight>=1.2,far=burst.copy(point).addScaledVector(way,body?.3:.16)
+      way.y+=.1
+      splash.flash(point,way,heavy?.4+.15*weight:.2+.1*weight,{on,count:heavy?13:9,life:heavy?.07:.05})
+      if(body){
+        // Into the ribs: the air behind them jumps.
+        if(weight>=.9)powder(far,way,'smoke',.5+.75*weight,{on,shift:.05,opacity:.5+.18*Math.min(2,weight),rate:1.15-.15*weight})
+        else drops.throw('sweat',far,way,low?4:12,3.2,ground)
+        return
+      }
+      if(cut||heavy){
+        splash.burst(far,way,.42+.32*weight,{on,count:Math.round(9+7*weight),life:.28+.05*weight})
+        drops.throw('blood',far,way,(low?4:12)*weight,3+1.4*weight,ground)
+      }else drops.throw('sweat',far,way,low?6:22,3.4,ground)
+      if(heavy)powder(far,way,'smoke',.55+.7*weight,{on,shift:-.12,opacity:low?.4:.58,rate:1.15-.15*weight})
     },
     clear(){live.length=marks.length=0;for(const d of [pools,vapour])d.mesh.visible=false;splash.clear();drops.clear()},
     // The first moments play on through a frozen hit, then hang with it.
@@ -318,7 +320,7 @@ export function flipbook(scene,low){
       }
       for(let i=live.length-1;i>=0;i--){
         const s=live[i],{clip}=s
-        s.age+=Math.max(dt,s.age<.12?Math.min(real,.034):real*.1)
+        s.age+=Math.max(dt,s.age<.12?Math.min(real,.034):real*.5)
         if(s.age>0)carry(s,.3)
         // A blast is at its full size after three pictures, then it hangs and tears.
         if(clip.time&&s.age>0)s.now=5.6*(1-Math.exp(-s.age*30))+15*s.age*s.rate
