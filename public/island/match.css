@@ -44,9 +44,9 @@
 #chain[data-tone=special] span{color:#ff9a3d;font-size:1.5em}
 #shout{left:50%;top:15.5%;translate:-50% 0;font-size:clamp(30px,5.2vw,74px)}
 #shout[data-tone=mine]{color:#dcff49}#shout[data-tone=theirs]{color:#ff7d5e}#shout[data-tone=parry]{color:#8fdfff}
-/* A burst of powder in the fighter's own colour, from left to right. */
+/* A splash in the fighter's own colour, from left to right. */
 #shout,#knockout,#card span{isolation:isolate}
-#shout[data-tone=signed]::before,#knockout.signed::before,#card span::before,#choose h2::before,#cover.signed #title b::before{content:'';position:absolute;z-index:-1;inset:-.55em -.9em -.6em -.8em;background:url(/island/powder.webp) center/100% 100% no-repeat var(--ink,#e8772a);background-blend-mode:multiply;-webkit-mask:url(/island/powder.webp) center/100% 100% no-repeat;mask:url(/island/powder.webp) center/100% 100% no-repeat}
+#shout[data-tone=signed]::before,#knockout.signed::before,#card span::before,#choose h2::before,#cover.signed #title b::before{content:'';position:absolute;z-index:-1;inset:-.75em -1.5em -.75em -1.2em;background:url(/island/splash.webp) center/100% 100% no-repeat var(--ink,#e8772a);background-blend-mode:multiply;-webkit-mask:url(/island/splash.webp) center/100% 100% no-repeat;mask:url(/island/splash.webp) center/100% 100% no-repeat}
 #shout[data-tone=signed]{color:#fff;text-shadow:0 .04em 0 #081920,0 .04em .16em #0009}
 #shout.pop::before,#knockout.pop::before,#card.pop span::before{animation:brushed .24s .05s cubic-bezier(.2,.8,.3,1) backwards}
 @keyframes brushed{from{clip-path:inset(0 100% 0 0);scale:.8 .5}to{clip-path:inset(0)}}
@@ -57,14 +57,14 @@
 #hud.entrance>*:not(#card):not(#top){opacity:0!important;animation:none!important}
 #card{position:absolute;bottom:15%;opacity:0;pointer-events:none;text-transform:uppercase;text-shadow:0 .03em 0 #081920,0 .05em .25em #000a;font:italic 400 clamp(56px,10.5vw,190px)/.95 Anton,Impact,'Arial Narrow',sans-serif}
 #card b{display:block;font:inherit;color:#fff}#card span{position:relative;display:block;width:fit-content;margin:.4em .5em 0;font-size:.3em;line-height:1.3;letter-spacing:.03em;color:#fff}
-#card span::before{inset:-.45em -1em -.5em -.9em}
+#card span::before{inset:-.7em -2em -.75em -1.6em}
 #card{max-width:39vw}#card[data-tone=mine]{right:6vw;text-align:right;--from:9vw}#card[data-tone=mine] span{margin-left:auto}
 #card[data-tone=theirs]{left:6vw;--from:-9vw}
 #card.pop{opacity:1;animation:enter .42s cubic-bezier(.1,.9,.2,1)}
 @media(max-aspect-ratio:1/1){#card[data-tone]{max-width:none;left:0;right:0;bottom:17%;text-align:center;font-size:17vw}#card[data-tone] span{margin-inline:auto}}
 @keyframes enter{from{opacity:0;transform:translateX(var(--from))}}
 #knockout[data-tone=mine]{color:#dcff49}#knockout[data-tone=theirs]{color:#ff5a4d}#knockout.signed{color:#fff}
-#knockout.signed::before{inset:-.14em -.62em -.2em -.56em}
+#knockout.signed::before{inset:-.3em -.8em -.34em -.7em}
 #chain.pop,#shout.pop{opacity:1;animation:strike .16s cubic-bezier(.2,.9,.3,1)}
 #knockout.pop{animation:stamp 1.5s cubic-bezier(.2,.9,.3,1) both}
 @keyframes strike{from{transform:scale(1.5);opacity:0}}
