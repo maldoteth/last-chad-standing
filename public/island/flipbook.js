@@ -270,7 +270,7 @@ export function flipbook(scene,low){
         // Mostly down and to the sides, never a plume over the head.
         spread.copy(along).multiplyScalar(Math.cos(a)).addScaledVector(out,.35+.5*Math.random())
         spread.y+=Math.min(.3,Math.sin(a))
-        powder(at.copy(burst).addScaledVector(spread,.1),spread,'rust',force*(.6+.6*Math.random()),{shift:.34,delay:.05*Math.random(),rate:.8+.3*Math.random(),opacity:.45})
+        powder(at.copy(burst).addScaledVector(spread,.1),spread,'rust',force*(.6+.6*Math.random()),{shift:.34,delay:.05*Math.random(),rate:.8+.3*Math.random(),opacity:.6})
       }
     },
     // A body goes through boards: a flash where they give, and wood dust that

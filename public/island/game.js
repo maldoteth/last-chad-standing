@@ -478,7 +478,7 @@ function hitWall(f){
       impactTime=Math.max(impactTime,.05+.07*force);impactAt=time
     }
   }
-  if(!muted&&mix&&gain>.025)mix.wall(soundPan(at),gain*(.6+.4*force),!!f.walls?.some(b=>b.freightWall&&Math.abs(at.x-b.x)<b.w+.4&&Math.abs(at.z-b.z)<b.d+.4))
+  if(!muted&&mix&&gain>.025)mix.wall(soundPan(at),gain*(.6+.4*force),world.blocks.some(b=>(b.freightWall||b.rail)&&Math.abs(at.x-b.x)<b.w+.5&&Math.abs(at.z-b.z)<b.d+.5))
 }
 // Someone flew into a table or a stack of crates and went straight through.
 function crash(f,block,at,way,speed){
@@ -876,7 +876,7 @@ function place(f,x,z){
   f.prey=null;f.waits=false
   f.shortStep=false
   Object.assign(f,{hp:100,en:100,cd:0,evade:0,stun:0,fall:0,flinch:0,taunt:0,warmed:0,down:null,heldBy:null,round:false,kicks:0,nextRear:true,alertness:0,lookYaw:0,lookLift:0,combo:0,attack:null,block:false,
-    hype:0,wind:null,open:0,blockAt:-9,sweep:null,swept:null,rush:null,caught:0,streak:0,streakEnd:0,fired:null,remote:false,net:null,sent:null})
+    hype:0,wind:null,open:0,blockAt:-9,sweep:null,swept:null,rush:null,caught:0,streak:0,streakEnd:0,fired:null,splat:null,slapped:-9,remote:false,net:null,sent:null})
   f.root.visible=true;f.v.setScalar(0)
 }
 function openGate(preview=false){
@@ -1563,6 +1563,38 @@ function roomBehind(p,way,far=3.4){
   }
   return true
 }
+// What is close behind someone about to be knocked back: boards that give, or
+// something that does not.
+function backedUp(p,way,far){
+  const spot=new V()
+  for(let gap=.1;gap<=far;gap+=.1){
+    spot.copy(p).addScaledVector(way,gap)
+    spot.y=height(spot.x,spot.z)
+    if(Math.abs(spot.y-p.y)>.45||inLake(spot.x,spot.z)||molten(spot.x,spot.z)||inRampFlow(spot.x,spot.z,.4))return null
+    if(world.blocks.some(b=>b.brittle&&boxContact(spot.x-b.x,spot.z-b.z,b.w,b.d,.4)))return {gap,boards:true}
+    if(!free(spot,.4))return {gap}
+  }
+  return null
+}
+// Their back meets the wall: the head cracks against it, the arms splay out,
+// and they are open for a moment.
+function pin(f){
+  const s=f.splat,{way,speed,by,mild}=s
+  if(f.hp<=0||f.evade>0||f.heldBy||f.down!=null||elapsed>s.at+.66){
+    // They push off again.
+    if(s.hit&&!f.remote&&f.hp>0&&f.fall<=0)f.v.addScaledVector(way,-1.3)
+    f.splat=null
+    return
+  }
+  if(s.hit||elapsed<s.at)return
+  s.hit=true
+  f.slam={at:f.targets.chest.getWorldPosition(new V()).addScaledVector(way,.12),x:-way.x,z:-way.z,speed:mild?2:speed}
+  if(mild||f.fall>0){f.splat=null;return}
+  f.attack=f.wind=null;f.block=false
+  f.stun=.64
+  f.v.setScalar(0)
+  if(f===me||by===me)panel.call('Wall slam',by===me,styles[by.id].ink,800)
+}
 function resolve(f,a,tip,contact,told=null){
   const b=a.target
   // The machine that owns the attacker decides. Everyone else plays
@@ -1589,10 +1621,12 @@ function resolve(f,a,tip,contact,told=null){
   const heavy=a.kind==='k'||a.hook||a.upper
   const counter=told?told.counter:!guard&&a.kind!=='f'&&!!(b.attack&&!b.attack.done&&b.attack.kind!=='f'&&heavy&&b.attack.age>b.attack.duration*.25||b.open>elapsed)
   const share=twice(a)?a.second?.65:.5:1
-  const damage=told?told.damage:Math.round(parry?0:guard?(a.special?a.damage*.4:1.5):a.damage*share*(counter?1.3:1))
+  // A heavy blow uses whatever stands behind them.
+  const solid=heavy&&!guard&&!parry&&!a.rush&&!a.air&&!(twice(a)&&!a.second)?backedUp(b.p,direction.clone().setY(0).normalize(),a.kind==='k'||a.special?1:.7):null
+  const damage=told?told.damage:Math.round(parry?0:guard?(a.special?a.damage*.4:1.5):a.damage*share*(counter?1.3:1)+(solid?3:0))
   // The blow that ends it goes straight through the guard.
   if(guard&&!b.remote&&damage>=b.hp)guard=false
-  const felled=!guard&&!a.rush&&(a.kind==='f'||!!a.special||a.air||flying(a)||counter&&a.kind==='k'&&a.round&&!a.rib||
+  const felled=!guard&&!a.rush&&(a.kind==='f'||!!a.special||a.air||flying(a)||!!solid?.boards||counter&&a.kind==='k'&&a.round&&!a.rib||
     heavy&&!twice(a)&&f.streak>=5&&elapsed<f.streakEnd)
   if(told)a.air=told.air
   else online.emit('h',{f:f.id,t:b.id,guard,parry,counter,damage,k:a.kind,drop:felled,u:a.air?1:0})
@@ -1735,7 +1769,7 @@ function resolve(f,a,tip,contact,told=null){
       b.fall=1.88;b.stun=0
       b.sprung=b===me||b.remote?a.air&&b.sprung:Math.random()<(online.active?levels.normal:skill()).spring
       if(b===me&&b.hp>0&&tips-->0)message((low?'Tap Dodge':'Press V')+' to spring up')
-      b.flung=a.kind!=='f'&&b.hp>0&&(a.air||roomBehind(b.p,direction))
+      b.flung=a.kind!=='f'&&b.hp>0&&(a.air||solid?.boards||roomBehind(b.p,direction))
       b.smashed=!!a.air
       if(!a.bowled)f.launched=b.flung?b:null
       b.hurled=b.flung&&!a.air?hurl(a,b,direction):null
@@ -1744,7 +1778,7 @@ function resolve(f,a,tip,contact,told=null){
         if(f===me)notice=0
         if(f===me||b===me)panel.call('Air smash',f===me,styles[f.id].ink,800)
       }
-      else if(b.flung&&f===me&&hints-->0)message(catchThem,.9)
+      else if(b.flung&&!solid?.boards&&f===me&&hints-->0)message(catchThem,.9)
       f.chaseAt=b.flung&&f!==me&&!f.remote&&!a.air&&Math.random()<(online.active?levels.normal:skill()).chase?elapsed+.16:null
       const away=b.hurled&&props.toward(b.p,direction,3)||direction
       b.root.rotation.y=b.slammed?f.root.rotation.y+PI:Math.atan2(-away.x,-away.z)
@@ -1752,6 +1786,14 @@ function resolve(f,a,tip,contact,told=null){
     if(drop)b.v.setScalar(0)
     // A slammed body carries the speed of the throw by itself.
     if(!b.slammed)b.v.addScaledVector(direction,a.rush&&b.hp>0?1.1:a.kind==='f'?10:a.special?9:a.kind==='k'?twice(a)&&!a.second?1.8:6.6:a.hook||a.upper?4.8:a.cross?3.6:2.2)
+    if(solid&&!solid.boards&&!winding&&b.hp>0){
+      // Fast enough to get there. The speed fades at eight a second.
+      const way=direction.clone().setY(0).normalize(),speed=Math.max(8*solid.gap+3,Math.hypot(b.v.x,b.v.z))
+      const mild=elapsed-b.slapped<2.2
+      b.v.copy(way).multiplyScalar(speed)
+      if(!mild)b.slapped=elapsed
+      b.splat={way,speed,by:f,mild,hit:false,at:elapsed-Math.log(1-8*solid.gap/speed)/8}
+    }
     if((drop&&b.flung||b.hp<=0)&&!b.slammed&&!a.air&&alive.length>2)thrown.push({b,by:f,at:elapsed,count:a.bowled??1})
     if(a.bowled&&(f===me||b===me))panel.call(['Two down','Three down','Four down'][Math.min(2,a.bowled-2)],f===me,styles[f.id].ink,900)
     // The one that ends it takes them off their feet.
@@ -2476,16 +2518,18 @@ function update(dt){
     }
     const below=Math.abs(oldX)<7&&Math.abs(Math.abs(oldZ)-286)<40&&
       f.p.y<spanUnderside(oldX,oldZ,.4)&&channelClear(oldX,oldZ)
+    // Someone knocked against a wall gets their back right up to it.
+    const berth=.4-.13*(f.splat?clamp((f.splat.at+.66-elapsed)/.16):0)
     for(const b of world.blocks){
       if(b.span&&below)continue
       if(b.deck&&f.p.y>=4.34)continue
-      const x=f.p.x-b.x,z=f.p.z-b.z,dx=b.w+.4-Math.abs(x),dz=b.d+.4-Math.abs(z)
+      const x=f.p.x-b.x,z=f.p.z-b.z,dx=b.w+berth-Math.abs(x),dz=b.d+berth-Math.abs(z)
       if(b.piles&&(f.swim>0||f.p.y<.35)){
         riverPile(b,f.p,.4,f)
         continue
       }
-      if(b.palm&&b.stem?palmContact(b,f.p,.4,wallContact):
-        dx>0&&dz>0&&boxContact(x,z,b.w,b.d,.4,wallContact)){
+      if(b.palm&&b.stem?palmContact(b,f.p,berth,wallContact):
+        dx>0&&dz>0&&boxContact(x,z,b.w,b.d,berth,wallContact)){
         const {x:nx,z:nz,depth}=wallContact
         const detour=f===me?0:dt*2
         f.p.x+=nx*depth-nz*detour
@@ -2493,7 +2537,7 @@ function update(dt){
       }
     }
     ride.obstruction?.(f.p,.4,true,f===me?0:dt*2)
-    pineContact(f.p,.4,true)
+    pineContact(f.p,berth,true)
     world.coastRocks.slide(f.p,oldX,oldZ,terrainLevel)
     if(below&&!channelClear(f.p.x,f.p.z)){
       if(channelClear(f.p.x,oldZ))f.p.z=oldZ
@@ -4817,7 +4861,10 @@ function render(now){
     if(!finish.replay)finishShot(dt)
   }
   if(state==='finish'&&finish?.lean&&!finish.replay)cam.rotateZ(finish.lean*(finish.tip??=Math.random()<.5?-1:1))
-  for(const f of roster)if(f.slam)hitWall(f)
+  for(const f of roster){
+    if(f.splat)pin(f)
+    if(f.slam)hitWall(f)
+  }
   if(pendingFalls.size)soundLandings()
   {
     const cast=state==='finish'?[finish?.loser]:ringView&&state==='fight'?ringView:[me],middle=new V()
