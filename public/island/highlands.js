@@ -6,7 +6,7 @@ import {gradeSalt,saltMaterial,saltX,saltZ} from './saltSteps.js'
 import {valeX,valeZ,scour as valleyFloor,fallout,ashFlakes} from './ashVale.js'
 import {updateVentLight,vaultShade} from './ventLight.js'
 import {basaltBeds,basaltFace,basaltShelves,lakeSpires} from './basaltBeds.js'
-import {causeway,brokenLip} from './causeway.js'
+import {causeway,brokenLip,forge} from './causeway.js'
 import {gateArches} from './gateArches.js'
 import {furnaceGalleries} from './furnaceGalleries.js'
 import {shelfChains,chainStations,socketHeight} from './shelfChains.js'
@@ -1048,10 +1048,11 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
   basalt.color.set(0x65555a)
   basalt.onBeforeCompile=s=>{
     s.uniforms.chamberTime=clock
+    s.uniforms.forge=forge
     s.uniforms.fallSeconds=tide
     s.uniforms.outlets={value:outlets}
     s.fragmentShader=spillLight+lakeContact(s,clock,eruption)+basaltFace(s.fragmentShader,'vec3(0.,0.,-2028.)','.17')
-    s.fragmentShader='uniform float chamberTime;\n'+s.fragmentShader.replace('#include <emissivemap_fragment>',`
+    s.fragmentShader='uniform float chamberTime,forge;\n'+s.fragmentShader.replace('#include <opaque_fragment>','outgoingLight*=1.-.62*forge;\n#include <opaque_fragment>').replace('#include <emissivemap_fragment>',`
       #include <emissivemap_fragment>
       vec3 vaultPos=rockSite;
       vec3 facets=rockWeight;

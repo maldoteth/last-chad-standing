@@ -1,3 +1,4 @@
+import {forge} from './causeway.js'
 import {riverZ,fallsBridgeZ} from './crossings.js'
 import {waterOptics,surfaceFilm} from './waterOptics.js'
 import {bankShape,bankMaterial,rockScan} from './riverStone.js'
@@ -1482,19 +1483,28 @@ export function build(scene,low){
     lightUp.crossVectors(beam,lightRight).normalize()
   }
   aim()
-  let dusk=0
-  const sunset=on=>{
-    if(+on===dusk)return
-    dusk=+on
+  // One on one arenas with a light of their own. Everything else keeps noon.
+  let mood=''
+  const setMood=name=>{
+    if(name===mood)return
+    mood=name
+    const on=name==='beach'
+    // Fights inside the crater get a strong light on the fighters and black
+    // rock behind them, so only the lava glows.
+    const fire=name==='volcano'
+    forge.value=+fire
+    ashSky.set(fire?0xa9a4b4:0x646781)
+    smokeTint.set(fire?0x2a120d:0x46201c)
+    reflectedFire.set(fire?0xff8450:0xff490e)
     sun.copy(on?setting:noon)
     beam.copy(on?new V(.62,.62,.5).normalize():noon);aim()
     key.color.set(on?0xffb070:0xffedcd)
     rim.color.set(on?0xffd0a0:0xffe2be)
     daylight.set(on?0xd9c3d2:0xc8d9ed)
     airTint.set(on?0xc48f6c:0x889790)
-    weather.uniforms.dusk.value=sea.dusk.value=dusk
+    weather.uniforms.dusk.value=sea.dusk.value=+on
   }
-  return {portrait,sun,sunset,trail:(x,z)=>paths.distance(x/scale,z/scale),blocks,tunnel,sea,ready,branchMask,weather,onBeach,resortPalms,rockRoom:coastCamera.room,coastRocks:coastCamera,animate(t,dt,eye,menu,player,radius=initialWall,fighters=[],tour=null,strideTime=dt,bagSound=null,strokeSound=null){
+  return {portrait,sun,setMood,trail:(x,z)=>paths.distance(x/scale,z/scale),blocks,tunnel,sea,ready,branchMask,weather,onBeach,resortPalms,rockRoom:coastCamera.room,coastRocks:coastCamera,animate(t,dt,eye,menu,player,radius=initialWall,fighters=[],tour=null,strideTime=dt,bagSound=null,strokeSound=null){
     weather.update(t);islands.update(t);mountain(t,eye);outer.update(t,eye,tour)
     mooring(t,eye,tour,sea.swellHeight)
     // Inside Furnace Crown the lake replaces the daylight bouncing off
@@ -1502,7 +1512,7 @@ export function build(scene,low){
     const chamber=hypot(eye.x,eye.z-summitZ)
     const inside=(1-T.MathUtils.smoothstep(chamber,202,376))*(1-T.MathUtils.smoothstep(eye.y,218,469))
     const flicker=.14*sin(2.81*t)+.075*sin(5.17*t+eye.z*.057)
-    key.intensity=5.1-3.85*inside
+    key.intensity=5.1-(3.85-1.75*forge.value)*inside
     skyFill.color.copy(daylight).lerp(ashSky,inside)
     skyFill.groundColor.copy(groundTint).lerp(reflectedFire,inside)
     // Leaves overhead scatter a lot of light back down. Raise the fill
@@ -1512,7 +1522,7 @@ export function build(scene,low){
     key.shadow.intensity=1-.3*wooded
     scene.environmentIntensity=openSky+.3*wooded
     const skylight=(scene.environment ? .76 : 1.14)+.75*wooded
-    skyFill.intensity=T.MathUtils.lerp(skylight,3.54+flicker,inside)
+    skyFill.intensity=T.MathUtils.lerp(skylight,3.54-1.9*forge.value+flicker,inside)
     scene.fog.color.copy(airTint).lerp(smokeTint,inside)
     scenery(t,eye,player,radius,bagSound)
     updateRoadside(eye)
