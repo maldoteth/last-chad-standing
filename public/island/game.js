@@ -811,7 +811,7 @@ function place(f,x,z){
   f.reading=null
   f.mind=null;f.held=false
   f.guardImpact=null
-  f.atEase=0;f.cheer=f.joy=f.sprawl=f.landing=null;f.slammed=f.flung=f.glare=false;f.hurled=null
+  f.atEase=0;f.cheer=f.joy=f.sprawl=f.landing=null;f.slammed=f.flung=f.glare=false;f.hurled=f.launched=null
   f.holdCrossing=false
   f.lastMove=null
   f.resetUntil=0
@@ -1187,7 +1187,16 @@ const handReset=.14
 // How close two standing bodies can get.
 const apart=.98
 function nearest(f){
+  // Someone they just sent flying comes first, for as long as they can be
+  // caught in the air. Someone else may well be standing closer.
+  const b=f.launched
+  if(b?.hp>0&&b.flung&&!b.smashed&&b.fall>1.2)return b
   return f.prey?.hp>0&&f.prey!==f?f.prey:closest(f)
+}
+// The picture stays with them until they have landed.
+function subject(f){
+  const b=f.launched
+  return b?.hp>0&&b.flung&&b.fall>.9&&b.p.distanceTo(f.p)<7?b:nearest(f)
 }
 // In a crowd the rivals take turns. One goes for a player, the others pair
 // off with each other or keep their distance until it is their go.
@@ -1648,6 +1657,7 @@ function resolve(f,a,tip,contact,told=null){
       if(b===me&&b.hp>0&&tips-->0)message((low?'Tap Dodge':'Press V')+' to spring up')
       b.flung=a.kind!=='f'&&b.hp>0&&(a.air||roomBehind(b.p,direction))
       b.smashed=!!a.air
+      if(!a.bowled)f.launched=b.flung?b:null
       b.hurled=b.flung&&!a.air?hurl(a,b,direction):null
       if(a.air){
         smash(b,a,direction)
@@ -3818,7 +3828,7 @@ function render(now){
     spray.update(poseDt,true)
     scree.update(poseDt,true)
     strideTime=poseDt
-    const rival=ride.active?null:nearest(me)
+    const rival=ride.active?null:subject(me)
     const range=rival?me.p.distanceTo(rival.p):Infinity
     sightRival=revealRival(rival,range)
     // A held direction still moves the player during a punch. Carry
@@ -4692,7 +4702,7 @@ function render(now){
   const ending=state==='finish'
   if(unfaced&&(ringView||crown!=null)){mat.face(cam.position);unfaced=false}
   lawn.update(cam.position,time,state==='map'?[]:roster,state==='map')
-  faced=state==='fight'&&!ride.active?nearest(me):null
+  faced=state==='fight'&&!ride.active?subject(me):null
   panel.update(state==='fight'?me:null,faced,elapsed,styles,single()||!!roll)
   online.draw(cam,dt)
   cam.updateMatrixWorld()
