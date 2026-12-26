@@ -25,6 +25,9 @@ export const bodies={value:[new T.Vector4(),new T.Vector4()]}
 // Smoke and spray are drawn on a sheet of their own, against the depth of
 // the finished scene, and laid over it once the background is out of focus.
 export const haze={scene:new T.Scene(),uniforms:{depths:{value:null},room:{value:new T.Vector2()},nearest:{value:.06}}}
+// What is under the skin, on another sheet. Its alpha says how much of the
+// body gives way to it.
+export const bare={scene:new T.Scene(),amount:{value:0},uniforms:{depths:haze.uniforms.depths,room:{value:new T.Vector2()},nearest:haze.uniforms.nearest}}
 
 // One depth sample keeps foreground silhouettes sharp while distant scenery softens.
 export function lens(renderer,camera,low,weather){
@@ -41,6 +44,7 @@ export function lens(renderer,camera,low,weather){
     type:renderer.extensions.has('EXT_color_buffer_float')||renderer.extensions.has('EXT_color_buffer_half_float')?T.HalfFloatType:T.UnsignedByteType
   })
   haze.uniforms.depths.value=target.depthTexture
+  const inside=new T.WebGLRenderTarget(1,1,{samples:low?0:4,type:mist.texture.type})
   const quad=new T.Scene(),flat=new T.OrthographicCamera(-1,1,1,-1,0,1)
   // Project the canopy pattern along the sunlight in world space, so it
   // stays on the ground as the camera circles a moving pair of fighters.
@@ -125,7 +129,7 @@ export function lens(renderer,camera,low,weather){
     eyePosition:{value:camera.position},canopy:{value:noise},inverseViewProjection:{value:new T.Matrix4()},clock:{value:0},
     color:{value:target.texture},depthMap:{value:target.depthTexture},
     seaProjection:{value:new T.Matrix4()},farClip:{value:camera.far},
-    nearClip:{value:camera.near},focus:{value:2},iris,spotlight,burst,blaze,sear,weapon,flare,bodies,...shallows,rush:burst.rush,wave:burst.wave,hue:burst.hue,mist:{value:mist.texture},misty:{value:0},pixel:{value:new T.Vector2()}
+    nearClip:{value:camera.near},focus:{value:2},iris,spotlight,burst,blaze,sear,weapon,flare,bodies,...shallows,rush:burst.rush,wave:burst.wave,hue:burst.hue,mist:{value:mist.texture},misty:{value:0},inside:{value:inside.texture},bared:bare.amount,pixel:{value:new T.Vector2()}
   }
   const material=new T.ShaderMaterial({
     defines:low?{}:{LIGHT_SCATTER:1},uniforms,depthTest:false,depthWrite:false,
@@ -137,7 +141,8 @@ export function lens(renderer,camera,low,weather){
       ${reflectionRange}
       ${cloudLayer}
       uniform sampler2D color,depthMap,mist;
-      uniform float misty;
+      uniform float misty,bared;
+      uniform sampler2D inside;
       uniform float nearClip,focus,iris;
       uniform vec3 spotlight;
       uniform vec4 burst;
@@ -702,6 +707,12 @@ export function lens(renderer,camera,low,weather){
             c+=hue.rgb*hue.w*burst.z*behind*.035;
           }
         }
+        if(bared>0.){
+          // Everything but the body steps back into the dark.
+          c*=1.-.72*bared*smoothstep(.5,2.6,depth<1.?abs(z-focus):9.);
+          vec4 under=textureLod(inside,site,0.);
+          c=mix(c,under.rgb,under.a*bared);
+        }
         if(misty>0.){
           vec4 veil=textureLod(mist,site,0.);
           c=c*(1.-veil.a)+veil.rgb;
@@ -788,6 +799,19 @@ export function lens(renderer,camera,low,weather){
     uniforms.focus.value=focus
     renderer.setRenderTarget(target)
     renderer.render(scene,camera)
+    const bared=bare.amount.value>0
+    if(!bared&&inside.width>1)inside.setSize(1,1)
+    if(bared){
+      inside.setSize(target.width,target.height)
+      bare.uniforms.room.value.set(1/target.width,1/target.height)
+      haze.uniforms.nearest.value=camera.near
+      renderer.getClearColor(clear)
+      const alpha=renderer.getClearAlpha()
+      renderer.setClearColor(0x5e0f0b,0)
+      renderer.setRenderTarget(inside)
+      renderer.render(bare.scene,camera)
+      renderer.setClearColor(clear,alpha)
+    }
     const veiled=haze.scene.children.some(o=>o.visible)
     uniforms.misty.value=veiled?1:0
     if(veiled){
