@@ -1629,6 +1629,7 @@ function resolve(f,a,tip,contact,told=null){
     }
   }
   const body=aimsLow(a)
+  let cut=false
   if(guard){
     a.guarded=true;b.en-=parry?0:a.special?34:5;b.flinch=.18;b.guardArm=a.guardArm
     a.blockedAt=a.age
@@ -1664,11 +1665,12 @@ function resolve(f,a,tip,contact,told=null){
     // The guard holds, but a heavy blow still drives its owner back.
     const shove=parry?0:a.special?8:kick?twice(a)?2:4.6:a.hook||a.cross||a.upper?2.3:.9
     b.v.addScaledVector(direction,shove)
-    if(shove>3&&b.p.distanceTo(me.p)<9){drawn.puffs(b.p,2,soilAt(b.p),.7,direction);dig(b.p,.05*shove,b.v)}
+    if(shove>3&&b.p.distanceTo(me.p)<9)dig(b.p,.05*shove,b.v)
   }
   else{
     b.guardImpact=null
-    if(tip&&b.wear.bruise(tip,a.special?.95:kick?.5:a.hook||a.upper?.42:a.cross?.34:.22,body)){
+    cut=!!tip&&b.wear.bruise(tip,a.special?.95:kick?.5:a.hook||a.upper?.42:a.cross?.34:.22,body)
+    if(cut){
       // It gets everywhere.
       if(!kick)f.wear.stain(a.cross?1:0,a.special?.4:.24)
       f.wear.spatter(a.special?.12:.05);b.wear.spatter(a.special?.18:.08)
@@ -1751,9 +1753,10 @@ function resolve(f,a,tip,contact,told=null){
   // Everyone near the lens gets their hits drawn, not only the player.
   const ends=b.hp<=0&&!b.remote
   const weight=ends?2.2:a.special?1.8:a.rush?.9:felled||a.dash||a.bowled?1.45:counter?1.25:kick?1.05:a.hook||a.upper?.92:a.cross?.74:.5
+  const bleeds=!guard&&!body&&(cut?weight>.7:weight>=1.2)
   if(a.kind!=='f'&&at&&(!guard||contact)&&(personal||at.distanceTo(cam.position)<15)){
-    drawn.hit(at,direction,{weight,guard,parry,body,on:body?b.targets.chest:b.targets.head,floor:b.p,soil:weight>1?soilAt(b.p):null})
-    if(!guard&&!body&&weight>.7){
+    drawn.hit(at,direction,{weight,guard,parry,body,cut,on:body?b.targets.chest:b.targets.head,floor:b.p,soil:weight>1?soilAt(b.p):null})
+    if(bleeds){
       const spot=b.p.clone().addScaledVector(direction,.35+.9*Math.random()).setY(0)
       spot.y=height(spot.x,spot.z)
       if(Math.abs(spot.y-b.p.y)<.12&&/grit|sand/.test(soilAt(spot)))drawn.stain(spot,direction,.7+.45*weight)
@@ -1764,7 +1767,7 @@ function resolve(f,a,tip,contact,told=null){
     const source=contact??tip??b.p
     const gain=personal?1:.48*(1-T.MathUtils.smoothstep(source.distanceTo(me.p),1.8,11))
     if(gain>.025){
-      mix.hit(a,guard,soundPan(source),gain,speed,{from:f.id,to:b.id,parry,weight,special:!!a.special||!!a.air,last:b.hp<=0})
+      mix.hit(a,guard,soundPan(source),gain,speed,{from:f.id,to:b.id,parry,weight:bleeds?weight:0,special:!!a.special||!!a.air,last:b.hp<=0})
     }
   }
   if(personal){
@@ -1795,7 +1798,7 @@ function resolve(f,a,tip,contact,told=null){
     // The scenery drops away for a blink behind the biggest blows.
     if(!guard&&!(a.kind==='f'&&b.slammed&&!ended)&&(tip||ended)){
       const big=ended||a.special||felled
-      fury.show(b,f,tip??null,{flash:big?1:a.rush||heavy||counter?.6:.4,dim:ended||a.special?1:felled||counter?.7:0,wave:big||counter,
+      fury.show(b,f,tip??null,{flash:big?1:a.rush||heavy||counter?.6:.4,white:(big||counter)&&!a.rush,by:a.kind==='f'?null:f.targets[kick?'legs':'arms'][limb(a)],dim:ended||a.special?1:felled||counter?.7:0,wave:big||counter,
         hold:!single()?.06:ended?.42:a.special?.2:.07,hue:ended||a.special?styles[f.id].hue:null})
     }
     // Bigger blows shake harder, and taking one shakes more than landing it.
@@ -1956,7 +1959,6 @@ function windUp(f){
     // Cut to their face for a blink, then back to the fight. Not while a
     // blow is on its way to that face.
     if(single()&&!reducedCamera.matches&&!swinging(f.wind?.target)){closeup={f,at:time};f.glare=true;fury.show(f,null,null,{flash:0,dim:.8,hold:.3,hue:styles[f.id].hue})}
-    drawn.ring(f.p,soilAt(f.p),.9)
     if(mix&&!muted)mix.charge(soundPan(f.p))
   }
   // One beat to see it coming, for both fighters.
