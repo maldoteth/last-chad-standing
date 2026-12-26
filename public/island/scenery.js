@@ -55,7 +55,7 @@ export async function scenery(scene,blocks,low){
       if(obstacle)for(const [x,z,ry,size=1,dy=0] of entries){
         if(dy>.16)continue
         const [w,d]=obstacle
-        blocks.push({x,z,area:name==='wooden_crate_01'||name==='barrel_03'?region(x,z):null,w:size*(Math.abs(w*cos(ry))+Math.abs(d*sin(ry))),
+        blocks.push({x,z,loose:true,area:name==='wooden_crate_01'||name==='barrel_03'?region(x,z):null,w:size*(Math.abs(w*cos(ry))+Math.abs(d*sin(ry))),
           d:size*(Math.abs(w*sin(ry))+Math.abs(d*cos(ry)))})
       }
     }).catch(e=>console.warn('Scenery unavailable',name,e.message)))

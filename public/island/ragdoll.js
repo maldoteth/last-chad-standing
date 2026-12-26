@@ -1,4 +1,5 @@
 import {Vector3} from 'three'
+import {boxContact} from './boxContact.js'
 
 // A knocked out body as sixteen weighted points. Bones hold their exact
 // length, joints stop at natural limits and the muscles let go over the
@@ -33,6 +34,30 @@ export function ragdoll(rest,scale){
   const grips=[0,1,2,3].map(()=>({from:new Vector3(),to:new Vector3(),now:new Vector3()}))
   let held=0,slammed=false,landed=Infinity
   let age=0,rested=0,tense=1,weight=1,hang=0
+  // The hardest the trunk ran into something upright since the last look.
+  const face={x:0,z:0,depth:0},slam={at:new Vector3(),x:0,z:0,speed:0}
+  let braked=0
+  function meet(b,first){
+    let speed=0,x=0,z=0,at=0
+    for(let i=0;i<p.length;i++){
+      if(!boxContact(p[i].x-b.x,p[i].z-b.z,b.w,b.d,(radius[i]+(i<4?.04:0))*scale,face))continue
+      const vx=(p[i].x-before[i].x)*120,vz=(p[i].z-before[i].z)*120,into=-(vx*face.x+vz*face.z)
+      p[i].x+=face.x*face.depth;p[i].z+=face.z*face.depth
+      if(i<6&&into>speed){speed=into;x=face.x;z=face.z;at=i}
+      // It gives back next to nothing, and rough steel holds on to skin.
+      const drag=first?.6:.94,back=Math.max(0,into)*.12
+      const slide=-vx*face.z+vz*face.x
+      before[i].x=p[i].x-(back*face.x-slide*drag*face.z)/120
+      before[i].z=p[i].z-(back*face.z+slide*drag*face.x)/120
+      before[i].y=p[i].y-(p[i].y-before[i].y)*(first?.8:.985)
+    }
+    if(speed<2.2||braked>age-.5)return
+    braked=age
+    slam.at.copy(p[at]);slam.x=x;slam.z=z;slam.speed=speed
+    // Flattened against it for a moment, then the body slides down.
+    weight=.3;hang=.1+.02*Math.min(speed,6)
+    for(let i=0;i<p.length;i++)before[i].lerp(p[i],.45)
+  }
   function pull(a,b,want,k){
     delta.subVectors(p[b],p[a])
     const d=delta.length()
@@ -120,14 +145,14 @@ export function ragdoll(rest,scale){
   const shown=p.map(()=>new Vector3()),last=p.map(()=>new Vector3())
   let spare=0,rough=1
   return {
-    p:shown,
+    p:shown,slam,
     get age(){return age},
     // Speeds are in metres a second, one per point. The harder the blow,
     // the less the muscles hold the pose together: 1 is braced, 0 is limp.
     // A body that comes in fast skids: the ground holds it less.
     start(points,speeds,braced=1,skid=1){
       tense=braced;rough=skid
-      age=rested=held=spare=0;slammed=false;landed=Infinity;weight=1
+      age=rested=held=spare=0;slammed=false;landed=Infinity;weight=1;braked=-1;slam.speed=0
       facing.fill(1)
       points.forEach((v,i)=>{p[i].copy(v);last[i].copy(v);shown[i].copy(v);before[i].copy(v).addScaledVector(speeds[i],-1/120)})
       firm.length=0
@@ -172,7 +197,7 @@ export function ragdoll(rest,scale){
         before[i].subVectors(p[i],spot)
       }
     },
-    step(time,ground){
+    step(time,ground,walls){
       if(rested>.6)return
       for(let i=0;i<p.length;i++)floor[i]=ground(p[i].x,p[i].z,p[i].y)
       let quick=0
@@ -205,6 +230,7 @@ export function ragdoll(rest,scale){
             before[i].x+=(p[i].x-before[i].x)*grip
             before[i].z+=(p[i].z-before[i].z)*grip
           }
+          if(walls)for(const b of walls)meet(b,!n)
         }
       }
       spare=until-1e-6-Math.floor(until*120)/120

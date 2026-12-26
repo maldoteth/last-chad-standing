@@ -24,11 +24,13 @@ const air=()=>new T.ShaderMaterial({
     uniform float heat;
     varying vec4 mark;
     void main(){
-      float across=1.-abs(2.*mark.g-1.);
+      // Along the edge of a sliver the values run far past their ends.
+      vec2 at=clamp(mark.ga,0.,1.);
+      float across=1.-abs(2.*at.x-1.);
       float body=across*across*(3.-2.*across);
       // Threads of air along the way of the glove.
-      float thread=.72+.28*sin(mark.g*31.+sin(mark.r*2.1)*1.3)*sin(mark.g*13.+1.7);
-      float a=mark.a*body*thread;
+      float thread=.72+.28*sin(at.x*31.+sin(mark.r*2.1)*1.3)*sin(at.x*13.+1.7);
+      float a=at.y*body*thread;
       vec3 c=hue*a*mix(.34,.55,heat)+vec3(1.,.8,.55)*heat*.5*a*a*body;
       gl_FragColor=vec4(c,a*mix(.16,.2,heat));
     }`
