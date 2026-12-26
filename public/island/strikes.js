@@ -113,7 +113,8 @@ const soils={
   turf:{blade:[.2,.34,.055],clod:[.11,.072,.038],share:.62},
   sand:{blade:[.62,.5,.33],clod:[.5,.39,.25],share:.12},
   ash:{blade:[.1,.09,.085],clod:[.065,.058,.055],share:.1},
-  grit:{blade:[.34,.31,.27],clod:[.24,.215,.185],share:.05}
+  // Hard floors only give up a little grit.
+  grit:{blade:[.2,.185,.165],clod:[.16,.145,.125],share:0,bulk:.5}
 }
 export function torn(scene,low){
   const count=low?34:84,last=1.5
@@ -126,10 +127,10 @@ export function torn(scene,low){
   g.setAttribute('seed',new T.InstancedBufferAttribute(new Float32Array(seeds),4))
   const pools=[0,1,2].map(()=>{
     const mesh=new T.Mesh(g.clone(),new T.ShaderMaterial({
-      uniforms:{age:{value:9},force:{value:1},push:{value:new T.Vector2()},turn:{value:0},share:{value:.5},
+      uniforms:{age:{value:9},force:{value:1},push:{value:new T.Vector2()},turn:{value:0},share:{value:.5},bulk:{value:1},
         blade:{value:new T.Color()},clod:{value:new T.Color()}},
       vertexShader:`attribute vec4 seed;
-        uniform float age,force,turn,share;
+        uniform float age,force,turn,share,bulk;
         uniform vec2 push;
         uniform vec3 blade,clod;
         varying vec3 tone;
@@ -143,7 +144,7 @@ export function torn(scene,low){
           float t=min(age,2.*up/pull);
           vec3 at=vec3(out2.x,0.,out2.y)*(1.-exp(-drag*t))/drag;
           at.y=.02+up*t-.5*pull*t*t;
-          vec3 size=mix(vec3(.017,.012,.015)*(.6+1.5*fract(seed.w*7.3)),
+          vec3 size=mix(vec3(.017,.012,.015)*bulk*(.6+1.5*fract(seed.w*7.3)),
             vec3(.0045,.05,.0016)*(.7+.9*fract(seed.w*5.1)),leaf);
           size*=smoothstep(0.,.03,age)*(1.-smoothstep(${(last-.4).toFixed(2)},${last.toFixed(2)},age));
           vec3 axis=normalize(vec3(sin(seed.x*3.1),.4*cos(seed.x*5.3),cos(seed.x*2.3)));
@@ -165,8 +166,9 @@ export function torn(scene,low){
     burst(p,force,kind,travel){
       const mesh=pools[next++%pools.length],u=mesh.material.uniforms,soil=soils[kind]??soils.grit
       mesh.position.copy(p);mesh.visible=true
-      mesh.geometry.instanceCount=Math.round(count*Math.min(1,.25+.75*force))
-      u.age.value=0;u.force.value=Math.min(1.15,.45+.6*force);u.turn.value=Math.random()*6.3;u.share.value=soil.share
+      const bulk=soil.bulk??1
+      mesh.geometry.instanceCount=Math.round(count*bulk*Math.min(1,.25+.75*force))
+      u.age.value=0;u.force.value=Math.min(1.15,.45+.6*force);u.turn.value=Math.random()*6.3;u.share.value=soil.share;u.bulk.value=bulk
       u.push.value.set(travel?.x??0,travel?.z??0).clampLength(0,1.6)
       u.blade.value.setRGB(...soil.blade);u.clod.value.setRGB(...soil.clod)
     },
