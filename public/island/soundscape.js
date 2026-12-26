@@ -112,7 +112,7 @@ export function soundscape(ctx){
     }
     return found?Math.max(0,first/rate-.002):0
   }
-  function sample(name,volume,pan=0,rate=1,delay=0,cutoff=0,skip=0){
+  function sample(name,volume,pan=0,rate=1,delay=0,cutoff=0,skip=0,out=effects){
     const bank=clips.get(name)
     if(!bank?.length||quiet)return false
     const previous=last.get(name)
@@ -129,14 +129,14 @@ export function soundscape(ctx){
       filter.Q.value=.62
       src.connect(filter);filter.connect(gain)
     }else src.connect(gain)
-    gain.connect(side);side.connect(effects);src.start(ctx.currentTime+delay,offset+skip)
+    gain.connect(side);side.connect(out);src.start(ctx.currentTime+delay,offset+skip)
     return {src,gain,side,buffer}
   }
   function record(name,folder,count,strike,file=i=>name+'_'+i){
     const bank=[]
     clips.set(name,bank)
     for(let i=0;i<count;i++)
-      fetch('/island/kit/'+folder+file(i)+'.mp3').then(r=>{
+      fetch('/island/kit/'+folder+file(i)+'.mp3'+(folder?'?v=2':'')).then(r=>{
         if(!r.ok)throw new Error('Missing sound')
         return r.arrayBuffer()
       }).then(data=>ctx.decodeAudioData(data))
@@ -145,13 +145,13 @@ export function soundscape(ctx){
   for(const name of ['footstep_concrete','footstep_grass','footstep_wood'])record(name,'',3,false,i=>name+'_00'+i)
   record('impactMetal_medium','',1,false,()=>'impactMetal_medium_000')
   // Several takes of every blow, so a combination never repeats itself.
-  for(const [name,count] of Object.entries({jab:5,cross:5,hook:5,body:5,kick:5,block:4,parry:2,ko:2,
-    fall:3,grab:2,swing:4,heave:4,charge:2,breath:3,wood:3}))record(name,'fight/',count,true)
-  // Three men's voices, each pitched for more than one fighter.
-  for(const [who,hurt] of [['deep',2],['mid',3],['high',3]])
-    for(const [kind,count] of [['strike',3],['hurt',hurt],['down',2]])
+  for(const [name,count] of Object.entries({jab:5,cross:5,hook:5,body:5,kick:5,crack:5,gore:5,ko:3,block:4,parry:2,
+    fall:3,grab:2,swing:4,heave:4,charge:2,dash:3,heart:1,breath:3,wind:3,wood:3}))record(name,'fight/',count,true)
+  // Three men's voices, shared out so that nobody sounds like his rival.
+  for(const who of ['deep','mid','high'])
+    for(const [kind,count] of [['strike',3],['hurt',3],['down',2]])
       record('voice_'+who+'_'+kind,'fight/',count,true)
-  const voices=[['deep',1],['high',.9],['mid',.95],['high',1.04],['high',.96],['deep',.92],['mid',.88],['mid',1.05]]
+  const voices=[['deep',1],['high',.96],['mid',.98],['high',1.04],['mid',1.05],['deep',.95],['mid',.92],['high',1],['deep',1.05]]
   const speech=new Map()
   function hush(id,fadeOut=.03){
     const now=speech.get(id)
@@ -600,18 +600,18 @@ export function soundscape(ctx){
         sweep.side?.pan.setTargetAtTime(pan,ctx.currentTime,.009)
         return
       }
-      // The recorded rush of air peaks just before the blow would land.
+      // The sleeve and the air going by peak just before the blow would land.
       const kick=action.kind==='k',big=kick||action.hook||action.upper||action.cross
-      const lead=big?.155:.088
+      const lead=big?.13:.075
       if(remaining>lead+.012||remaining<.009)return
       const power=speed==null?.6:1-fade(speed,1.3,kick?10:7.5)
-      const played=sample(big?'heave':'swing',gain*(kick?.62:big?.5:.42)*(.6+.4*power),pan,
-        kick?.88:action.hook?.98:1.06,0,0,Math.max(0,lead-remaining))
+      const played=sample(big?'heave':'swing',gain*(kick?.4:big?.32:.24)*(.5+.5*power),pan,
+        kick?.86:action.hook?.95:1.04,0,0,Math.max(0,lead-remaining))
       sweeps.set(action,Object.assign(played||{},{second:!!action.second}))
-      // Breath on the light ones, a shout behind some of the big ones.
-      if(action.special)shout(who,'strike',.66*gain,pan)
-      else if(big&&random()<(kick?.5:.38))shout(who,'strike',.5*gain,pan)
-      else sample('breath',.13*gain,pan)
+      // Every punch lets out a breath. Some of the big ones take a grunt.
+      if(action.special)shout(who,'strike',.6*gain,pan)
+      else if(big&&random()<(kick?.34:.22))shout(who,'strike',.42*gain,pan)
+      else sample('breath',.26*gain,pan)
     },
     bag(action,pan,speed){
       if(quiet)return
@@ -649,14 +649,16 @@ export function soundscape(ctx){
     landing(p,pan,gain,thrown,wet,wash){
       if(quiet)return
       const level=gain*(thrown?1:.8)
-      if(!sample('fall',.78*level,pan,thrown?.93:1))burst(136,1.2*level,.36,.003,pan,.007,88)
+      if(!sample('fall',.95*level,pan,thrown?.95:1.02))burst(136,1.2*level,.36,.003,pan,.007,88)
+      if(thrown&&random()<.4)sample('crack',.3*level,pan,.82,.012,3400)
       duck(.6,.18)
       // Bring in the same surface texture as a footfall at this spot.
       this.step(p,wet,.73*level,1,pan,wash)
     },
-    // from and to are fighter ids, for the voices. call marks a perfect
-    // block, a special move or the blow that ends it.
-    hit(action,guard,pan=0,gain=1,speed=null,{from=-1,to=-1,parry=false,special=false,last=false}={}){
+    // from and to are fighter ids, for the voices. The rest marks a perfect
+    // block, a special move or the blow that ends it. weight is how much blood
+    // the picture shows.
+    hit(action,guard,pan=0,gain=1,speed=null,{from=-1,to=-1,parry=false,special=false,last=false,weight=.5}={}){
       if(quiet)return
       const kind=action.kind
       // A catch arrests the rush of air. A miss keeps its natural tail.
@@ -668,9 +670,9 @@ export function soundscape(ctx){
       // A throw is hands on cloth. The weight comes when they land.
       if(kind==='f'){
         if(!sample('grab',.75*gain,pan))burst(890,.17*gain,.16,0,pan,.014,270)
-        sample('heave',.4*gain,pan,.8,.1)
-        shout(from,'strike',.55*gain,pan,.06)
-        shout(to,'hurt',.5*gain,pan,.24)
+        sample('heave',.3*gain,pan,.85,.1)
+        shout(from,'strike',.5*gain,pan,.06)
+        if(random()<.6)shout(to,'hurt',.46*gain,pan,.24)
         return
       }
       const kick=kind==='k'
@@ -682,50 +684,58 @@ export function soundscape(ctx){
       if(guard){
         const heavy=kick||action.hook||action.cross
         const played=parry?sample('parry',.72*force,pan)
-          :sample('block',(kick?.82:heavy?.7:.56)*force,pan,kick?.84:heavy?.94:1.08)
+          :sample('block',(kick?.95:heavy?.82:.66)*force,pan,kick?.84:heavy?.94:1.06)
         if(!played)burst(1500,.5*force,.08,0,pan)
         // A shin on the forearms still carries its weight.
-        if(kick&&!parry)sample('body',.34*force,pan,.92,.002,900)
+        if(kick&&!parry)sample('body',.4*force,pan,.92,.002,1100)
         else if(parry)duck(.55,.2)
         return
       }
       const family=kick?low?'body':'kick':low?'body':action.hook||action.upper?'hook':action.cross?'cross':'jab'
-      const level={jab:.6,cross:.72,hook:.8,body:.84,kick:.88}[family]*force
-      if(!sample(family,level,pan,action.upper?1.05:kick&&low?.93:1)){
+      const level={jab:.82,cross:.92,hook:1,body:1,kick:1.08}[family]*force
+      if(!sample(family,level,pan,action.upper?1.04:kick&&low?.94:1)){
         burst(1290,.71*level,.063,0,pan,.0018,620)
         burst(210,1.4*level,.2,.003,pan,.007,88)
       }
-      // The weight behind it: a drop you feel under the smack, with a
-      // crack on top of the heavy ones.
-      const heavy=kick||action.hook||action.upper||special
-      body(heavy?142:165,heavy?41:62,(special||last?.62:heavy?.46:action.cross?.26:.13)*force,heavy?.26:.13,0,pan*.5)
-      if(heavy)burst(2350,.3*force,.045,0,pan,.0015,1100)
       // A kick to the ribs slaps as well as thuds.
-      if(kick&&low)sample('cross',.34*force,pan,.86,.003)
-      if(special)sample('ko',.6*gain,pan*.5)
+      if(kick&&low)sample('cross',.36*force,pan,.86,.003)
+      const heavy=kick||action.hook||action.upper||special
+      if(special||last)sample('ko',(last?.5:.62)*gain,pan*.5)
+      // Bone gives under the heavy ones, more often to the head.
+      if(last||random()<(special?.9:heavy?low?.22:.55:action.cross&&!low?.22:.04))
+        sample('crack',(last||special?.62:.44)*force,pan,low?.84:1,.004)
+      // Heard whenever blood is seen, and only then.
+      if((!low||weight>1.6)&&random()<weight*1.15)
+        sample('gore',Math.min(.85,.16+.36*weight)*force,pan,1,.012+.014*random())
+      // The crowd and the band get out of the way of every single one.
       const big=family!=='jab'||special
-      if(big)duck(special||kick?.28:.42,.2)
-      if(last)shout(to,'down',.8*gain,pan,.05)
-      else if(special)shout(to,'down',.62*gain,pan,.06)
-      else if(random()<(kick?.7:big?.5:.2))shout(to,'hurt',(big?.56:.4)*gain,pan,.045)
+      duck(special||kick?.2:big?.3:.5,big?.24:.12)
+      // Out cold: one grunt and nothing more.
+      if(last)shout(to,'hurt',.5*gain,pan,.05)
+      else if(special)shout(to,'down',.48*gain,pan,.09)
+      else if(low&&random()<.6){
+        // The wind goes out of them.
+        hush(to)
+        sample('wind',(big?.46:.34)*gain,pan,.94,.05)
+      }else if(random()<(kick?.5:big?.36:.12))shout(to,'hurt',(big?.5:.36)*gain,pan,.05)
       else hush(to)
     },
     // A strike that stops dead in the air: cloth cracks and the floor shakes.
     snap(action,who,pan=0){
       if(quiet)return
       const kick=action.kind==='k'
-      sample(kick?'kick':'cross',.5,pan,1.12)
-      sample('ko',.42,pan*.5,1.1)
-      body(142,41,.5,.3,0,pan*.5)
-      shout(who,'strike',.7,pan)
+      sample(kick?'kick':'cross',.5,pan,1.06)
+      sample('grab',.5,pan,1.1)
+      sample('fall',.6,pan*.5,1.1,.006)
+      shout(who,'strike',.6,pan)
       duck(.5,.25)
     },
-    // Bone on bone: the ring of a parry over the smack of the strike itself.
+    // Bone on bone: knuckles crack against knuckles.
     clash(kind,pan=0,gain=1){
       if(quiet)return
       if(!sample('parry',.6*gain,pan,.94+.12*random()))burst(1500,.5*gain,.08,0,pan)
       sample(kind==='k'?'kick':'cross',.66*gain,pan,1.06,.002)
-      body(150,48,.4*gain,.2,0,pan*.5)
+      sample('crack',.46*gain,pan,1.05,.003)
       if(gain>.9)duck(.55,.2)
     },
     say(name,delay){return !quiet&&announce(name,delay)},
@@ -744,36 +754,35 @@ export function soundscape(ctx){
       if(strength<.6&&random()<.55)return
       nextCall=t+(roar?3.2:1.5)
       const pan=random()*.7-.35
-      if(roar)sample('roar',.95,0,1,.05)
+      // They need a moment to take it in.
+      if(roar)sample('roar',.85,0,1,.5,0,0,seats)
       else if(strength>=.7){
-        sample('ooh',.72*strength,pan,1,.07)
-        sample('cheer',.3,-pan,1,.42)
-      }else sample(random()<.5?'ooh':'cheer',.34,pan,1,.09)
+        sample('ooh',.66*strength,pan,1,.16,0,0,seats)
+        sample('cheer',.26,-pan,1,.55,0,0,seats)
+      }else sample(random()<.5?'ooh':'cheer',.3,pan,1,.16,0,0,seats)
     },
-    // The last blow: a heavy crack over a falling low note.
+    // The last blow: skull, jaw and blood, then only the drops.
     knockout(pan=0){
       if(quiet)return
-      if(!sample('ko',1,pan*.5,.96)){
+      if(!sample('ko',1,pan*.5,.95)){
         body(118,31,.34,1.25,.004,pan*.4)
         burst(95,1.3,.62,.004,pan*.4,.006,60)
       }
-      duck(.12,.7)
+      duck(.05,.75)
     },
-    // Off the mark: feet dig in and the air rushes past.
+    // Off the mark: a foot tears at the ground.
     dash(pan=0,gain=1){
       if(quiet)return
-      burst(420,.3*gain,.12,0,pan,.004,180)
-      burst(1250,.2*gain,.3,.03,pan,.09,2600)
+      if(!sample('dash',.6*gain,pan))burst(420,.3*gain,.12,0,pan,.004,180)
     },
-    // A special begins: a deep hit, then air drawn in until it lands.
+    // A special begins: a foot is planted and the knuckles crack.
     charge(pan=0){
       if(quiet||!sample('charge',.8,pan*.5))return
       duck(.5,.3)
     },
     heart(){
       if(quiet)return
-      body(96,44,.42,.15)
-      body(82,38,.3,.17,.19)
+      sample('heart',.75)
     },
     cue(freq){
       if(quiet)return

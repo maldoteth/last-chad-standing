@@ -303,10 +303,11 @@ export function breakables(scene,{rings,height,blocks,free,low}){
       return true
     },
     // Whatever stands between the lens and the fight fades out of the way.
-    update(dt,eye,centre){
+    // Nothing is set out while a fighter is being picked on the same grass.
+    update(dt,eye,centre,picking){
       const sx=centre.x-eye.x,sz=centre.z-eye.z,far=Math.hypot(sx,sz)
       for(const rig of rigs){
-        rig.mesh.visible=Math.hypot(eye.x-rig.x,eye.z-rig.z)<(low?55:95)
+        rig.mesh.visible=!picking&&Math.hypot(eye.x-rig.x,eye.z-rig.z)<(low?55:95)
         if(rig.mesh.visible&&far>.1)for(const p of rig.props){
           if(p.broken)continue
           const dx=p.spot[0]-eye.x,dz=p.spot[1]-eye.z,along=(dx*sx+dz*sz)/far,aside=abs(dx*sz-dz*sx)/far
