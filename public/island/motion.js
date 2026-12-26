@@ -1227,6 +1227,7 @@ export function bindMotion(model,bones,get,cc){
         bend(joint,axisZ,clamp(s.tilt[0],-.6,.6)*share)
       }
       compose()
+      steadyNeck()
       watch(f,run)
       stand(f,plant(f,dt||1/60,mode),dt||1/60,mode==='run'?.04:rocked?.03:mode==='hop'||mode==='step'?.08:.13)
       firm=dt?lerp(firm,f.stun>0?.3:1,1-Math.exp(-dt*14)):1
@@ -1244,6 +1245,21 @@ export function bindMotion(model,bones,get,cc){
     }
   }
 
+  // However hard the blow, a neck only gives so far off the shoulders.
+  function steadyNeck(){
+    if(!rocked)return
+    const head=world[id.Head],chest=q2.copy(world[id.spine_03])
+    const bent=chest.invert().multiply(head)
+    if(bent.w<0)bent.set(-bent.x,-bent.y,-bent.z,-bent.w)
+    const angle=2*Math.acos(clamp(bent.w,-1,1))
+    if(angle<.5)return
+    const most=.5+.35*(1-Math.exp((.5-angle)/.35))
+    // What takes the head from here to there, shared over two joints.
+    q1.copy(identity).slerp(bent,most/angle)
+    const back=world[id.spine_03].clone().multiply(q1).multiply(head.clone().invert())
+    add[id.neck].premultiply(q1.copy(identity).slerp(back,.45))
+    add[id.Head].premultiply(q1.copy(identity).slerp(back,.55))
+  }
   // Keep the eyes on the rival through the turn of the shoulders.
   function watch(f,running){
     const near=(f.alertness||0)*(1-.5*running)*(f.stun>0?.25:1)*(f.cheer!=null?0:1)
