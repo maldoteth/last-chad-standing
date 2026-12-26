@@ -11,6 +11,8 @@ export function gamepad({press,release,steer,look}){
   }
   addEventListener('gamepadconnected',()=>{active=true})
   return {
+    // Whether a controller is what the player holds.
+    get held(){return active&&!!pad},
     poll(dt){
       if(!active)return
       pad=Array.from(navigator.getGamepads?.()??[]).find(p=>p?.connected&&p.mapping==='standard')
