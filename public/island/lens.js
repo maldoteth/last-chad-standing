@@ -4,6 +4,7 @@ import {poolLevel} from './pools.js'
 import {cloudLayer} from './horizon.js'
 import {ridgeX,ridgeZ} from './scale.js'
 import {fallMotion,lips,lavaHeight,lavaWidth} from './magma.js'
+import {shallowWater,shallows} from './shallows.js'
 import * as T from 'three'
 
 // How wide the lens opens. A one on one throws the crowd further out of focus.
@@ -124,7 +125,7 @@ export function lens(renderer,camera,low,weather){
     eyePosition:{value:camera.position},canopy:{value:noise},inverseViewProjection:{value:new T.Matrix4()},clock:{value:0},
     color:{value:target.texture},depthMap:{value:target.depthTexture},
     seaProjection:{value:new T.Matrix4()},farClip:{value:camera.far},
-    nearClip:{value:camera.near},focus:{value:2},iris,spotlight,burst,blaze,sear,weapon,flare,bodies,rush:burst.rush,wave:burst.wave,hue:burst.hue,mist:{value:mist.texture},misty:{value:0},pixel:{value:new T.Vector2()}
+    nearClip:{value:camera.near},focus:{value:2},iris,spotlight,burst,blaze,sear,weapon,flare,bodies,...shallows,rush:burst.rush,wave:burst.wave,hue:burst.hue,mist:{value:mist.texture},misty:{value:0},pixel:{value:new T.Vector2()}
   }
   const material=new T.ShaderMaterial({
     defines:low?{}:{LIGHT_SCATTER:1},uniforms,depthTest:false,depthWrite:false,
@@ -345,6 +346,7 @@ export function lens(renderer,camera,low,weather){
         return mix(water,bank.rgb*vec3(.72,.86,.92)+vec3(.018,.056,.063),
           .71*grazing*weight*(1.-glare));
       }
+      ${shallowWater(low)}
       // Opposing rays cancel the slope of a continuous surface.
       float cavity(float z){
         float radius=clamp(.19/z,.0015,.045);
@@ -612,6 +614,7 @@ export function lens(renderer,camera,low,weather){
             vec3 surfacePoint=vec3(world.x,level+relief,world.z);
             c=mix(c,coastReflection(c,surfacePoint,scenePixel.a,seaDepth,waterRayScale(world.xz)),confidence);
           }
+          if(lake.w>0.&&depth<1.)c=inShallows(world,c,z,scenePixel.a);
           if(moving>0&&z<5.5)c=integrate(world,c,z);
           if(depth<1.&&focus<100.){
             // Trees and slopes share the shadow of the visible cloud bank.
