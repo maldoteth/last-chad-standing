@@ -89,7 +89,7 @@ function boards(c,random,width,dark){
     for(let x=-6+3*random();x<6;x+=2.2+1.4*random())c.fillRect(x,y,.016,width)
   }
 }
-// Resort lawn, Iron bridge, Volcano hill and Lakeside fight on the grass.
+// Resort lawn and Lakeside fight on the grass, the bridges and the volcano on what is there.
 const floors=[null,
   // Palm beach: dry sand, raked by the wind.
   {maps:['coast_sand_01'],draw(c,[sand]){
