@@ -32,6 +32,7 @@ import {kickPlant,kickSettle} from './motion.js'
 import {build,V,cos,sin,PI,tau,clamp,gallery,bank} from './world.js'
 import {fighter,loadRoster,warmRoster,studioLight} from './fighters.js'
 import {makePortal} from './portal.js'
+import {tape} from './replay.js'
 import {styles,punch,leadKick,formOf,aimsLow,limb,strikeAt,twice,flying,leaps,kneeing,parryWindow,raise} from './styles.js'
 import {fightHud} from './fightHud.js'
 import {fighterSelect} from './fighterSelect.js'
@@ -992,6 +993,7 @@ function reset(){
   arrival=null
   takeControl()
   shotZoom(1)
+  film.clear();$('replay').hidden=true
   finish=ringView=roll=null;paired=called=false
   elapsed=0;zone=soloZone;self=null;watching=false;vehicleControls();radius=zone.wall;ko=0;yaw=.36;pitch=.15;cool=ttl=impactTime=0;impactAt=-1
   poseCarry=0
@@ -1792,7 +1794,15 @@ function resolve(f,a,tip,contact,told=null){
     // Light up the body that was struck. The biggest blows tear the whole
     // picture open, but only for the two people in the fight.
     const ended=b.hp<=0&&!b.remote
-    if(ended&&tip&&a.kind!=='f')lastBlow={f,b,point:tip.clone(),time}
+    if(ended&&tip&&a.kind!=='f'){
+      lastBlow={f,b,point:tip.clone(),time}
+      const by=f.targets[kick?'legs':'arms'][limb(a)],hue=styles[f.id].hue,spot=tip.clone(),way=direction.clone()
+      film.mark(()=>{
+        drawn.hit(spot,way,{weight:2.2,body,cut,on:body?b.targets.chest:b.targets.head,floor:b.p})
+        fury.show(b,f,spot,{white:true,by,dim:.55,wave:true,hold:.3,hue})
+        if(mix&&!muted)mix.hit(a,false,0,.8,speed,{from:f.id,to:b.id,weight:bleeds?2.2:0,special:true,last:true})
+      })
+    }
     // With others still fighting there is no time to hang around.
     if(!single())impactTime*=.55
     // The scenery drops away for a blink behind the biggest blows.
@@ -2700,6 +2710,7 @@ function timeUp(){
   endFight(me.hp>other.hp?me:other,me.hp>other.hp?other:me,'Time')
 }
 let lastBlow=null
+const film=tape()
 function endFight(winner,loser,call){
   // The knockout shot picks up from the picture on screen.
   if(ringView){
@@ -2797,6 +2808,8 @@ function nextRound(){
   flash()
 }
 function showResult(){
+  if(finish)finish.replay=null
+  $('replay').hidden=true
   if(bout){
     const {winner,loser}=finish??{}
     if(!online.active)climb.spend(elapsed)
@@ -3312,6 +3325,43 @@ function heroShot(dt){
   if(last&&lying>slamCut+.85)winnerShot(winner,lying-slamCut-.85)
   if(age>=Math.max(last?4.4:3.4,(finish.landed??0)+slamCut+(last?2.1:1.2)))showResult()
   return true
+}
+// The blow that ended it once more, slowly and from the other side: low, past
+// the loser's shoulder, with the fist or the boot coming at the camera.
+function rewind(){
+  finish.replayed=false
+  const {winner,loser,blow}=finish
+  if(!blow||!film.ready(winner,loser))return
+  const ahead=loser.p.clone().sub(winner.p).setY(0).normalize(),across=new V(ahead.z,0,-ahead.x)
+  if(across.dot(finish.eye.clone().sub(blow))>0)across.negate()
+  const wide=clamp(1.15/cam.aspect,1,1.6),floor=winner.p.y
+  const eye=[[.7,2.35,1],[1.2,2,1],[.1,2.5,1],[.7,2.35,-1],[.1,2.5,-1]].map(([on,out,way])=>{
+    const spot=blow.clone().addScaledVector(ahead,on*wide).addScaledVector(across,out*way*wide)
+    spot.y=Math.max(height(spot.x,spot.z)+.3,floor+.62)
+    return spot
+  }).find(spot=>height(spot.x,spot.z)-floor<.7&&free(spot,.2)&&sees(spot,winner.p)&&sees(spot,blow.clone().setY(floor)))
+  if(!eye)return
+  finish.replay={eye,look:blow.clone().addScaledVector(ahead,.1).setY(blow.y-.24)}
+  drawn.still();film.start();flash()
+  $('replay').hidden=false
+}
+function replayShot(dt){
+  const step=film.play(dt),{eye,look}=finish.replay
+  if(step==null){
+    finish.replay=null
+    $('replay').hidden=true
+    drawn.still();flash()
+    return 0
+  }
+  // Creep in, and let the view be carried along a little as the body goes.
+  const head=finish.loser.targets.head.getWorldPosition(new V())
+  look.lerp(head.lerp(look,.35),1-Math.exp(-dt*3.4))
+  cam.position.copy(eye).lerp(look,Math.min(.16,.07*film.age))
+  cam.lookAt(look)
+  cam.rotateZ(.05)
+  shotZoom(1.12)
+  finish.focus=cam.position.distanceTo(look)
+  return step
 }
 // Right down where the body hits the ground, with the winner standing over it
 // in the distance.
@@ -4690,7 +4740,7 @@ function render(now){
     const other=finish.winner===me?finish.loser:finish.winner
     sightRival=other
     opponentSight.value.set(other.p.x,other.p.y+(other.down!=null ? .45 : 1.22),other.p.z,1)
-    strideTime=finishPose(dt)
+    strideTime=finishPose(finish.replay?0:dt)
   }else if(state==='map'){
     atlas.render(time)
   }else if(state==='menu'&&showing){
@@ -4743,8 +4793,12 @@ function render(now){
     if(f.down>6)f.root.visible=false
     else f.pose(elapsed+f.down+(finalFall?finish.snap:0),0,cam)
   }
-  if(state==='finish'&&finish.age>0)finishShot(dt)
-  if(state==='finish'&&finish?.lean)cam.rotateZ(finish.lean*(finish.tip??=Math.random()<.5?-1:1))
+  if(state==='finish'&&finish.age>0){
+    if(!finish.replay&&finish.landed!=null&&finish.age>finish.landed+slamCut+.1&&finish.replayed==null&&(!bout||bout.last))rewind()
+    if(finish.replay)strideTime=replayShot(dt)
+    if(!finish.replay)finishShot(dt)
+  }
+  if(state==='finish'&&finish?.lean&&!finish.replay)cam.rotateZ(finish.lean*(finish.tip??=Math.random()<.5?-1:1))
   for(const f of roster)if(f.slam)hitWall(f)
   if(pendingFalls.size)soundLandings()
   {
@@ -4752,6 +4806,8 @@ function render(now){
     for(const f of cast)middle.add(f?.sprawl??f?.p??me.p)
     props.update(state==='fight'||state==='finish'?strideTime:dt,cam.position,middle.divideScalar(cast.length),me.preview)
   }
+  if(state==='fight')film.record(me,faced,strideTime)
+  else if(state==='finish'&&!finish.replay&&finish.replayed==null)film.record(...finish.cast,strideTime)
   // Both run on fight time, so they hang with a landed blow.
   if(state==='fight'||state==='finish'){
     streaks.update(strideTime,finish?.cast??[me,faced],dt)
@@ -4822,6 +4878,7 @@ function render(now){
   draw(scene,ending?finish.focus??focus:focus,time,state==='menu',
     ending?finish.cast:state==='fight'?alive:[],ending?strideTime:dt)
   for(const root of aside)root.visible=true
+  if(finish?.replay)film.restore()
   if((state==='fight'||state==='menu')&&document.body.hasAttribute('data-awaiting-match')){
     document.body.removeAttribute('data-awaiting-match')
     performance.mark('island-first-match-frame')
