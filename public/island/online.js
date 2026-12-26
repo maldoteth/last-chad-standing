@@ -244,7 +244,7 @@ export function onlineMatch(game){
     return m&&typeof m.id==='string'&&arenas[m.arena]&&Array.isArray(m.slots)&&m.slots.length>1&&m.slots.length<=seats&&
       (!arenas[m.arena].duel||m.slots.length===2&&!!stages[m.stage])&&
       Array.isArray(m.order)&&m.order.length<=seats&&new Set(m.slots.map(s=>s?.f)).size===m.slots.length&&
-      m.slots.every(s=>Number.isInteger(s.f)&&s.f>=0&&s.f<cast&&Math.abs(s.x)<400&&Math.abs(s.z)<400)
+      m.slots.every(s=>Number.isInteger(s.f)&&s.f>=0&&s.f<cast&&Math.abs(s.x)<3300&&Math.abs(s.z)<3300)
   }
   function begin(m,from){
     if(match||m?.id===played||!valid(m)||from!==self&&host()?.id!==from)return

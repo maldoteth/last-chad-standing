@@ -91,6 +91,7 @@
 @media(pointer:coarse),(max-width:720px){#map{width:80px;top:112px;bottom:auto;left:20px;right:auto}}
 @media(max-height:500px){.plate{--face:50px;top:9px;width:clamp(180px,27vw,260px)}#mine{left:12px}#rival{right:58px}.plate b{font-size:16px}.plate b.long{font-size:14px}.plate em,#status,#power{font-size:11px}.life{height:14px}#special{height:16px}#specialName{font-size:11px;line-height:16px}#top{top:9px;right:10px}#clock{top:8px}#stats{font-size:24px}#top [data-switch],#pause{width:38px;height:38px}#map{left:12px;top:92px}#chain{font-size:24px;top:30%}}
 @media(max-width:720px) and (min-height:501px){.plate{--face:46px;top:12px;width:calc(50vw - 34px)}#mine{left:10px}#rival{right:54px}.plate em{display:none}.plate b{font-size:14px}.plate b.long{font-size:12px}#clock{top:100px}#map{width:72px;top:104px;left:10px}#specialName{padding:0 5px;font-size:10px}#shout{top:20.5%}#power{font-size:11px}}
+@media(max-width:760px){.plate em{display:none}}
 @media(prefers-reduced-motion:reduce){#chain.pop,#shout.pop,.plate *,#special.full #specialFill,#touch [data-key=x].ready{animation:none!important}#knockout.pop{animation:none;opacity:1}#shout::before,#knockout::before,#card span::before,#choose h2::before,#title b::before{animation:none!important}}
 [hidden]{display:none!important}
 #lobby{position:fixed;inset:0 auto 0 0;z-index:5;width:min(560px,100vw);padding:clamp(16px,3.4vh,34px) clamp(16px,3vw,38px);overflow:auto;display:flex;flex-direction:column;gap:12px;background:#04141af0;font:500 14px/1.4 Arial,sans-serif}

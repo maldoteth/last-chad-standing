@@ -27,7 +27,7 @@ export function horizon(scene,sun){
   field.minFilter=field.magFilter=T.LinearFilter
   field.needsUpdate=true
   const clock={value:0}
-  const uniforms={wind:clock,cloudSun:{value:sun},field:{value:field}}
+  const uniforms={dusk:{value:0},wind:clock,cloudSun:{value:sun},field:{value:field}}
   const sky=new T.Mesh(new T.SphereGeometry(1700,32,18),new T.ShaderMaterial({
     side:T.BackSide,depthWrite:false,
     uniforms,
@@ -38,20 +38,27 @@ export function horizon(scene,sun){
         gl_Position.z=gl_Position.w;
       }`,
     fragmentShader:`varying vec3 ray;
+      uniform float dusk;
       ${cloudLayer}
       void main(){
         vec3 sun=cloudSun;
         vec3 rd=normalize(ray);
         float h=max(0.,rd.y),glare=max(0.,dot(sun,rd));
         vec3 sky=mix(vec3(.74,.88,.92),vec3(.048,.207,.45),pow(h,.42));
+        // Gold low down on the sun's side, rose further round, blue overhead.
+        vec3 warm=mix(mix(vec3(.72,.36,.36),vec3(1.3,.47,.11),pow(.5+.5*dot(normalize(sun.xz),normalize(rd.xz+1e-5)),2.)),
+          vec3(.08,.13,.34),pow(h,.75));
+        sky=mix(sky,warm,dusk);
         vec2 uv=cloudSite(cameraPosition,rd);
         float v=cloud(uv);
         float density=smoothstep(.46,.69,v)*smoothstep(.008,.16,h)
           *(1.-smoothstep(1100.,1350.,cameraPosition.y));
         float light=clamp(.54+3.*(v-cloud(uv+sun.xz*.31)),0.,1.);
         vec3 vapor=mix(vec3(.42,.52,.61),vec3(1.43,1.32,1.14),light);
+        vapor=mix(vapor,mix(vec3(.36,.2,.3),vec3(1.45,.55,.2),light),dusk);
         sky=mix(sky,vapor,density);
-        sky+=vec3(1.,.81,.52)*(.37*pow(glare,9.)+1.7*pow(glare,320.)+10.*smoothstep(.99976,.99994,glare));
+        sky+=mix(vec3(1.,.81,.52),vec3(1.,.6,.26),dusk)*(mix(.37,.6,dusk)*pow(glare,9.)+1.7*pow(glare,320.)+10.*smoothstep(.99976,.99994,glare));
+        vec3 air=mix(vec3(.34,.472,.516),vec3(.78,.43,.27),dusk);
         vec2 bearing=rd.xz/max(length(rd.xz),.0001);
         float along=dot(cameraPosition.xz,bearing);
         float across2=max(0.,dot(cameraPosition.xz,cameraPosition.xz)-along*along);
@@ -68,13 +75,14 @@ export function horizon(scene,sun){
           float ridge=(peak-cameraPosition.y)/rangeM;
           float edge=clamp(.65*fwidth(pitch-ridge),.0006,.009);
           vec3 mist=mix(vec3(.34,.47,.53),vec3(.106,.217,.252),j*.45);
+          mist=mix(mist,mix(vec3(.62,.36,.29),vec3(.2,.14,.18),j*.45),dusk);
           float veil=1.-smoothstep(0.,.075,pitch+cameraPosition.y/rangeM);
           float slope=relief-cloud(site+sun.xz*.031);
           mist*=1.+clamp(slope*2.4,-.18,.19);
-          mist=mix(mist,vec3(.34,.472,.516),veil);
+          mist=mix(mist,air,veil);
           sky=mix(sky,mist,1.-smoothstep(ridge-edge,ridge+edge,pitch));
         }
-        sky=mix(vec3(.34,.472,.516),sky,smoothstep(.0,.026,pitch+cameraPosition.y/16500.));
+        sky=mix(air,sky,smoothstep(.0,.026,pitch+cameraPosition.y/16500.));
         gl_FragColor=vec4(sky,1.);
       }`
   }))

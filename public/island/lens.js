@@ -557,12 +557,22 @@ export function lens(renderer,camera,low,weather){
           // A fighter's outline must not smear into the scenery behind.
           // Beside one, read the full image and skip the sharp samples.
           float sharp=focus+1.35,outline=0.;
+          vec2 toward=vec2(0.);
           for(int i=0;i<4;i++){
             vec2 side=vec2(i<2?1.:-1.,i%2==0?1.:-1.);
             float near=distanceAt(imageUV+side*stride*3.2);
-            outline=max(outline,1.-smoothstep(sharp,sharp+1.2,near));
+            near=1.-smoothstep(sharp,sharp+1.2,near);
+            outline=max(outline,near);
+            toward+=side*near;
           }
-          if(outline>0.){lod*=1.-.2*outline;c=textureLod(color,imageUV,lod).rgb;}
+          if(outline>0.){
+            lod*=1.-.2*outline;
+            c=textureLod(color,imageUV,lod).rgb;
+            // The softened copy carries some of the fighter a little past the
+            // outline. Test each sample that much closer to them, or their
+            // edge comes back as faint rings.
+            toward=dot(toward,toward)>.01?normalize(toward)*(1.3*exp2(lod)+.6)/vec2(textureSize(color,0)):vec2(0.);
+          }
           // Fewer samples count beside an outline, so take more of them.
           int taps=outline>0.?${low?10:36}:iris>1.?${low?14:20}:${low?6:12};
           float spread=sqrt(${low?'6.':'12.'}/float(taps));
@@ -571,7 +581,7 @@ export function lens(renderer,camera,low,weather){
             vec2 offset=vec2(cos(angle),sin(angle))*sqrt(float(i)+1.)*spread*stride;
             float keep=1.;
             if(outline>0.){
-              float near=distanceAt(imageUV+offset);
+              float near=distanceAt(imageUV+offset+toward);
               keep=smoothstep(sharp,sharp+1.2,near);
             }
             c+=textureLod(color,imageUV+offset,lod).rgb*keep;

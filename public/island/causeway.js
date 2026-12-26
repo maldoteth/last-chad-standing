@@ -104,6 +104,9 @@ export function brokenLip(root,material,vault,low){
 
 // The causeway and the central shelf use one rock field in metres.
 // Their top faces share the collision height and the same fracture lines.
+// A fight on the inner shelf wants black rock with only the lava glowing:
+// 0 in the open world, 1 during a one on one in the crater.
+export const forge={value:0}
 export function causeway(root,stone,clock,vault=false){
   const radius=vault?32:8.67,half=vault?6:2.85
   const [bearing,,height]=lips[0],deck=vault?121.03:12
@@ -116,6 +119,7 @@ export function causeway(root,stone,clock,vault=false){
   surface.normalScale.set(.97,.97)
   surface.onBeforeCompile=shader=>{
     shader.uniforms.craterTime=clock
+    shader.uniforms.forge=forge
     shader.uniforms.shelfJoints={value:points}
     shader.uniforms.shelfOrigin={value:root.position}
     shader.uniforms.shelfSize={value:new T.Vector4(radius,half,vault?213:25,vault?260:32)}
@@ -125,7 +129,7 @@ export function causeway(root,stone,clock,vault=false){
       varying vec2 shelfUV;
       varying float columnIndex;
       varying float spillLight;
-      uniform float craterTime;
+      uniform float craterTime,forge;
       uniform vec3 shelfOrigin;
       uniform vec4 shelfSize;
       uniform vec4 shelfJoints[26];
@@ -184,7 +188,7 @@ export function causeway(root,stone,clock,vault=false){
         centre=nearestSite;
         return vec4(sqrt(b)-sqrt(a),tint,nextSite-nearestSite);
       }
-    `+shader.fragmentShader.replace('#include <emissivemap_fragment>',`
+    `+shader.fragmentShader.replace('#include <lights_physical_fragment>','diffuseColor.rgb*=1.-.55*forge;\n#include <lights_physical_fragment>').replace('#include <emissivemap_fragment>',`
       #include <emissivemap_fragment>
       vec3 site=(vec4(-vViewPosition,0.)*viewMatrix).xyz+cameraPosition-shelfOrigin;
       vec2 p=site.xz;
@@ -267,7 +271,7 @@ export function causeway(root,stone,clock,vault=false){
       float eastRift=abs(dot(faultSite,vec2(.91,.415))-.119);
       float northRift=abs(faultSite.y+.53-.16*faultSite.x);
       float feed=min(min(westRift,eastRift),northRift);
-      float fingers=(1.-smoothstep(.028,.179,feed))*smoothstep(.22,.62,reach);
+      float fingers=(1.-smoothstep(.028,.179,feed))*smoothstep(mix(.22,.03,forge),mix(.62,.3,forge),reach);
       fingers*=1.-smoothstep(.88,1.05,reach);
       float shelfPulse=.77+.23*sin(.86*craterTime+reach*9.+folds.y*3.);
       float veins=fingers*shelfPulse*(.47+.53*hot)*crust*crown;

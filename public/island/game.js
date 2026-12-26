@@ -4816,6 +4816,7 @@ function render(now){
   }else if(state==='menu'&&!showing||crown!=null)drawn.update(dt,dt,cam)
   else drawn.clear()
   ride.shadeTyres?.(cam.position,state==='fight'||state==='finish')
+  world.setMood(bout&&state!=='menu'&&state!=='map'?stages[stageAt(me.p.x,me.p.z)][5]:'')
   world.animate(time,dt,cam.position,state==='menu',me,state==='fight'?radius:initialWall,state==='fight'?alive:[],state==='map'?atlas.shadow:null,strideTime,bagSound,strokeSound)
   if(state==='fight'||state==='finish'){
     trackPalmPose(me,0)
@@ -4832,7 +4833,7 @@ function render(now){
   palmNear.value=state==='map'||filmed?cam.near:0
   if(playing&&ride.active&&ride.sightline)ride.sightline(cam,vehicleView.value,vehicleBounds.value)
   else vehicleBounds.value.setScalar(0)
-  shelfShadows(palmPose.value,playing?me:null,sightRival)
+  shelfShadows(palmPose.value,playing?me:null,playing?sightRival:null)
   const reveal=playing&&(inRock(me)||inRock(sightRival))
   for(const tree of foreground){
     const u=tree.material.userData
