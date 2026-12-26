@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {haze} from './lens.js'
+import {haze,lamps} from './lens.js'
 import {styles} from './styles.js'
 import {spatter} from './spatter.js'
 
@@ -40,6 +40,7 @@ for(const [i,{hue}] of styles.entries()){
   tones['hue'+i]=pure.toArray().map(v=>.06+.6*v**1.25)
   fires['hue'+i]=pure.toArray()
 }
+const warm=new T.Color(1,.8,.55)
 const pick=list=>list[Math.floor(Math.random()*list.length)]
 
 const cards=`attribute vec4 spot,lean,look,tone,glide,cell;
@@ -81,6 +82,8 @@ const shared=`uniform sampler2D map;
   flat varying vec3 ex,ey,ez,toSun;
   flat varying vec2 vPivot;
   varying vec3 eyeAt;
+  // Its neighbours on the sheet must not shine through along the edge.
+  float inside(){vec2 e=min(at,1.-at);return smoothstep(.004,.035,min(e.x,e.y));}
   // Each moment is stretched to the size the splash has right now.
   vec2 grown(float by){return vPivot+(at-vPivot)*by;}
   float mass(vec2 p,float f){
@@ -159,7 +162,7 @@ export function flipbook(scene,low){
         return mix(mass(vPivot+a*vGlide.x,floor(vLook.x)),mass(vPivot+a*vGlide.y,min(${frames-1}.,floor(vLook.x)+1.)),fract(vLook.x));
       }
       void main(){
-        float v=deep(vec2(0.))-vGlide.z;
+        float v=(deep(vec2(0.))-vGlide.z)*inside();
         float soft=max(.025,fwidth(v)*.75);
         float a=smoothstep(.315-soft,.315+soft,v)*vTone.a;
         if(a<.4)discard;
@@ -180,7 +183,7 @@ export function flipbook(scene,low){
         glint*=smoothstep(.004,.03,length(slope));
         ${clear?`// Sweat is clear: only its edges and its shine show.
         a*=(.12+.5*fresnel+.3*(1.-body))*clearance(.05);
-        glint*=clearance(.05);
+        glint=min(1.1,glint*.5)*(1.-.85*body)*clearance(.05);
         vec3 c=skylight*.8;`:`// Thin blood lets the light through. Thick blood goes almost black.
         vec3 red=mix(vec3(.34,.011,.006),vec3(.075,.0016,.0012),smoothstep(.36,.8,v));
         if(vLook.w<0.)red*=.45; // It dries on the floor.
@@ -215,7 +218,7 @@ export function flipbook(scene,low){
         if(vCell.w>.5){
           float next=mod(f+1.,${frames}.);
           float v=mix(mass(at,f),mass(at,next),u);v*=v*1.5;
-          v*=vTone.a*clearance(.1);
+          v*=vTone.a*clearance(.1)*inside();
           // White hot in the middle, the fighter's colour further out.
           vec3 c=vTone.rgb*(3.4*v+.5*sqrt(v))+vec3(1.,.82,.6)*2.4*smoothstep(.4,1.3,v)*v;
           gl_FragColor=vec4(c,min(1.,v*.9));
@@ -227,7 +230,7 @@ export function flipbook(scene,low){
         // Fine wisps the simulation is too coarse for, and thin parts go first.
         a=clamp((a-vCell.w)/(1.-vCell.w),0.,1.);
         a=1.-pow(1.-min(.995,a),vTone.a*2.2);
-        a*=clearance(.22);
+        a*=clearance(.22)*inside();
         if(a<.004)discard;
         vec4 through=${low?'light(u<.5?p:q,u<.5?f:next)':'mix(light(p,f),light(q,next),u)'};
         vec3 s=vec3(dot(toSun,ex),dot(toSun,ey),dot(toSun,ez));
@@ -336,7 +339,7 @@ export function flipbook(scene,low){
       if(weight>=.7)powder(point,way,signed??'smoke',.85+.95*weight,{shift:.4,opacity:signed?.55:.12+.13*weight,glow:signed?5:2.2,rate:1.15-.13*weight})
       if(weight>=1&&floor)puffs(floor,Math.round(2+2*weight),soil,.8+.24*weight,1,way.setY(0).multiplyScalar(1.7))
     },
-    clear(){live.length=marks.length=0;burning.clear();for(const d of [liquid,sweat,vapour])d.mesh.visible=false;drops.clear()},
+    clear(){live.length=marks.length=0;burning.clear();lamps.count.value=0;for(const d of [liquid,sweat,vapour])d.mesh.visible=false;drops.clear()},
     // The first moments play on through a frozen hit, then hang with it.
     update(dt,real,cam){
       lens=cam
@@ -406,6 +409,15 @@ export function flipbook(scene,low){
         }
       }
       if(!lit)fireAt()
+      // The nearest fires throw light, never quite steady.
+      let bright=0
+      for(const s of burning.values()){
+        if(bright>3||s.at.distanceToSquared(cam.position)>81)continue
+        const flicker=.8+.13*Math.sin(s.age*41)+.07*Math.sin(s.age*73+2)
+        lamps.at.value[bright].set(s.at.x,s.at.y,s.at.z,.3+.38*s.size)
+        lamps.hue.value[bright++].setRGB(...s.tone).lerp(warm,.3).multiplyScalar(.85*s.heat*flicker)
+      }
+      lamps.count.value=bright
       for(const d of [liquid,sweat,vapour])d.finish()
       drops.update(dt,real)
     }
