@@ -49,10 +49,10 @@ button:active,#go:hover{filter:brightness(.8)}
 #hud button,#stick{pointer-events:auto}
 #top,#notice,#touch,#stick,#map{position:absolute}
 #notice{left:50%;top:24%;transform:translateX(-50%);text-align:center;white-space:nowrap;font-size:20px}
-#touch,#stick{display:none}#tips{font:12px/1.6 monospace;color:#d6e5f0;max-width:490px}
+#touch,#stick{display:none}
 #stick{bottom:25px;left:25px;border:1px solid #fffa;width:112px;height:112px;border-radius:50%;background:#02101944}
 #stick i{position:absolute;left:35px;top:35px;background:#fffb;width:40px;height:40px;border-radius:50%}
-@media(pointer:coarse),(max-width:720px){#touch,#stick{display:block}#notice{top:35%;font-size:15px}#tips{display:none}}
+@media(pointer:coarse),(max-width:720px){#touch,#stick{display:block}#notice{top:35%;font-size:15px}}
 @media(max-height:500px){#cover{padding:3vw}h1{font-size:12vh}p{margin:4px 0;font-size:13px}#go{padding:11px 24px;margin:7px 0}}
 @media(max-height:500px){#summary{display:none}}
 #atlas{margin-left:10px;background:#071418df;padding:15px 19px}
@@ -72,7 +72,7 @@ button:active,#go:hover{filter:brightness(.8)}
 #return{background:#0b1e26}
 @media(max-height:540px){#route{padding:8px;gap:5px;width:218px}#route strong{font-size:21px}#route button{padding:7px}#pins button{width:23px;height:23px;font-size:10px}#atlas{padding:10px}}
 @media(max-width:719px) and (min-height:501px){#route{inset:auto 0 0;width:auto;height:35vh;padding:10px;gap:6px}#districts{grid-template-columns:1fr 1fr;min-height:58px}#districts button{font-size:11px}#route strong{font-size:22px}#route button{padding:7px}#pins button{width:24px;height:24px}#atlas{margin-left:2px;padding:14px 10px}}
-@media(max-height:640px){#cover{padding:3vw}#summary{display:none}#tips{font-size:11px}}
+@media(max-height:640px){#cover{padding:3vw}#summary{display:none}}
 #route,#route *{touch-action:pan-y}
 #route{background:linear-gradient(120deg,#031015fa,#07191cf2);border-right:1px solid #daffff38;box-shadow:6px 0 32px #0010153b}
 #districts{scrollbar-width:thin;scrollbar-color:#8eacaa55 transparent;overscroll-behavior:contain}
@@ -110,7 +110,7 @@ button:active,#go:hover{filter:brightness(.8)}
 <section id="choose" hidden aria-label="Choose your fighter"><small id="ask">Choose your fighter</small>
 <div class="name"><button id="prev" aria-label="Previous fighter">‹</button><h2 id="fighter" aria-live="polite"></h2><button id="next" aria-label="Next fighter">›</button></div></section>
 <div id="actions"><button id="versus" hidden>FIGHT 1 VS 1</button><button id="go" disabled>LOADING ISLAND…</button><button id="online" hidden>PLAY ONLINE</button><button id="atlas" hidden>ISLAND MAP</button><button id="leave" hidden>LEAVE MATCH</button><details id="explore"><summary>Cars and free roam</summary></details></div>
-<div id="tips">WASD Move · Drag Look · Shift Sprint · Q Portal<br>Click / J Punch · Right click / K Kick · F Grab<br>X Special · C Guard (tap late to parry) · V Dodge · H Hide HUD · Esc Pause<br>E SUV / Exit · R Sports car · G Buggy · Space Brake · B Look back</div>
+<section id="moves" aria-label="Moves" hidden></section>
 <p><a id="backSite" href="/">← Back to site</a></p></div>
 <div id="loader" role="status"><img src="/island/last-chad-standing.png" alt="Last Chad Standing" width="1920" height="640">
 <p></p><div class="step"><span data-step>Loading the game</span><span data-count></span></div><div class="bar"><i></i></div></div>

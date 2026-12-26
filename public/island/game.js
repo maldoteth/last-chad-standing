@@ -36,6 +36,7 @@ import {makePortal} from './portal.js'
 import {tape} from './replay.js'
 import {styles,punch,leadKick,formOf,aimsLow,limb,strikeAt,twice,flying,leaps,kneeing,parryWindow,raise} from './styles.js'
 import {fightHud} from './fightHud.js'
+import {moveList} from './moveList.js'
 import {fighterSelect} from './fighterSelect.js'
 import {gamepad} from './gamepad.js'
 import {levels,think} from './rival.js'
@@ -387,7 +388,7 @@ let paired=false,called=false
 const single=()=>!!bout||paired
 const cut=cutaway({height:(x,z)=>height(x,z)})
 const thicket=clearing(scene)
-const panel=fightHud(low),lawn=meadow(scene,low,world),mat=arenaFloor(scene,(x,z)=>height(x,z),low)
+const panel=fightHud(low),moveset=moveList($('moves'),low),lawn=meadow(scene,low,world),mat=arenaFloor(scene,(x,z)=>height(x,z),low)
 let unfaced=false
 const stageAt=(x,z)=>stages.reduce((best,s,i)=>Math.hypot(s[1]-x,s[2]-z)<Math.hypot(stages[best][1]-x,stages[best][2]-z)?i:best,0)
 let paraded=false
@@ -1120,7 +1121,9 @@ function cover(title,body,button,ink=''){
   startCars.hidden=true
   $('leave').hidden=false
   $('leave').textContent=drop?.route==='roam'?'CHOOSE ANOTHER DROP':state==='over'?'CHANGE FIGHTER':'LEAVE MATCH'
+  moveset.hide()
   $('cover').classList.toggle('result',state==='over')
+  $('cover').classList.toggle('resting',state==='paused')
   $('cover').classList.toggle('signed',!!ink)
   $('title').style.setProperty('--ink',ink)
   $('hud').hidden=true;$('cover').hidden=false;$('title').innerHTML=title;$('summary').textContent=body;$('go').textContent=button
@@ -1130,8 +1133,11 @@ function pause(){
   if(state!=='fight')return
   if(online.active){online.menu();return}
   state='paused'
-  if(drop?.route==='roam')cover('Free <b>roam</b>','Resume here or choose another drop on the island.','RESUME')
-  else cover('Time <b>out</b>','The match is paused. Your rivals are frozen.','RESUME')
+  const roaming=drop?.route==='roam'
+  if(roaming)cover('Free <b>roam</b>','Resume here or choose another drop on the island.','RESUME')
+  else cover('Time <b>out</b>','The fight waits for you.','RESUME')
+  $('label').textContent=$('status').textContent
+  moveset.show(me.label||styles[me.id].name,styles[me.id],{roam:roaming,duel:!!bout,held:controller.held})
 }
 function streetParking(){
   const sites=[
@@ -3691,7 +3697,7 @@ $('leave').onclick=()=>{
 function toMenu(){
   drop=onward=crown=null;state='menu'
   for(const f of roster)f.wear.clean()
-  $('cover').classList.remove('result')
+  $('cover').classList.remove('result','resting')
   roam.hidden=false
   reset();select(0)
   startCars.hidden=false

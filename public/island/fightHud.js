@@ -16,6 +16,14 @@ const glyphs={
   q:'M12 3c3.6 0 6 4 6 9s-2.4 9-6 9-6-4-6-9 2.4-9 6-9zM12 7.5c1.6 0 2.6 2 2.6 4.5S13.6 16.5 12 16.5 9.4 14.5 9.4 12 10.4 7.5 12 7.5z'
 }
 const svg='http://www.w3.org/2000/svg'
+export function icon(key){
+  const o=document.createElementNS(svg,'svg'),path=document.createElementNS(svg,'path')
+  o.setAttribute('viewBox','0 0 24 24')
+  o.setAttribute('aria-hidden','true')
+  path.setAttribute('d',glyphs[key])
+  o.append(path)
+  return o
+}
 function plate(id,hud){
   const root=make('div',id,hud)
   root.className='plate'
@@ -83,12 +91,7 @@ export function fightHud(low){
     const word=make('span','',b)
     word.textContent=b.firstChild.textContent
     b.firstChild.remove()
-    const icon=document.createElementNS(svg,'svg'),path=document.createElementNS(svg,'path')
-    icon.setAttribute('viewBox','0 0 24 24')
-    icon.setAttribute('aria-hidden','true')
-    path.setAttribute('d',glyphs[b.dataset.key])
-    icon.append(path)
-    b.prepend(icon)
+    b.prepend(icon(b.dataset.key))
   }
   const charge=pads.find(b=>b.dataset.key==='x')
   let chainTimer,shoutTimer,countered=-9e9,last=0,round=null,full=false,before=0
