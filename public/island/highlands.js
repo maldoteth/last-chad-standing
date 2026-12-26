@@ -875,6 +875,8 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
       reflectedLight.directSpecular*=1.-ridgeDim*.91;
       reflectedLight.directDiffuse*=1.-penumbra*vec3(.69,.61,.48);
       reflectedLight.directSpecular*=1.-penumbra*.72;
+      // Shallow brine would throw the whole sun back at the lens.
+      reflectedLight.directSpecular=min(reflectedLight.directSpecular,vec3(mix(99.,.3,brineFilm)));
       reflectedLight.indirectDiffuse*=1.-bankShade*vec3(.62,.54,.43);
       reflectedLight.directDiffuse*=1.-bankShade*vec3(.32,.29,.26);
     `).replace('#include <fog_fragment>',`

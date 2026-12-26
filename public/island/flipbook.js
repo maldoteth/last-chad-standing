@@ -221,7 +221,7 @@ export function flipbook(scene,low){
   // all of them one way.
   function puffs(point,count,tone,size,travel=null){
     // Water throws no dust, see spray.
-    if(tone==='water')return
+    if(tone==='water'||tone==='wet')return
     const turn=Math.random()*6.3
     for(let i=0;i<count;i++){
       const a=turn+(i+.5*Math.random())/count*2*Math.PI

@@ -443,13 +443,15 @@ function surfaceSound(pad,y){
 // Tear up whatever they are standing on.
 function soilAt(p){
   const natural=Math.abs(height(p.x,p.z)-earth(p.x,p.z))<.08,here=stages[stageAt(p.x,p.z)]
-  if(bout&&here[5]==='lake'&&Math.hypot(here[1]-p.x,here[2]-p.z)<12)return 'water'
+  if(bout&&Math.hypot(here[1]-p.x,here[2]-p.z)<12&&/lake|quay/.test(here[5]))return here[5]==='lake'?'water':'wet'
   return lawn.thickness(p.x,p.z)>.15?'turf':!natural?'grit':here[5]==='volcano'&&Math.hypot(here[1]-p.x,here[2]-p.z)<30?'ash':
     beachHeight(p.x,p.z,earth,height,world.onBeach)!=null?'sand':'grit'
 }
 function dig(p,force,travel){
   const soil=soilAt(p)
-  if(soil!=='water')return turf.burst(p,force,soil,travel)
+  if(!/^w/.test(soil))return turf.burst(p,force,soil,travel)
+  // A wet floor only gives up a thin sheet.
+  if(soil==='wet')force*=.45
   plunge(p,force);drawn.spray(p,force,travel)
 }
 // Whatever stands around a falling body is solid. Low things like rails and
@@ -1769,7 +1771,7 @@ function resolve(f,a,tip,contact,told=null){
       spot.y=height(spot.x,spot.z)
       const soil=soilAt(spot)
       if(soil==='water')bleed(spot,weight)
-      else if(Math.abs(spot.y-b.p.y)<.12&&/grit|sand/.test(soil))drawn.stain(spot,direction,.7+.45*weight)
+      else if(Math.abs(spot.y-b.p.y)<.12&&/grit|sand|wet/.test(soil))drawn.stain(spot,direction,.7+.45*weight)
     }
   }
   if(mix&&!muted){
@@ -4826,7 +4828,7 @@ function render(now){
   ride.shadeTyres?.(cam.position,state==='fight'||state==='finish')
   const here=bout&&state!=='menu'&&state!=='map'?stages[stageAt(me.p.x,me.p.z)]:null
   world.setMood(here?.[5]??'')
-  if(here?.[5]==='lake')wade(here[1],height(here[1],here[2]),here[2],[me,sightRival],dt)
+  if(here?.[5]==='lake'||here?.[5]==='quay')wade(here[1],height(here[1],here[2]),here[2],[me,sightRival],dt,here[5]==='quay')
   else drain()
   world.animate(time,dt,cam.position,state==='menu',me,state==='fight'?radius:initialWall,state==='fight'?alive:[],state==='map'?atlas.shadow:null,strideTime,bagSound,strokeSound)
   if(state==='fight'||state==='finish'){
