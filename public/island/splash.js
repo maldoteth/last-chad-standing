@@ -31,11 +31,11 @@ const gout=`
   varying vec2 at;
   varying vec3 across,along,eyeAt;
   varying float girth;
-  flat varying float seed,torn;
+  flat varying float seed,torn,clear;
   vec3 flight(float t){return fly.xyz*(1.-exp(-${drag}.*t))/${drag}.+pull.xyz*t*t;}
   void main(){
     float s=position.x,age=spot.w,late=fly.w*(1.-s),t=max(0.,age-late),r=pull.w;
-    seed=trait.x;torn=trait.y;at=position.xy;
+    seed=trait.x;torn=trait.y;clear=trait.z;at=position.xy;
     vec3 way=normalize(fly.xyz*exp(-${drag}.*t)+pull.xyz*2.*t+fly.xyz*.02);
     // Never shorter than it is thick.
     vec3 p=spot.xyz+flight(t)+way*r*(s*2.3-1.15);
@@ -54,7 +54,7 @@ const flesh=`
   varying vec2 at;
   varying vec3 across,along,eyeAt;
   varying float girth;
-  flat varying float seed,torn;
+  flat varying float seed,torn,clear;
   void main(){
     float x=at.y,s=at.x;
     // It pinches where it is thinnest, and the pieces draw together.
@@ -74,6 +74,13 @@ const flesh=`
     vec3 red=mix(vec3(.36,.006,.005),vec3(.075,.0012,.0016),thick);
     float wrap=max(0.,.25+.75*dot(n,toSun)),through=max(0.,dot(-n,toSun))*(1.-thick);
     vec3 c=red*(sunlight*(wrap+through)+skylight*(.62+.38*dot(n,upward)))+sunlight*glint+skylight*vec3(1.,.6,.55)*sky*fresnel*.45;
+    if(clear>.5){
+      // Water: the light goes through, bright where the sheet is thin.
+      float froth=.5+.5*sin(s*83.+x*9.+seed*50.+3.*sin(s*29.-x*7.+seed*21.));
+      froth*=froth*(1.-.6*thick);
+      c=skylight*mix(vec3(1.),vec3(.55,.9,.92),thick)*(.8+.3*dot(n,upward)+.7*froth)+sunlight*(glint+(.22+.2*froth)*wrap)+skylight*sky*fresnel*1.5;
+      a*=mix(.42,.9,froth)*(1.-.35*thick);
+    }
     gl_FragColor=vec4(c*a,a);
   }`
 // The light of the blow: a star with hard points, longest on the way out of
@@ -167,6 +174,24 @@ export function splashes(scene,low,uniforms){
       }
       live.push({at:point.clone(),gouts,life,on,was:null,age:0})
     },
+    // Water that something heavy comes down in: a ring of tongues that leaps up
+    // around it, highest on the side it moves to.
+    crown(point,round,size,travel){
+      const count=low?16:64,gouts=[],turn=Math.random()*6.3
+      while(live.length&&kept()+count>blood.most)live.splice(live.findIndex(s=>s.gouts),1)
+      const lean=travel?Math.min(1,Math.hypot(travel.x,travel.z)/2):0
+      if(lean)side.set(travel.x,0,travel.z).normalize()
+      for(let i=0;i<count;i++){
+        const a=turn+(i+.8*Math.random())/count*2*Math.PI,small=Math.random()**1.6
+        v.set(Math.sin(a),0,Math.cos(a))
+        const from=[v.x*round,0,v.z*round],ahead=lean*v.dot(side),high=size*(.45+.75*Math.random())*(1+.7*ahead)
+        const wide=size*(.35+.6*Math.random())
+        if(lean)v.addScaledVector(side,.7*lean)
+        gouts.push({from,fly:[v.x*wide*drag,high*drag,v.z*wide*drag,.03+.05*Math.random()],pull:[v.x*.5,-3.4-2*Math.random(),v.z*.5,size*(.01+.042*small)],
+          trait:[Math.random(),1.1+.7*Math.random(),1,0]})
+      }
+      live.push({at:point.clone(),gouts,life:.5+.22*size,on:null,was:null,age:0})
+    },
     warm(){for(const d of decks){d.g.instanceCount=1;d.mesh.visible=true}},
     clear(){live.length=0;for(const d of decks)d.mesh.visible=false},
     update(dt,real){
@@ -187,8 +212,8 @@ export function splashes(scene,low,uniforms){
         const {spot,fly,pull,trait}=blood.slots
         for(const q of s.gouts){
           const n=blood.n++
-          spot.setXYZW(n,s.at.x,s.at.y,s.at.z,s.age);fly.setXYZW(n,...q.fly);pull.setXYZW(n,...q.pull)
-          trait.setXYZW(n,q.trait[0],Math.min(1,Math.max(0,(s.age/s.life-.22)/.78*q.trait[1])),0,0)
+          spot.setXYZW(n,s.at.x+(q.from?.[0]??0),s.at.y,s.at.z+(q.from?.[2]??0),s.age);fly.setXYZW(n,...q.fly);pull.setXYZW(n,...q.pull)
+          trait.setXYZW(n,q.trait[0],Math.min(1,Math.max(0,(s.age/s.life-.22)/.78*q.trait[1])),q.trait[2],0)
         }
       }
       for(const d of decks){

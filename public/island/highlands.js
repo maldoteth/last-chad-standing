@@ -882,6 +882,8 @@ export function highlands(scene,stone,grass,low,sand,runup,asphalt){
       // Fade the lower valleys faster than the peaks above the mist.
       float airLift=coarse.g*16.;
       ${mountainAir}
+      // Tells the lens where the water lies.
+      gl_FragColor.a=mix(1.,.7,brineFilm);
     `)
   }
   const cells=32

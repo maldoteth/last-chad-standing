@@ -220,6 +220,8 @@ export function flipbook(scene,low){
   // Dust kicked up off the ground: the same jets, low and in all directions, or
   // all of them one way.
   function puffs(point,count,tone,size,travel=null){
+    // Water throws no dust, see spray.
+    if(tone==='water')return
     const turn=Math.random()*6.3
     for(let i=0;i<count;i++){
       const a=turn+(i+.5*Math.random())/count*2*Math.PI
@@ -241,6 +243,20 @@ export function flipbook(scene,low){
     },
     // Compiled and uploaded with the fighters, so the first hit never stutters.
     warm(){pools.warm();vapour.warm();splash.warm();drops.warm()},
+    // A crown of water around whatever comes down in it, leaning the way it
+    // moves.
+    spray(point,force,travel){
+      if(force>.3)splash.crown(at.copy(point).setY(point.y+.07),.14+.3*force,.2+.38*force,travel)
+      const jets=low?5:11,turn=Math.random()*6.3,lean=Math.min(1,.3*(travel?Math.hypot(travel.x,travel.z):0))
+      for(let i=0;i<jets;i++){
+        const a=turn+(i+.6*Math.random())/jets*2*Math.PI
+        spread.set(Math.sin(a),0,Math.cos(a))
+        at.copy(point).addScaledVector(spread,.16+.3*force*Math.random());at.y+=.08
+        spread.y=1.1+1.3*Math.random()
+        if(lean)spread.addScaledVector(travel,lean/Math.max(1,travel.length()))
+        drops.throw('water',at,spread,(low?2:16)*force+1,1.2+2.4*force*(.5+.7*Math.random()),point.y+.07)
+      }
+    },
     // Dust thrown out in a circle by a body that slams down.
     ring(point,tone,force=1){puffs(point,low?5:8,tone,1.15*force)},
     // A body slams into a wall: dust shoots out sideways along it.

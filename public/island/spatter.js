@@ -5,10 +5,12 @@ import * as T from 'three'
 const kinds={
   blood:{size:[.0035,.012],life:[.5,1],pull:9.8,drag:.7,stretch:.16,cone:.62,look:0},
   sweat:{size:[.002,.0055],life:[.35,.7],pull:9.8,drag:1.6,stretch:.12,cone:.8,look:1},
+  // Thrown up out of shallow water, light enough to hang for a moment.
+  water:{size:[.002,.0095],life:[.45,1],pull:9.8,drag:.55,stretch:.2,cone:.5,look:1.3},
   spark:{size:[.0016,.0036],life:[.18,.5],pull:7,drag:2.2,stretch:.55,cone:1,look:2}
 }
 export function spatter(scene,low,light){
-  const most=low?56:190
+  const most=low?56:300
   const g=new T.InstancedBufferGeometry(),ball=new T.IcosahedronGeometry(1,low?0:1)
   g.setAttribute('position',ball.getAttribute('position'))
   const spot=new T.InstancedBufferAttribute(new Float32Array(most*4),4).setUsage(T.DynamicDrawUsage)
@@ -40,7 +42,7 @@ export function spatter(scene,low,light){
         float glint=pow(max(0.,dot(bounce,normalize(sun))),40.)*4.,rim=pow(1.-clamp(dot(m,view),0.,1.),4.);
         vec3 c;
         if(kind>1.5)c=mix(vec3(7.,2.6,.55),vec3(9.,7.,4.4),fract(kind)*1.9);
-        else if(kind>.5)c=skylight*(.35+.5*max(0.,bounce.y))+sunlight*glint*1.3+skylight*rim;
+        else if(kind>.5)c=skylight*(.35+.5*max(0.,bounce.y))+sunlight*glint*1.3+skylight*rim+step(1.2,kind)*skylight*(.55+.45*m.y);
         else c=vec3(.3,.006,.008)*(sunlight*max(0.,.3+.7*dot(m,normalize(sun)))+skylight*(.6+.4*m.y))+sunlight*glint+skylight*rim*.7;
         gl_FragColor=vec4(c,${low?.9:'2.'});
       }`

@@ -25,6 +25,7 @@ import {rockfall} from './impact.js'
 import {islandMap} from './islandMap.js'
 import {palmOrbit,palmContact} from './palmOrbit.js'
 import {iris,lens,spotlight} from './lens.js'
+import {bleed,drain,plunge,wade} from './shallows.js'
 import {impactFrames} from './fury.js'
 import {clashes} from './clash.js'
 import * as T from 'three'
@@ -434,18 +435,23 @@ const pendingFalls=new Map(),fallSite=new V()
 function surfaceSound(pad,y){
   const beach=beachHeight(pad.x,pad.z,earth,height,world.onBeach)
   const wash=beach===null?null:swashHeight(pad.x,pad.z,time)-beach
-  const wet=wash===null
+  const wet=soilAt(pad)==='water'||(wash===null
     ? y<Math.max(.14,waterLevel(pad.x,pad.z)+.035)&&!passage(pad.x,pad.z)
-    : wash>=0
+    : wash>=0)
   return {wet,wash}
 }
 // Tear up whatever they are standing on.
 function soilAt(p){
   const natural=Math.abs(height(p.x,p.z)-earth(p.x,p.z))<.08,here=stages[stageAt(p.x,p.z)]
+  if(bout&&here[5]==='lake'&&Math.hypot(here[1]-p.x,here[2]-p.z)<12)return 'water'
   return lawn.thickness(p.x,p.z)>.15?'turf':!natural?'grit':here[5]==='volcano'&&Math.hypot(here[1]-p.x,here[2]-p.z)<30?'ash':
     beachHeight(p.x,p.z,earth,height,world.onBeach)!=null?'sand':'grit'
 }
-function dig(p,force,travel){turf.burst(p,force,soilAt(p),travel)}
+function dig(p,force,travel){
+  const soil=soilAt(p)
+  if(soil!=='water')return turf.burst(p,force,soil,travel)
+  plunge(p,force);drawn.spray(p,force,travel)
+}
 // Whatever stands around a falling body is solid. Low things like rails and
 // crates are not: they go down with it.
 function brace(f){
@@ -1761,7 +1767,9 @@ function resolve(f,a,tip,contact,told=null){
     if(bleeds){
       const spot=b.p.clone().addScaledVector(direction,.35+.9*Math.random()).setY(0)
       spot.y=height(spot.x,spot.z)
-      if(Math.abs(spot.y-b.p.y)<.12&&/grit|sand/.test(soilAt(spot)))drawn.stain(spot,direction,.7+.45*weight)
+      const soil=soilAt(spot)
+      if(soil==='water')bleed(spot,weight)
+      else if(Math.abs(spot.y-b.p.y)<.12&&/grit|sand/.test(soil))drawn.stain(spot,direction,.7+.45*weight)
     }
   }
   if(mix&&!muted){
@@ -4816,7 +4824,10 @@ function render(now){
   }else if(state==='menu'&&!showing||crown!=null)drawn.update(dt,dt,cam)
   else drawn.clear()
   ride.shadeTyres?.(cam.position,state==='fight'||state==='finish')
-  world.setMood(bout&&state!=='menu'&&state!=='map'?stages[stageAt(me.p.x,me.p.z)][5]:'')
+  const here=bout&&state!=='menu'&&state!=='map'?stages[stageAt(me.p.x,me.p.z)]:null
+  world.setMood(here?.[5]??'')
+  if(here?.[5]==='lake')wade(here[1],height(here[1],here[2]),here[2],[me,sightRival],dt)
+  else drain()
   world.animate(time,dt,cam.position,state==='menu',me,state==='fight'?radius:initialWall,state==='fight'?alive:[],state==='map'?atlas.shadow:null,strideTime,bagSound,strokeSound)
   if(state==='fight'||state==='finish'){
     trackPalmPose(me,0)
